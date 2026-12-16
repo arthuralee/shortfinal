@@ -8,3 +8,9 @@ __pycache__/
 *.local
 *.pem
 *.key
+
+dist-cloudflare/
+.cf/
+.dev.vars
+.dev.vars.*
+.cloudflare/

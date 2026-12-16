@@ -22,3 +22,25 @@ The key stays on the local server. The game never sends it to the browser. Voice
 ## Credits and limits
 
 This is an unaffiliated simulation, not a training aid or navigation reference. Airline marks are used to identify simulated aircraft. Third-party assets have their own terms; see [model credits](MODEL-CREDITS.md), the [graphics credits](public-assets/graphics-credits.html), and the [Three.js license](public-assets/vendor/three-LICENSE.txt).
+
+## Cloudflare Worker hosting
+
+The Cloudflare deployment uses one Worker for both the game and its radio API.
+Configure a per-Worker Cloudflare Access application for all traffic and allow
+only your beta testers. Leave preview URLs disabled. The Worker independently
+checks the Access token signature, issuer, application audience, and expiration
+before serving either assets or API requests. It does not accept an identity
+header provided by the browser.
+
+Use Node 24 and `npm ci`. Set the build variables `CF_ACCESS_TEAM_DOMAIN`
+(the bare Cloudflare Access hostname) and `CF_ACCESS_AUD` (this app's audience).
+Run `npm test && npm run test:access && npm run build:cloudflare`, then
+`npm run deploy:cloudflare` with an authorized Cloudflare CLI session.
+For Cloudflare Workers Builds, use the same build and deploy commands on
+`main` only.
+
+Enable voice by adding `OPENAI_API_KEY` as an encrypted **runtime Worker
+secret** in **Settings → Variables and Secrets**, not as a build variable,
+repository file, or client setting. No key is necessary to sign in and play
+using on-screen controls. After setting the key, verify radio from an
+authenticated browser and repeat the signed-out checks.

@@ -121,8 +121,8 @@ async function readLimited(request,max){
  try{for(;;){const {value,done}=await r.read();if(done)break;size+=value.length;if(size>max){await r.cancel();throw new Error('Invalid input');}out+=d.decode(value,{stream:true});}}
  finally{r.releaseLock();}return out+d.decode();
 }
-export async function voiceAPI(req,env){
- const u=new URL(req.url),owner=req.headers.get('oai-authenticated-user-id');
+export async function voiceAPI(req,env,owner=req.headers.get('oai-authenticated-user-id')){
+ const u=new URL(req.url);
  if(!owner)return json({error:'Sign in to use this private radio.'},401);
  const key=String(env.OPENAI_API_KEY??'').trim();
  const enabled=key.length>0;
