@@ -1,0 +1,50 @@
+// Pointer capture keeps a gesture local to its owning instrument. Each
+// movement is incremental so adding/removing a finger never jumps the view.
+export function bindSurfaceGestures(el,{pan,pinch}){
+ const touches=new Map();
+ let drag=null,webKitScale=null;
+ const xy=e=>({x:e.clientX,y:e.clientY});
+ const pair=()=>{
+  if(touches.size!==2)return null;
+  const [a,b]=touches.values();
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)};
+ };
+ function capture(e){try{el.setPointerCapture(e.pointerId);}catch{/* browser dropped the contact */}}
+ el.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'){
+   if(drag||touches.size>=2)return;
+   webKitScale=null;touches.set(e.pointerId,xy(e));capture(e);
+  }else if(e.button===0&&!drag&&!touches.size){
+   drag={id:e.pointerId,...xy(e)};capture(e);
+  }
+ });
+ el.addEventListener('pointermove',e=>{
+  if(touches.has(e.pointerId)){
+   const old=touches.get(e.pointerId),before=pair(),next=xy(e);
+   touches.set(e.pointerId,next);
+   if(!before){pan(next.x-old.x,next.y-old.y);return;}
+   const after=pair();
+   // Avoid amplifying jitter if the contacts almost overlap.
+   pinch(before.d>=4&&after.d>=4?after.d/before.d:1,before,after);
+   return;
+  }
+  if(drag?.id===e.pointerId){
+   pan(e.clientX-drag.x,e.clientY-drag.y);Object.assign(drag,xy(e));
+  }
+ });
+ function release(e){touches.delete(e.pointerId);if(drag?.id===e.pointerId)drag=null;}
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,release);
+ // Safari sends native gesture events for trackpad pinch instead of Chrome's
+ // Ctrl+Wheel. Touch pointers own any touchscreen pinch when both are present.
+ el.addEventListener('gesturestart',e=>{
+  e.preventDefault();if(!touches.size&&!drag)webKitScale=1;
+ },{passive:false});
+ el.addEventListener('gesturechange',e=>{
+  e.preventDefault();
+  if(webKitScale==null||touches.size||!Number.isFinite(e.scale)||e.scale<=0)return;
+  const b=el.getBoundingClientRect();
+  const p={x:Number.isFinite(e.clientX)?e.clientX:b.left+b.width/2,y:Number.isFinite(e.clientY)?e.clientY:b.top+b.height/2};
+  pinch(e.scale/webKitScale,p,p);webKitScale=e.scale;
+ },{passive:false});
+ el.addEventListener('gestureend',e=>{e.preventDefault();webKitScale=null;},{passive:false});
+}

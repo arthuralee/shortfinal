@@ -1,0 +1,5 @@
+# Short Final / visual references
+- FeelThere: [Tower! Simulator 3 views, radar and strips](https://feelthere.com/tower-simulator-developer-blog-3/) and [in-game KCLE screenshots](https://store.steampowered.com/app/3734640/Tower_Simulator_3__KCLE_Airport/). The runway is the scene, not one widget. Layer the support tools below the sightline. Make the scope and strips look like different instruments.
+- FAA: [Tower interior photo](https://www.faa.gov/about/history/photo_album/faa_today#) and [tower visibility photo gallery](https://www.hf.faa.gov/visibility/photos.aspx). Cab frames and workstations sit between the controller and the airfield. Put an original cab frame and a believable desk edge in the foreground.
+- uAvionix: [Surface Awareness Initiative](https://uavionix.com/airports-and-atm/airports-surface-awareness/). Reference for green surface display, equipment housings, and how low the instruments sit in the sightline.
+- All game art is original canvas/CSS. No scraped reference images, brands, or live-airport data are embedded.

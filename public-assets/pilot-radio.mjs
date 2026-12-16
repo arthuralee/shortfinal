@@ -1,0 +1,73 @@
+import {radioPerformance,sayCall} from './radio-performance.mjs';
+import {sfoFleet} from './sfo-roster.mjs';
+
+const files={
+ 398516:'ATC 3-FAA SFO Accident Report-Rel.pdf',
+ 40382822:'ATC 3 - Attachment 1 - ATC Transcripts-Redacted.PDF',
+ 40466706:'FAA ATC Report-Redacted.PDF',
+ 40311942:'ATC Transcript - Provided by Cessna-Master.PDF',
+ 40221514:'BMI ATC Transcript Between Tower and Mesaba 3294-Master.PDF',
+ 40369362:'Transcription of Communications between N293PA and Local DVT Controller.-Master.PDF',
+ 40415077:'ATC Transcripts and Interviews-Redacted.PDF',
+ 19706523:'Report_WPR24FA083_CVR_Factual_ final_upload-Rel.pdf'
+};
+const docket=(id,page)=>'https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=.PDF&FileName='+encodeURIComponent(files[id])+'&ID='+id+'#page='+page;
+const brookAir=['UNITED 2083','JETBLUE 217','DELTA 639','AMERICAN 305'];
+const sfoArrivals=Object.keys(sfoFleet).filter(id=>sfoFleet[id].arrival);
+const sfoDepartures=Object.keys(sfoFleet).filter(id=>!sfoFleet[id].arrival);
+const sfoAir=[...sfoArrivals,...sfoDepartures],air=[...brookAir,...sfoAir];
+const arrivals=[...new Set(['JETBLUE 217','AMERICAN 305',...sfoArrivals])];
+export const pilotFleet=[...new Set([...brookAir,'AIRPORT 4',...sfoAir])];
+const fleet=pilotFleet;
+const observed=(url,locator,transcription='human')=>Object.freeze({url,locator,transcription});
+const line=(template,source,voices=fleet)=>Object.freeze({template,source,category:'normal',voices:Object.freeze([...voices])});
+const unusual=(base,...causes)=>Object.freeze({...base,category:'unusual',causes:Object.freeze(causes)});
+const anc=docket(40382822,5), den=docket(40466706,16), full=docket(40311942,2), bmi=docket(40221514,2), dvt=docket(40369362,1);
+const kagc='https://huggingface.co/datasets/twangodev/tartanaviation-atc-labels';
+const radioRunways={'28L':'two eight left','28R':'two eight right'};
+
+// Transcript templates only. The closed slots are fictional station, runway,
+// crossing point and the active aircraft's identity. Do not compose phrases
+// from free text or mirror unreviewed ATC utterances.
+export const pilotPhrases=Object.freeze({
+ visual:line((c,runway)=>'Tower, '+c+', visual for '+runway+'.',observed(den,'Denver tower PDF page 16, GLA6064 pilot check-in; omit greeting and position fix'),arrivals),
+ hold:line((c,runway)=>'Holding short '+runway+', '+c+'.',observed(docket(19706523,27),'Grand Junction PDF page 27, over-the-air RDO-2 hold-short readback')),
+ lineup:line((c,runway)=>'Line up and wait '+runway+', '+c+'.',observed(docket(40415077,6),'Boise local transcript PDF page 6, N321LC line-up-and-wait readback'),air),
+ takeoff:line((c,runway)=>runway[0].toUpperCase()+runway.slice(1)+' cleared for takeoff, '+c+'.',observed(docket(19706523,27),'Grand Junction PDF page 27, over-the-air RDO-2 takeoff readback'),air),
+ land:line((c,runway)=>'Runway '+runway+', cleared to land, '+c+'.',observed(bmi,'Bloomington PDF page 2, MES3294 landing readback; omit acknowledgment filler'),arrivals),
+ confirmLand:line((c,runway)=>'Confirm cleared to land, runway '+runway+', '+c+'.',observed(kagc,'kagc/04-29-22/106/4, ASR landing clarification candidate; Arthur selected this wording','asr-user-reviewed-wording'),arrivals),
+ goAround:unusual(line((c,runway)=>c+', going around.',observed(full,'Fullerton local transcript PDF page 2, N321AL pilot acknowledges go-around'),arrivals),'ordered','occupied-runway','no-landing-clearance'),
+ requestCross:line((c,runway)=>'Tower, '+c+', request clearance to cross '+runway+' at Charlie.',observed(anc,'Anchorage PDF page 5, A10 vehicle crossing request'),['AIRPORT 4']),
+ cross:line((c,runway)=>'Crossing '+runway+', '+c+'.',observed(anc,'Anchorage PDF page 5, A10 crossing readback; reuse intact crossing clause'),['AIRPORT 4',...sfoArrivals]),
+ crossGround:line((c,runway)=>'Cross '+runway+' and over to ground, '+c+'.',observed(docket(398516,78),'San Francisco tower PDF page 78, 18:21:29 UTC United 697 crossing and ground readback; replace callsign, omit thanks'),sfoArrivals),
+ crossClear:line((c,runway)=>'Tower, '+c+', clear of '+runway+'.',observed(anc,'Anchorage PDF page 5, A10 reports runway clear'),['AIRPORT 4']),
+ sight:line((c,runway)=>'Traffic in sight, '+c+'.',observed(dvt,'Deer Valley PDF page 1, TF293 traffic-in-sight reply'),arrivals),
+ readyTaxi:line((c,runway)=>'Ground, '+c+', ready for taxi.',observed(anc,'Anchorage PDF page 5, CAL011 pilot ready for taxi'),air),
+ ground:line((c,runway)=>'Over to ground, '+c+'.',observed(docket(398516,77),'San Francisco tower PDF page 77, UAL697 handoff readback; reuse intact frequency-change clause only'),arrivals),
+ departure:line((c,runway)=>'Switch to departure, '+c+'.',observed(anc,'Anchorage PDF page 5, AER21 explicitly acknowledges tower handoff to departure; omit greeting'),air),
+ missedDeparture:unusual(line((c,runway)=>'Switch to departure, '+c+'.',observed(anc,'Anchorage PDF page 5, AER21 handoff readback reused for an instructed missed-approach frequency change'),sfoArrivals),'missed-approach'),
+ again:line((c,runway)=>c+', say again.',observed(kagc,'kagc/02-17-22/35/17, ASR pilot clarification candidate; keep only operative words','asr'),air)
+});
+
+export function pilotMessage(id,key,cause,rwy){
+ if(!Object.hasOwn(pilotPhrases,key))return null;
+ const entry=pilotPhrases[key];
+ if(!entry.voices.includes(id)||
+    (entry.category==='unusual'?!entry.causes.includes(cause):cause!==undefined))return null;
+ if(sfoAir.includes(id)?!Object.hasOwn(radioRunways,rwy):rwy!==undefined)return null;
+ if((key==='crossGround'||(rwy&&key==='cross'))&&rwy!=='28L')return null;
+ if(rwy&&((sfoArrivals.includes(id)&&['lineup','takeoff','departure','readyTaxi'].includes(key))||
+         (sfoDepartures.includes(id)&&['land','ground','visual','goAround','confirmLand','sight','readyTaxi'].includes(key))))return null;
+ const text=entry.template(sayCall(id),rwy?radioRunways[rwy]:'two seven');
+ return {kind:'request',id,radio:key,text,...(rwy?{rwy}:{}),...(cause===undefined?{}:{cause})};
+}
+export function pilotCue(payload){
+ if(!payload||typeof payload!=='object'||Array.isArray(payload)||
+  Object.keys(payload).some(k=>!['id','radio','cause','rwy'].includes(k))||
+  typeof payload.radio!=='string'||typeof payload.id!=='string')return null;
+ const event=pilotMessage(payload.id,payload.radio,payload.cause,payload.rwy);
+ if(!event)return null;
+ const style=({visual:'visual for',hold:'holding short',takeoff:'takeoff',land:'landing',confirmLand:'confirm cleared',
+  goAround:'going around',requestCross:'at charlie request',readyTaxi:'push complete',again:'say again'})[event.radio]||'readback';
+ return {...event,...radioPerformance(event.text,style),voiceIndex:fleet.indexOf(event.id)};
+}
