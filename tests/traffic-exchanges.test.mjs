@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {ARR,DEP,OPS,command,fresh,step,parse,followChoices,blocksRunway} from '../public-assets/sim.mjs';
 import {CROSSING} from '../public-assets/airport.mjs';
-import {authorizeCue} from './voice.mjs';
+import {authorizeCue} from '../worker/voice.mjs';
 const follower='AMERICAN 305', delta='DELTA 639';
 const tick=(s,n)=>{for(let i=0;i<n;i++)step(s,.05);};
 const wait=(s,predicate,max=6000)=>{

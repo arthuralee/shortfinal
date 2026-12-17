@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {ARR,DEP,available,blocksRunway,command,fresh,parse,step} from '../public-assets/sim.mjs';
-import {authorizeCue} from './voice.mjs';
+import {authorizeCue} from '../worker/voice.mjs';
 const s=fresh();
 assert.deepEqual(parse('JetBlue 217 contact ground',s.planes),{id:ARR,action:'handoffGround'});
 assert.deepEqual(parse('JetBlue two seventeen switch to ground one two one point seven',s.planes),{id:ARR,action:'handoffGround'});

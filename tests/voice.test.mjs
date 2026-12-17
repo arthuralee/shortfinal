@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import {authorizeCue,wav,voiceAPI} from './voice.mjs';
+import {authorizeCue,wav,voiceAPI} from '../worker/voice.mjs';
 const origin='https://test.shortfinal.example';
 const owner={'oai-authenticated-user-id':'demo-private-user'};
 const req=(path,opts={})=>new Request(origin+path,{method:opts.body?'POST':'GET',headers:{...owner,...opts.headers},body:opts.body});

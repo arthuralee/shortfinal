@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fresh, parse, command, step, ARR, DEP, blocksRunway } from './public-assets/sim.mjs';
+import { fresh, parse, command, step, ARR, DEP, blocksRunway } from '../public-assets/sim.mjs';
 const safe=()=>{
  const s=fresh(), tick=dt=>{for(let i=0;i<Math.round(dt*20);i++)step(s,.05);};
  assert.deepEqual(parse('JetBlue two one seven, runway two seven, cleared to land',s.planes),{id:ARR,action:'land'});

@@ -3,7 +3,7 @@ import {sfoFresh,sfoActivate,sfoParse,sfoClearance,sfoCommand,sfoStep,sfoOccupie
 import {flightBoard} from '../public-assets/flight-board.mjs';
 import {sfoClockLabel} from '../public-assets/sfo-roster.mjs';
 import {fresh} from '../public-assets/sim.mjs';
-import {authorizeCue} from './voice.mjs';
+import {authorizeCue} from '../worker/voice.mjs';
 const s=sfoFresh('sfoPacific');
 const voice=(line,game=s)=>{const k=sfoParse(line,game.planes);return k.error?k:k.actions?sfoClearance(game,k.id,k.actions):sfoCommand(game,k.id,k.action);};
 assert.equal(Object.keys(SFO_RUNWAYS).length,4);

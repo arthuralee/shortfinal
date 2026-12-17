@@ -4,10 +4,10 @@ A voice-first tower-control game for the browser. Work a fictional Brookhaven sh
 
 ## Run locally
 
-Requires Node.js 22 or newer. No package install is needed.
+Use the Node version in [.node-version](.node-version).
 
 ```sh
-npm test
+npm ci
 npm run dev
 ```
 
@@ -18,6 +18,23 @@ node --env-file=.env.local scripts/dev.mjs
 ```
 
 The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. The local server sends each completed recording to OpenAI for transcription. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
+
+## Testing
+
+```sh
+npm test
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser suite runs against a loopback build and checks desktop and touch
+clearances, SFO WebGL, and the aircraft inspector. To use an installed Chromium,
+set `CHROMIUM_PATH` to its executable. The [testing skill](.agents/skills/shortfinal-testing/SKILL.md)
+covers live radio verification and the checks required before pushing.
+
+`npm run build` bundles the Sites Worker from `worker/sites.mjs` into
+`dist/server/index.js`. The local dev server serves that artifact. Cloudflare
+uses `worker/cloudflare.mjs` and its own static asset binding.
 
 ## Credits and limits
 
@@ -34,7 +51,7 @@ header provided by the browser.
 
 Use Node 24 and `npm ci`. Set the build variables `CF_ACCESS_TEAM_DOMAIN`
 (the bare Cloudflare Access hostname) and `CF_ACCESS_AUD` (this app's audience).
-Run `npm test && npm run test:access && npm run build:cloudflare`, then
+Run `npm test && npm run build:cloudflare`, then
 `npm run deploy:cloudflare` with an authorized Cloudflare CLI session.
 For Cloudflare Workers Builds, use the same build and deploy commands on
 `main` only.

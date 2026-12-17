@@ -184,10 +184,11 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 
 /* Tower workstation: a compact floating COM unit and two progress-strip racks. */
 .desk{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-areas:'scope strips';gap:clamp(10px,2.2vw,34px);padding-inline:clamp(12px,5vw,82px)}
-.scope{align-self:stretch;margin:0}
+.scope{align-self:stretch;min-height:0;margin:0}
 .scope-housing{height:100%;display:flex;flex-direction:column}
 .scope .radar-screen{flex:1;height:auto;min-height:0}
 .traffic{align-self:stretch;min-height:0;max-height:100%;margin:0;padding-inline:7px}
+.traffic .actions{flex:none}
 .strips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:5px 8px;overflow:auto;flex:1}
 .strip-group+.strip-group{margin-top:0}
 .strip-group[data-kind="vehicle"]{grid-column:1/-1}

@@ -1,24 +1,18 @@
-import {sfoScenarios,sfoFresh,sfoActivate,sfoCue,sfoParse,sfoClearance,sfoCommand,sfoStep,sfoAvailable,sfoOccupied} from './sfo.mjs';
+import {sfoActivate,sfoCue,sfoParse,sfoClearance,sfoCommand,sfoStep,sfoOccupied} from './sfo.mjs';
 import {SFO_VIEW} from './sfo-scenery.mjs';
 import {RADIO_TEMPOS as tempos} from './radio-tempo.mjs';
-import {fresh,step,event,pilotEvent,command,parse,available,labels,ARR,DEP,OPS,scenarios,blocksRunway,followChoices} from './sim.mjs';
+import {fresh,step,event,pilotEvent,command,parse,ARR,DEP,OPS,blocksRunway} from './sim.mjs';
 import {cab,radar,inspectAircraft} from './views.mjs';
-import {sfoLocalStart,sfoClockLabel} from './sfo-roster.mjs';
-import {flightBoard,hasFlightStrip} from './flight-board.mjs';
+import {append,byId as $} from './ui/dom.mjs';
+import {hasFlightStrip} from './flight-board.mjs';
+import {aircraftDescription,createFlightPanel} from './ui/flight-panel.mjs';
+import {bindShiftSetup} from './ui/shift-setup.mjs';
 import {controllerTransmission} from './controller-radio.mjs';
 import {createTowerRadio} from './realtime.mjs';
 import {bindSurfaceGestures} from './surface-gestures.mjs';
 import {TOWER_ZOOM,RADAR_ZOOM,clampViewZoom,cabMullions} from './view-math.mjs';
-const $=id=>document.getElementById(id);
-const append=(elt,tag,cls,txt)=>{const x=document.createElement(tag);x.className=cls||'';if(txt!=null)x.textContent=txt;elt.append(x);return x};
-const flight={UNITED:'B738 · DEPARTURE',JETBLUE:'A320 · ARRIVAL',DELTA:'BCS1 · DEPARTURE',AMERICAN:'A319 · ARRIVAL',AIRPORT:'OPS · FIELD VEHICLE'};
-const phase={lineupwait:'LINE-UP CLEARED',holding:'HOLD SHORT',holdingCross:'HOLD SHORT · 28L',lined:'LINE UP',final:'ON FINAL',gate:'AT GATE',turning:'ENTERING RWY',rolling:'ON RUNWAY',exiting:'EXITING RWY',airborne:'AIRBORNE',vacated:'RWY VACATED',pushing:'PUSHBACK',ramp:'ON APRON',parked:'AT PARKING',taxi:'TAXIING',goaround:'GO-AROUND',departed:'HANDED OFF',crossing:'CROSSING',crossed:'CLEAR',stopped:'HELD',braking:'STOPPING',runwaystop:'STOPPED ON RWY',vehiclehold:'HOLD SHORT',taxicrosshold:'HOLD SHORT · CHARLIE',resequence:'RESEQUENCING'};
-let s=fresh(), started=false, paused=false, sound=true, selected=null, unseen=0, displaySig='', pressed=false, txAllowed=false, last=performance.now(), accumulator=0, lastHUD=-1;
-const missions={...scenarios,...sfoScenarios};
-const sfoStarts={sfoPacific:sfoLocalStart('sfoPacific'),sfoBay:sfoLocalStart('sfoBay')};
-let sfoPractice=true;
-const isSfo=()=>s.airport==='SFO',makeShift=key=>sfoScenarios[key]?sfoFresh(key,{practice:sfoPractice,start:sfoStarts[key]}):fresh(key);
-const controls=p=>isSfo()?sfoAvailable(p):available(p);
+let s=fresh(), started=false, paused=false, sound=true, selected=null, unseen=0, pressed=false, txAllowed=false, last=performance.now(), accumulator=0, lastHUD=-1;
+const isSfo=()=>s.airport==='SFO';
 const cam={pan:.22,tilt:0,zoom:1,trackZoom:1.55,tags:false,tracking:false};
 const scopeView={zoom:1,dx:0,dy:0};
 let glModule=null,world3d=null,model3d=null;
@@ -58,7 +52,7 @@ function renderScene(now){
   if(xy){node.style.left=xy[0]+'%';node.style.top=xy[1]+'%';node.classList.toggle('selected',p.id===selected);}
  }
 }
-let micMode='off',captionTimer=0, captionOn=false, mission='evening';
+let micMode='off',captionTimer=0, captionOn=false;
 function audioButton(retry=false){
  const b=$('audio');
  b.dataset.resume=retry?'true':'false';
@@ -177,59 +171,7 @@ function update(){
  if(selected&&!hasFlightStrip(s.planes[selected])){
   selected=null;cam.tracking=false;
  }
- const leads=selected&&!isSfo()?followChoices(s,selected):[];
- const changed=Object.values(s.planes).map(x=>[x.id,x.phase,x.clear,x.follow,x.groundHandoff,x.phase==='rolling'&&x.kind==='landing'?controls(x).join(','):''].join(':')).join('|')+'|'+selected+'|'+started+'|'+paused+'|'+leads.join(',');
- if(displaySig!==changed){
-  displaySig=changed;
-  const strips=$('strips'),board=flightBoard(s);strips.replaceChildren();
-  $('board-date').textContent=s.practice?'PRACTICE · '+sfoClockLabel(s.clockStart)+'–'+sfoClockLabel(s.clockStart+s.shiftDuration)+' LOCAL':s.scheduleDate?'DEC 16 · PST':'';
-  for(const [kind,title] of [['arrival','Arrivals'],['departure','Departures'],['vehicle','Ground']]){
-   if(kind==='vehicle'&&!board[kind].length)continue;
-   const group=append(strips,'section','strip-group');
-   group.dataset.kind=kind;append(group,'h3','strip-heading',title);
-   for(const p of board[kind]){
-    const active=!!s.planes[p.id],b=append(group,'button','strip');b.type='button';
-    b.setAttribute('aria-pressed',selected===p.id);b.dataset.done=['parked','crossed'].includes(p.phase);b.dataset.kind=kind;
-    b.dataset.queued=!active;b.disabled=!active;b.onclick=()=>{if(active){selected=p.id;update();}};
-    const label=!active?'Scheduled':p.phase==='final'&&p.clear==='land'?'Land cleared':phase[p.phase]||p.phase;
-    const [carrier,flightNo]=p.id.split(' ');
-    const callsign=(({UNITED:'UAL',SINGAPORE:'SIA',JETBLUE:'JBU',DELTA:'DAL',AMERICAN:'AAL',AIRPORT:'OPS'})[carrier]||carrier)+flightNo;
-    const type=p.type||flight[carrier]?.split(' · ')[0]||'';
-    const route=kind==='arrival'?p.from:p.to;
-    const runway=p.rwy||'27';
-    const state=label==='Land cleared'?'LAND':!active?'SCH':({final:'FIN',holding:'HOLD',holdingCross:'HOLD',lineupwait:'LUW',lined:'LUW',gate:'GATE',turning:'ENTR',rolling:p.kind==='landing'?'ROLL':'T/O',exiting:'EXIT',airborne:'AIR',vacated:'CLR',pushing:'PUSH',ramp:'RAMP',parked:'PARK',taxi:'TAXI',goaround:'G/A',crossing:'XING',crossed:'CLR',stopped:'STOP',braking:'BRAK',runwaystop:'STOP',vehiclehold:'HOLD',taxicrosshold:'HOLD',resequence:'SEQ'})[p.phase]||'—';
-    b.setAttribute('aria-label',[p.id,type,route,p.scheduledLocal,'runway '+runway,label].filter(Boolean).join(', '));
-    const idCell=append(b,'span','strip-cell strip-ident');
-    append(idCell,'strong','',callsign);append(idCell,'small','',type);
-    const tripCell=append(b,'span','strip-cell strip-trip');
-    if(route)append(tripCell,'strong','',route);
-    if(p.scheduledLocal){
-     const time=append(tripCell,'time','strip-time',p.scheduledLocal);time.dateTime=p.scheduledLocal;
-     time.title=s.practice?'Simulated check-in, SFO local time':'Scheduled SFO local time';
-    }
-    append(b,'span','strip-cell strip-runway',runway);
-    const status=append(b,'span','strip-cell strip-state',state);status.title=label;status.dataset.state=state;
-    if(p.follow&&p.phase==='final')append(b,'small','follow-note','Follow '+p.follow);
-   }
-   if(!board[kind].length)append(group,'p','strip-empty','None');
-  }
-  $('commands').replaceChildren();
-  $('selectedlabel').textContent=selected?selected+' · click controls':'Select a strip for click controls';
-  const ops=selected&&controls(s.planes[selected]).filter(a=>!(a==='land'&&s.planes[selected].clear==='land'));
-  if(ops?.length)for(const a of ops){const b=append($('commands'),'button','',isSfo()&&a==='cross'?'Cross runway 28L':labels[a]);b.disabled=!started||paused;b.onclick=()=>issue(selected,a);}
-  for(const lead of leads){
-   const acts=s.planes[selected].clear==='land'?['follow']:['follow','followLand'];
-   for(const a of acts){
-    const b=append($('commands'),'button','',a==='follow'?'Follow '+lead:'Follow '+lead+' & clear to land');
-    b.disabled=!started||paused;b.onclick=()=>issue(selected,a,true,lead);
-   }
-  }
-  if(started&&selected&&selected!==OPS&&!s.finished){
-   const b=append($('commands'),'button','','Inspect 3D');b.onclick=()=>openInspect(s.planes[selected]);
-  }
-  if(selected&&!ops?.length&&!leads.length)append($('commands'),'span','unit','No clearance available');
-  $('trafficcount').textContent=Object.values(s.planes).filter(p=>!['parked','crossed'].includes(p.phase)).length+' ACTIVE';
- }
+ renderFlightPanel(s,{selected,started,paused});
  if(lastHUD!==Math.floor(s.t)){
   const left=isSfo()&&sfoOccupied(s,'28L'),right=isSfo()&&sfoOccupied(s,'28R');
   const occupied=isSfo()?left||right:Object.values(s.planes).some(blocksRunway);
@@ -250,48 +192,23 @@ function update(){
   $('debrief').showModal();
  }
 }
-function selectMission(key){
- if(started||!missions[key])return;
- mission=key;s=makeShift(mission);lastHUD=-1;displaySig='';centerView();resetScope();if(isSfo())void getSfoWorld().then(()=>{displaySig='';update();});
- document.querySelector('.placard strong').textContent=isSfo()?'SAN FRANCISCO':'BROOKHAVEN';
- document.querySelector('.placard span').textContent=isSfo()?'TOWER / RWY 28L · 28R':'TOWER / RWY 27';
- document.querySelector('.placard').setAttribute('aria-label',isSfo()?'San Francisco tower, runways 28 left and right':'Brookhaven tower, runway 27');
- $('brief-airport').textContent=isSfo()?'SAN FRANCISCO INTERNATIONAL':'BROOKHAVEN FIELD';
- $('guide-station').textContent=isSfo()?'SAN FRANCISCO · SIMULATION':'BROOKHAVEN TOWER · 118.700';
- $('sfo-guide').hidden=!isSfo();$('brook-guide').hidden=isSfo();
- $('missiontitle').textContent=missions[key].title;
- $('missionbrief').textContent=missions[key].brief;
- $('shiftlabel').textContent=missions[key].title.toUpperCase();
- document.querySelectorAll('[data-mission]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mission===key)));
- updateSfoSession();
+const renderFlightPanel=createFlightPanel({
+ strips:$('strips'),commands:$('commands'),selectedLabel:$('selectedlabel'),boardDate:$('board-date'),trafficCount:$('trafficcount')
+},{
+ onSelect(id){selected=id;update();},
+ onIssue(id,action,lead){issue(id,action,true,lead);},
+ onInspect:openInspect
+});
+
+const shiftSetup=bindShiftSetup({canChoose:()=>!started,onChoose(shift){
+ s=shift;lastHUD=-1;centerView();resetScope();
+ if(isSfo())void getSfoWorld();
  update();
-}
-function updateSfoSession(){
- const enabled=!!sfoScenarios[mission];
- $('sfo-session').hidden=!enabled;
- if(!enabled)return;
- $('sfo-duration').value=sfoPractice?'hour':'short';
- $('sfo-start-time').value=sfoPractice?sfoStarts[mission]:sfoLocalStart(mission);
- $('sfo-start-time').disabled=$('sfo-random').disabled=!sfoPractice;
- $('sfo-time-note').textContent=sfoPractice?'Traffic is simulated for the selected hour.':'Original published roster with compressed timing.';
- if(sfoPractice)$('missionbrief').textContent=mission==='sfoPacific'?
-  'Runway 28R arrivals and 28L departures. Run a full shift with rolling traffic.':
-  'Sequence arrivals and departures on 28L, with some relief traffic on 28R.';
-}
-$('sfo-duration').onchange=e=>{sfoPractice=e.target.value==='hour';selectMission(mission);};
-$('sfo-start-time').onchange=e=>{
- if(e.target.value){sfoStarts[mission]=e.target.value;selectMission(mission);}
-};
-$('sfo-random').onclick=()=>{
- const next=sfoClockLabel(Math.floor(Math.random()*1440)*60);
- sfoStarts[mission]=next===sfoStarts[mission]?sfoClockLabel((Number(next.slice(0,2))*60+Number(next.slice(3))+1)*60):next;
- selectMission(mission);
- $('sfo-time-note').textContent='Start randomized to '+sfoStarts[mission]+' SFO local.';
-};
-document.querySelectorAll('[data-mission]').forEach(b=>b.onclick=()=>selectMission(b.dataset.mission));
+}});
+
 function activate(){
  radio.disarm();radio.silence();audioButton();if(sound)radio.unlock();
- s=makeShift(mission);started=true;paused=false;selected=null;unseen=0;displaySig='';lastHUD=-1;accumulator=0;txAllowed=false;
+ s=shiftSetup.createShift();started=true;paused=false;selected=null;unseen=0;lastHUD=-1;accumulator=0;txAllowed=false;
  $('log').replaceChildren();$('radio-timing').textContent='Readback timing appears here after a spoken clearance.';$('startscreen').hidden=true;document.body.classList.remove('preflight','desk-off');document.querySelector('.desk').inert=false;document.querySelector('.radio').inert=false;$('paused-banner').hidden=true;captionOn=true;toggleLog(false);$('pause').disabled=false;$('pause').textContent='Pause';$('ptt').disabled=!radio.supported;
  $('micstatus').textContent=radio.supported?'Enable the mic to use voice.':'OpenAI mic unavailable. Click controls still work.';
  if(isSfo())sfoActivate(s);
@@ -299,8 +216,8 @@ function activate(){
  event(s,'info','You have the tower. Runway 27 active. Ground can take arrivals after they clear.');
  pilotEvent(s,ARR,'visual');
  pilotEvent(s,DEP,'hold');
- if(mission==='sequence')pilotEvent(s,'AMERICAN 305','visual');
- if(mission==='field')pilotEvent(s,OPS,'requestCross');
+ if(s.mode==='sequence')pilotEvent(s,'AMERICAN 305','visual');
+ if(s.mode==='field')pilotEvent(s,OPS,'requestCross');
  }
  update();$('start').blur();
 }
@@ -310,7 +227,7 @@ $('choose-again').onclick=()=>{
  started=false;paused=false;captionOn=false;selected=null;unseen=0;radio.disarm();radio.silence();
  $('debrief').close();$('log').replaceChildren();$('startscreen').hidden=false;
  document.body.classList.remove('desk-off');document.body.classList.add('preflight');document.querySelector('.desk').inert=false;
- $('paused-banner').hidden=true;$('pause').disabled=true;$('ptt').disabled=true;toggleLog(false);selectMission(mission);
+ $('paused-banner').hidden=true;$('pause').disabled=true;$('ptt').disabled=true;toggleLog(false);shiftSetup.choose();
 };
 function stop(){if(!pressed)return;pressed=false;radio.stop(sound);}
 function pause(v){if(!v&&sound)radio.unlock();paused=v;$('paused-banner').hidden=!v;if(v){txAllowed=false;pressed=false;radio.disarm();radio.silence();}$('pause').textContent=v?'Resume':'Pause';$('ptt').disabled=v||!started||!radio.supported;update();}
@@ -329,7 +246,7 @@ function paintInspect(){
 }
 async function openInspect(p){
  inspectPose=p;inspectHeading=.93;inspectTilt=.22;inspectionReady=false;inspectWasPaused=paused;if(!paused)pause(true);
- $('inspect-title').textContent=p.id;$('inspect-detail').textContent=p.strip||flight[p.id.split(' ')[0]]||'';
+ $('inspect-title').textContent=p.id;$('inspect-detail').textContent=aircraftDescription(p);
  inspectGL.hidden=false;inspectGL.classList.remove('ready');inspectFlat.hidden=false;
  inspector.showModal();paintInspect();
  const api=await get3d();if(!api||!inspector.open||p!==inspectPose)return;

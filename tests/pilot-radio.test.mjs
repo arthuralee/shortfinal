@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {pilotPhrases,pilotMessage} from '../public-assets/pilot-radio.mjs';
-import {authorizeCue} from './voice.mjs';
+import {authorizeCue} from '../worker/voice.mjs';
 import {pilotEvent,event,step,fresh,command,ARR,DEP,OPS} from '../public-assets/sim.mjs';
 
 for(const [radio,entry] of Object.entries(pilotPhrases)){

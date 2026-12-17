@@ -32,4 +32,4 @@ const server=http.createServer(async(req,res)=>{
 });
 server.listen(port,host);
 await once(server,'listening');
-console.log('Short Final preview listening at http://'+(host==='::1'?'[::1]':host)+':'+port);
+console.log('Short Final preview listening at http://'+(host==='::1'?'[::1]':host)+':'+server.address().port);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPair, SignJWT } from 'jose';
-import { makeWorker } from './cloudflare.mjs';
+import { makeWorker } from '../worker/cloudflare.mjs';
 
 const issuer = 'https://test.cloudflareaccess.com', audience = 'the-game';
 const { publicKey, privateKey } = await generateKeyPair('RS256');
