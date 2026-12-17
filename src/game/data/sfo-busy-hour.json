@@ -1,0 +1,288 @@
+{
+  "date": "2026-09-30",
+  "source": "43zc-xw3x",
+  "license": "ODC-PDDL-1.0",
+  "timezone": "America/Los_Angeles",
+  "query": "https://data.sf.gov/resource/43zc-xw3x.json?%24select=distinct+operation_no%2Cflight_date_time%2Coperation_type%2Crunway_name%2Caircraft_type%2Caircraft_category%2Cairline%2Cother_port%2Cflight_no&%24where=flight_date_time+%3E%3D+%272026-09-30T00%3A00%3A00%27+and+flight_date_time+%3C+%272026-10-01T00%3A00%3A00%27+and+airport_code%3D%27SFO%27+and+operation_type+in+%28%27A%27%2C%27D%27%29&%24order=flight_date_time%2Coperation_no&%24limit=5000",
+  "rawSha256": "14eaa2878f3f87fa82c650173064e2d0d54de0e5b9a4ff5ae8bd4377998be482",
+  "start": 61200,
+  "end": 64800,
+  "sourceCount": 81,
+  "excludedCategories": {
+    "B": 5
+  },
+  "scope": "Recorded jet and regional movements; no business/helicopter traffic",
+  "runways": {
+    "28L": {
+      "arrivals": 19,
+      "departures": 5
+    },
+    "28R": {
+      "arrivals": 22,
+      "departures": 3
+    },
+    "01L": {
+      "arrivals": 0,
+      "departures": 11
+    },
+    "01R": {
+      "arrivals": 0,
+      "departures": 16
+    }
+  },
+  "pairs": [
+    {
+      "carrier": "SKW",
+      "type": "E75L",
+      "operations": 10
+    },
+    {
+      "carrier": "UAL",
+      "type": "B39M",
+      "operations": 9
+    },
+    {
+      "carrier": "UAL",
+      "type": "B738",
+      "operations": 6
+    },
+    {
+      "carrier": "UAL",
+      "type": "A320",
+      "operations": 4
+    },
+    {
+      "carrier": "UAL",
+      "type": "B38M",
+      "operations": 4
+    },
+    {
+      "carrier": "UAL",
+      "type": "B739",
+      "operations": 4
+    },
+    {
+      "carrier": "AAL",
+      "type": "A321",
+      "operations": 3
+    },
+    {
+      "carrier": "AAL",
+      "type": "B738",
+      "operations": 2
+    },
+    {
+      "carrier": "ASA",
+      "type": "B738",
+      "operations": 2
+    },
+    {
+      "carrier": "DAL",
+      "type": "B739",
+      "operations": 2
+    },
+    {
+      "carrier": "SKW",
+      "type": "CRJ2",
+      "operations": 2
+    },
+    {
+      "carrier": "SWA",
+      "type": "B738",
+      "operations": 2
+    },
+    {
+      "carrier": "UAL",
+      "type": "A319",
+      "operations": 2
+    },
+    {
+      "carrier": "UAL",
+      "type": "B753",
+      "operations": 2
+    },
+    {
+      "carrier": "UAL",
+      "type": "B772",
+      "operations": 2
+    },
+    {
+      "carrier": "ACA",
+      "type": "A321",
+      "operations": 1
+    },
+    {
+      "carrier": "APZ",
+      "type": "B789",
+      "operations": 1
+    },
+    {
+      "carrier": "ASA",
+      "type": "B38M",
+      "operations": 1
+    },
+    {
+      "carrier": "ASA",
+      "type": "B39M",
+      "operations": 1
+    },
+    {
+      "carrier": "ASA",
+      "type": "B739",
+      "operations": 1
+    },
+    {
+      "carrier": "CFG",
+      "type": "A339",
+      "operations": 1
+    },
+    {
+      "carrier": "CMP",
+      "type": "B39M",
+      "operations": 1
+    },
+    {
+      "carrier": "DAL",
+      "type": "A320",
+      "operations": 1
+    },
+    {
+      "carrier": "DAL",
+      "type": "B763",
+      "operations": 1
+    },
+    {
+      "carrier": "DLH",
+      "type": "B748",
+      "operations": 1
+    },
+    {
+      "carrier": "EIN",
+      "type": "A333",
+      "operations": 1
+    },
+    {
+      "carrier": "FFT",
+      "type": "A20N",
+      "operations": 1
+    },
+    {
+      "carrier": "FLE",
+      "type": "B38M",
+      "operations": 1
+    },
+    {
+      "carrier": "HVN",
+      "type": "A359",
+      "operations": 1
+    },
+    {
+      "carrier": "SAS",
+      "type": "A359",
+      "operations": 1
+    },
+    {
+      "carrier": "SWA",
+      "type": "B38M",
+      "operations": 1
+    },
+    {
+      "carrier": "SWA",
+      "type": "B737",
+      "operations": 1
+    },
+    {
+      "carrier": "UAE",
+      "type": "A388",
+      "operations": 1
+    },
+    {
+      "carrier": "UAL",
+      "type": "B752",
+      "operations": 1
+    },
+    {
+      "carrier": "UAL",
+      "type": "B788",
+      "operations": 1
+    }
+  ],
+  "operations": [
+    {"operation":46157335,"second":61223,"arrival":true,"runway":"28L","carrier":"UAL","type":"B738","flight":"UAL1243","remote":"PVR","category":"J"},
+    {"operation":46157717,"second":61286,"arrival":true,"runway":"28R","carrier":"ACA","type":"A321","flight":"ACA743","remote":"YYZ","category":"J"},
+    {"operation":46157546,"second":61313,"arrival":false,"runway":"01R","carrier":"SAS","type":"A359","flight":"SAS936","remote":"CPH","category":"J"},
+    {"operation":46157632,"second":61343,"arrival":true,"runway":"28R","carrier":"UAL","type":"B753","flight":"UAL1577","remote":"ORD","category":"J"},
+    {"operation":46157355,"second":61362,"arrival":true,"runway":"28L","carrier":"SKW","type":"E75L","flight":"SKW4632","remote":"ACV","category":"R"},
+    {"operation":46157549,"second":61431,"arrival":false,"runway":"01R","carrier":"UAL","type":"B38M","flight":"UAL1336","remote":"DFW","category":"J"},
+    {"operation":46157445,"second":61478,"arrival":false,"runway":"28R","carrier":"UAL","type":"B38M","flight":"UAL1749","remote":"OGG","category":"J"},
+    {"operation":46157504,"second":61530,"arrival":false,"runway":"01R","carrier":"UAL","type":"B738","flight":"UAL1001","remote":"MFR","category":"J"},
+    {"operation":46157565,"second":61567,"arrival":false,"runway":"01L","carrier":"UAL","type":"B738","flight":"UAL751J","remote":"LAS","category":"J"},
+    {"operation":46157835,"second":61591,"arrival":true,"runway":"28R","carrier":"UAL","type":"B39M","flight":"UAL2862","remote":"IAD","category":"J"},
+    {"operation":46157642,"second":61681,"arrival":true,"runway":"28L","carrier":"SWA","type":"B38M","flight":"SWA4785","remote":"DEN","category":"J"},
+    {"operation":46157490,"second":61721,"arrival":false,"runway":"01R","carrier":"ASA","type":"B739","flight":"ASA1340","remote":"SEA","category":"J"},
+    {"operation":46157946,"second":61763,"arrival":true,"runway":"28L","carrier":"SKW","type":"E75L","flight":"SKW5921","remote":"ONT","category":"R"},
+    {"operation":46157526,"second":61825,"arrival":false,"runway":"01R","carrier":"UAL","type":"A320","flight":"UAL1812","remote":"PDX","category":"J"},
+    {"operation":46157944,"second":61854,"arrival":true,"runway":"28R","carrier":"UAL","type":"B753","flight":"UAL2633","remote":"DEN","category":"J"},
+    {"operation":46157676,"second":61897,"arrival":true,"runway":"28L","carrier":"UAL","type":"B38M","flight":"UAL1230","remote":"YVR","category":"J"},
+    {"operation":46157582,"second":62005,"arrival":false,"runway":"01L","carrier":"SWA","type":"B738","flight":"SWA1231","remote":"LAS","category":"J"},
+    {"operation":46157580,"second":62006,"arrival":true,"runway":"28R","carrier":"UAL","type":"B39M","flight":"UAL1427","remote":"ABQ","category":"J"},
+    {"operation":46157654,"second":62089,"arrival":false,"runway":"01R","carrier":"CFG","type":"A339","flight":"CFG097","remote":"FRA","category":"J"},
+    {"operation":46157666,"second":62145,"arrival":true,"runway":"28L","carrier":"ASA","type":"B39M","flight":"ASA1450","remote":"SAN","category":"J"},
+    {"operation":46157943,"second":62174,"arrival":true,"runway":"28R","carrier":"UAL","type":"A320","flight":"UAL1225","remote":"SLC","category":"J"},
+    {"operation":46157537,"second":62195,"arrival":false,"runway":"01R","carrier":"AAL","type":"A321","flight":"AAL557","remote":"DFW","category":"J"},
+    {"operation":46157569,"second":62228,"arrival":false,"runway":"01L","carrier":"DAL","type":"B739","flight":"DAL2114","remote":"LAX","category":"J"},
+    {"operation":46157435,"second":62259,"arrival":true,"runway":"28L","carrier":"UAL","type":"B39M","flight":"UAL1367","remote":"BOS","category":"J"},
+    {"operation":46157485,"second":62354,"arrival":true,"runway":"28R","carrier":"SKW","type":"E75L","flight":"SKW5417","remote":"MSO","category":"R"},
+    {"operation":46157595,"second":62454,"arrival":false,"runway":"01R","carrier":"UAL","type":"B738","flight":"UAL2418","remote":"RDM","category":"J"},
+    {"operation":46157463,"second":62489,"arrival":true,"runway":"28R","carrier":"SKW","type":"E75L","flight":"SKW5503","remote":"EUG","category":"R"},
+    {"operation":46157979,"second":62500,"arrival":true,"runway":"28L","carrier":"SKW","type":"E75L","flight":"SKW5256","remote":"SBA","category":"R"},
+    {"operation":46157544,"second":62542,"arrival":false,"runway":"28L","carrier":"UAL","type":"B39M","flight":"UAL1509","remote":"HNL","category":"J"},
+    {"operation":46157612,"second":62615,"arrival":false,"runway":"01L","carrier":"UAL","type":"B739","flight":"UAL1561","remote":"SAN","category":"J"},
+    {"operation":46157737,"second":62618,"arrival":true,"runway":"28R","carrier":"UAL","type":"B39M","flight":"UAL2413","remote":"DFW","category":"J"},
+    {"operation":46157648,"second":62643,"arrival":false,"runway":"01R","carrier":"UAL","type":"B788","flight":"UAL3940","remote":"ORD","category":"J"},
+    {"operation":46157720,"second":62643,"arrival":true,"runway":"28R","carrier":"UAL","type":"A319","flight":"UAL751","remote":"PDX","category":"J"},
+    {"operation":46157670,"second":62773,"arrival":false,"runway":"01R","carrier":"UAL","type":"B39M","flight":"UAL1453","remote":"IAD","category":"J"},
+    {"operation":46157619,"second":62784,"arrival":false,"runway":"01L","carrier":"SKW","type":"E75L","flight":"SKW5597","remote":"SNA","category":"R"},
+    {"operation":46157460,"second":62823,"arrival":true,"runway":"28L","carrier":"UAL","type":"B39M","flight":"UAL1176","remote":"HNL","category":"J"},
+    {"operation":46157948,"second":62913,"arrival":true,"runway":"28L","carrier":"SKW","type":"E75L","flight":"SKW5351","remote":"SNA","category":"R"},
+    {"operation":46157651,"second":62964,"arrival":false,"runway":"01L","carrier":"SWA","type":"B737","flight":"SWA3546","remote":"BUR","category":"J"},
+    {"operation":46157643,"second":63066,"arrival":true,"runway":"28R","carrier":"FLE","type":"B38M","flight":"FLE1848","remote":"YVR","category":"J"},
+    {"operation":46157495,"second":63081,"arrival":true,"runway":"28L","carrier":"SKW","type":"CRJ2","flight":"SKW4653","remote":"BFL","category":"R"},
+    {"operation":46157721,"second":63103,"arrival":false,"runway":"28L","carrier":"UAL","type":"B772","flight":"UAL507","remote":"FCO","category":"J"},
+    {"operation":46157791,"second":63113,"arrival":true,"runway":"28L","carrier":"SKW","type":"E75L","flight":"SKW5985","remote":"PHX","category":"R"},
+    {"operation":46157731,"second":63133,"arrival":true,"runway":"28R","carrier":"SKW","type":"E75L","flight":"SKW5577","remote":"FCA","category":"R"},
+    {"operation":46157652,"second":63209,"arrival":false,"runway":"01R","carrier":"AAL","type":"B738","flight":"AAL2817","remote":"ORD","category":"J"},
+    {"operation":46157683,"second":63234,"arrival":false,"runway":"01L","carrier":"UAL","type":"B39M","flight":"UAL1649","remote":"IAH","category":"J"},
+    {"operation":46157547,"second":63319,"arrival":true,"runway":"28L","carrier":"UAL","type":"B739","flight":"UAL2117","remote":"SAN","category":"J"},
+    {"operation":46158090,"second":63326,"arrival":true,"runway":"28R","carrier":"DAL","type":"B763","flight":"DAL679","remote":"JFK","category":"J"},
+    {"operation":46157735,"second":63349,"arrival":false,"runway":"01R","carrier":"UAL","type":"A320","flight":"UAL419","remote":"ACV","category":"J"},
+    {"operation":46157892,"second":63415,"arrival":true,"runway":"28L","carrier":"UAL","type":"A320","flight":"UAL1702","remote":"BZN","category":"J"},
+    {"operation":46157628,"second":63449,"arrival":false,"runway":"28L","carrier":"APZ","type":"B789","flight":"APZ112","remote":"ICN","category":"J"},
+    {"operation":46157896,"second":63498,"arrival":true,"runway":"28R","carrier":"AAL","type":"A321","flight":"AAL2411","remote":"CLT","category":"J"},
+    {"operation":46157786,"second":63543,"arrival":false,"runway":"01R","carrier":"SKW","type":"E75L","flight":"SKW5951","remote":"MSP","category":"R"},
+    {"operation":46157707,"second":63564,"arrival":false,"runway":"01L","carrier":"SKW","type":"CRJ2","flight":"SKW5627","remote":"MRY","category":"R"},
+    {"operation":46157529,"second":63574,"arrival":true,"runway":"28L","carrier":"HVN","type":"A359","flight":"HVN98","remote":"SGN","category":"J"},
+    {"operation":46157762,"second":63630,"arrival":false,"runway":"28R","carrier":"DLH","type":"B748","flight":"DLH455","remote":"FRA","category":"J"},
+    {"operation":46157926,"second":63720,"arrival":true,"runway":"28L","carrier":"UAL","type":"B738","flight":"UAL442","remote":"AUS","category":"J"},
+    {"operation":46157785,"second":63750,"arrival":false,"runway":"01R","carrier":"UAL","type":"B752","flight":"UAL2626","remote":"EWR","category":"J"},
+    {"operation":46157573,"second":63898,"arrival":true,"runway":"28R","carrier":"CMP","type":"B39M","flight":"CMP408","remote":"PTY","category":"J"},
+    {"operation":46157812,"second":63930,"arrival":false,"runway":"28R","carrier":"UAE","type":"A388","flight":"UAE41P","remote":"DXB","category":"J"},
+    {"operation":46157776,"second":64001,"arrival":true,"runway":"28L","carrier":"UAL","type":"B38M","flight":"UAL2019","remote":"LAX","category":"J"},
+    {"operation":46157953,"second":64025,"arrival":true,"runway":"28R","carrier":"AAL","type":"B738","flight":"AAL1253","remote":"ORD","category":"J"},
+    {"operation":46157726,"second":64038,"arrival":false,"runway":"01R","carrier":"SWA","type":"B738","flight":"SWA3551","remote":"DEN","category":"J"},
+    {"operation":46157647,"second":64136,"arrival":true,"runway":"28L","carrier":"UAL","type":"A319","flight":"UAL1066","remote":"BUR","category":"J"},
+    {"operation":46157810,"second":64163,"arrival":false,"runway":"01R","carrier":"DAL","type":"A320","flight":"DAL1088","remote":"SLC","category":"J"},
+    {"operation":46157895,"second":64168,"arrival":true,"runway":"28R","carrier":"UAL","type":"B39M","flight":"UAL1957","remote":"TPA","category":"J"},
+    {"operation":46157766,"second":64185,"arrival":false,"runway":"01L","carrier":"ASA","type":"B738","flight":"ASA1407","remote":"LAX","category":"J"},
+    {"operation":46157898,"second":64250,"arrival":true,"runway":"28L","carrier":"ASA","type":"B738","flight":"ASA1385","remote":"SEA","category":"J"},
+    {"operation":46158109,"second":64300,"arrival":true,"runway":"28R","carrier":"DAL","type":"B739","flight":"DAL442","remote":"DTW","category":"J"},
+    {"operation":46157801,"second":64440,"arrival":true,"runway":"28R","carrier":"UAL","type":"B739","flight":"UAL2421","remote":"MSY","category":"J"},
+    {"operation":46157842,"second":64440,"arrival":false,"runway":"28L","carrier":"UAL","type":"B772","flight":"UAL948","remote":"LHR","category":"J"},
+    {"operation":46157803,"second":64512,"arrival":false,"runway":"01L","carrier":"ASA","type":"B38M","flight":"ASA1326","remote":"SAN","category":"J"},
+    {"operation":46157951,"second":64573,"arrival":true,"runway":"28R","carrier":"AAL","type":"A321","flight":"AAL2810","remote":"DFW","category":"J"},
+    {"operation":46157809,"second":64666,"arrival":false,"runway":"01L","carrier":"UAL","type":"B738","flight":"UAL2282","remote":"LAX","category":"J"},
+    {"operation":46157928,"second":64693,"arrival":true,"runway":"28R","carrier":"UAL","type":"B739","flight":"UAL1334","remote":"ORD","category":"J"},
+    {"operation":46157889,"second":64743,"arrival":false,"runway":"28L","carrier":"EIN","type":"A333","flight":"EIN960","remote":"DUB","category":"J"},
+    {"operation":46158384,"second":64770,"arrival":true,"runway":"28R","carrier":"FFT","type":"A20N","flight":"FFT4157","remote":"LAS","category":"J"}
+  ]
+}
