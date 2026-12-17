@@ -6,20 +6,25 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
-    "test": "npm run build && node --test tests/*.test.mjs",
-    "test:access": "node --test tests/cloudflare.test.mjs",
+    "test": "npm run typecheck && npm run build && node --test \"src/**/__tests__/*.test.ts\"",
+    "test:access": "node --test src/server/__tests__/cloudflare.test.ts",
     "build:cloudflare": "cf build",
     "deploy:cloudflare": "cf deploy --prebuilt",
-    "test:e2e": "node tests/e2e.mjs",
-    "test:e2e:radio": "node tests/e2e.mjs --live-radio"
+    "test:e2e": "node e2e/short-final.ts",
+    "test:e2e:radio": "node e2e/short-final.ts --live-radio",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "jose": "6.3.1"
+    "jose": "6.3.1",
+    "three": "0.181.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.1.0",
+    "@types/node": "24.19.5",
+    "@types/three": "0.181.0",
     "cf": "1.1.0",
     "playwright": "1.66.0",
+    "typescript": "5.9.3",
     "vite": "8.4.4"
   }
 }

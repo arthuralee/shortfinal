@@ -1,0 +1,120 @@
+export type Point = [x: number, z: number];
+export type TrafficSeed = [id: string, runway: string, due: number];
+
+export interface Performance {
+  brake: number;
+  taxi: number;
+  approach?: number;
+  rotation?: number;
+  takeoffAccel?: number;
+  climb?: number;
+  exitSpeed?: number;
+  parking?: number;
+}
+
+export interface Motion {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  spd: number;
+  groundSpeed: number;
+  route: Point[];
+  perf: Performance;
+  alignRunway?: boolean;
+  joinSpeed?: number;
+  transferGroundSpeed?: boolean;
+  stopMotion?: boolean;
+  rejoin?: { t: number; x: number; y: number };
+}
+
+export interface FlightStrip {
+  id: string;
+  phase?: string;
+  kind?: 'landing' | 'departure';
+  arrival?: boolean;
+  clear?: string | null;
+  groundHandoff?: boolean;
+  follow?: string | null;
+  rwy?: string;
+  from?: string;
+  to?: string;
+  type?: string;
+  strip?: string;
+  due?: number;
+  scheduledLocal?: string;
+  scheduledOrder?: number;
+}
+
+export interface Aircraft extends FlightStrip, Pick<Motion, 'x' | 'y' | 'z' | 'heading' | 'spd' | 'groundSpeed'> {
+  phase: string;
+  color: string;
+  route?: Point[];
+  perf?: Performance;
+  motion?: Motion;
+  airframe?: string;
+  lineupBehind?: string | null;
+  afterVacate?: string;
+  skipped?: string[] | boolean;
+  checked?: boolean;
+  goal?: string;
+  previous?: string;
+  crossedRunway?: string;
+  crossingRunway?: string;
+  missedApproach?: boolean;
+  surfacePlan?: SurfaceAction[];
+  surfacePlanAcknowledged?: boolean;
+}
+
+export interface ShiftEvent {
+  kind: string;
+  text: string;
+  t?: number;
+  id?: string;
+  radio?: string;
+  rwy?: string;
+  cause?: string;
+}
+
+export interface Shift {
+  mode: string;
+  airport?: 'SFO';
+  t: number;
+  planes: Record<string, Aircraft>;
+  events: ShiftEvent[];
+  moved: number;
+  score: number;
+  conflicts: number;
+  activeConflict: boolean;
+  finished: boolean;
+  seed?: { arrival: Partial<Performance>; nextAt: number; vehicle?: boolean; second?: boolean };
+  spawned?: boolean;
+  practice?: boolean;
+  shiftDuration?: number;
+  scheduleDate?: string;
+  clockStart?: number;
+  total?: number;
+  schedule?: FlightStrip[];
+  queue?: TrafficSeed[];
+  collision?: { rwy: string; airplanes: string[] };
+}
+
+export interface SurfaceAction {
+  action: string;
+  runway?: string;
+  exit?: string;
+}
+
+export interface ParsedClearance {
+  id?: string;
+  action?: string;
+  actions?: SurfaceAction[];
+  destination?: string;
+  then?: string;
+  error?: string;
+}
+
+export interface CommandResult {
+  text?: string;
+  error?: string;
+}

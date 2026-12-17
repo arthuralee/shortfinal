@@ -6,7 +6,7 @@ const audience = process.env.CF_ACCESS_AUD;
 export default defineConfig({
   worker: {
     name: 'shortfinal',
-    entrypoint: './worker/cloudflare.mjs',
+    entrypoint: './src/server/cloudflare.ts',
     compatibilityDate: '2026-12-16',
     workersDev: true,
     previewUrls: false,

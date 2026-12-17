@@ -1,7 +1,8 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { clientConfig } from '../vite.client.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root, 'dist');
@@ -43,33 +44,45 @@ async function collectAssets(directory, prefix = '') {
 }
 
 const assetModule = 'virtual:short-final-assets';
-await build({
-  root,
-  configFile: false,
-  publicDir: false,
-  plugins: [{
-    name: 'short-final-embedded-assets',
-    resolveId(id) {
-      if (id === assetModule) return '\0' + id;
+const clientDir = await mkdtemp(join(root, 'node_modules/.shortfinal-client-'));
+try {
+  await build({
+    ...clientConfig,
+    root,
+    configFile: false,
+    build: { ...clientConfig.build, outDir: clientDir, reportCompressedSize: false },
+  });
+
+  await build({
+    root,
+    configFile: false,
+    publicDir: false,
+    plugins: [{
+      name: 'short-final-embedded-assets',
+      resolveId(id) {
+        if (id === assetModule) return '\0' + id;
+      },
+      async load(id) {
+        if (id !== '\0' + assetModule) return;
+        const assets = await collectAssets(clientDir);
+        return 'export default ' + JSON.stringify(assets);
+      },
+    }],
+    build: {
+      outDir: dist,
+      target: 'es2022',
+      minify: false,
+      reportCompressedSize: false,
+      lib: {
+        entry: join(root, 'src/server/sites.ts'),
+        formats: ['es'],
+        fileName: () => 'server/index.js',
+      },
     },
-    async load(id) {
-      if (id !== '\0' + assetModule) return;
-      const assets = await collectAssets(join(root, 'public-assets'));
-      return 'export default ' + JSON.stringify(assets);
-    },
-  }],
-  build: {
-    outDir: dist,
-    target: 'es2022',
-    minify: false,
-    reportCompressedSize: false,
-    lib: {
-      entry: join(root, 'worker/sites.mjs'),
-      formats: ['es'],
-      fileName: () => 'server/index.js',
-    },
-  },
-});
+  });
+} finally {
+  await rm(clientDir, { recursive: true, force: true });
+}
 
 try {
   const manifest = await readFile(join(root, '.openai/hosting.json'));

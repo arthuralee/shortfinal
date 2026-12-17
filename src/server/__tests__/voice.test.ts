@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {authorizeCue,wav,voiceAPI} from '../voice.ts';
+const origin='https://test.shortfinal.example';
+const owner={'oai-authenticated-user-id':'demo-private-user'};
+const req=(path,opts={})=>new Request(origin+path,{method:opts.body?'POST':'GET',headers:{...owner,...opts.headers},body:opts.body});
+const line='Runway two seven cleared to land JetBlue two seventeen.';
+const landCue={radio:'land',id:'JETBLUE 217'},takeoffCue={radio:'takeoff',id:'UNITED 2083'},goCue={radio:'goAround',id:'JETBLUE 217',cause:'ordered'};
+assert.equal(authorizeCue(landCue).voice,'cedar');
+assert.equal(authorizeCue(landCue).text,line);
+assert.equal(authorizeCue({radio:'visual',id:'JETBLUE 217'}).style,'checkIn');
+assert.equal(authorizeCue({radio:'confirmLand',id:'JETBLUE 217'}).style,'clarification');
+assert.equal(authorizeCue(goCue).style,'goAround');
+for(const bad of [{text:line,voiceIndex:1},{...landCue,text:'made up'},{...landCue,runway:'99'},
+ {radio:'toString',id:'JETBLUE 217'},{radio:'land',id:'AIRPORT 4'},{radio:'unreviewed',id:'JETBLUE 217'},
+ {radio:'land',id:'JETBLUE 991'}])assert.equal(authorizeCue(bad),null);
+assert.equal(new DataView(wav([Uint8Array.of(1,2)],2).buffer).getUint32(24,true),24000);
+assert.equal((await voiceAPI(new Request(origin+'/api/radio/status'),{})).status,401);
+assert.equal((await (await voiceAPI(req('/api/radio/status'),{})).json()).enabled,false);
+const fake={OPENAI_API_KEY:'not-a-real-key'};
+assert.equal((await (await voiceAPI(req('/api/radio/status'),fake)).json()).enabled,true);
+const original=globalThis.fetch;
+try{
+ const audioData=new Uint8Array(24);audioData.set([26,69,223,163]);
+ const recovery=(body=audioData,from=origin)=>voiceAPI(req('/api/radio/transcribe',{body,headers:{origin:from,'content-type':'audio/webm','x-radio-retry':'empty_buffer'}}),fake);
+ assert.equal((await recovery(audioData,'https://foreign.example')).status,403);
+ assert.equal((await recovery(new Uint8Array(770000))).status,413);
+ assert.equal((await recovery(new Uint8Array(24))).status,400);
+ globalThis.fetch=async(url,init)=>{
+  assert.equal(url,'https://api.openai.com/v1/audio/transcriptions');
+  assert.equal(init.body.get('model'),'gpt-4o-transcribe');
+  assert.equal(init.body.get('language'),'en');
+  assert.match(init.body.get('prompt'),/JetBlue/);
+  assert(!/\b217\b|\b2083\b|\b27\b/.test(init.body.get('prompt')));
+  assert.deepEqual(new Uint8Array(await init.body.get('file').arrayBuffer()),audioData);
+  return Response.json({text:'JetBlue 217, continue approach.'});
+ };
+ assert.deepEqual(await (await recovery()).json(),{text:'JetBlue 217, continue approach.'});
+ // The hosting worker must forward a delta without waiting on the upstream final.
+ const wire=new TextEncoder();
+ let upstream;
+ globalThis.fetch=async(url,init)=>{
+  assert.equal(url,'https://api.openai.com/v1/audio/transcriptions');
+  assert.equal(init.body.get('stream'),'true');
+  return new Response(new ReadableStream({start(c){upstream=c;}}),{headers:{'content-type':'text/event-stream'}});
+ };
+ const rt=await voiceAPI(req('/api/radio/transcribe',{body:audioData,headers:{origin,'content-type':'audio/webm',accept:'text/event-stream, application/json'}}),fake);
+ const reader=rt.body.getReader(),delta='data: {"type":"transcript.text.delta","delta":"JetBlue"}\n\n';
+ upstream.enqueue(wire.encode(delta));
+ assert.equal(new TextDecoder().decode((await reader.read()).value),delta);
+ await reader.cancel();
+ const speakTest=(spoken,expected=line,which='cedar',direction=/Matter-of-fact/)=>async (url,init)=>{
+   assert.equal(url,'https://api.openai.com/v1/chat/completions');
+   const q=JSON.parse(init.body);
+   assert.equal(q.model,'gpt-audio-1.5');
+   assert.equal(q.store,false);
+   assert.deepEqual(q.audio,{voice:which,format:'wav'});
+   assert.equal(q.messages[1].content,expected);
+   assert.match(q.messages[0].content,direction);
+   assert.match(q.messages[0].content,/narrow range/);
+   assert.match(q.messages[0].content,/No deliberate pause before or after the callsign/);
+   const b=wav([Uint8Array.of(1,2)],2),dv=new DataView(b.buffer);
+   dv.setUint32(4,0xffffffff,true);dv.setUint32(40,0xffffffff,true);
+   return Response.json({choices:[{finish_reason:'stop',message:{audio:{transcript:spoken,data:Buffer.from(b).toString('base64')}}}]});
+ };
+ const rb=(cue=landCue)=>voiceAPI(req('/api/radio/readback',{body:JSON.stringify(cue),headers:{origin,'content-type':'application/json'}}),fake);
+ globalThis.fetch=speakTest(line.replace('JetBlue','Jet Blue'));
+ const hit=await rb();assert.equal(hit.status,200);assert.equal(hit.headers.get('content-type'),'audio/wav');const audio=await hit.arrayBuffer();assert.equal(audio.byteLength,46);assert.equal(new DataView(audio).getUint32(40,true),2);
+ const takeoff=authorizeCue(takeoffCue).text;
+ globalThis.fetch=speakTest('Two seven cleared for takeoff, United 2083.',takeoff,'marin');
+ assert.equal((await rb(takeoffCue)).status,200);
+ globalThis.fetch=speakTest('Two seven cleared for takeoff, United 2084.',takeoff,'marin');
+ assert.equal((await (await rb(takeoffCue)).json()).code,'provider_readback_mismatch');
+ globalThis.fetch=speakTest('JetBlue 217, going around.',authorizeCue(goCue).text,'cedar',/Prompt and level/);
+ assert.equal((await rb(goCue)).status,200);
+ const crossCue={radio:'cross',id:'AIRPORT 4'};
+ globalThis.fetch=speakTest('Crossing 27, Airport 4.',authorizeCue(crossCue).text,'echo');
+ assert.equal((await rb(crossCue)).status,200);
+ globalThis.fetch=speakTest('Crossing 28, Airport 4.',authorizeCue(crossCue).text,'echo');
+ assert.equal((await (await rb(crossCue)).json()).code,'provider_readback_mismatch');
+ assert.equal((await (await rb({text:line,voiceIndex:1})).json()).code,'refresh_tower');
+ assert.equal((await rb({...goCue,text:'because of your clearance'})).status,422);
+ const tower={station:'tower',id:'SINGAPORE 32',action:'land',rwy:'28R'};
+ assert.equal(authorizeCue(tower).text,'Singapore thirty two, runway two eight right, cleared to land.');
+ globalThis.fetch=speakTest('Singapore 32, runway 28R, cleared to land.',authorizeCue(tower).text,'alloy',/tower controller/);
+ assert.equal((await rb(tower)).status,200);
+ for(const bad of [{...tower,text:'improvise'},{...tower,voice:'any'},{...tower,id:'SINGAPORE 999'},
+  {...tower,rwy:'28X'},{...tower,action:'toString'},{...tower,lead:'JETBLUE 217'}])assert.equal((await rb(bad)).status,422);
+ const norcal={station:'tower',id:'UNITED 234',action:'handoff',rwy:'28L'};
+ const norcalLine=authorizeCue(norcal).text;
+ assert.match(norcalLine,/contact NorCal Departure/);
+ globalThis.fetch=speakTest('United 234, contact Nor Cal Departure.',norcalLine,'alloy',/tower controller/);
+ assert.equal((await rb(norcal)).status,200);
+ const brook={station:'tower',id:'JETBLUE 217',action:'land'};
+ globalThis.fetch=speakTest('JetBlue 217, wind 260 at 8, runway 27, cleared to land.',authorizeCue(brook).text,'alloy',/controller/);
+ assert.equal((await rb(brook)).status,200);
+ globalThis.fetch=speakTest('JetBlue 217, wind 260 at 8, runway 28, cleared to land.',authorizeCue(brook).text,'alloy',/controller/);
+ assert.equal((await (await rb(brook)).json()).code,'provider_readback_mismatch');
+
+ globalThis.fetch=speakTest('Cleared for takeoff.');
+ assert.equal((await (await rb()).json()).code,'provider_readback_mismatch');
+ globalThis.fetch=async()=>Response.json({error:{code:'invalid_api_key'}},{status:401});
+ assert.equal((await (await rb()).json()).code,'provider_key_rejected');
+ let seenProbe=0;
+ globalThis.fetch=async(url,init)=>{
+  if(url.endsWith('/models')){
+   seenProbe++;assert.equal(init.headers,undefined);assert.equal(init.body,undefined);
+   return new Response(null,{status:401});
+  }
+  throw new TypeError('fetch failed');
+ };
+ assert.equal((await (await rb()).json()).code,'provider_post_failed');
+ assert.equal(seenProbe,1);
+ globalThis.fetch=async()=>{throw new TypeError('fetch failed');};
+ assert.equal((await (await rb()).json()).code,'provider_host_unreachable');
+ globalThis.fetch=async()=>new Response(null,{status:302,headers:{location:'https://foreign.example'}});
+ assert.equal((await (await rb()).json()).code,'provider_unexpected_redirect');
+ const badKey=await voiceAPI(req('/api/radio/readback',{body:JSON.stringify({text:line,voiceIndex:1}),headers:{origin,'content-type':'application/json'}}),{OPENAI_API_KEY:'OPENAI_API_KEY=bad-value'});
+ assert.equal((await badKey.json()).code,'provider_key_format');
+ globalThis.fetch=async()=>{throw new TypeError('Network blocked by policy');};
+ assert.equal((await (await rb()).json()).code,'provider_egress_blocked');
+}finally{globalThis.fetch=original;}
+const source=await fs.readFile('dist/server/index.js');
+const {default:app}=await import('data:text/javascript;base64,'+source.toString('base64'));
+for (const path of ['/', '/radio-check.html']) {
+ const page = await app.fetch(req(path), {});
+ assert.equal(page.status, 200, path);
+ const html = await page.text();
+ const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)];
+ assert.ok(scripts.length, path + ' must load a built entry');
+ for (const [, script] of scripts) {
+  const response = await app.fetch(req(script), {});
+  assert.equal(response.status, 200, script);
+  assert.match(response.headers.get('Content-Type'), /javascript/);
+ }
+ for (const [, stylesheet] of html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)) {
+  const response = await app.fetch(req(stylesheet), {});
+  assert.equal(response.status, 200, stylesheet);
+  assert.match(response.headers.get('Content-Type'), /text\/css/);
+ }
+}
+try{
+ globalThis.fetch=async (url,init)=>{
+  assert.equal(url,'https://api.openai.com/v1/chat/completions');
+  const q=JSON.parse(init.body);
+  assert.equal(q.messages[1].content,line);
+  const audio=wav([Uint8Array.of(1,2)],2);
+  return Response.json({choices:[{finish_reason:'stop',message:{audio:{transcript:'Runway 27, cleared to land, JBU217.',data:Buffer.from(audio).toString('base64')}}}]});
+ };
+ const result=await app.fetch(req('/api/radio/readback',{body:JSON.stringify(landCue),headers:{origin,'content-type':'application/json'}}),fake);
+ assert.equal(result.status,200);
+ assert.equal(result.headers.get('content-type'),'audio/wav');
+ const tower={station:'tower',id:'UNITED 234',action:'lineup',rwy:'28L'};
+ globalThis.fetch=async (url,init)=>{
+  const q=JSON.parse(init.body);
+  assert.equal(q.audio.voice,'alloy');
+  assert.equal(q.messages[1].content,'United two thirty four, runway two eight left, line up and wait.');
+  const audio=wav([Uint8Array.of(1,2)],2);
+  return Response.json({choices:[{finish_reason:'stop',message:{audio:{transcript:q.messages[1].content,data:Buffer.from(audio).toString('base64')}}}]});
+ };
+ assert.equal((await app.fetch(req('/api/radio/readback',{body:JSON.stringify(tower),headers:{origin,'content-type':'application/json'}}),fake)).status,200);
+
+}finally{globalThis.fetch=original;}
+console.log('PASS: private radio access, bounded OpenAI mic uploads, exact neural readbacks, packaged game routes.');

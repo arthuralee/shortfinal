@@ -1,0 +1,23 @@
+import type {FlightStrip, Shift} from './types.ts';
+
+export type StripGroup = 'arrival' | 'departure' | 'vehicle';
+export const hasFlightStrip=(p: FlightStrip)=>!!p&&p.phase!=='departed'&&!p.groundHandoff;
+
+export function flightBoard(s: Shift){
+ const rows=s.schedule?.length?s.schedule.map(seed=>s.planes[seed.id]||seed):Object.values(s.planes);
+ const out: Record<StripGroup, FlightStrip[]>={arrival:[],departure:[],vehicle:[]};
+ for(const p of rows){
+  if(!hasFlightStrip(p))continue;
+  const group=p.id.startsWith('AIRPORT ')?'vehicle':(p.arrival??p.kind==='landing')?'arrival':'departure';
+  out[group].push(p);
+ }
+ for(const [name,group] of Object.entries(out)){
+  group.sort((a,b)=>s.practice?(a.scheduledOrder??0)-(b.scheduledOrder??0):
+    (a.scheduledLocal??'').localeCompare(b.scheduledLocal??'')||(a.due??0)-(b.due??0));
+  if(s.practice){
+   let upcoming=0;
+   out[name]=group.filter(p=>s.planes[p.id]||++upcoming<=3);
+  }
+ }
+ return out;
+}

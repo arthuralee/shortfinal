@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image
 
-folder = Path(__file__).resolve().parents[1] / 'public-assets' / 'terrain'
+folder = Path(__file__).resolve().parents[1] / 'public' / 'terrain'
 # Coordinate rect and resolution match SFO_ROOF below (world x east, z south).
 size = (1280, 1280)
 extent = (-1940, -660, -350, 930)

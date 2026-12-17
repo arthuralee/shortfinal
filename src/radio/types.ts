@@ -1,0 +1,18 @@
+export interface RadioCue {
+  id: string;
+  station?: string;
+  radio?: string;
+  action?: string;
+  rwy?: string;
+  cause?: string;
+  lead?: string;
+  taxiTo?: string;
+}
+
+export interface ReadbackTiming {
+  totalMs: number;
+  captureMs: number;
+  transcribeMs: number;
+  firstTextMs: number | null;
+  postFinalMs: number;
+}

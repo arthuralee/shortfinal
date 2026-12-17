@@ -6,9 +6,9 @@ from scipy.ndimage import gaussian_filter
 from scipy.signal import fftconvolve
 from PIL import Image, ImageDraw
 p=pathlib.Path(__file__).resolve().parent.parent
-out=p/'public-assets'/'terrain'
+out=p/'public'/'terrain'
 qa=p/'raw'/'detail';qa.mkdir(parents=True,exist_ok=True)
-records=json.loads((out/'sfo-detail.mjs').read_text().split('SFO_DETAIL=')[1].rstrip(';\n'))
+records=json.loads((p/'src/render/terrain/sfo-detail.ts').read_text().split('SFO_DETAIL=')[1].rstrip(';\n'))
 def crop_world(im,bounds,crop,sz):
  x0,z0,x1,z1=bounds;ax,az,bx,bz=crop
  cut=((ax-x0)/(x1-x0)*im.width,(az-z0)/(z1-z0)*im.height,(bx-x0)/(x1-x0)*im.width,(bz-z0)/(z1-z0)*im.height)

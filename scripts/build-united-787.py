@@ -269,5 +269,5 @@ for parent in (None,gear):
         bpy.context.object.name=names[0]+' geometry'
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
 if len(args)>1 and args[1]=='--blend':bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('united-b787-editable.blend'))
-out=os.path.abspath(args[0] if args else 'public-assets/models/united-b787.glb')
+out=os.path.abspath(args[0] if args else 'public/models/united-b787.glb')
 bpy.ops.export_scene.gltf(filepath=out,export_format='GLB',export_animations=False)

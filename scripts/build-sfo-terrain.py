@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 from osgeo import gdal
 root=pathlib.Path(__file__).resolve().parent.parent
 raw=root/'raw'; raw.mkdir(exist_ok=True)
-out=root/'public-assets'/'terrain'; out.mkdir(parents=True,exist_ok=True)
+out=root/'public'/'terrain'; out.mkdir(parents=True,exist_ok=True)
 offline='--offline' in sys.argv
 lat=37+37.115/60; lon=-(122+22.375/60); r=6378137
 lon_scale=math.cos(math.radians(lat))*r*math.pi/180
@@ -68,7 +68,7 @@ alpha=np.clip((threshold[:,None]-x[None,:])/400,0,1); alpha=alpha**2*(3-2*alpha)
 sample=np.maximum(0,sample-3)*alpha
 payload=np.round(sample*10).astype('<u2').tobytes()
 info=dict(xMin=-3700,xMax=2300,zMin=-2400,zMax=1800,columns=len(x),rows=len(z),scale=.1,peakMeters=float(np.max(sample)),encoding='uint16le-base64')
-(out/'sfo-terrain.mjs').write_text('// Generated with scripts/build-sfo-terrain.py; see SFO-TERRAIN.md.\n'+
+(root/'src/render/terrain/sfo-terrain.ts').write_text('// Generated with scripts/build-sfo-terrain.py; see SFO-TERRAIN.md.\n'+
  'export const SFO_ORTHO='+json.dumps(metadata,indent=2)+';\n'+
  'export const SFO_DEM='+json.dumps(info,indent=2)+';\n'+
  'const heights="'+base64.b64encode(payload).decode()+'";\n'+

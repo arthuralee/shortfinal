@@ -19,6 +19,16 @@ node --env-file=.env.local scripts/dev.mjs
 
 The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. The local server sends each completed recording to OpenAI for transcription. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
 
+## Project layout
+
+- `src/main.ts` starts the browser game. `src/ui/` handles DOM controls and shift setup.
+- `src/game/` contains the simulation, aircraft motion, and clearance rules.
+- `src/render/` contains Canvas and Three.js views and terrain data.
+- `src/radio/` contains the phrase catalog, recording, and playback.
+- `src/server/` contains the radio API and the Sites and Cloudflare Worker entry points.
+- Each area keeps its tests under `__tests__/`. Browser tests live in `e2e/`.
+- `public/` contains models, textures, recordings, and credits served at stable URLs. Vite builds `index.html` and `radio-check.html` from the same frontend configuration for both hosts.
+
 ## Testing
 
 ```sh
@@ -32,13 +42,13 @@ clearances, SFO WebGL, and the aircraft inspector. To use an installed Chromium,
 set `CHROMIUM_PATH` to its executable. The [testing skill](.agents/skills/shortfinal-testing/SKILL.md)
 covers live radio verification and the checks required before pushing.
 
-`npm run build` bundles the Sites Worker from `worker/sites.mjs` into
+`npm run build` bundles the Sites Worker from `src/server/sites.ts` into
 `dist/server/index.js`. The local dev server serves that artifact. Cloudflare
-uses `worker/cloudflare.mjs` and its own static asset binding.
+uses `src/server/cloudflare.ts` and its own static asset binding.
 
 ## Credits and limits
 
-This is an unaffiliated simulation, not a training aid or navigation reference. Airline marks are used to identify simulated aircraft. Third-party assets have their own terms; see [model credits](MODEL-CREDITS.md), the [graphics credits](public-assets/graphics-credits.html), and the [Three.js license](public-assets/vendor/three-LICENSE.txt).
+This is an unaffiliated simulation, not a training aid or navigation reference. Airline marks are used to identify simulated aircraft. Third-party assets have their own terms; see [model credits](MODEL-CREDITS.md), the [graphics credits](public/graphics-credits.html), and the [Three.js license](public/vendor/three-LICENSE.txt).
 
 ## Cloudflare Worker hosting
 
