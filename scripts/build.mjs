@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
@@ -33,6 +33,10 @@ async function collectAssets(directory, prefix = '') {
       continue;
     }
     if (!entry.isFile()) continue;
+    // Fleet binaries travel as static assets. Never base64 encode them into the Worker.
+    if (url.startsWith('/models/sfo-') && url.endsWith('.glb')) {
+      continue;
+    }
     const extension = extname(entry.name);
     if (binaryTypes[extension]) {
       assets[url] = { type: binaryTypes[extension], base64: await readFile(path, 'base64') };
@@ -80,6 +84,12 @@ try {
       },
     },
   });
+  const output = join(dist,'client/models');
+  await mkdir(output,{recursive:true});
+  const models = join(clientDir,'models');
+  for (const file of await readdir(models)) {
+    if (file.startsWith('sfo-') && file.endsWith('.glb')) await copyFile(join(models,file),join(output,file));
+  }
 } finally {
   await rm(clientDir, { recursive: true, force: true });
 }

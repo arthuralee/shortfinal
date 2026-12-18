@@ -1,4 +1,10 @@
 // The aircraft ID is stable within a shift; spoken numbers are a presentation choice.
+const operators:Record<string,string>={
+ UAL:'United',ACA:'Air Canada',SAS:'Scandinavian',SKW:'SkyWest',SWA:'Southwest',ASA:'Alaska',
+ CFG:'Condor',AAL:'American',DAL:'Delta',FLE:'Flair',APZ:'Air Premia',HVN:'Vietnam Airlines',
+ DLH:'Lufthansa',CMP:'Copa',UAE:'Emirates',EIN:'Shamrock',FFT:'Frontier'
+};
+const phonetic={J:'Juliett',P:'Papa'};
 const RADIO_DIGITS=['zero','one','two','three','four','five','six','seven','eight','nine'];
 const RADIO_TEENS=['ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
 const RADIO_TENS=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
@@ -10,26 +16,32 @@ const radioPair=s=>{
  return RADIO_TENS[Math.floor(n/10)]+(n%10?' '+RADIO_DIGITS[n%10]:'');
 };
 export function sayCall(id){
- const [carrier,n]=id.split(' ');
+ const [carrier,number]=id.split(' ');
+ const suffix=phonetic[number.at(-1)];
+ const n=suffix?number.slice(0,-1):number;
  const name=carrier==='JETBLUE'?'JetBlue':carrier[0]+carrier.slice(1).toLowerCase();
  const spoken=n.length<=2?radioPair(n):n.length<=4?radioPair(n.slice(0,-2))+' '+radioPair(n.slice(-2)):radioDigitWords(n);
- return name+' '+spoken;
+ return (operators[carrier]||name)+' '+spoken+(suffix?' '+suffix:'');
 }
 export function radioCallPattern(id){
- const [name,n]=id.toLowerCase().split(' ');
+ const [name,number]=id.toLowerCase().split(' ');
+ const operator=operators[name.toUpperCase()];
+ const letter=number.at(-1),suffixWord=phonetic[letter.toUpperCase()];
+ const n=suffixWord?number.slice(0,-1):number;
  // Only try grouped aliases immediately following the matching airline.
- const grouped=sayCall(id).split(' ').slice(1).join(' ');
+ const grouped=sayCall(id.split(' ')[0]+' '+n).split(' ').slice(operator?.split(' ').length||1).join(' ');
  const digitWord=d=>({0:'(?:zero|oh|o)',1:'(?:one|won|wun)',2:'(?:two|too|to)',3:'(?:three|tree)',4:'(?:four|for)',5:'(?:five|fife)',8:'(?:eight|ate)',9:'(?:nine|niner)'})[d]||RADIO_DIGITS[d];
  const units=[...n].map(d=>'(?:'+d+'|'+digitWord(d)+')').join(' +');
  // ASR may mix grouped digits with words, e.g. "20 eighty three",
  // "two 17", or "2 one seven"; expand only the exact matching flight.
  const groups=n.length>2?[n.slice(0,-2),n.slice(-2)].map(g=>'(?:'+g+'|'+radioPair(g)+(g.length===1?'|'+digitWord(g):'')+')').join(' +'):'';
  const carriers={united:'(?:united|ual)',jetblue:'(?:jet *blue|jbu)',delta:'(?:delta|dal)',american:'(?:american|aal)',singapore:'(?:singapore(?: +airlines)?|sia)',airport:'(?:airport|ops)'};
- const carrier=carriers[name]||name;
+ const carrier=operator?'(?:'+name+'|'+operator.replace(' ',' *')+')':carriers[name]||name;
  const separator='(?: +|(?=\\d))';
+ const tail=suffixWord?' *(?:'+letter+'|'+suffixWord+(letter==='j'?'|juliet':'')+')':'(?! +(?:j|juliett?|p|papa)\\b)';
  const suffix='(?! +(?:[0-9]+|zero|oh|one|two|three|four|five|six|seven|eight|nine|niner)\\b)';
  const aliases=[...(groups?[groups]:[]),units,grouped,n];
- return new RegExp('\\b'+carrier+'(?: +flight)?'+separator+'(?:'+[...new Set(aliases)].join('|')+')\\b'+suffix,'gi');
+ return new RegExp('\\b'+carrier+'(?: +flight)?'+separator+'(?:'+[...new Set(aliases)].join('|')+')'+tail+'\\b'+suffix,'gi');
 }
 const RADIO_DELIVERY={
  checkIn:'Flat, compact check-in. Keep the identification and position together without a pause.',

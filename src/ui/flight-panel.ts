@@ -4,7 +4,6 @@ interface StripOptions {
   active: boolean;
   selected: string | null;
   kind: StripGroup;
-  practice?: boolean;
   onSelect(id: string): void;
 }
 
@@ -25,7 +24,6 @@ import { append } from './dom.ts';
 import { flightBoard, type StripGroup } from '../game/flight-board.ts';
 import { available, followChoices, labels, OPS } from '../game/sim.ts';
 import { sfoAvailable } from '../game/sfo.ts';
-import { sfoClockLabel } from '../game/sfo-roster.ts';
 
 const airlines = {
   UNITED: ['UAL', 'B738', 'DEPARTURE'],
@@ -42,7 +40,7 @@ export function aircraftDescription(aircraft: FlightStrip) {
 }
 
 const phases = {
-  lineupwait: ['LINE-UP CLEARED', 'LUW'], holding: ['HOLD SHORT', 'HOLD'],
+  taxiIn: ['TAXI TO HOLD', 'TAXI'], lineupwait: ['LINE-UP CLEARED', 'LUW'], holding: ['HOLD SHORT', 'HOLD'],
   holdingCross: ['HOLD SHORT · 28L', 'HOLD'], lined: ['LINE UP', 'LUW'],
   final: ['ON FINAL', 'FIN'], gate: ['AT GATE', 'GATE'], turning: ['ENTERING RWY', 'ENTR'],
   rolling: ['ON RUNWAY', 'ROLL'], exiting: ['EXITING RWY', 'EXIT'], airborne: ['AIRBORNE', 'AIR'],
@@ -61,7 +59,7 @@ function stripPhase(aircraft: FlightStrip, active: boolean) {
   return phases[aircraft.phase] || [aircraft.phase, '—'];
 }
 
-function renderStrip(group: HTMLElement, aircraft: FlightStrip, { active, selected, kind, practice, onSelect }: StripOptions) {
+function renderStrip(group: HTMLElement, aircraft: FlightStrip, { active, selected, kind, onSelect }: StripOptions) {
   const strip = append(group, 'button', 'strip');
   strip.type = 'button';
   strip.setAttribute('aria-pressed', String(selected === aircraft.id));
@@ -88,7 +86,7 @@ function renderStrip(group: HTMLElement, aircraft: FlightStrip, { active, select
   if (aircraft.scheduledLocal) {
     const time = append(tripCell, 'time', 'strip-time', aircraft.scheduledLocal);
     time.dateTime = aircraft.scheduledLocal;
-    time.title = practice ? 'Simulated check-in, SFO local time' : 'Scheduled SFO local time';
+    time.title = aircraft.operation ? 'Recorded operation, PDT' : 'Scheduled SFO local time';
   }
   append(strip, 'span', 'strip-cell strip-runway', runway);
   const status = append(strip, 'span', 'strip-cell strip-state', state);
@@ -114,16 +112,14 @@ export function createFlightPanel({ strips, commands, selectedLabel, boardDate, 
 
     const board = flightBoard(shift);
     strips.replaceChildren();
-    boardDate.textContent = shift.practice
-      ? 'PRACTICE · ' + sfoClockLabel(shift.clockStart) + '–' + sfoClockLabel(shift.clockStart + shift.shiftDuration) + ' LOCAL'
-      : shift.scheduleDate ? 'DEC 16 · PST' : '';
+    boardDate.textContent = shift.mode === 'sfoHistorical' ? 'SEP 30 · PDT' : shift.scheduleDate ? 'DEC 16 · PST' : '';
     for (const [kind, title] of ([['arrival', 'Arrivals'], ['departure', 'Departures'], ['vehicle', 'Ground']] as const)) {
       if (kind === 'vehicle' && !board[kind].length) continue;
       const group = append(strips, 'section', 'strip-group');
       group.dataset.kind = kind;
       append(group, 'h3', 'strip-heading', title);
       for (const row of board[kind]) {
-        renderStrip(group, row, { active: Boolean(shift.planes[row.id]), selected, kind, practice: shift.practice, onSelect });
+        renderStrip(group, row, { active: Boolean(shift.planes[row.id]), selected, kind, onSelect });
       }
       if (!board[kind].length) append(group, 'p', 'strip-empty', 'None');
     }
@@ -148,6 +144,6 @@ export function createFlightPanel({ strips, commands, selectedLabel, boardDate, 
       append(commands, 'button', '', 'Inspect 3D').onclick = () => onInspect(aircraft);
     }
     if (aircraft && !actions.length && !leads.length) append(commands, 'span', 'unit', 'No clearance available');
-    trafficCount.textContent = planes.filter(p => !['parked', 'crossed'].includes(p.phase)).length + ' ACTIVE';
+    trafficCount.textContent = planes.filter(p => !['parked', 'crossed', 'departed'].includes(p.phase)).length + ' ACTIVE';
   };
 }

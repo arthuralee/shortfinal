@@ -1,4 +1,5 @@
 export interface RadioCue {
+ scenario?: string;
   id: string;
   station?: string;
   radio?: string;

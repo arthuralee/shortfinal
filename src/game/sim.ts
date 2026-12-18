@@ -1,10 +1,10 @@
 import type {Aircraft, CommandResult, Performance, Shift} from './types.ts';
 // World owns time, scenario seeds, traffic observations, commit and scoring.
-import {ARR,DEP,OPS,AIRCRAFT,scenarios,FINAL_X,GUARD_X,CROSSING,AIRLINE_ARRIVAL,insideRunwayEnvelope} from './airport.ts';
+import {ARR,DEP,OPS,AIRCRAFT,FINAL_X,GUARD_X,CROSSING,AIRLINE_ARRIVAL,insideRunwayEnvelope} from './airport.ts';
 import {pilotMessage,pilotPhrases} from '../radio/pilot-radio.ts';
 import {clearance,plan,observe} from './pilot.ts';
 import {advanceAircraft,resolveMotionTransitions} from './aircraft-dynamics.ts';
-export {ARR,DEP,OPS,AIRCRAFT,airport,scenarios} from './airport.ts';
+export {ARR,DEP,OPS,AIRCRAFT,airport} from './airport.ts';
 export {parse,sayCall} from './phraseology.ts';
 export {available,instruction,labels,options} from './pilot.ts';
 const P=(id: string, x: number, z: number, phase: string, color: string, overrides: Partial<Performance> = {}): Aircraft=>({id,x,z,y:0,heading:Math.PI,phase,color,spd:0,groundSpeed:0,route:[],clear:null,perf:{...AIRCRAFT[id],...overrides}});
@@ -20,7 +20,7 @@ const scenariosSeed={
  late:{arrival:{approach:62,brake:1.45},nextAt:30},
 };
 export function fresh(mode = 'evening'): Shift{
- if(!scenarios[mode])mode='evening';
+ if(!Object.hasOwn(scenariosSeed,mode))mode='evening';
  const seed=scenariosSeed[mode];
  const s: Shift={mode,seed,t:0,planes:{[DEP]:P(DEP,890,69,'holding','#5cb8e0'),[ARR]:arrival(ARR,3740,'#e8a477',seed.arrival),'DELTA 639':P('DELTA 639',-260,310,'gate','#a9b6db')},events:[],score:0,moved:0,conflicts:0,activeConflict:false,spawned:false,finished:false};
  if(seed.second){s.spawned=true;s.planes[AIRLINE_ARRIVAL]=arrival(AIRLINE_ARRIVAL,4700,'#91d6be');}

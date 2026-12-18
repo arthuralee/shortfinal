@@ -114,7 +114,9 @@ export function radar(canvas: HTMLCanvasElement,s: Shift,selected: string | null
  const [g,w,h]=size(canvas);if(!w||!h)return;
  const ink=scopeInk;g.fillStyle=ink.back;g.fillRect(0,0,w,h);
  const sf=s.airport==='SFO';
- const {sx,sz}=radarProjection(w,h,sf?SFO_MAP:BROOKHAVEN_RADAR_BOUNDS,view);
+ // Include both extended 28 centerlines at the 6.5 NM call-in.
+ const bounds=s.mode==='sfoHistorical'?{...SFO_MAP,xMax:12700,zMax:6900}:sf?SFO_MAP:BROOKHAVEN_RADAR_BOUNDS;
+ const {sx,sz}=radarProjection(w,h,bounds,view);
  const compact=w<220||h<105,legend=drawScopeGrid(g,w,h,{sx,sz},compact);
  if(sf)drawSfoRadar({g,sx,sz,w,h,edge:ink.edge,secondary:ink.secondary});else{
   const box=(a,z,c,d,edge)=>poly(g,[[sx(a),sz(z)],[sx(c),sz(z)],[sx(c),sz(d)],[sx(a),sz(d)]],null,edge);

@@ -86,6 +86,19 @@ try{
  assert.equal((await rb(tower)).status,200);
  for(const bad of [{...tower,text:'improvise'},{...tower,voice:'any'},{...tower,id:'SINGAPORE 999'},
   {...tower,rwy:'28X'},{...tower,action:'toString'},{...tower,lead:'JETBLUE 217'}])assert.equal((await rb(bad)).status,422);
+ const departure={station:'tower',scenario:'sfoHistorical',id:'SAS 936',action:'takeoff',rwy:'01R'};
+ const pilot={scenario:'sfoHistorical',id:'UAL 1243',radio:'land',rwy:'28L'};
+ for(const bad of [
+  {...departure,scenario:'sfoPacific'},{...departure,scenario:undefined},{...departure,rwy:'01L'},
+  {...departure,action:'land'},{...departure,id:'SAS 999'},{...pilot,rwy:'28R'},
+  {...pilot,radio:'cross'},{...pilot,scenario:'sfoPacific'},{...tower,rwy:'28L'},
+  {...tower,scenario:'sfoHistorical'},{...tower,action:'takeoff'},
+ ])assert.equal((await rb(bad)).status,422);
+ globalThis.fetch=speakTest('Scandinavian 936, runway 01R, cleared for takeoff.',authorizeCue(departure).text,'alloy',/tower controller/);
+ assert.equal((await rb(departure)).status,200);
+ const readback=authorizeCue(pilot);
+ globalThis.fetch=speakTest('Runway 28L cleared to land United 1243.',readback.text,readback.voice,/./);
+ assert.equal((await rb(pilot)).status,200);
  const norcal={station:'tower',id:'UNITED 234',action:'handoff',rwy:'28L'};
  const norcalLine=authorizeCue(norcal).text;
  assert.match(norcalLine,/contact NorCal Departure/);

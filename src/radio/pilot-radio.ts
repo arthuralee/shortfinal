@@ -1,4 +1,5 @@
 import {radioPerformance,sayCall} from './radio-performance.ts';
+import {BANK_MODE,bankFleet} from '../game/sfo-bank.ts';
 import {sfoFleet} from '../game/sfo-roster.ts';
 
 const files={
@@ -15,16 +16,18 @@ const docket=(id,page)=>'https://data.ntsb.gov/Docket/Document/docBLOB?FileExten
 const brookAir=['UNITED 2083','JETBLUE 217','DELTA 639','AMERICAN 305'];
 const sfoArrivals=Object.keys(sfoFleet).filter(id=>sfoFleet[id].arrival);
 const sfoDepartures=Object.keys(sfoFleet).filter(id=>!sfoFleet[id].arrival);
+const originalAir=[...sfoArrivals,...sfoDepartures];
+for(const [id,f] of Object.entries(bankFleet))(f.arrival?sfoArrivals:sfoDepartures).push(id);
 const sfoAir=[...sfoArrivals,...sfoDepartures],air=[...brookAir,...sfoAir];
 const arrivals=[...new Set(['JETBLUE 217','AMERICAN 305',...sfoArrivals])];
-export const pilotFleet=[...new Set([...brookAir,'AIRPORT 4',...sfoAir])];
+export const pilotFleet=[...new Set([...brookAir,'AIRPORT 4',...originalAir,...Object.keys(bankFleet)])];
 const fleet=pilotFleet;
 const observed=(url,locator,transcription='human')=>Object.freeze({url,locator,transcription});
 const line=(template,source,voices=fleet)=>Object.freeze({template,source,category:'normal',voices:Object.freeze([...voices])});
 const unusual=(base,...causes)=>Object.freeze({...base,category:'unusual',causes:Object.freeze(causes)});
 const anc=docket(40382822,5), den=docket(40466706,16), full=docket(40311942,2), bmi=docket(40221514,2), dvt=docket(40369362,1);
 const kagc='https://huggingface.co/datasets/twangodev/tartanaviation-atc-labels';
-const radioRunways={'28L':'two eight left','28R':'two eight right'};
+const radioRunways={'01L':'zero one left','01R':'zero one right','28L':'two eight left','28R':'two eight right'};
 
 // Transcript templates only. The closed slots are fictional station, runway,
 // crossing point and the active aircraft's identity. Do not compose phrases
@@ -55,16 +58,27 @@ export function pilotMessage(id: string, key?: string, cause?: string, rwy?: str
  if(!entry.voices.includes(id)||
     (entry.category==='unusual'?!entry.causes.includes(cause):cause!==undefined))return null;
  if(sfoAir.includes(id)?!Object.hasOwn(radioRunways,rwy):rwy!==undefined)return null;
- if((key==='crossGround'||(rwy&&key==='cross'))&&rwy!=='28L')return null;
- if(rwy&&((sfoArrivals.includes(id)&&['lineup','takeoff','departure','readyTaxi'].includes(key))||
-         (sfoDepartures.includes(id)&&['land','ground','visual','goAround','confirmLand','sight','readyTaxi'].includes(key))))return null;
+ const arrival=sfoArrivals.includes(id);
+ if(rwy){
+  const assigned=bankFleet[id]?.assigned??(arrival?'28R':'28L');
+  const crossing=['cross','crossGround'].includes(key)||(arrival&&key==='hold');
+  if(crossing?(!arrival||assigned!=='28R'||rwy!=='28L'):assigned!==rwy)return null;
+  if(arrival?['lineup','takeoff','departure','readyTaxi'].includes(key):
+    ['land','ground','visual','goAround','confirmLand','sight','readyTaxi','continue'].includes(key))return null;
+ }
  const text=entry.template(sayCall(id),rwy?radioRunways[rwy]:'two seven');
  return {kind:'request',id,radio:key,text,...(rwy?{rwy}:{}),...(cause===undefined?{}:{cause})};
 }
+export function matchesScenario(id: string, scenario?: string) {
+ if(Object.hasOwn(bankFleet,id))return scenario===BANK_MODE;
+ if(Object.hasOwn(sfoFleet,id))return scenario===undefined||scenario==='sfoPacific';
+ return scenario===undefined;
+}
 export function pilotCue(payload){
  if(!payload||typeof payload!=='object'||Array.isArray(payload)||
-  Object.keys(payload).some(k=>!['id','radio','cause','rwy'].includes(k))||
+  Object.keys(payload).some(k=>!['id','radio','cause','rwy','scenario'].includes(k))||
   typeof payload.radio!=='string'||typeof payload.id!=='string')return null;
+ if(!matchesScenario(payload.id,payload.scenario))return null;
  const event=pilotMessage(payload.id,payload.radio,payload.cause,payload.rwy);
  if(!event)return null;
  const style=({visual:'visual for',hold:'holding short',takeoff:'takeoff',land:'landing',confirmLand:'confirm cleared',

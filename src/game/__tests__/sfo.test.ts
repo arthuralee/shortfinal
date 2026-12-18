@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {sfoFresh,sfoActivate,sfoParse,sfoClearance,sfoCommand,sfoStep,sfoOccupied,SFO_RUNWAYS} from '../sfo.ts';
 import {flightBoard} from '../flight-board.ts';
-import {sfoClockLabel} from '../sfo-roster.ts';
 import {fresh} from '../sim.ts';
 import {authorizeCue} from '../../server/voice.ts';
 const s=sfoFresh('sfoPacific');
@@ -27,13 +26,14 @@ assert.equal(authorizeCue({id:'SINGAPORE 32',radio:'land',rwy:'28R',text:'insert
 assert.equal(authorizeCue({id:'SINGAPORE 32',radio:'takeoff',rwy:'28R'}),null);
 assert.equal(authorizeCue({id:'UNITED 2083',radio:'takeoff',rwy:'28R'}),null);
 assert.ok(authorizeCue({id:'SINGAPORE 32',radio:'land',rwy:'28R'}).voice);
-for(const name of ['sfoPacific','sfoBay']){
+{
+ const name='sfoPacific';
  const game=sfoFresh(name);sfoActivate(game);
  const expected=game.total;
  for(let i=0;i<6200&&!game.finished;i++){
   for(const p of Object.values(game.planes)){
    if(p.phase==='final'&&!p.clear)assert(sfoCommand(game,p.id,'land').text);
-   if(p.phase==='holding'&&(name!=='sfoBay'||p.id!=='JETBLUE 378'||['vacated','taxi','parked'].includes(game.planes['SINGAPORE 34'].phase)))sfoCommand(game,p.id,'takeoff');
+   if(p.phase==='holding')sfoCommand(game,p.id,'takeoff');
    if(p.phase==='vacated'){assert(p.motion.z>=58);assert(sfoCommand(game,p.id,'handoffGround').text);}
    if(p.phase==='airborne')assert(sfoCommand(game,p.id,'handoff').text);
   }
@@ -46,7 +46,7 @@ const notCleared=sfoFresh('sfoPacific');
 for(let i=0;i<1200;i++)sfoStep(notCleared,.05);
 assert.equal(notCleared.planes['SINGAPORE 32'].phase,'goaround');
 assert(notCleared.events.some(e=>e.cause==='no-landing-clearance'));
-console.log('PASS: both SFO scenarios, exact runway parsing, departure hold and readbacks, rollout/ground handoff, all four movements and uncleared go-around.');
+console.log('PASS: Practice, exact runway parsing, departure hold and readbacks, rollout/ground handoff, all four movements and uncleared go-around.');
 
 function simulateSfoCrossing(utterance, then){
  const game=sfoFresh('sfoPacific'),id='SINGAPORE 32';
@@ -144,15 +144,13 @@ for(const line of ['Singapore 32 cross 28L cross 28R','Singapore 32 cross 28L ex
 assert(!arrival.surfacePlan);
 console.log('PASS: composable action lists, modeled hold, alternate phraseology, and transactional rejection of unavailable routes.');
 
-const morn=flightBoard(sfoFresh('sfoPacific')),even=flightBoard(sfoFresh('sfoBay'));
+const morn=flightBoard(sfoFresh('sfoPacific'));
 assert.deepEqual(morn.arrival.map(x=>[x.id,x.scheduledLocal]),[['SINGAPORE 32','07:50'],['UNITED 876','11:15']]);
 assert.deepEqual(morn.departure.map(x=>[x.id,x.scheduledLocal]),[['UNITED 234','10:30'],['JETBLUE 2634','10:30']]);
-assert.deepEqual(even.arrival.map(x=>[x.id,x.scheduledLocal]),[['SINGAPORE 34','18:35'],['DELTA 517','19:01']]);
-assert.deepEqual(even.departure.map(x=>[x.id,x.scheduledLocal]),[['JETBLUE 378','21:00'],['DELTA 635','21:59']]);
 assert(!morn.arrival[1].phase,'scheduled arrivals appear before checking in');
 assert.equal(flightBoard(fresh('sequence')).arrival.length,2);
 assert.equal(flightBoard(fresh('field')).vehicle[0].id,'AIRPORT 4');
-for(const b of [morn,even]){
+for(const b of [morn]){
  const ids=[...b.arrival,...b.departure].map(x=>x.id);
  for(const a of ids)for(const d of ids)if(a!==d&&a.split(' ')[0]===d.split(' ')[0])assert.notEqual(Math.abs(Number(a.split(' ')[1])-Number(d.split(' ')[1])),1);
 }
@@ -265,77 +263,56 @@ assert(!flightBoard(brookBoard).arrival.includes(brookArrival));
 assert(!flightBoard(brookBoard).departure.includes(brookDep));
 console.log('PASS: named NorCal departure handoff executes after takeoff and strips drop at both types of handoff.');
 
-const bayReplay=sfoFresh('sfoBay'),JET='JETBLUE 378',SQ34='SINGAPORE 34',DL517='DELTA 517';
-assert(sfoCommand(bayReplay,SQ34,'land').text);
-while(bayReplay.t<75)sfoStep(bayReplay,.05);
-assert.equal(bayReplay.planes[SQ34].phase,'rolling');
-assert.equal(bayReplay.planes[DL517].phase,'final');
-assert.match(voice('JetBlue three seven eight runway two eight left line up and wait',bayReplay).text,/line up and wait/i);
-assert.equal(bayReplay.planes[JET].phase,'turning','entry is open despite the arrival farther down');
-assert(sfoCommand(bayReplay,JET,'takeoff').error);
-assert.equal(bayReplay.conflicts,0);
+// Isolate same-runway decisions using recorded aircraft with compressed test timing.
+const departureId='UNITED 234',firstArrival='UAL 1243',secondArrival='SKW 4632';
+function sameRunway(){
+ const game=sfoFresh('sfoPacific');
+ const source=sfoFresh('sfoHistorical');
+ while(!source.planes[secondArrival])sfoStep(source,.05);
+ delete game.planes['SINGAPORE 32'];
+ const inbound=source.planes[secondArrival];
+ game.planes[firstArrival]={...structuredClone(inbound),id:firstArrival};
+ game.planes[firstArrival].motion.x-=12038-3900;
+ game.planes[secondArrival]=inbound;
+ game.planes[secondArrival].motion.x-=12038-3900-64*64;
+ game.queue=[];
+ return game;
+}
+const rollout=sameRunway();
+assert(sfoCommand(rollout,firstArrival,'land').text);
+while(rollout.t<75)sfoStep(rollout,.05);
+assert.equal(rollout.planes[firstArrival].phase,'rolling');
+assert.equal(rollout.planes[secondArrival].phase,'final');
+assert.match(voice('United two three four runway two eight left line up and wait',rollout).text,/line up and wait/i);
+assert.equal(rollout.planes[departureId].phase,'turning','entry is open despite the arrival farther down');
+assert(sfoCommand(rollout,departureId,'takeoff').error);
+assert.equal(rollout.conflicts,0);
 
-const risk=sfoFresh('sfoBay');
-risk.queue=risk.queue.filter(row=>row[0]===DL517);
-risk.planes[SQ34].phase='departed';
-while(!risk.planes[DL517])sfoStep(risk,.05);
-const dl=risk.planes[DL517];
-assert(sfoCommand(risk,DL517,'land').text);
+const risk=sameRunway();
+risk.planes[firstArrival].phase='departed';
+const dl=risk.planes[secondArrival];
+assert(sfoCommand(risk,secondArrival,'land').text);
 while(dl.motion.y>84)sfoStep(risk,.05);
-assert(sfoCommand(risk,JET,'lineup').text,'bad short-final lineup is accepted as a player decision');
+assert(sfoCommand(risk,departureId,'lineup').text,'bad short-final lineup is accepted as a player decision');
 while(dl.phase==='final')sfoStep(risk,.05);
 assert.equal(dl.phase,'goaround');assert.equal(risk.conflicts,1);
 assert(!risk.finished,'a successful go-around is not a crash');
 while(dl.motion.y<17)sfoStep(risk,.05);
-assert.match(voice('Delta five seventeen contact departure.',risk).text,/switch to departure/i);
+assert.match(voice('SkyWest four six three two contact departure.',risk).text,/switch to departure/i);
 assert.equal(dl.phase,'departed');assert(dl.missedApproach);
 assert(!flightBoard(risk).arrival.includes(dl));
-assert(authorizeCue({id:DL517,radio:'missedDeparture',rwy:'28L',cause:'missed-approach'}));
-assert(!authorizeCue({id:DL517,radio:'missedDeparture',rwy:'28L'}));
+assert(authorizeCue({scenario:'sfoHistorical',id:secondArrival,radio:'missedDeparture',rwy:'28L',cause:'missed-approach'}));
+assert(!authorizeCue({scenario:'sfoHistorical',id:secondArrival,radio:'missedDeparture',rwy:'28L'}));
 const alt=dl.y;
 sfoStep(risk,.05);assert(dl.y>alt,'visual aircraft continues on climb after manual handoff');
 
-const impact=sfoFresh('sfoBay');
-const first=impact.planes[SQ34],other=impact.planes[JET];
+const impact=sameRunway();
+const first=impact.planes[firstArrival],other=impact.planes[departureId];
 first.phase='rolling';other.phase='lined';
 first.motion.x=other.motion.x;first.motion.y=other.motion.y=0;first.motion.z=other.motion.z=0;
 sfoStep(impact,.05);
 assert(impact.finished);assert(impact.collision);assert.equal(impact.score,0);
 assert.match(impact.events.at(-1).text,/collision.*Shift failed/i);
-console.log('PASS: Bay Evening rollout lineup, player-caused go-around, manual missed approach handoff, and terminal collision.');
+console.log('PASS: Same-runway rollout lineup, player-caused go-around, manual missed approach handoff, and terminal collision.');
 
-const lateConfig={practice:true,start:'23:47'};
-const hour=sfoFresh('sfoPacific',lateConfig),same=sfoFresh('sfoPacific',lateConfig);
-assert.deepEqual(hour.schedule,same.schedule,'same scenario and start replay identical traffic');
-assert.notDeepEqual(hour.schedule.map(x=>x.id),sfoFresh('sfoPacific',{practice:true,start:'00:12'}).schedule.map(x=>x.id));
-assert.equal(sfoClockLabel(hour.clockStart),'23:47');assert.equal(sfoClockLabel(hour.clockStart+hour.shiftDuration),'00:47');
-assert.equal(hour.shiftDuration,3600);assert.equal(hour.total,36);assert.equal(new Set(hour.schedule.map(x=>x.id)).size,hour.total);
-assert(hour.schedule.some(x=>x.due>3000));
-assert(hour.schedule.some(x=>x.scheduledLocal.startsWith('00:')));
-for(const row of hour.schedule){
- assert(authorizeCue({id:row.id,radio:row.arrival?'visual':'hold',rwy:row.rwy}),row.id);
- assert(authorizeCue({station:'tower',id:row.id,action:row.arrival?'land':'takeoff',rwy:row.rwy}),row.id);
-}
-assert(flightBoard(hour).arrival.length<=4);assert(flightBoard(hour).departure.length<=4);
-
-for(const mode of ['sfoPacific','sfoBay']){
- const h=sfoFresh(mode,{practice:true,start:'13:22'}),end=h.shiftDuration;
- sfoActivate(h);
- for(let tick=0;tick<end*20&&!h.finished;tick++){
-  if(tick%10===0){
-   const traffic=Object.values(h.planes);
-   for(const p of traffic){
-    if(p.phase==='final'&&!p.clear&&!sfoOccupied(h,p.rwy))sfoCommand(h,p.id,'land');
-    if(p.phase==='holding'&&!traffic.some(o=>o.rwy===p.rwy&&o.phase==='final'))sfoCommand(h,p.id,'takeoff');
-    if(p.phase==='airborne')sfoCommand(h,p.id,'handoff');
-    if(p.phase==='vacated')sfoCommand(h,p.id,'handoffGround');
-   }
-  }
-  sfoStep(h,.05);
- }
- assert(!h.collision,mode);
- assert(Math.abs(h.t-3600)<1e-7&&h.finished,mode+' finishes at 60 minutes, not after the first wave');
- assert.equal(h.queue.length,0);assert.equal(Object.keys(h.planes).length,h.total);
- assert(h.moved>=32,mode+' can service a full hour rather than stacking traffic: '+h.moved);
-}
-console.log('PASS: selectable local start and midnight rollover, closed radio roster, deterministic hour shifts, and sustained traffic.');
+assert.throws(()=>sfoFresh('sfoBay'),/Unknown SFO scenario/);

@@ -1,10 +1,6 @@
 # Short Final
 
-A voice-first tower-control game for the browser. Work a fictional Brookhaven shift or sequence departures and arrivals at a modeled SFO. The SFO practice sessions last an hour with a selectable local start time; the original short shifts are also available.
-
-## Review the September 30 SFO hour
-
-For the opt-in v5.1 click exercise, run `npm ci` and `node e2e/sfo-review/preview.mjs`. Open the printed local URL and choose **SFO · September 30, 2026** after the aircraft load. This private loopback build keeps voice disabled. See [setup, tests and aircraft provenance](e2e/sfo-review/README.md). The regular app below is unchanged.
+A voice-first tower-control game at San Francisco International. **SFO · Evening Bank** starts at 16:57 PDT for the 76 recorded movements from 17:00 to 18:00 on September 30, 2026. **Practice** offers four flights with compressed timing. Both use the same microphone and on-screen controls. See [timing, aircraft and provenance](scripts/sfo-fleet/README.md).
 
 ## Run locally
 
@@ -47,8 +43,11 @@ set `CHROMIUM_PATH` to its executable. The [testing skill](.agents/skills/shortf
 covers live radio verification and the checks required before pushing.
 
 `npm run build` bundles the Sites Worker from `src/server/sites.ts` into
-`dist/server/index.js`. The local dev server serves that artifact. Cloudflare
-uses `src/server/cloudflare.ts` and its own static asset binding.
+`dist/server/index.js`. The local dev server also serves the 36 external fleet
+files from `dist/client/models/`. A standalone copy of the Sites Worker requires
+a static route for `/models/sfo-*.glb` under the same access protection.
+Cloudflare uses `src/server/cloudflare.ts` and its existing static asset binding
+after Access verification. The fleet binaries stay outside both Worker bundles.
 
 ## Credits and limits
 

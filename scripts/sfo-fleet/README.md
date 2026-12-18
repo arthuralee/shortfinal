@@ -1,33 +1,14 @@
-# SFO evening bank • v5.1 click exercise
-
-Run from the repository root with the Node version in .node-version and Git installed.
-
-```sh
-npm ci
-node e2e/sfo-review/preview.mjs
-```
-
-Open the printed loopback address in a WebGL2 browser. Wait for the 36 aircraft models to load. Choose **SFO · September 30, 2026** and start. Click UAL1243 after about 15 simulated seconds, then Inspect 3D. For SAS936 wait until it holds at 01R, then use Line up & wait, Clear for takeoff and Contact departure when clear. Press T to track and R to reset. Stop the server with Ctrl+C.
-
-This exercise runs only from this command. It copies the client to a fresh ignored directory, applies click-only.diff there and serves static output on 127.0.0.1. It supplies no voice service or keys. Normal npm run dev, builds, authentication and radio remain unchanged. The existing tower status header covers the 28s. Use the individual strips and radar for the 01s.
+# SFO evening bank · v5.1 aircraft
 
 The [DataSF fixture](../../src/game/data/SFO-BUSY-HOUR.md) records all 76 airline and regional operations during 17:00–18:00 PDT. Three minutes of warm-up and recovery bracket the hour. Strip times are observed references. Arrivals check in 6.5 NM from simulated touchdown, and departures enter the queue 90 seconds before their reference. Player decisions determine results. The routes and buffers are game assumptions.
-
-## Verification
-
-```sh
-node e2e/sfo-review/preview.mjs --check
-```
-
-Install Chromium through Playwright or set CHROMIUM_PATH to a local Chromium executable. The check validates hashes, type-checks the exercise, tests the full simulated hour and drives the real selector, first and last arrivals, inspector and both 01 departure runways. Only this test build advances time between clicks.
 
 ## Rebuild aircraft
 
 The committed self-contained GLBs run without a generator install. To rebuild from the original geometry and paint code in fleet/, install DejaVu Sans and run the following from the root.
 
 ```sh
-npm ci --prefix e2e/sfo-review
-node e2e/sfo-review/rebuild.mjs
+npm ci --prefix scripts/sfo-fleet
+node scripts/sfo-fleet/rebuild.mjs
 ```
 
 The generator writes only to a new directory under node_modules and compares the 36 GLBs and flight manifest with sha256.json. Reference builds use Linux x64, Node 24.22.1, Three.js 0.181.0 and Sharp 0.35.6. Font substitutions and rasterizer versions can change image hashes.

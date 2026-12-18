@@ -1,3 +1,4 @@
+import {bankAssets} from '../game/sfo-bank.ts';
 import type {Aircraft, Point, Shift} from '../game/types.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -7,9 +8,15 @@ const files={SINGAPORE:'singapore-a350',JETBLUE:'jetblue-a320',AMERICAN:'america
 const templates=new Map<string, Promise<T.Group | null>>();
 const maxLiveryAnisotropy=12;
 const gltf=new GLTFLoader();
-const model=(p)=>p.id.startsWith('UNITED ')?(p.airframe==='widebody'?'united-b787':'united-b737'):files[p.id.split(' ')[0]];
-function loadAircraft(p: Pick<Aircraft, 'id' | 'airframe'>){
- const name=model(p);
+const model=(p)=>p.flight?bankAssets[p.flight]?.model:p.id.startsWith('UNITED ')?(p.airframe==='widebody'?'united-b787':'united-b737'):files[p.id.split(' ')[0]];
+function loadAircraft(p: Pick<Aircraft, 'id' | 'airframe' | 'flight'>){
+ return loadModel(model(p));
+}
+export async function prepareBank(models:string[]){
+ const loaded=await Promise.all(models.map(loadModel));
+ return loaded.every(scene=>scene&&!new T.Box3().setFromObject(scene).isEmpty());
+}
+function loadModel(name:string){
  if(!name)return Promise.resolve(null);
  if(!templates.has(name))templates.set(name,gltf.loadAsync('./models/'+name+'.glb').then(item=>{
   const s=item.scene;

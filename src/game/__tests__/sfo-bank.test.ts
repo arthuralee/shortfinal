@@ -1,7 +1,13 @@
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import hashes from '../../../scripts/sfo-fleet/sha256.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {sfoFresh,sfoStep,sfoCommand,SFO_RUNWAYS,sfoOccupied} from '../sfo.ts';
-import {BANK_MODE,bankModels,bankFlights} from '../sfo-bank.ts';
+import {sfoFresh,sfoStep,sfoCommand,sfoParse,SFO_RUNWAYS,sfoOccupied} from '../sfo.ts';
+import {BANK_MODE,bankModels,bankFlights,bankAssets} from '../sfo-bank.ts';
+import {authorizeCue} from '../../server/voice.ts';
+import {sayCall} from '../../radio/radio-performance.ts';
+import {sfoInstruction} from '../../radio/controller-radio.ts';
 import hour from '../data/sfo-busy-hour.json' with {type:'json'};
 
 function until(s,t){
@@ -9,7 +15,7 @@ function until(s,t){
 }
 
 test('every observed operation enters at the correct local second, with no automatic clearances',()=>{
- const s=sfoFresh(BANK_MODE,{practice:true,start:'22:31'});
+ const s=sfoFresh(BANK_MODE);
  assert.equal(s.clockStart,16*3600+57*60);
  assert.equal(s.clockStart+s.shiftDuration,18*3600+180);
  assert.equal(s.scheduleDate,hour.date);
@@ -24,14 +30,31 @@ test('every observed operation enters at the correct local second, with no autom
   if(p.arrival){
    const {start:[x,z],end:[a,b]}=SFO_RUNWAYS[p.rwy];
    assert(Math.abs(p.motion.x-(Math.hypot(a-x,b-z)-340)-12038)<1e-7);
-   assert(s.events.some(e=>e.id===p.id&&e.reviewCue==='visual'&&e.t===row.due));
+   assert(s.events.some(e=>e.id===p.id&&e.radio==='visual'&&e.t===row.due));
   }
   assert.equal(p.clear,null);
  }
  until(s,s.shiftDuration);
  assert.equal(s.moved,0);
- assert.equal(s.events.filter(e=>e.reviewCue==='goAround').length,41);
+ assert.equal(s.events.filter(e=>e.radio==='goAround').length,41);
  assert.equal(Object.keys(s.planes).length,76);
+});
+
+test('all 76 controller and pilot slots, with distinct suffixes and assigned directions',()=>{
+ const s=sfoFresh(BANK_MODE);
+ const planes=Object.fromEntries(s.schedule.map(f=>[f.id,{...f,phase:f.arrival?'final':'holding'}]));
+ for(const row of s.schedule){
+  const {id,rwy}=row,action=row.arrival?'land':'takeoff';
+  const tx=authorizeCue({scenario:BANK_MODE,station:'tower',id,action,rwy});
+  assert(tx&&authorizeCue({scenario:BANK_MODE,id,radio:row.arrival?'visual':'hold',rwy}));
+  for(const wrong of ['01L','01R','28L','28R'].filter(r=>r!==rwy)){
+   assert.equal(authorizeCue({station:'tower',scenario:BANK_MODE,id,action,rwy:wrong}),null);
+   assert.equal(authorizeCue({scenario:BANK_MODE,id,radio:row.arrival?'visual':'hold',rwy:wrong}),null);
+  }
+  assert.deepEqual(sfoParse(sayCall(id)+' '+sfoInstruction(row,action),planes),{id,action});
+ }
+ assert(sfoParse('United 751J runway 01R cleared for takeoff',planes).error);
+ assert.equal(sfoParse('UAL751J runway 01L cleared for takeoff',planes).id,'UAL 751J');
 });
 
 test('both 01 directions taxi to a stop, line up, roll, climb and transfer',()=>{
@@ -58,6 +81,17 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer',()=>
   assert(p.z<z-700);
   assert(sfoCommand(s,id,'handoff').text);
   assert.equal(s.moved,1);
+ }
+});
+
+test('all 76 assignments and all 36 self-contained models match the reviewed fleet',()=>{
+ const models=bankModels(bankAssets);
+ assert.equal(models.length,36);
+ const digest=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
+ assert.equal(digest('src/game/data/sfo-bank-assets.json'),hashes['sfo-bank-assets.candidate.json']);
+ for(const name of models){
+  const path='public/models/'+name+'.glb';
+  assert.equal(digest(path),hashes[path]);
  }
 });
 

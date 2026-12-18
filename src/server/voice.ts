@@ -7,7 +7,7 @@ const endpoint='https://api.openai.com/v1';
 const transcribeModel='gpt-4o-transcribe';
 // Bias uncommon spellings, not the actual aircraft or runway numbers.
 // Supplying expected digits could turn an unclear or wrong call into a clearance.
-const towerVocabulary='English speech on a simulated U.S. airport tower frequency. Vocabulary and spellings: JetBlue, United, Delta, American, Singapore, Airport, San Francisco Tower, NorCal Departure, Brookhaven Tower, Alpha, Bravo, Charlie, niner, runway, correction, hold short, line up and wait, clear to land, cleared for takeoff. Transcribe what was actually spoken. Airline flight numbers are sometimes spoken as two fast groups. Preserve both groups separately, with every digit and any zero, rather than merging number words into a different number. Preserve runway numbers too. Do not correct, add, or complete an uncertain number. Use English letters, digits and punctuation.';
+const towerVocabulary='English speech on a simulated U.S. airport tower frequency. Vocabulary and spellings: JetBlue, United, Delta, American, Singapore, Air Canada, Scandinavian, SkyWest, Southwest, Alaska, Condor, Flair, Air Premia, Vietnam Airlines, Lufthansa, Copa, Emirates, Shamrock, Frontier, San Francisco Tower, NorCal Departure, Juliett, Papa, niner, runway, correction, hold short, line up and wait, clear to land, cleared for takeoff. Transcribe what was actually spoken. Airline flight numbers are sometimes spoken as two fast groups. Preserve both groups separately, with every digit and any zero, rather than merging number words into a different number. Preserve runway numbers too. Do not correct, add, or complete an uncertain number. Use English letters, digits and punctuation.';
 
 const speakModel='gpt-audio-1.5';
 const pilots=['marin','cedar','coral','verse','echo'];
@@ -69,7 +69,7 @@ function authorizeCue(payload){
  return cue?{...cue,voice:pilots[cue.voiceIndex%pilots.length]}:null;
 }
 function normalizeReadback(text){
- return voiceCallsigns.reduce((line,id)=>line.replace(radioCallPattern(id),id.toLowerCase()),normalize(text.replace(/\bwind 260 at 8\b/gi,'wind two six zero at eight').replace(/\b(?:124|121)\.70{0,2}\b/g,m=>m.startsWith('124')?'one two four point seven':'one two one point seven').replace(/\b27\b/g,'two seven').replace(/\b28\s*(?:left|l)\b/gi,'two eight left').replace(/\b28\s*(?:right|r)\b/gi,'two eight right')));
+ return voiceCallsigns.reduce((line,id)=>line.replace(radioCallPattern(id),id.toLowerCase()),normalize(text.replace(/\b0?1\s*(?:left|l)\b/gi,'zero one left').replace(/\b0?1\s*(?:right|r)\b/gi,'zero one right').replace(/\bwind 260 at 8\b/gi,'wind two six zero at eight').replace(/\b(?:124|121)\.70{0,2}\b/g,m=>m.startsWith('124')?'one two four point seven':'one two one point seven').replace(/\b27\b/g,'two seven').replace(/\b28\s*(?:left|l)\b/gi,'two eight left').replace(/\b28\s*(?:right|r)\b/gi,'two eight right')));
 }
 function wav(parts: Uint8Array[], total: number){
  const b=new Uint8Array(44+total),d=new DataView(b.buffer);

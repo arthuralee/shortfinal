@@ -77,7 +77,7 @@ export async function readTowerTranscript(response: Response, onPartial?: (text:
   }
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-const cueKey=(q: RadioCue)=>JSON.stringify([q.station??'',q.id,q.radio??q.action??'',q.rwy??'',q.cause??'',q.lead??'',q.taxiTo??'']);
+const cueKey=(q: RadioCue)=>JSON.stringify([q.scenario??'',q.station??'',q.id,q.radio??q.action??'',q.rwy??'',q.cause??'',q.lead??'',q.taxiTo??'']);
 
 export function createTowerRadio({onStatus,onTranscript,predictReadback,onAvailability,onVoiceSource,onMicState,onTiming}: TowerRadioCallbacks){
  const vhf=createVhfRadio(state=>{

@@ -1,5 +1,7 @@
 import type {Aircraft, CommandResult, ParsedClearance, Point, Shift, SurfaceAction, TrafficSeed} from './types.ts';
 
+import {BANK_MODE,BANK_DATE,BANK_START,BANK_DURATION,bankFlights,bankFleet,CHECK_IN,APPROACH_SPEED} from './sfo-bank.ts';
+
 interface Runway {
  start: Point;
  end: Point;
@@ -11,24 +13,27 @@ import {pilotMessage} from '../radio/pilot-radio.ts';
 import {parse as brookhavenParse,resolveRadioCorrection,normalizeTowerAddress} from './phraseology.ts';
 export {sfoInstruction} from '../radio/controller-radio.ts';
 import {parseSfoSurface} from './sfo-clearance.ts';
-import {sfoFleet,sfoScheduleDate,SFO_PRACTICE_SECONDS,sfoClockStart,sfoClockLabel,sfoPracticeTraffic} from './sfo-roster.ts';
+import {sfoFleet,sfoScheduleDate} from './sfo-roster.ts';
 export const SFO_RUNWAYS: Readonly<Record<string, Runway>>=Object.freeze({
  '28R':{start:[-1805,-1128],end:[1390,561]},'28L':{start:[-1779,-856],end:[1284,764]},
  '19L':{start:[-716,1362],end:[512,-973]},'19R':{start:[-882,1187],end:[203,-878]}
 });
 export const sfoScenarios={
- sfoPacific:{title:'SFO · Pacific Morning',short:'Two runways · morning traffic',brief:'Dec 16 timetable: Singapore and Haneda arrivals use 28R; departures to Sapporo and Boston use 28L. Traffic spacing is compressed.'},
- sfoBay:{title:'SFO · Bay Evening Bank',short:'Same-runway sequencing',brief:'Dec 16 timetable: Singapore and Atlanta arrivals share 28L with the Fort Lauderdale departure. Release Atlanta on 28R.'}
+ [BANK_MODE]:{title:'SFO · Evening Bank',short:'76 recorded movements',brief:'Sep 30, 2026 · 17:00–18:00 PDT · 76 flights · Strip times are recorded operations. Play 16:57–18:03 with warm-up and recovery. Arrivals call at 6.5 NM. Departures queue 90 seconds early on the 01s and 28s.'},
+ sfoPacific:{title:'Practice',short:'Two runways · morning traffic',brief:'Four flights · Dec 16 timetable. Singapore and Haneda arrivals use 28R; departures to Sapporo and Boston use 28L. Traffic spacing is compressed.'},
 };
-const fleet=sfoFleet;
+const fleet={...sfoFleet,...bankFleet};
 const seeds: Record<string, TrafficSeed[]>={
+ [BANK_MODE]:bankFlights.map(f=>f.seed),
  sfoPacific:[['SINGAPORE 32','28R',0],['UNITED 234','28L',0],['UNITED 876','28R',68],['JETBLUE 2634','28L',43]],
- sfoBay:[['SINGAPORE 34','28L',0],['JETBLUE 378','28L',0],['DELTA 635','28R',7],['DELTA 517','28L',64]]
 };
-const CLEAR=58, APPROACH=64, TURN=14, HEIGHT=.052, PREFINAL=3900;
+const CLEAR=58, APPROACH=APPROACH_SPEED, TURN=14, HEIGHT=.052, PREFINAL=3900;
 function lane(rwy){
- const {start:[x,z],end:[ex,ez]}=SFO_RUNWAYS[rwy],dx=ex-x,dz=ez-z,len=Math.hypot(dx,dz);
- return {x,z,ux:dx/len,uz:dz/len,len,threshold:len-340,entry:len-110,exit:len-1740,lateExit:len-2280};
+ // Reciprocal directions share the same four strips of pavement.
+ const reverse={'01L':'19R','01R':'19L'}[rwy];
+ const pavement=SFO_RUNWAYS[reverse||rwy];
+ const [[x,z],[ex,ez]]=reverse?[pavement.end,pavement.start]:[pavement.start,pavement.end],dx=ex-x,dz=ez-z,len=Math.hypot(dx,dz);
+ return {side:rwy==='01R'?-1:1,x,z,ux:dx/len,uz:dz/len,len,threshold:len-340,entry:len-110,exit:len-1740,lateExit:len-2280};
 }
 const localToWorld=(r,[x,z]: Point): Point=>[r.x+r.ux*x-r.uz*z,r.z+r.uz*x+r.ux*z];
 const worldToLocal=(r,[x,z]: Point): Point=>[(x-r.x)*r.ux+(z-r.z)*r.uz,-(x-r.x)*r.uz+(z-r.z)*r.ux];
@@ -42,8 +47,9 @@ function crossingRoute(exit: number): Point[]{
  return [merge,[exit-51,localZ-CLEAR],[exit-51,localZ+CLEAR+6]];
 }
 export function sfoTaxiPaths(){
- return ['28L','28R'].flatMap(id=>{
+ return ['28L','28R','01L','01R'].flatMap(id=>{
   const r=lane(id),world=point=>localToWorld(r,point);
+  if(id.startsWith('01'))return [[...lineEntry(r).reverse(),[r.entry,180*r.side] as Point].map(world)];
   const paths: Point[][]=[[[r.entry-45,0],[r.entry-19,12],[r.entry,42],[r.entry,116]],
     ...[r.exit,r.lateExit].map((e): Point[]=>[[e,0],[e-22,17],[e-43,52],[e-51,104],[e-129,121],[e-241,121]]),
     ...(id==='28R'?[r.exit,r.lateExit].map(crossingRoute):[])];
@@ -55,26 +61,25 @@ function sync(p: Aircraft){
  p.x=r.x+r.ux*q.x-r.uz*q.z;p.z=r.z+r.uz*q.x+r.ux*q.z;p.y=q.y;
  p.heading=q.heading+Math.atan2(r.uz,r.ux);p.spd=q.spd;p.groundSpeed=q.groundSpeed;
 }
-const sfoStrip=(id: string, rwy: string, due: number, clockStart?: number)=>{
- const f=fleet[id],local=clockStart===undefined?{}:{scheduledLocal:sfoClockLabel(clockStart+due),scheduledOrder:due};
- return {...f,...local,id,rwy,due,strip:f.type+' · '+(f.arrival?f.from:f.to)+' · '+rwy};
+const sfoStrip=(id: string, rwy: string, due: number)=>{
+ const f=fleet[id];
+ return {...f,id,rwy,due,strip:f.type+' · '+(f.arrival?f.from:f.to)+' · '+rwy};
 };
-function plane(id: string, rwy: string, due: number, clockStart?: number): Aircraft{
- const f=fleet[id],r=lane(rwy),x=f.arrival?r.threshold+PREFINAL:r.entry;
+function plane(id: string, rwy: string, due: number): Aircraft{
+ const f=fleet[id],r=lane(rwy),distance=bankFleet[id]?CHECK_IN:PREFINAL,x=f.arrival?r.threshold+distance:r.entry;
  const perf={approach:APPROACH,rotation:f.airframe==='narrow'?71:77,takeoffAccel:3.3,brake:1.9,taxi:12,climb:9};
  const p: Aircraft={id,rwy,x:0,y:0,z:0,heading:0,spd:0,groundSpeed:0,kind:f.arrival?'landing':'departure',phase:f.arrival?'final':'holding',
-  ...sfoStrip(id,rwy,due,clockStart),clear:null,
-  motion:{x,z:f.arrival?0:100,y:f.arrival?PREFINAL*HEIGHT:0,heading:Math.PI,spd:f.arrival?APPROACH:0,groundSpeed:0,route:[],perf}};
+  ...sfoStrip(id,rwy,due),clear:null,
+  motion:{x,z:f.arrival?0:r.side*100,y:f.arrival?distance*HEIGHT:0,heading:rwy.startsWith('01')?-r.side*Math.PI/2:Math.PI,spd:f.arrival?APPROACH:0,groundSpeed:0,route:[],perf}};
  sync(p);return p;
 }
-export function sfoFresh(mode: string, {practice=false,start}: {practice?: boolean; start?: string}={}): Shift{
- const original=seeds[mode];
- if(!original)throw new Error('Unknown SFO scenario');
- const clockStart=sfoClockStart(mode,practice?start:undefined),clockHint=practice?clockStart:undefined;
- const source=practice?sfoPracticeTraffic(mode,clockStart,original):original;
- return {airport:'SFO',mode,t:0,practice,shiftDuration:practice?SFO_PRACTICE_SECONDS:310,
-  scheduleDate:practice?undefined:sfoScheduleDate,clockStart,schedule:source.map(x=>sfoStrip(...x,clockHint)),
-  planes:Object.fromEntries(source.filter(x=>!x[2]).map(x=>[x[0],plane(...x,clockHint)])),
+export function sfoFresh(mode: string): Shift{
+ if(!Object.hasOwn(seeds,mode))throw new Error('Unknown SFO scenario');
+ const source=seeds[mode],historical=mode===BANK_MODE;
+ const clockStart=historical?BANK_START:7*3600+49*60;
+ return {airport:'SFO',mode,t:0,shiftDuration:historical?BANK_DURATION:310,
+  scheduleDate:historical?BANK_DATE:sfoScheduleDate,clockStart,schedule:source.map(x=>sfoStrip(...x)),
+  planes:Object.fromEntries(source.filter(x=>!x[2]).map(x=>[x[0],plane(...x)])),
   queue:source.filter(x=>x[2]),events:[],score:0,moved:0,conflicts:0,activeConflict:false,finished:false,total:source.length};
 }
 const info=(s: Shift, text: string, id?: string, kind='info')=>s.events.push({kind,text,t:s.t,id});
@@ -84,7 +89,7 @@ export function sfoCue(s: Shift, p: Aircraft, key: string, kind='request', cause
  return m;
 }
 export function sfoActivate(s: Shift){
- info(s,'SFO tower. Runways 28 Left and 28 Right. Use the runway on each flight strip.');
+ info(s,s.mode===BANK_MODE?'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s. Strip times are references.':'SFO tower. Runways 28 Left and 28 Right. Use the runway on each flight strip.');
  for(const p of Object.values(s.planes))sfoCue(s,p,p.arrival?'visual':'hold');
 }
 export const sfoAvailable=p=>!p||p.groundHandoff?[]:({
@@ -92,7 +97,15 @@ export const sfoAvailable=p=>!p||p.groundHandoff?[]:({
  holding:['lineup','takeoff','hold'],lined:['takeoff'],
  vacated:p.rwy==='28R'&&!p.crossedRunway?['handoffGround','cross']:['handoffGround'],holdingCross:['cross','handoffGround'],airborne:p.arrival?[]:['handoff'],goaround:p.arrival&&p.motion.y>=17?['handoff']:[]
 })[p.phase]||[];
-const reservation=(p,rwy)=>p.phase==='crossing'?p.crossingRunway===rwy:p.rwy===rwy&&(p.phase==='turning'||p.phase==='lined'||p.phase==='rolling'||p.phase==='exiting'&&p.motion.z<CLEAR||p.phase==='runwaystop');
+// Cross-direction traffic shares only the physical intersections. Keep
+// airborne traffic in the contact check until it has climbed clear.
+function intersects(p: Aircraft,rwy:string){
+ if(p.rwy.startsWith('01')===rwy.startsWith('01')||p.y>=14||
+    !['rolling','airborne','departed','exiting','crossing','runwaystop'].includes(p.phase))return false;
+ const r=lane(rwy),[x,z]=worldToLocal(r,[p.x,p.z]);
+ return x>=0&&x<=r.len&&Math.abs(z)<CLEAR;
+}
+const reservation=(p,rwy)=>intersects(p,rwy)?true:p.phase==='crossing'?p.crossingRunway===rwy:p.rwy===rwy&&(p.phase==='turning'||p.phase==='lined'||p.phase==='rolling'||p.phase==='exiting'&&p.motion.z<CLEAR||p.phase==='runwaystop');
 export const sfoOccupied=(s: Shift,rwy: string)=>Object.values(s.planes).some(p=>reservation(p,rwy));
 // Treat the departure entry and each crossing as separate runway segments.
 // This clearance buffer is game geometry, not a real separation minimum.
@@ -104,7 +117,7 @@ const landedAhead=(p,r)=>p.arrival&&p.motion.y<=.05&&['rolling','exiting'].inclu
  p.motion.x<r.threshold&&clearOfEntry(p,r);
 const canFollowForLineup=(p,r)=>rollingDeparture(p)||landedAhead(p,r);
 const onShortFinal=(p,rwy,distance)=>p.rwy===rwy&&p.phase==='final'&&p.clear==='land'&&p.motion.x<lane(rwy).threshold+distance;
-const lineEntry=(r): Point[]=>[[r.entry,42],[r.entry-19,12],[r.entry-45,0]];
+const lineEntry=(r): Point[]=>[[r.entry,42*r.side],[r.entry-19,12*r.side],[r.entry-45,0]];
 function lineupCanEnter(p,others,r){
  return !others.some(o=>o!==p&&reservation(o,p.rwy)&&!(
   o.id===p.lineupBehind&&canFollowForLineup(o,r)&&clearOfEntry(o,r)
@@ -112,6 +125,7 @@ function lineupCanEnter(p,others,r){
 }
 function crossingBlocked(s: Shift,p,target,route: Point[]){
  const from=lane(p.rwy),to=lane(target);
+ if(Object.values(s.planes).some(o=>o.rwy.startsWith('01')&&['rolling','turning'].includes(o.phase)))return true;
  const [a,,b]=route;
  const ax=worldToLocal(to,localToWorld(from,a))[0],bx=worldToLocal(to,localToWorld(from,b))[0];
  const low=Math.min(ax,bx)-GAME_ENTRY_GAP,high=Math.max(ax,bx)+GAME_ENTRY_GAP;
@@ -120,26 +134,29 @@ function crossingBlocked(s: Shift,p,target,route: Point[]){
    (Math.min(o.motion.x,to.entry-45)>high||Math.max(o.motion.x,to.entry)<low))));
 }
 
-export const rwySpoken=r=>r==='28L'?'two eight left':'two eight right';
-const runwayMention=/\b(?:runway|rwy)\s*(28\s*(?:l(?:eft)?|r(?:ight)?)|(?:two\s+eight|twenty[ -]eight)\s+(?:left|right))\b/gi;
+export {controllerRunway as rwySpoken} from '../radio/controller-radio.ts';
+const runwayMention=/\b(?:runway|rwy)\s*((?:28|01)\s*(?:l(?:eft)?|r(?:ight)?)|(?:two\s+eight|twenty[ -]eight|(?:zero|oh)\s+one)\s+(?:left|right))\b/gi;
 export function sfoParse(text: string, planes: Record<string, Aircraft>): ParsedClearance{
  const corrected=resolveRadioCorrection(normalizeTowerAddress(text,planes,'SFO'),planes);
  if(corrected.error)return corrected;
  text=normalizeTowerAddress(corrected.text,planes,'SFO');
  const surface=parseSfoSurface(text,planes);
  if(surface)return surface;
- // Use the existing callsign grammar. Only substitute an explicit, valid 28 L/R
+ // Use the existing callsign grammar. Only substitute an explicit, valid SFO
  // slot for grammar reuse; the actual runway is validated before motion.
  const mentions=[...text.matchAll(runwayMention)];
+ const runwayError=Object.values(planes).some(p=>p.operation)?
+  'Say again runway. Use zero one or two eight and specify left or right.':
+  'Say again runway: two eight left or two eight right.';
  const normalized=text.replace(runwayMention,'runway 27')
   .replace(/\b(contact|switch to) +(?:nor *cal|northern california) +departure\b/gi,'$1 departure');
  const c=brookhavenParse(normalized,planes);
- if(c.error)return mentions.length===0&&/\b(?:runway|rwy)\b/i.test(text)&&/active\./.test(c.error)?{error:'Say again runway: two eight left or two eight right.'}:c;
- if(/\b(?:runway|rwy)\b/i.test(text.replace(runwayMention,'')))return {error:'Say again runway: two eight left or two eight right.'};
+ if(c.error)return mentions.length===0&&/\b(?:runway|rwy)\b/i.test(text)&&/active\./.test(c.error)?{error:runwayError}:c;
+ if(/\b(?:runway|rwy)\b/i.test(text.replace(runwayMention,'')))return {error:runwayError};
  const p=planes[c.id];
  if(!p)return {error:'Say again, with the full callsign.'};
  if(c.then||['cross','handoffGround','hold','exitBravo','exitDelta'].includes(c.action))return {error:'Say again the full surface clearance.'};
- if(mentions.some(([,r])=>(/(?:left|l)$/i.test(r)?'28L':'28R')!==p.rwy)){
+ if(mentions.some(([,r])=>(/^(?:01|zero|oh)/i.test(r)?'01':'28')+(/(?:left|l)$/i.test(r)?'L':'R')!==p.rwy)){
   return {error:p.id+' is assigned runway '+p.rwy+'.'};
  }
  if(['land','lineup','takeoff'].includes(c.action)&&!mentions.length)return {error:'Say again with runway '+p.rwy+'.'};
@@ -219,9 +236,15 @@ export function sfoCommand(s: Shift, id: string, a: string, destination?: string
  const occupying=others.filter(o=>reservation(o,p.rwy));
  const predecessor=occupying.length===1&&canFollowForLineup(occupying[0],r)?occupying[0]:null;
  if(['lineup','takeoff'].includes(a)){
-  const bypassingHold=others.find(o=>o.rwy===p.rwy&&['holding','lineupwait'].includes(o.phase)&&o.motion.z<q.z-12);
+  // Reserve time to pass the intersecting pair, without locking the
+  // parallel departure runway. This is a game buffer in metres.
+  if(a==='takeoff'&&s.mode===BANK_MODE&&others.some(o=>
+    o.rwy.startsWith('01')!==p.rwy.startsWith('01')&&
+    (['rolling','turning','crossing','runwaystop'].includes(o.phase)||onShortFinal(o,o.rwy,APPROACH*45))))
+   return {error:'Unable takeoff, intersecting runway traffic.'};
+  const bypassingHold=others.find(o=>o.rwy===p.rwy&&['holding','lineupwait'].includes(o.phase)&&Math.abs(o.motion.z)<Math.abs(q.z)-12);
   if(bypassingHold)return {error:'Unable, entry to runway '+p.rwy+' is blocked by '+bypassingHold.id+'.'};
-  if(a==='takeoff'&&others.some(o=>onShortFinal(o,p.rwy,1800)))return {error:'Unable takeoff, a cleared arrival is on short final for '+p.rwy+'.'};
+  if(a==='takeoff'&&others.some(o=>onShortFinal(o,p.rwy,s.mode===BANK_MODE?APPROACH*45:1800)))return {error:'Unable takeoff, a cleared arrival is on short final for '+p.rwy+'.'};
   if(occupying.length&&(a!=='lineup'||!predecessor))
    return {error:'Unable, '+occupying.map(o=>o.id).join(' and ')+' still blocking runway '+p.rwy+'.'};
   // A player can issue a bad line-up on an open entry. The approaching crew
@@ -302,6 +325,10 @@ function stepPlane(s,p,dt,busy,distance){
    advance({mode:'straight',speed:78,acceleration:2,climb:9});
    if(q.x< -450){p.phase='departed';p.missedApproach=true;info(s,'Missed approach transferred to departure.',p.id);}
    break;
+  case 'taxiIn':
+   out=advance({mode:'ground',speed:q.perf.taxi,trafficDistance:distance});
+   if(out.routeDone){p.phase='holding';sfoCue(s,p,'hold');}
+   break;
   case 'turning':
    out=advance({mode:'ground',speed:9,trafficDistance:distance});
    if(out.routeDone){p.phase=p.clear==='takeoff'?'rolling':'lined';q.heading=Math.PI;q.spd=0;}
@@ -367,21 +394,28 @@ export function sfoStep(s: Shift, dt: number){
  if(s.finished)return;
  s.t=Math.min(s.shiftDuration,s.t+dt);s.activeConflict=false;
  for(const seed of s.queue.filter(seed=>seed[2]<=s.t)){
-  const p=plane(...seed,s.practice?s.clockStart:undefined);
+  const p=plane(...seed);
   if(!p.arrival){
-   const q=Object.values(s.planes).filter(o=>o.rwy===p.rwy&&['holding','lineupwait'].includes(o.phase));
-   if(q.length){p.motion.z=Math.max(...q.map(o=>o.motion.z))+100;sync(p);}
+   const q=Object.values(s.planes).filter(o=>o.rwy===p.rwy&&['holding','lineupwait','taxiIn'].includes(o.phase));
+   if(p.rwy.startsWith('01')){
+    const r=lane(p.rwy);
+    p.phase='taxiIn';
+    p.motion.z=r.side*Math.max(180,...q.map(o=>Math.abs(o.motion.z)+100));
+    p.motion.route=[[r.entry,100*r.side]];
+    sync(p);
+   }else if(q.length){p.motion.z=lane(p.rwy).side*(Math.max(...q.map(o=>Math.abs(o.motion.z)))+100);sync(p);}
   }
-  s.planes[p.id]=p;sfoCue(s,p,p.arrival?'visual':'hold');
+  s.planes[p.id]=p;
+  if(p.phase!=='taxiIn')sfoCue(s,p,p.arrival?'visual':'hold');
  }
  s.queue=s.queue.filter(seed=>seed[2]>s.t);
- const ps=Object.values(s.planes);
+ const ps=Object.values(s.planes).filter(p=>!p.operation||p.phase!=='parked'&&(p.phase!=='departed'||p.y<1500));
  for(const p of ps)if(p.phase==='lineupwait'&&lineupCanEnter(p,ps,lane(p.rwy))){
   p.phase='turning';p.motion.route=lineEntry(lane(p.rwy));
  }
  const context=ps.map((p): [Aircraft, boolean, number]=>[p,ps.some(o=>o!==p&&reservation(o,p.rwy)),trafficAhead(ps,p)]);
- for(const [p,busy,distance] of context)stepPlane(s,p,dt,busy,distance);
- for(const rwy of ['28L','28R']){
+ for(const [p,busy,distance] of context)stepPlane(s,p,s.mode===BANK_MODE?Math.min(dt,s.t-p.due):dt,busy,distance);
+ for(const rwy of (s.mode===BANK_MODE?['28L','28R','01L','01R']:['28L','28R'])){
   const airplanes=runwayContact(ps,rwy);
   if(airplanes){
    s.collision={rwy,airplanes};s.conflicts++;s.score=0;s.activeConflict=true;s.finished=true;
@@ -389,7 +423,7 @@ export function sfoStep(s: Shift, dt: number){
    return;
   }
  }
- if(s.t>=s.shiftDuration-1e-8||!s.practice&&!s.queue.length&&ps.every(p=>['parked','departed'].includes(p.phase))){
+ if(s.t>=s.shiftDuration-1e-8||s.mode!==BANK_MODE&&!s.queue.length&&ps.every(p=>['parked','departed'].includes(p.phase))){
   s.finished=true;info(s,'Shift complete.');
  }
 }

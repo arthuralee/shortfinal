@@ -9,12 +9,6 @@ export const AIRCRAFT={
  'AMERICAN 305':{approach:53,rotation:60,takeoffAccel:3.8,brake:2.5,taxi:10,climb:7,exitSpeed:14,parking:-340},
  [OPS]:{taxi:10,brake:3.1}
 };
-export const scenarios={
- evening:{title:'Evening Rush',short:'Standard traffic',brief:'One runway. Arrivals on final. Departures holding short. The frequency is yours.'},
- field:{title:'Field Check',short:'Airport vehicle crossing',brief:'Airport Four is holding at Charlie. Find a gap to get it across runway 27 without delaying the arrival.'},
- sequence:{title:'In Sequence',short:'Two arrivals and a crossing',brief:'Two arrivals on the visual. Sequence American behind JetBlue, or route an aircraft to North Parking across Charlie.'},
- late:{title:'Runway Not Clear',short:'Missed exit & re-sequence',brief:'A faster arrival and closely spaced traffic. Use the actual rollout and runway occupancy to sequence the next clearance.'}
-};
 export const EXIT={Bravo:-260,Delta:-720};
 export const FINAL_X=740, GUARD_X=855, RUNWAY_END=-1000;
 
