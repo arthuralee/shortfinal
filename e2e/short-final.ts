@@ -181,6 +181,12 @@ async function radio(browser, url) {
     await page.locator('[data-mission="sfoPacific"]').click();
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
+    await page
+      .locator('#log')
+      .getByText(
+        /San Francisco Tower, United two thirty four, holding short of runway two eight left\./,
+      )
+      .waitFor({ timeout: 15_000 });
     await page.locator('#ptt').click();
     await page.getByText('Hold Space and speak.', { exact: true }).waitFor();
 
@@ -209,7 +215,7 @@ async function radio(browser, url) {
       .getByText('Enable mic', { exact: true })
       .waitFor({ state: 'attached' });
     console.log(
-      'PASS live push-to-talk, transcription, SFO clearance, readback playback, and mic disarm.',
+      'PASS live departure check-in, push-to-talk, transcription, SFO clearance, readback playback, and mic disarm.',
     );
     console.log(await timing.textContent());
   } catch (error) {

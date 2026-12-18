@@ -15,16 +15,19 @@ import {
 for (const [radio, entry] of Object.entries(pilotPhrases)) {
   assert.match(
     entry.source.url,
-    /^https:\/\/(data\.ntsb\.gov|huggingface\.co)\//,
+    /^https:\/\/(data\.ntsb\.gov|www\.ntsb\.gov|huggingface\.co)\//,
   );
   assert(
     entry.source.locator.length > 15,
     'source must identify a turn or sample',
   );
   assert(
-    ['human', 'asr', 'asr-user-reviewed-wording'].includes(
-      entry.source.transcription,
-    ),
+    [
+      'human',
+      'asr',
+      'asr-user-reviewed-wording',
+      'user-requested-wording',
+    ].includes(entry.source.transcription),
   );
   assert(['normal', 'unusual'].includes(entry.category));
   for (const id of entry.voices) {

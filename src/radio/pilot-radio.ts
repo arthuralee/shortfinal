@@ -28,6 +28,9 @@ const identifiers = [...missions.values()].flatMap((m) => [
 const localArrivals = [...missions.values()].flatMap((m) =>
   [...m.assignments.keys()].filter((id) => m.fleet[id].arrival),
 );
+const localDepartures = [...missions.values()].flatMap((m) =>
+  [...m.assignments.keys()].filter((id) => !m.fleet[id].arrival),
+);
 const air = [...new Set([...brookAir, ...identifiers])];
 const arrivals = [
   ...new Set(['JETBLUE 217', 'AMERICAN 305', ...localArrivals]),
@@ -75,7 +78,7 @@ const anc = docket(40382822, 5),
   dvt = docket(40369362, 1);
 const kagc =
   'https://huggingface.co/datasets/twangodev/tartanaviation-atc-labels';
-// Transcript templates only. The closed slots are fictional station, runway,
+// Reviewed templates only. The closed slots are station, runway,
 // crossing point and the active aircraft's identity. Do not compose phrases
 // from free text or mirror unreviewed ATC utterances.
 export const pilotPhrases = Object.freeze({
@@ -86,6 +89,16 @@ export const pilotPhrases = Object.freeze({
       'Denver tower PDF page 16, GLA6064 pilot check-in; omit greeting and position fix',
     ),
     arrivals,
+  ),
+  departureCheckIn: line(
+    (c, runway, station) =>
+      `${station}, ${c}, holding short of runway ${runway}.`,
+    observed(
+      'https://www.ntsb.gov/investigations/AccidentReports/Reports/AIR2402.pdf#page=15',
+      'Austin AIR-24-02 section 1.1, 06:38:47 pilot reports short of runway on first contact with local control; use requested tower address and hold-short wording',
+      'user-requested-wording',
+    ),
+    localDepartures,
   ),
   hold: line(
     (c, runway) => 'Holding short ' + runway + ', ' + c + '.',
@@ -261,7 +274,7 @@ export function pilotMessage(
           'hold',
           'again',
         ]
-      : ['hold', 'lineup', 'takeoff', 'departure', 'again'];
+      : ['departureCheckIn', 'hold', 'lineup', 'takeoff', 'departure', 'again'];
     if (!allowed.includes(key)) return null;
   } else if (
     rwy !== undefined ||
@@ -272,6 +285,7 @@ export function pilotMessage(
   const text = entry.template(
     sayCall(id),
     rwy ? spokenRunway(rwy) : 'two seven',
+    mission ? `${mission.airport.city} Tower` : 'Tower',
   );
   return {
     kind: 'request',
@@ -307,6 +321,7 @@ export function pilotCue(payload, registry = missions) {
   const style =
     {
       visual: 'visual for',
+      departureCheckIn: 'departure check-in',
       hold: 'holding short',
       takeoff: 'takeoff',
       land: 'landing',

@@ -206,7 +206,7 @@ export function createTower(mission: Mission) {
   function activate(s: Shift) {
     info(s, mission.intro);
     for (const p of Object.values(s.planes))
-      radioCue(s, p, p.arrival ? 'visual' : 'hold');
+      radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
   }
   const available = (p) =>
     !p || p.groundHandoff
@@ -773,7 +773,7 @@ export function createTower(mission: Mission) {
         });
         if (out.routeDone) {
           p.phase = 'holding';
-          radioCue(s, p, 'hold');
+          radioCue(s, p, 'departureCheckIn');
         }
         break;
       case 'turning':
@@ -942,7 +942,8 @@ export function createTower(mission: Mission) {
         }
       }
       s.planes[p.id] = p;
-      if (p.phase !== 'taxiIn') radioCue(s, p, p.arrival ? 'visual' : 'hold');
+      if (p.phase !== 'taxiIn')
+        radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
     }
     s.queue = s.queue.filter((seed) => seed[2] > s.t);
     const ps = Object.values(s.planes).filter(

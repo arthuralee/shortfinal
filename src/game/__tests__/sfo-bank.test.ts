@@ -93,7 +93,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
         authorizeCue({
           scenario: BANK_MODE,
           id,
-          radio: row.arrival ? 'visual' : 'hold',
+          radio: row.arrival ? 'visual' : 'departureCheckIn',
           rwy,
         }),
     );
@@ -112,7 +112,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
         authorizeCue({
           scenario: BANK_MODE,
           id,
-          radio: row.arrival ? 'visual' : 'hold',
+          radio: row.arrival ? 'visual' : 'departureCheckIn',
           rwy: wrong,
         }),
         null,
@@ -138,11 +138,32 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
     const p = s.planes[id],
       start = [p.x, p.z];
     assert.equal(p.phase, 'taxiIn');
+    assert(!s.events.some((e) => e.id === id && e.radio));
     assert(sfoCommand(s, id, 'takeoff').error);
     until(s, due + 20);
     assert.equal(p.phase, 'holding');
     assert(Math.hypot(p.x - start[0], p.z - start[1]) > 79);
-    assert(sfoCommand(s, id, 'hold').text);
+    const initialCalls = s.events.filter((e) => e.id === id && e.radio);
+    assert.equal(initialCalls.length, 1);
+    const checkIn = initialCalls[0];
+    assert.equal(checkIn.radio, 'departureCheckIn');
+    const runway = id === 'SAS 936' ? 'zero one right' : 'zero one left';
+    assert.equal(
+      checkIn.text,
+      `San Francisco Tower, ${sayCall(id)}, holding short of runway ${runway}.`,
+    );
+    const spoken = authorizeCue({
+      scenario: BANK_MODE,
+      id,
+      radio: checkIn.radio,
+      rwy: checkIn.rwy,
+    });
+    assert.equal(spoken.style, 'checkIn');
+    assert.equal(spoken.text, checkIn.text.replaceAll(',', ''));
+    assert.equal(
+      sfoCommand(s, id, 'hold').text,
+      `Holding short ${runway}, ${sayCall(id)}.`,
+    );
     assert(sfoCommand(s, id, 'lineup').text);
     until(s, due + 45);
     assert.equal(p.phase, 'lined');

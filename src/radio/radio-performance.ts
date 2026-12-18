@@ -181,7 +181,7 @@ export function radioPerformance(text, body) {
       ? 'unable'
       : /^(?:say again|confirm cleared)\b/.test(body)
         ? 'clarification'
-        : /^(?:visual |back on the visual |runway two seven inbound|at charlie request|clear of .* request|push complete|airborne ready|at parking|clear north side)/.test(
+        : /^(?:visual |departure check-in|back on the visual |runway two seven inbound|at charlie request|clear of .* request|push complete|airborne ready|at parking|clear north side)/.test(
               body,
             )
           ? 'checkIn'
