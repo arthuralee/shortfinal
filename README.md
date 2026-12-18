@@ -2,6 +2,10 @@
 
 A voice-first tower-control game for the browser. Work a fictional Brookhaven shift or sequence departures and arrivals at a modeled SFO. The SFO practice sessions last an hour with a selectable local start time; the original short shifts are also available.
 
+## Review the September 30 SFO hour
+
+For the opt-in v5.1 click exercise, run `npm ci` and `node e2e/sfo-review/preview.mjs`. Open the printed local URL and choose **SFO · September 30, 2026** after the aircraft load. This private loopback build keeps voice disabled. See [setup, tests and aircraft provenance](e2e/sfo-review/README.md). The regular app below is unchanged.
+
 ## Run locally
 
 Use the Node version in [.node-version](.node-version).

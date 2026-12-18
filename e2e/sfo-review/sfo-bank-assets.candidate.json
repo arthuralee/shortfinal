@@ -1,0 +1,404 @@
+{
+  "UAL1243": {
+    "type": "B738",
+    "paint": "UAL",
+    "model": "sfo-ual-b738",
+    "variant": "scimitar"
+  },
+  "ACA743": {
+    "type": "A321",
+    "paint": "ACA",
+    "model": "sfo-aca-a321"
+  },
+  "SAS936": {
+    "type": "A359",
+    "paint": "SAS",
+    "model": "sfo-sas-a359"
+  },
+  "UAL1577": {
+    "type": "B753",
+    "paint": "UAL",
+    "model": "sfo-ual-b753"
+  },
+  "SKW4632": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "UAL1336": {
+    "type": "B38M",
+    "paint": "UAL",
+    "model": "sfo-ual-b38m"
+  },
+  "UAL1749": {
+    "type": "B38M",
+    "paint": "UAL",
+    "model": "sfo-ual-b38m"
+  },
+  "UAL1001": {
+    "type": "B738",
+    "paint": "UAL",
+    "model": "sfo-ual-b738",
+    "variant": "scimitar"
+  },
+  "UAL751J": {
+    "type": "B738",
+    "paint": "UAL",
+    "model": "sfo-ual-b738",
+    "variant": "scimitar"
+  },
+  "UAL2862": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "SWA4785": {
+    "type": "B38M",
+    "paint": "SWA",
+    "model": "sfo-swa-b38m"
+  },
+  "ASA1340": {
+    "type": "B739",
+    "paint": "ASA",
+    "model": "sfo-asa-b739",
+    "variant": "scimitar"
+  },
+  "SKW5921": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "UAL1812": {
+    "type": "A320",
+    "paint": "UAL",
+    "model": "sfo-ual-a320"
+  },
+  "UAL2633": {
+    "type": "B753",
+    "paint": "UAL",
+    "model": "sfo-ual-b753"
+  },
+  "UAL1230": {
+    "type": "B38M",
+    "paint": "UAL",
+    "model": "sfo-ual-b38m"
+  },
+  "SWA1231": {
+    "type": "B738",
+    "paint": "SWA",
+    "model": "sfo-swa-b738",
+    "variant": "scimitar"
+  },
+  "UAL1427": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "CFG097": {
+    "type": "A339",
+    "paint": "CFG",
+    "model": "sfo-cfg-a339"
+  },
+  "ASA1450": {
+    "type": "B39M",
+    "paint": "ASA",
+    "model": "sfo-asa-b39m"
+  },
+  "UAL1225": {
+    "type": "A320",
+    "paint": "UAL",
+    "model": "sfo-ual-a320"
+  },
+  "AAL557": {
+    "type": "A321",
+    "paint": "AAL",
+    "model": "sfo-aal-a321"
+  },
+  "DAL2114": {
+    "type": "B739",
+    "paint": "DAL",
+    "model": "sfo-dal-b739",
+    "variant": "scimitar"
+  },
+  "UAL1367": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "SKW5417": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "UAL2418": {
+    "type": "B738",
+    "paint": "UAL",
+    "model": "sfo-ual-b738",
+    "variant": "scimitar"
+  },
+  "SKW5503": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "SKW5256": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "UAL1509": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "UAL1561": {
+    "type": "B739",
+    "paint": "UAL",
+    "model": "sfo-ual-b739",
+    "variant": "scimitar"
+  },
+  "UAL2413": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "UAL3940": {
+    "type": "B788",
+    "paint": "UAL",
+    "model": "sfo-ual-b788"
+  },
+  "UAL751": {
+    "type": "A319",
+    "paint": "UAL",
+    "model": "sfo-ual-a319"
+  },
+  "UAL1453": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "SKW5597": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "UAL1176": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "SKW5351": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "SWA3546": {
+    "type": "B737",
+    "paint": "SWA",
+    "model": "sfo-swa-b737",
+    "variant": "scimitar"
+  },
+  "FLE1848": {
+    "type": "B38M",
+    "paint": "FLE",
+    "model": "sfo-fle-b38m"
+  },
+  "SKW4653": {
+    "type": "CRJ2",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-crj2"
+  },
+  "UAL507": {
+    "type": "B772",
+    "paint": "UAL",
+    "model": "sfo-ual-b772-ge90",
+    "variant": "GE90"
+  },
+  "SKW5985": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "SKW5577": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "AAL2817": {
+    "type": "B738",
+    "paint": "AAL",
+    "model": "sfo-aal-b738",
+    "variant": "scimitar"
+  },
+  "UAL1649": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "UAL2117": {
+    "type": "B739",
+    "paint": "UAL",
+    "model": "sfo-ual-b739",
+    "variant": "scimitar"
+  },
+  "DAL679": {
+    "type": "B763",
+    "paint": "DAL",
+    "model": "sfo-dal-b763"
+  },
+  "UAL419": {
+    "type": "A320",
+    "paint": "UAL",
+    "model": "sfo-ual-a320"
+  },
+  "UAL1702": {
+    "type": "A320",
+    "paint": "UAL",
+    "model": "sfo-ual-a320"
+  },
+  "APZ112": {
+    "type": "B789",
+    "paint": "APZ",
+    "model": "sfo-apz-b789"
+  },
+  "AAL2411": {
+    "type": "A321",
+    "paint": "AAL",
+    "model": "sfo-aal-a321"
+  },
+  "SKW5951": {
+    "type": "E75L",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-e75l"
+  },
+  "SKW5627": {
+    "type": "CRJ2",
+    "paint": "UnitedExpress",
+    "model": "sfo-skw-crj2"
+  },
+  "HVN98": {
+    "type": "A359",
+    "paint": "HVN",
+    "model": "sfo-hvn-a359"
+  },
+  "DLH455": {
+    "type": "B748",
+    "paint": "DLH",
+    "model": "sfo-dlh-b748"
+  },
+  "UAL442": {
+    "type": "B738",
+    "paint": "UAL",
+    "model": "sfo-ual-b738",
+    "variant": "scimitar"
+  },
+  "UAL2626": {
+    "type": "B752",
+    "paint": "UAL",
+    "model": "sfo-ual-b752"
+  },
+  "CMP408": {
+    "type": "B39M",
+    "paint": "CMP",
+    "model": "sfo-cmp-b39m"
+  },
+  "UAE41P": {
+    "type": "A388",
+    "paint": "UAE",
+    "model": "sfo-uae-a388"
+  },
+  "UAL2019": {
+    "type": "B38M",
+    "paint": "UAL",
+    "model": "sfo-ual-b38m"
+  },
+  "AAL1253": {
+    "type": "B738",
+    "paint": "AAL",
+    "model": "sfo-aal-b738",
+    "variant": "scimitar"
+  },
+  "SWA3551": {
+    "type": "B738",
+    "paint": "SWA",
+    "model": "sfo-swa-b738",
+    "variant": "scimitar"
+  },
+  "UAL1066": {
+    "type": "A319",
+    "paint": "UAL",
+    "model": "sfo-ual-a319"
+  },
+  "DAL1088": {
+    "type": "A320",
+    "paint": "DAL",
+    "model": "sfo-dal-a320"
+  },
+  "UAL1957": {
+    "type": "B39M",
+    "paint": "UAL",
+    "model": "sfo-ual-b39m"
+  },
+  "ASA1407": {
+    "type": "B738",
+    "paint": "ASA",
+    "model": "sfo-asa-b738",
+    "variant": "scimitar"
+  },
+  "ASA1385": {
+    "type": "B738",
+    "paint": "ASA",
+    "model": "sfo-asa-b738",
+    "variant": "scimitar"
+  },
+  "DAL442": {
+    "type": "B739",
+    "paint": "DAL",
+    "model": "sfo-dal-b739",
+    "variant": "scimitar"
+  },
+  "UAL2421": {
+    "type": "B739",
+    "paint": "UAL",
+    "model": "sfo-ual-b739",
+    "variant": "scimitar"
+  },
+  "UAL948": {
+    "type": "B772",
+    "paint": "UAL",
+    "model": "sfo-ual-b772-pw4000",
+    "variant": "PW4000"
+  },
+  "ASA1326": {
+    "type": "B38M",
+    "paint": "ASA",
+    "model": "sfo-asa-b38m"
+  },
+  "AAL2810": {
+    "type": "A321",
+    "paint": "AAL",
+    "model": "sfo-aal-a321"
+  },
+  "UAL2282": {
+    "type": "B738",
+    "paint": "UAL",
+    "model": "sfo-ual-b738",
+    "variant": "scimitar"
+  },
+  "UAL1334": {
+    "type": "B739",
+    "paint": "UAL",
+    "model": "sfo-ual-b739",
+    "variant": "scimitar"
+  },
+  "EIN960": {
+    "type": "A333",
+    "paint": "EIN",
+    "model": "sfo-ein-a333"
+  },
+  "FFT4157": {
+    "type": "A20N",
+    "paint": "FFT",
+    "model": "sfo-fft-a20n"
+  }
+}
