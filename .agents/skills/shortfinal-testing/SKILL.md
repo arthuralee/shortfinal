@@ -10,14 +10,16 @@ Run from the repository root on the revision you intend to push. Use the Node ve
 ```sh
 npm ci
 npm test
-npm run test:e2e
+npm run test:smoke
 ```
 
 `npm test` type-checks the application, builds the Sites Worker, and runs the tests in `src/**/__tests__/`. Those tests use fixtures and mocked provider responses.
 
-`npm run test:e2e` starts and stops its own loopback server and exercises the bundled Vite pages through the built Sites Worker in Chromium with no API key. It verifies Brookhaven click clearances at 1280×720, 1440×900, and 1920×1080, a phone-sized touch clearance, the radio log, and pause/resume. It also verifies SFO practice setup, WebGL, terrain and model loading, tower camera controls, and the aircraft inspector. Use real pointer actions when checking for overlap or clipping.
+`npm run test:smoke` starts a loopback build of the Sites Worker and runs SFO Practice at one desktop size in Chromium. It uses the Canvas tower view and checks a click landing clearance, the radio log, pause/resume, and the quick reference. The smoke test runs without an API key.
 
-Install the browser with `npx playwright install chromium` if needed. If the environment already supplies a compatible Chromium, set `CHROMIUM_PATH` to its executable. In Codex Cloud, use `CHROMIUM_PATH=/usr/bin/chromium` when that path exists. The test uses software WebGL in Chromium.
+Use `npm run test:e2e` for changes that need coverage across desktop sizes, touch input, or the SFO Evening Bank's WebGL tower, terrain and fleet loading, camera controls, and aircraft inspector. Use real pointer actions when checking for overlap or clipping.
+
+Install the browser with `npx playwright install chromium` if needed. If the environment already supplies a compatible Chromium, set `CHROMIUM_PATH` to its executable. In Codex Cloud, use `CHROMIUM_PATH=/usr/bin/chromium` when that path exists. The full suite uses software WebGL in Chromium.
 
 ## Live radio
 

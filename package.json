@@ -10,6 +10,7 @@
     "test:access": "node --test src/server/__tests__/cloudflare.test.ts",
     "build:cloudflare": "cf build",
     "deploy:cloudflare": "cf deploy --prebuilt",
+    "test:smoke": "node e2e/short-final.ts --smoke",
     "test:e2e": "node e2e/short-final.ts",
     "test:e2e:radio": "node e2e/short-final.ts --live-radio",
     "typecheck": "tsc --noEmit",

@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { chromium, devices } from 'playwright';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const smoke = process.argv.includes('--smoke');
 const liveRadio = process.argv.includes('--live-radio');
 
 async function waitForServer(server) {
@@ -269,7 +270,9 @@ async function main() {
   let tempDir;
   try {
     const url = await waitForServer(server);
-    const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+    const args = smoke
+      ? ['--disable-webgl']
+      : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
     if (liveRadio) {
       tempDir = await mkdtemp(join(root, 'node_modules/.shortfinal-radio-'));
       const audio = join(tempDir, 'test-mic.wav');
@@ -302,6 +305,16 @@ async function main() {
     });
     if (liveRadio) {
       await radio(browser, url);
+    } else if (smoke) {
+      await practice(
+        browser,
+        url,
+        { viewport: { width: 1440, height: 900 } },
+        { checkPause: true },
+      );
+      console.log(
+        'PASS browser smoke: SFO Practice landing clearance, radio log, pause/resume, and quick reference.',
+      );
     } else {
       for (const [width, height] of [
         [1280, 720],

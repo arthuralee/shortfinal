@@ -34,13 +34,14 @@ The key stays on the local server. The game never sends it to the browser. Voice
 ```sh
 npm test
 npx playwright install chromium
-npm run test:e2e
+npm run test:smoke
 ```
 
-The browser suite runs against a loopback build and checks desktop and touch
-clearances, SFO WebGL, and the aircraft inspector. To use an installed Chromium,
-set `CHROMIUM_PATH` to its executable. The [testing skill](.agents/skills/shortfinal-testing/SKILL.md)
-covers live radio verification and the checks required before pushing.
+The smoke test runs one desktop Practice shift against a loopback build. Use
+`npm run test:e2e` for desktop and touch coverage, SFO WebGL, and the aircraft
+inspector. To use an installed Chromium, set `CHROMIUM_PATH` to its executable.
+The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio
+verification and the checks required before pushing.
 
 `npm run build` bundles the Sites Worker from `src/server/sites.ts` into
 `dist/server/index.js`. The local dev server also serves the 58 external fleet
