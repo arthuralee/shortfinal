@@ -8,7 +8,12 @@ function followGround(
   p,
   dt,
   v,
-  { stopping = false, push = false, trafficDistance = Infinity } = {},
+  {
+    stopping = false,
+    push = false,
+    trafficDistance = Infinity,
+    stopDistance = Infinity,
+  } = {},
 ) {
   const target = p.route[0];
   if (!target) {
@@ -21,13 +26,16 @@ function followGround(
     d = Math.hypot(dx, dz);
   const ahead = trafficDistance < 37 + p.groundSpeed ** 2 / (2 * p.perf.brake);
   const last = p.route.length === 1,
-    limit = last ? Math.min(v, stoppingSpeed(p.perf.brake, d)) : v;
+    limit = Math.min(
+      v,
+      stoppingSpeed(p.perf.brake, Math.min(last ? d : Infinity, stopDistance)),
+    );
   const next = approach(
     p.groundSpeed,
     stopping || ahead ? 0 : limit,
     (stopping || ahead || p.groundSpeed > limit ? p.perf.brake : 1.65) * dt,
   );
-  let move = ((p.groundSpeed + next) * dt) / 2;
+  let move = Math.min(((p.groundSpeed + next) * dt) / 2, stopDistance);
   p.groundSpeed = next;
   if (ahead) move = Math.min(move, Math.max(0, trafficDistance - 30));
   if (d > 0.01 && move > 0)

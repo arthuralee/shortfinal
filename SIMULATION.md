@@ -36,10 +36,10 @@ SFO validates each action's projected position and hold limits before sending
 the first action to the simulator. The aircraft traverses the existing taxi
 path and resumes the plan when it reaches the required point. Runway occupancy
 is checked at execution time, including after a deferred exit. A ground handoff
-doesn't occur halfway through a crossing. The geometry is deliberately limited:
-28R arrivals can hold short of and cross 28L, but named exit routings, the
-departures' 01 taxi network, and a route crossing both parallels aren't modeled.
-The parser can identify those instructions; the simulator refuses the plan.
+waits for the end of a crossing. 28R arrivals can hold short of and cross 28L.
+Arrivals prefer an available exit. A controller can assign Tango or Delta on
+either 28, or Echo on 28L. Aircraft sharing an exit keep their spacing and wait
+for the traffic ahead to move.
 
 ### Line-up and crossing intent
 
@@ -50,6 +50,8 @@ aircraft is turning into or holding at the threshold under line-up authority,
 as long as the modeled routes do not overlap. An overlapping crossing, cleared
 takeoff, or arrival on short final still blocks the crossing. Takeoff is
 separate from line-up and stays blocked while the crossing remains reserved.
+Once an arrival rolls beyond the protected intersection, the intersecting
+departure runway is available for takeoff clearance.
 Distances here are game-envelope buffers, not operational minima. Real
 [FAA departure and separation rules](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_9.html)
 also depend on traffic, wake category, and facility procedures.

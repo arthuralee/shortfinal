@@ -67,6 +67,7 @@ export interface Aircraft
   exitName?: string;
   afterVacate?: string;
   skipped?: string[] | boolean;
+  runwayExit?: number;
   checked?: boolean;
   goal?: string;
   previous?: string;
