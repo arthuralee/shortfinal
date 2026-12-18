@@ -62,6 +62,9 @@ export interface Aircraft
   motion?: Motion;
   airframe?: string;
   lineupBehind?: string | null;
+  departureSlot?: number;
+  requestedExit?: string;
+  exitName?: string;
   afterVacate?: string;
   skipped?: string[] | boolean;
   checked?: boolean;

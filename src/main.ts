@@ -52,7 +52,6 @@ const getTowerWorld = async () => {
     world3d = api.createTower3D(
       $<HTMLCanvasElement>('cab3d'),
       tower.mission.airport,
-      tower.taxiPaths(),
     );
   }
 };

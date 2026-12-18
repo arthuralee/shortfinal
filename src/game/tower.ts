@@ -7,7 +7,7 @@ import type {
   SurfaceAction,
 } from './types.ts';
 
-import type { Mission } from './scenario.ts';
+import type { Mission, TaxiExit } from './scenario.ts';
 import { runwayAliases } from './runways.ts';
 import { parseSurface } from './surface-clearance.ts';
 import {
@@ -35,7 +35,7 @@ export function createTower(mission: Mission) {
   const transverse = (a: string, b: string) =>
     directions[a].axis !== directions[b].axis;
   function lane(rwy: string) {
-    const { reverse, pavement: id, side = 1 } = directions[rwy];
+    const { reverse, pavement: id, side = 1, routes } = directions[rwy];
     const pavement = airport.pavements[id];
     const [[x, z], [ex, ez]] = reverse
         ? [pavement.end, pavement.start]
@@ -45,6 +45,8 @@ export function createTower(mission: Mission) {
       len = Math.hypot(dx, dz);
     return {
       side,
+      rwy,
+      routes,
       x,
       z,
       ux: dx / len,
@@ -64,6 +66,43 @@ export function createTower(mission: Mission) {
     (x - r.x) * r.ux + (z - r.z) * r.uz,
     -(x - r.x) * r.uz + (z - r.z) * r.ux,
   ];
+  const tracedExits = Object.fromEntries(
+    Object.entries(directions).map(([id, direction]) => [
+      id,
+      Object.entries(direction.routes?.exits ?? {}).map(
+        ([name, route]): TaxiExit & { name: string } => {
+          if (!route.cross) return { name, ...route };
+          // Split the same connector at the simulator's hold limit.
+          const from = lane(id),
+            to = lane(direction.cross);
+          const distance = (p: Point) =>
+            worldToLocal(to, localToWorld(from, p))[1];
+          const points = [...route.exit, ...route.cross];
+          const i = points.findIndex((p) => distance(p) >= -CLEAR);
+          const a = points[i - 1],
+            b = points[i];
+          const fraction = (-CLEAR - distance(a)) / (distance(b) - distance(a));
+          const hold: Point = [
+            a[0] + fraction * (b[0] - a[0]),
+            a[1] + fraction * (b[1] - a[1]),
+          ];
+          return {
+            name,
+            exit: [...points.slice(0, i), hold],
+            cross: points.slice(i),
+            ground: route.ground,
+          };
+        },
+      ),
+    ]),
+  );
+  const usedExit = (p: Aircraft) =>
+    tracedExits[p.rwy].find((route) => route.name === p.exitName);
+  const exitAhead = (p: Aircraft, name?: string) =>
+    tracedExits[p.rwy].find(
+      (route) =>
+        (!name || route.name === name) && route.exit[0][0] < p.motion.x,
+    );
   function crossingRoute(id: string, exit: number): Point[] {
     // The exit corridor continues across the configured parallel pavement.
     const from = lane(id),
@@ -85,6 +124,17 @@ export function createTower(mission: Mission) {
     return Object.keys(directions).flatMap((id) => {
       const r = lane(id),
         world = (point) => localToWorld(r, point);
+      if (r.routes) {
+        const { queue, feed, line } = r.routes.entry;
+        return [
+          [...queue.slice().reverse(), ...feed, ...line],
+          ...tracedExits[id].map(({ exit, cross, ground }) => [
+            ...exit,
+            ...(cross ?? []),
+            ...ground,
+          ]),
+        ].map((path) => path.map(world));
+      }
       if (directions[id].taxiIn)
         return [
           [
@@ -126,11 +176,19 @@ export function createTower(mission: Mission) {
       strip: f.type + ' · ' + (f.arrival ? f.from : f.to) + ' · ' + rwy,
     };
   };
-  function plane(id: string, rwy: string, due: number): Aircraft {
+  function plane(id: string, rwy: string, due: number, slot = -1): Aircraft {
     const f = fleet[id],
       r = lane(rwy),
       distance = mission.checkIn,
-      x = f.arrival ? r.threshold + distance : r.entry;
+      departure = r.routes?.entry;
+    const [x, z] = f.arrival
+      ? [r.threshold + distance, 0]
+      : (departure?.queue[slot] ??
+        departure?.feed.at(-1) ?? [r.entry, r.side * taxi.hold]);
+    const next =
+      slot >= 0
+        ? (departure?.queue[slot - 1] ?? departure?.feed[0])
+        : departure?.line[0];
     const perf = {
       approach: APPROACH,
       rotation: f.airframe === 'narrow' ? 71 : 77,
@@ -152,11 +210,17 @@ export function createTower(mission: Mission) {
       phase: f.arrival ? 'final' : 'holding',
       ...strip(id, rwy, due),
       clear: null,
+      departureSlot: departure && !f.arrival ? slot : undefined,
       motion: {
         x,
-        z: f.arrival ? 0 : r.side * taxi.hold,
+        z,
         y: f.arrival ? distance * HEIGHT : 0,
-        heading: directions[rwy].taxiIn ? (-r.side * Math.PI) / 2 : Math.PI,
+        heading:
+          !f.arrival && next
+            ? Math.atan2(next[1] - z, next[0] - x)
+            : directions[rwy].taxiIn
+              ? (-r.side * Math.PI) / 2
+              : Math.PI,
         spd: f.arrival ? APPROACH : 0,
         groundSpeed: 0,
         route: [],
@@ -266,8 +330,9 @@ export function createTower(mission: Mission) {
     p.clear === 'lineup';
   const rollingDeparture = (p) =>
     !p.arrival && p.phase === 'rolling' && p.motion.spd > 0;
-  const clearOfEntry = (p, r) =>
-    p.motion.x < r.entry + entryOffset - GAME_ENTRY_GAP;
+  const runwayEntry = (r: ReturnType<typeof lane>) =>
+    r.routes?.entry.line.at(-1)[0] ?? r.entry + entryOffset;
+  const clearOfEntry = (p, r) => p.motion.x < runwayEntry(r) - GAME_ENTRY_GAP;
   const landedAhead = (p, r) =>
     p.arrival &&
     p.motion.y <= 0.05 &&
@@ -280,8 +345,22 @@ export function createTower(mission: Mission) {
     p.phase === 'final' &&
     p.clear === 'land' &&
     p.motion.x < lane(rwy).threshold + distance;
-  const lineEntry = (r): Point[] =>
-    taxi.entry.map(([dx, z]) => [r.entry + dx, z === 0 ? 0 : z * r.side]);
+  const tracedFeed = (r: ReturnType<typeof lane>, slot: number): Point[] => {
+    const { queue, feed } = r.routes.entry;
+    return [...queue.slice(0, slot).reverse(), ...feed];
+  };
+  const lineEntry = (r: ReturnType<typeof lane>, p?: Aircraft): Point[] => {
+    if (!r.routes)
+      return taxi.entry.map(([dx, z]) => [
+        r.entry + dx,
+        z === 0 ? 0 : z * r.side,
+      ]);
+    const feed =
+      p?.departureSlot >= 0 && !directions[r.rwy].taxiIn
+        ? tracedFeed(r, p.departureSlot)
+        : [];
+    return [...feed, ...r.routes.entry.line];
+  };
   function lineupCanEnter(p, others, r) {
     return !others.some(
       (o) =>
@@ -294,7 +373,7 @@ export function createTower(mission: Mission) {
         ),
     );
   }
-  function crossingBlocked(s: Shift, p, target, route: Point[]) {
+  function crossingBlocked(s: Shift, p, target, a: Point, b: Point) {
     const from = lane(p.rwy),
       to = lane(target);
     if (
@@ -304,7 +383,6 @@ export function createTower(mission: Mission) {
       )
     )
       return true;
-    const [a, , b] = route;
     const ax = worldToLocal(to, localToWorld(from, a))[0],
       bx = worldToLocal(to, localToWorld(from, b))[0];
     const low = Math.min(ax, bx) - GAME_ENTRY_GAP,
@@ -317,8 +395,9 @@ export function createTower(mission: Mission) {
             !(
               lineupOnly(o) &&
               o.rwy === target &&
-              (Math.min(o.motion.x, to.entry + entryOffset) > high ||
-                Math.max(o.motion.x, to.entry) < low)
+              (Math.min(o.motion.x, runwayEntry(to)) > high ||
+                Math.max(o.motion.x, to.routes?.entry.line[0][0] ?? to.entry) <
+                  low)
             ))),
     );
   }
@@ -428,10 +507,6 @@ export function createTower(mission: Mission) {
           'Unable, the hold-short limit must be resolved before continuing.',
         );
       if (a.action === 'exit') {
-        if (a.exit !== 'when able')
-          return unable(
-            'Unable, that named taxiway is not modeled in this scenario.',
-          );
         if (node !== 'rollout')
           return unable('Unable to exit from our current position.');
         node = crossingLink ? 'nearCrossing' : 'clear';
@@ -472,7 +547,7 @@ export function createTower(mission: Mission) {
       step.action === 'cross' &&
       remaining.length === 1 &&
       remaining[0].action === 'handoffGround';
-    const r = command(s, p.id, step.action, step.runway, {
+    const r = command(s, p.id, step.action, step.exit ?? step.runway, {
       quiet: quiet || combined,
     });
     if (r.error) return r;
@@ -519,8 +594,32 @@ export function createTower(mission: Mission) {
       ['rolling', 'exiting', 'runwaystop'].includes(p.phase)
     )
       return { error: 'Wait until the arrival is clear of the runway.' };
-    if (a === 'exit' && p.arrival && p.phase === 'rolling')
-      return { text: 'Exit when able; continuing rollout.' };
+    if (a === 'exit' && p.arrival && p.phase === 'rolling') {
+      if (!destination || destination === 'when able') {
+        delete p.requestedExit;
+        return { text: 'Exit when able; continuing rollout.' };
+      }
+      if (!tracedExits[p.rwy].some((route) => route.name === destination))
+        return {
+          error: 'Unable, that exit is not modeled for runway ' + p.rwy + '.',
+        };
+      if (!exitAhead(p, destination))
+        return { error: 'Unable, we have passed taxiway ' + destination + '.' };
+      p.requestedExit = destination;
+      info(
+        s,
+        p.id +
+          ' will exit runway ' +
+          p.rwy +
+          ' at taxiway ' +
+          destination +
+          '.',
+        id,
+      );
+      return {
+        text: 'Exit at taxiway ' + destination + '; continuing rollout.',
+      };
+    }
     if (
       a === 'hold' &&
       p.arrival &&
@@ -566,7 +665,9 @@ export function createTower(mission: Mission) {
         (o) =>
           o.rwy === p.rwy &&
           ['holding', 'lineupwait'].includes(o.phase) &&
-          Math.abs(o.motion.z) < Math.abs(q.z) - 12,
+          (r.routes
+            ? o.departureSlot < p.departureSlot
+            : Math.abs(o.motion.z) < Math.abs(q.z) - 12),
       );
       if (bypassingHold)
         return {
@@ -608,18 +709,23 @@ export function createTower(mission: Mission) {
             target +
             '.',
         };
-      const route = crossingRoute(p.rwy, p.skipped ? r.lateExit : r.exit);
-      if (crossingBlocked(s, p, target, route))
+      const traced = usedExit(p);
+      const route =
+        traced?.cross ?? crossingRoute(p.rwy, p.skipped ? r.lateExit : r.exit);
+      const hold = traced?.exit.at(-1) ?? route[1];
+      if (crossingBlocked(s, p, target, hold, route.at(-1)))
         return {
           error:
             'Unable, runway ' +
             target +
             ' crossing blocked or arrival on final.',
         };
-      // Join the existing path ahead. Never send a plane back to an exit merge
-      // or back to a hold line it already reached.
-      while (route.length > 1 && route[0][1] <= q.z + 0.04) route.shift();
-      q.route = route;
+      if (traced) q.route.push(...route);
+      else {
+        // Join the existing path ahead without returning to the merge or hold line.
+        while (route.length > 1 && route[0][1] <= q.z + 0.04) route.shift();
+        q.route = route;
+      }
       p.phase = 'crossing';
       p.crossingRunway = target;
       const m = quiet
@@ -652,7 +758,7 @@ export function createTower(mission: Mission) {
           p.phase = 'lineupwait';
         else {
           p.phase = 'turning';
-          q.route = lineEntry(r);
+          q.route = lineEntry(r, p);
         }
       }
     }
@@ -679,15 +785,22 @@ export function createTower(mission: Mission) {
       p.phase = 'taxi';
       cue = 'ground';
       // Continue to the modeled ground-control boundary; do not simulate gate parking.
-      const x =
-        cross(p.rwy) && p.arrival && !p.crossedRunway
-          ? (p.skipped ? r.lateExit : r.exit) + exitOffset
-          : q.x;
-      const z = p.crossedRunway ? Math.max(q.z + 17, 121) : Math.max(q.z, 121);
-      q.route = [
-        [x - 78, z],
-        [x - 190, z],
-      ];
+      const traced = usedExit(p);
+      if (traced) {
+        if (!traced.cross || p.crossedRunway) q.route.push(...traced.ground);
+      } else {
+        const x =
+          cross(p.rwy) && p.arrival && !p.crossedRunway
+            ? (p.skipped ? r.lateExit : r.exit) + exitOffset
+            : q.x;
+        const z = p.crossedRunway
+          ? Math.max(q.z + 17, 121)
+          : Math.max(q.z, 121);
+        q.route = [
+          [x - 78, z],
+          [x - 190, z],
+        ];
+      }
     }
     const m = cue && !quiet ? radioCue(s, p, cue, 'clearance') : null;
     return { text: m?.text || 'Command applied.' };
@@ -696,21 +809,21 @@ export function createTower(mission: Mission) {
     const q = p.motion,
       to = q.route[0];
     if (!to) return Infinity;
-    const dx = to[0] - q.x,
-      dz = to[1] - q.z,
+    const [x, z] = localToWorld(lane(p.rwy), to);
+    const dx = x - p.x,
+      dz = z - p.z,
       d = Math.hypot(dx, dz);
     if (d < 0.01) return Infinity;
     let distance = Infinity;
     for (const o of planes) {
       if (
         o === p ||
-        o.rwy !== p.rwy ||
         o.motion.y > 4 ||
         ['parked', 'departed', 'final'].includes(o.phase)
       )
         continue;
-      const u = o.motion.x - q.x,
-        v = o.motion.z - q.z,
+      const u = o.x - p.x,
+        v = o.z - p.z,
         along = (u * dx + v * dz) / d;
       if (along > 0 && Math.abs(u * dz - v * dx) / d < 43)
         distance = Math.min(distance, along);
@@ -795,7 +908,14 @@ export function createTower(mission: Mission) {
           });
           if (q.y > 17) p.phase = 'airborne';
         } else {
-          const exit = p.skipped ? r.lateExit : r.exit;
+          const traced = exitAhead(p, p.requestedExit);
+          if (r.routes?.exits && !traced) {
+            p.phase = 'runwaystop';
+            q.stopMotion = true;
+            info(s, 'Aircraft stopped on runway ' + p.rwy + '.', p.id, 'alert');
+            break;
+          }
+          const exit = traced?.exit[0][0] ?? (p.skipped ? r.lateExit : r.exit);
           const target = Math.sqrt(
             TURN ** 2 + 2 * q.perf.brake * Math.max(0, q.x - exit - 9),
           );
@@ -809,9 +929,20 @@ export function createTower(mission: Mission) {
           if (out.reachedWaypoint) {
             p.phase = 'exiting';
             q.transferGroundSpeed = true;
-            q.route = exitRoute(q.x);
+            p.exitName = traced?.name;
+            q.route = traced ? traced.exit.slice(1) : exitRoute(q.x);
           } else if (q.x <= exit) {
-            if (!p.skipped) p.skipped = true;
+            if (traced) {
+              if (p.requestedExit) {
+                delete p.requestedExit;
+                info(
+                  s,
+                  'Missed taxiway ' + traced.name + '. Continuing rollout.',
+                  p.id,
+                  'advisory',
+                );
+              }
+            } else if (!p.skipped) p.skipped = true;
             else {
               p.phase = 'runwaystop';
               q.stopMotion = true;
@@ -849,8 +980,16 @@ export function createTower(mission: Mission) {
         });
         if (p.phase === 'exiting' && q.z >= CLEAR) {
           p.phase = 'vacated';
-          info(s, 'Runway ' + p.rwy + ' vacated.', p.id);
-          if (cross(p.rwy))
+          info(
+            s,
+            'Runway ' +
+              p.rwy +
+              ' vacated' +
+              (p.exitName ? ' via taxiway ' + p.exitName : '') +
+              '.',
+            p.id,
+          );
+          if (cross(p.rwy) && !usedExit(p))
             q.route = crossingRoute(
               p.rwy,
               p.skipped ? r.lateExit : r.exit,
@@ -918,34 +1057,51 @@ export function createTower(mission: Mission) {
     if (s.finished) return;
     s.t = Math.min(s.shiftDuration, s.t + dt);
     s.activeConflict = false;
-    for (const seed of s.queue.filter((seed) => seed[2] <= s.t)) {
-      const p = plane(...seed);
+    s.queue = s.queue.filter((seed) => {
+      const [id, rwy, due] = seed;
+      if (due > s.t) return true;
+      const r = lane(rwy),
+        movesToHold = directions[rwy].taxiIn;
+      const waiting = Object.values(s.planes).filter(
+        (o) =>
+          o.rwy === rwy &&
+          ['holding', 'lineupwait', 'taxiIn', 'turning'].includes(o.phase),
+      );
+      const slot =
+        r.routes && !fleet[id].arrival
+          ? Math.max(
+              movesToHold ? -1 : -2,
+              ...waiting.map((o) => o.departureSlot ?? -1),
+            ) + 1
+          : -1;
+      if (r.routes && slot >= r.routes.entry.queue.length) return true;
+      const p = plane(...seed, slot);
       if (!p.arrival) {
-        const q = Object.values(s.planes).filter(
-          (o) =>
-            o.rwy === p.rwy &&
-            ['holding', 'lineupwait', 'taxiIn'].includes(o.phase),
-        );
-        if (directions[p.rwy].taxiIn) {
-          const r = lane(p.rwy);
+        if (r.routes && movesToHold) {
+          p.phase = 'taxiIn';
+          p.motion.route = tracedFeed(r, slot);
+        } else if (!r.routes && movesToHold) {
           p.phase = 'taxiIn';
           p.motion.z =
             r.side *
-            Math.max(taxi.queue, ...q.map((o) => Math.abs(o.motion.z) + 100));
+            Math.max(
+              taxi.queue,
+              ...waiting.map((o) => Math.abs(o.motion.z) + 100),
+            );
           p.motion.route = [[r.entry, taxi.hold * r.side]];
           sync(p);
-        } else if (q.length) {
+        } else if (!r.routes && waiting.length) {
           p.motion.z =
-            lane(p.rwy).side *
-            (Math.max(...q.map((o) => Math.abs(o.motion.z))) + 100);
+            r.side *
+            (Math.max(...waiting.map((o) => Math.abs(o.motion.z))) + 100);
           sync(p);
         }
       }
       s.planes[p.id] = p;
       if (p.phase !== 'taxiIn')
         radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
-    }
-    s.queue = s.queue.filter((seed) => seed[2] > s.t);
+      return false;
+    });
     const ps = Object.values(s.planes).filter(
       (p) =>
         !p.operation ||
@@ -954,7 +1110,7 @@ export function createTower(mission: Mission) {
     for (const p of ps)
       if (p.phase === 'lineupwait' && lineupCanEnter(p, ps, lane(p.rwy))) {
         p.phase = 'turning';
-        p.motion.route = lineEntry(lane(p.rwy));
+        p.motion.route = lineEntry(lane(p.rwy), p);
       }
     const context = ps.map((p): [Aircraft, boolean, number] => [
       p,

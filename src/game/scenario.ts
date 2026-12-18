@@ -1,4 +1,15 @@
 import type { Point, TrafficSeed, FlightStrip } from './types.ts';
+export interface TaxiExit {
+  exit: Point[];
+  cross?: Point[];
+  ground: Point[];
+}
+
+export interface TaxiRoutes {
+  entry: { queue: Point[]; feed: Point[]; line: Point[] };
+  exits?: Record<string, TaxiExit>;
+}
+
 export interface Airport {
   code: string;
   name: string;
@@ -17,6 +28,7 @@ export interface Airport {
       taxiIn?: boolean;
       cross?: string;
       axis: string;
+      routes?: TaxiRoutes;
     }
   >;
   taxi: {

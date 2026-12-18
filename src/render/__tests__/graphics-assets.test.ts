@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import worker from '../../../dist/server/index.js';
 import { SFO_ORTHO, elevationAt } from '../terrain/sfo-terrain.ts';
-import { SFO_RUNWAYS } from '../../game/sfo.ts';
+import { SFO_RUNWAYS, sfoTaxiPaths } from '../../game/sfo.ts';
+import { SFO_TAXI_PAVEMENT } from '../terrain/sfo-pavement.ts';
 const req = (path, method = 'GET') =>
   worker.fetch(
     new Request('https://short-final.example' + path, { method }),
@@ -125,7 +126,6 @@ assert.deepEqual(
   [713, 714, 726, 818, 963, 964, 965],
 );
 assert(renderTerminals.find((b) => b.sourceId === 818).footprint.length > 70);
-const { sfoTaxiPaths } = await import('../../game/sfo.ts');
 const inside = (x, z, ring) =>
   ring.reduce((hit, [a, b], i) => {
     const [c, d] = ring[(i + 1) % ring.length];
@@ -133,6 +133,17 @@ const inside = (x, z, ring) =>
       ? !hit
       : hit;
   }, false);
+const onRunway = (x, z) =>
+  Object.values(SFO_RUNWAYS).some(({ start: [a, b], end: [c, d] }) => {
+    const length = Math.hypot(c - a, d - b),
+      u = (c - a) / length,
+      v = (d - b) / length;
+    const along = (x - a) * u + (z - b) * v,
+      across = (z - b) * u - (x - a) * v;
+    // Allow for the join between the FAA polygon and the simulated runway rectangle.
+    return along >= 0 && along <= length && Math.abs(across) <= 34;
+  });
+assert.equal(sfoTaxiPaths().length, 9);
 for (const path of sfoTaxiPaths())
   for (let i = 1; i < path.length; i++) {
     const [a, b] = path[i - 1],
@@ -141,6 +152,14 @@ for (const path of sfoTaxiPaths())
     for (let j = 0; j <= n; j++) {
       const x = a + ((c - a) * j) / n,
         z = b + ((d - b) * j) / n;
+      assert(
+        onRunway(x, z) ||
+          SFO_TAXI_PAVEMENT.some(
+            ([outline, ...holes]) =>
+              inside(x, z, outline) && !holes.some((r) => inside(x, z, r)),
+          ),
+        `Taxi centerline is off pavement at ${x}, ${z}`,
+      );
       assert(
         !renderTerminals.some(
           (t) =>

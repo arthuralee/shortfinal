@@ -10,6 +10,10 @@ export const renderTerminals = [
 ];
 import { SFO_DETAIL } from './terrain/sfo-detail.ts';
 import { SFO_ORTHO, elevationAt } from './terrain/sfo-terrain.ts';
+import {
+  SFO_APRON_PAVEMENT,
+  SFO_TAXI_PAVEMENT,
+} from './terrain/sfo-pavement.ts';
 const random = (i) => {
   const p = Math.sin(i * 89.273 + 14.17) * 23861.71;
   return p - Math.floor(p);
@@ -92,24 +96,7 @@ function sky(scene) {
     () => {},
   );
 }
-// Close paving detail is procedural and world-aligned so it stays sharp as the
-// player zooms. Retain the ortho's stains/paint and let saturated markings and
-// grass opt out. Keep the pattern out of the distance to avoid moiré.
-const pavingDetail = `
- vec2 pp=worldGround.xz;
- float apron=smoothstep(-1570.,-1430.,pp.x)*(1.-smoothstep(-480.,-360.,pp.x))
-             *smoothstep(-350.,-240.,pp.y)*(1.-smoothstep(790.,925.,pp.y));
- vec3 base=diffuseColor.rgb;
- float chroma=max(max(base.r,base.g),base.b)-min(min(base.r,base.g),base.b);
- vec2 panel=vec2(pp.x*.866+pp.y*.5,-pp.x*.5+pp.y*.866);
- vec2 cell=floor(panel/7.3),f=abs(fract(panel/7.3+.5)-.5)*7.3;
- float w=max(0.07,max(fwidth(panel.x),fwidth(panel.y)));
- float seams=(1.-smoothstep(.045,.045+w,min(f.x,f.y)))* (1.-smoothstep(.2,1.3,w));
- float tone=fract(sin(dot(cell,vec2(17.31,63.17)))*2346.81)-.5;
- float gain=1.+apron*(1.-smoothstep(.025,.095,chroma))*(tone*.10-seams*.14);
- diffuseColor.rgb*=gain;
-`;
-function orthoDetails(mat, outside = false) {
+function fadeOrthoEdges(mat) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 worldGround;\n' +
@@ -117,20 +104,17 @@ function orthoDetails(mat, outside = false) {
         '#include <worldpos_vertex>',
         '#include <worldpos_vertex>\nworldGround=(modelMatrix * vec4(transformed,1.0)).xyz;',
       );
-    const fade = outside
-      ? `
+    const fade = `
    float bd=min(min(worldGround.x+3700.,2300.-worldGround.x),min(worldGround.z+2400.,1800.-worldGround.z));
-   diffuseColor.rgb=mix(vec3(.10,.184,.219),diffuseColor.rgb,smoothstep(0.,440.,bd));`
-      : '';
+   diffuseColor.rgb=mix(vec3(.10,.184,.219),diffuseColor.rgb,smoothstep(0.,440.,bd));`;
     shader.fragmentShader =
       'varying vec3 worldGround;\n' +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\n' + pavingDetail + fade,
+        '#include <map_fragment>\n' + fade,
       );
   };
-  mat.customProgramCacheKey = () =>
-    outside ? 'sfo-ortho-paving-fade' : 'sfo-ortho-paving-detail';
+  mat.customProgramCacheKey = () => 'sfo-ortho-edge-fade';
 }
 function ground(scene, renderer) {
   const floorMat = new T.MeshStandardMaterial({
@@ -158,7 +142,7 @@ function ground(scene, renderer) {
     });
     // Fade the texture into the surrounding bay at the outer perimeter,
     // not at the shared tile seam. Useful at shallow tower viewing angles.
-    orthoDetails(mat, true);
+    fadeOrthoEdges(mat);
     const patch = new T.Mesh(geo, mat);
     patch.rotation.x = -Math.PI / 2;
     patch.position.set(x, -0.35, z);
@@ -203,7 +187,6 @@ function ground(scene, renderer) {
           transparent: true,
           depthWrite: false,
         });
-        orthoDetails(mat);
         const detail = new T.Mesh(geo, mat);
         detail.rotation.x = -Math.PI / 2;
         detail.position.set(x, -0.315, z);
@@ -267,11 +250,49 @@ function ground(scene, renderer) {
   );
   return Promise.all(loading).then((p) => p.every((x) => x !== false));
 }
+function pave(scene, renderer, polygons, type) {
+  const position = [],
+    uv = [],
+    index = [];
+  for (const rings of polygons) {
+    const [outline, ...holes] = rings.map((ring) =>
+      ring.map(([x, z]) => new T.Vector2(x, -z)),
+    );
+    const offset = position.length / 3;
+    for (const [a, b, c] of T.ShapeUtils.triangulateShape(outline, holes)) {
+      index.push(offset + a, offset + b, offset + c);
+    }
+    for (const { x, y } of [outline, ...holes].flat()) {
+      position.push(x, Math.max(0.045, elevationAt(x, -y) - 0.245), -y);
+      uv.push(x / 23, y / 23);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const surface = makeSfoSurfaceMaps(T, { type });
+  for (const map of [surface.map, surface.normalMap])
+    map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  // The aligned orthophoto supplies markings, patches and color variation.
+  scene.add(
+    new T.Mesh(
+      geometry,
+      new T.MeshStandardMaterial({
+        ...surface,
+        color: 0xb9bab7,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+      }),
+    ),
+  );
+}
 function runwayDetail(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
   runways: typeof SFO_RUNWAYS,
-  paths: Point[][],
 ) {
   const surface = makeSfoSurfaceMaps(T);
   const mark = new T.MeshBasicMaterial({
@@ -282,10 +303,8 @@ function runwayDetail(
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
-  const blue: number[] = [],
-    whites: number[] = [],
-    approach: number[] = [],
-    yellow: number[] = [];
+  const whites: number[] = [],
+    approach: number[] = [];
   const paint = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new T.MeshStandardMaterial({
@@ -390,31 +409,6 @@ function runwayDetail(
     symbol.rotation.set(-Math.PI / 2, 0, -d.angle - Math.PI / 2);
     scene.add(symbol);
   }
-  for (const seg of paths) {
-    for (let j = 1; j < seg.length; j++) {
-      const d = lineData(seg[j - 1], seg[j]);
-      if (d.length < 2) continue;
-      for (let q = 8; q < d.length - 6; q += 24) {
-        for (const side of [-12, 12]) {
-          const [x, z] = d.point(q, side);
-          blue.push(x, 0.2, z);
-        }
-        const [x, z] = d.point(q);
-        yellow.push(x, 0.21, z);
-      }
-      const [x, z] = d.point(d.length / 2);
-      const pavement = new T.MeshStandardMaterial({
-        color: 0x565b5b,
-        transparent: true,
-        opacity: 0.42,
-        roughness: 0.96,
-        depthWrite: false,
-      });
-      const taxi = flat(d.length + 2, 24, 0.095, pavement, x, z);
-      taxi.rotation.set(-Math.PI / 2, 0, -d.angle);
-      scene.add(taxi);
-    }
-  }
   paint.computeBoundingSphere();
   paint.renderOrder = 3;
   scene.add(paint);
@@ -430,8 +424,6 @@ function runwayDetail(
   for (const [list, color, size, opacity] of [
     [whites, 0xffeaca, 6, 0.88],
     [approach, 0xffe7b8, 7, 0.8],
-    [blue, 0x7aa8ff, 5, 0.9],
-    [yellow, 0xa8e488, 3, 0.62],
   ] as const) {
     append(
       scene,
@@ -772,11 +764,13 @@ function buildings(scene, renderer) {
 export function buildSfoWorld(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
-  { runways, paths }: { runways: typeof SFO_RUNWAYS; paths: Point[][] },
+  { runways }: { runways: typeof SFO_RUNWAYS },
 ) {
   sky(scene);
   const ready = ground(scene, renderer);
-  runwayDetail(scene, renderer, runways, paths);
+  pave(scene, renderer, SFO_APRON_PAVEMENT, 'concrete');
+  pave(scene, renderer, SFO_TAXI_PAVEMENT, 'asphalt');
+  runwayDetail(scene, renderer, runways);
   buildings(scene, renderer);
   return ready;
 }

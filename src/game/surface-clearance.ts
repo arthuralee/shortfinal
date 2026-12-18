@@ -24,6 +24,38 @@ const runway =
   ') *(left|right|center|l|r|c)?\\b';
 const surfaceVerb =
   /\b(?:cross|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
+const phonetic = {
+  alpha: 'A',
+  alfa: 'A',
+  bravo: 'B',
+  charlie: 'C',
+  delta: 'D',
+  echo: 'E',
+  foxtrot: 'F',
+  golf: 'G',
+  hotel: 'H',
+  kilo: 'K',
+  lima: 'L',
+  mike: 'M',
+  november: 'N',
+  papa: 'P',
+  quebec: 'Q',
+  romeo: 'R',
+  sierra: 'S',
+  tango: 'T',
+  uniform: 'U',
+  victor: 'V',
+  whiskey: 'W',
+  yankee: 'Y',
+  zulu: 'Z',
+};
+const number = { one: '1', two: '2', three: '3', four: '4', five: '5' };
+const exitName = new RegExp(
+  '^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? ' +
+    '(when able|' +
+    Object.keys(phonetic).join('|') +
+    '|[a-z])(?: ?([1-5]|one|two|three|four|five))?\\b',
+);
 const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
   [
     'cross',
@@ -37,8 +69,15 @@ const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
   ],
   [
     'exit',
-    /^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? (when able|alpha|alfa|bravo|charlie|delta|echo|foxtrot|golf|quebec)\b/,
-    (m) => ({ action: 'exit', exit: m[1] }),
+    exitName,
+    (m) => ({
+      action: 'exit',
+      exit:
+        m[1] === 'when able'
+          ? m[1]
+          : (phonetic[m[1]] ?? m[1].toUpperCase()) +
+            (number[m[2]] ?? m[2] ?? ''),
+    }),
   ],
 ];
 function runwayId(m) {

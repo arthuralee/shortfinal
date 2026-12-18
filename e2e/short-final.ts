@@ -35,18 +35,21 @@ const strip = (page, callsign) =>
 const namedButton = (page, name) =>
   page.getByRole('button', { name, exact: true });
 
-async function openGame(browser, url, options) {
+async function openGame(browser, url, options, testClock = false) {
   const page = await browser.newPage(options);
+  if (testClock) await page.clock.install();
   const errors = [];
+  const resources: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => {
     const path = new URL(response.url()).pathname;
+    if (response.ok()) resources.push(path);
     if (response.status() >= 400 && path !== '/favicon.ico')
       errors.push(response.status() + ' ' + path);
   });
   page.setDefaultTimeout(45_000);
   await page.goto(url);
-  return { page, errors };
+  return { page, errors, resources };
 }
 
 async function practice(
@@ -94,9 +97,12 @@ async function practice(
 }
 
 async function sfo(browser, url) {
-  const { page, errors } = await openGame(browser, url, {
-    viewport: { width: 1100, height: 720 },
-  });
+  const { page, errors, resources } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 1100, height: 720 } },
+    true,
+  );
   try {
     const options = page.locator('[data-mission]');
     assert.deepEqual(await options.allTextContents(), [
@@ -123,8 +129,22 @@ async function sfo(browser, url) {
     assert.notEqual(await page.locator('#bearing').innerText(), bearing);
     await page.keyboard.press('r');
     assert.equal(await page.locator('#bearing').innerText(), bearing);
+    // Run the normal simulation frames through the first check-in without
+    // tying progress to software WebGL throughput on the test machine.
+    const canvases = page.locator('#cab, #cab3d, #radar');
+    await canvases.evaluateAll((elements) =>
+      elements.forEach((element) => element.setAttribute('hidden', '')),
+    );
+    try {
+      await page.clock.runFor(16_000);
+    } finally {
+      await canvases.evaluateAll((elements) =>
+        elements.forEach((element) => element.removeAttribute('hidden')),
+      );
+    }
+    await tower.waitFor({ timeout: 30_000 });
     const arrival = strip(page, 'UAL1243');
-    await arrival.click({ timeout: 240_000 });
+    await arrival.click();
     await namedButton(page, 'Clear to land').click();
     await arrival.getByText('LAND', { exact: true }).waitFor();
     await namedButton(page, 'Inspect 3D').click();
@@ -132,11 +152,6 @@ async function sfo(browser, url) {
     await page.locator('#inspect-right').click();
     await page.locator('#inspect-close').click();
     await page.locator('#paused-banner').waitFor({ state: 'hidden' });
-    const resources = await page.evaluate(() =>
-      performance
-        .getEntriesByType('resource')
-        .map((entry) => new URL(entry.name).pathname),
-    );
     for (const [folder, count] of [
       ['equipment', 23],
       ['liveries', 35],

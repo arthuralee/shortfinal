@@ -87,6 +87,7 @@ assert.ok(
       if (p.phase === 'holding') sfoCommand(game, p.id, 'takeoff');
       if (p.phase === 'vacated') {
         assert(p.motion.z >= 58);
+        assert.equal(p.exitName, 'T');
         assert(sfoCommand(game, p.id, 'handoffGround').text);
       }
       if (p.phase === 'airborne')
@@ -134,7 +135,7 @@ function simulateSfoCrossing(utterance, then) {
   const tx = (line) => voice(line, game);
   assert(tx(utterance).error, 'cannot cross while still on final');
   assert(tx('Singapore 32 runway 28R cleared to land').text);
-  for (let i = 0; i < 2500 && game.planes[id].phase !== 'holdingCross'; i++)
+  for (let i = 0; i < 3000 && game.planes[id].phase !== 'holdingCross'; i++)
     sfoStep(game, 0.05);
   const p = game.planes[id];
   assert.equal(p.phase, 'holdingCross');
@@ -275,7 +276,7 @@ assert.deepEqual(
   {
     id: target,
     actions: [
-      { action: 'exit', exit: 'delta' },
+      { action: 'exit', exit: 'D' },
       { action: 'hold', runway: '28L' },
     ],
   },
@@ -308,14 +309,15 @@ while (arrival.phase === 'final') sfoStep(planTest, 0.05);
 assert.equal(arrival.phase, 'rolling');
 const before = structuredClone(arrival);
 assert.match(
-  voice('Singapore 32 exit at Delta hold short 28L', planTest).error,
+  voice('Singapore 32 exit at Charlie hold short 28L', planTest).error,
   /not modeled/,
 );
 assert.deepEqual(arrival, before);
-assert(voice('Singapore 32 exit when able, hold short 28L', planTest).text);
+assert(voice('Singapore 32 exit at Delta, hold short 28L', planTest).text);
 while (!['holdingCross', 'runwaystop'].includes(arrival.phase))
   sfoStep(planTest, 0.05);
 assert.equal(arrival.phase, 'holdingCross');
+assert.equal(arrival.exitName, 'D');
 assert(!arrival.groundHandoff);
 assert(!sfoOccupied(planTest, '28L'));
 const atHold = structuredClone(arrival);
@@ -331,6 +333,11 @@ for (const line of [
   assert.deepEqual(arrival, atHold, line);
 }
 assert(!arrival.surfacePlan);
+assert(voice('Singapore 32 cross runway 28L, contact ground', planTest).text);
+for (let i = 0; i < 1300 && arrival.phase !== 'parked'; i++)
+  sfoStep(planTest, 0.05);
+assert.equal(arrival.phase, 'parked');
+assert.equal(arrival.crossedRunway, '28L');
 console.log(
   'PASS: composable action lists, modeled hold, alternate phraseology, and transactional rejection of unavailable routes.',
 );
@@ -404,7 +411,13 @@ while (sqp.phase !== 'holdingCross') sfoStep(conflictCross, 0.05);
 const obstacle = conflictCross.planes['UNITED 234'];
 Object.assign(obstacle, { phase: 'lined', clear: 'lineup' });
 // Different from the threshold: put the lined-up aircraft across the taxi crossing.
-obstacle.motion.x = 1600;
+const {
+  start: [crossX, crossZ],
+  end: [endX, endZ],
+} = SFO_RUNWAYS['28L'];
+obstacle.motion.x =
+  ((sqp.x - crossX) * (endX - crossX) + (sqp.z - crossZ) * (endZ - crossZ)) /
+  Math.hypot(endX - crossX, endZ - crossZ);
 assert(sfoCommand(conflictCross, sqp.id, 'cross', '28L').error);
 console.log(
   'PASS: SFO runway segments permit trailing line-up and a separated crossing, not conflicting takeoff or crossing.',
@@ -553,7 +566,7 @@ assert(
 );
 assert(voice('Singapore 32 runway 28R cleared to land', repeat).text);
 const hp = repeat.planes[idRepeat];
-for (let i = 0; i < 2500 && hp.phase !== 'holdingCross'; i++)
+for (let i = 0; i < 3000 && hp.phase !== 'holdingCross'; i++)
   sfoStep(repeat, 0.05);
 assert.equal(hp.phase, 'holdingCross');
 assert.match(voice(exactRepeat, repeat).text, /holding short two eight left/i);

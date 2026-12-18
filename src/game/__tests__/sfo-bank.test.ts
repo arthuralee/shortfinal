@@ -23,7 +23,7 @@ function until(s, t) {
   while (s.t < t && !s.finished) sfoStep(s, Math.min(0.25, t - s.t));
 }
 
-test('every observed operation enters at the correct local second, with no automatic clearances', () => {
+test('recorded traffic keeps its timing and full taxi queues defer departures without automatic clearances', () => {
   const s = sfoFresh(BANK_MODE);
   assert.equal(s.clockStart, 16 * 3600 + 57 * 60);
   assert.equal(s.clockStart + s.shiftDuration, 18 * 3600 + 180);
@@ -48,6 +48,14 @@ test('every observed operation enters at the correct local second, with no autom
     );
     until(s, row.due);
     const p = s.planes[row.id];
+    if (!p) {
+      assert(!row.arrival, 'arrivals still enter at the scheduled second');
+      assert(
+        s.queue.some(([id]) => id === row.id),
+        'departure waits for paved queue space',
+      );
+      continue;
+    }
     if (p.arrival) {
       const {
         start: [x, z],
@@ -67,7 +75,20 @@ test('every observed operation enters at the correct local second, with no autom
   until(s, s.shiftDuration);
   assert.equal(s.moved, 0);
   assert.equal(s.events.filter((e) => e.radio === 'goAround').length, 41);
-  assert.equal(Object.keys(s.planes).length, 76);
+  assert.equal(Object.keys(s.planes).length + s.queue.length, 76);
+  assert(
+    s.queue.length > 0,
+    'uncleared departure queues stay within the modeled pavement',
+  );
+  for (const runway of ['01L', '01R', '28L', '28R']) {
+    const stopped = Object.values(s.planes).filter(
+      (p) => p.rwy === runway && !p.arrival,
+    );
+    assert.equal(
+      new Set(stopped.map((p) => p.departureSlot)).size,
+      stopped.length,
+    );
+  }
 });
 
 test('all 76 controller and pilot slots, with distinct suffixes and assigned directions', () => {
@@ -248,7 +269,9 @@ test('full shift with prompt clearances services all departures and keeps late a
     for (let i = 0; i < 10; i++) sfoStep(s, 0.05);
   }
   assert(!s.collision);
-  assert(s.moved >= 74);
+  // The traced exits take longer to clear than the schematic turnoffs,
+  // so tightly spaced recorded arrivals can need a go-around.
+  assert(s.moved >= 73);
   assert(
     Object.values(s.planes).every((p) => p.arrival || p.phase === 'departed'),
   );

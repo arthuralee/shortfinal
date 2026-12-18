@@ -1,5 +1,9 @@
-import { SFO_RUNWAYS, sfoTaxiPaths } from '../game/sfo.ts';
-// SFO pavement geometry from FAA airport diagram; scenery artwork is schematic.
+import { SFO_RUNWAYS } from '../game/sfo.ts';
+import {
+  SFO_APRON_PAVEMENT,
+  SFO_TAXI_PAVEMENT,
+  SFO_TAXI_LABELS,
+} from './terrain/sfo-pavement.ts';
 import { practice } from '../game/sfo-config.ts';
 export const SFO_MAP = practice.bounds;
 export const SFO_SCENERY_RUNWAYS = Object.entries(SFO_RUNWAYS).map(
@@ -40,104 +44,6 @@ const shore = [
   [-1430, 1870],
   [-3000, 2100],
 ];
-const taxi = [
-  ...sfoTaxiPaths(),
-  [
-    [-1580, -690],
-    [-1150, -463],
-    [-860, -310],
-    [-500, -120],
-    [-180, 48],
-    [350, 328],
-    [740, 535],
-    [920, 625],
-    [1110, 715],
-    [1284, 764],
-  ],
-  [
-    [-1300, 80],
-    [-960, 225],
-    [-680, 365],
-    [-380, 480],
-    [-180, 390],
-    [-60, 160],
-    [60, -80],
-    [225, -390],
-    [390, -725],
-    [512, -973],
-  ],
-  [
-    [-716, 1362],
-    [-840, 1275],
-    [-694, 998],
-    [-559, 770],
-    [-380, 480],
-  ],
-  [
-    [-973, 372],
-    [-1045, 570],
-    [-916, 718],
-    [-797, 775],
-    [-605, 704],
-    [-500, 486],
-  ],
-  [
-    [-1790, -861],
-    [-1760, -740],
-    [-1580, -690],
-  ],
-  [
-    [-495, -179],
-    [-555, -60],
-    [-500, -120],
-  ],
-  [
-    [413, 480],
-    [350, 328],
-  ],
-  [
-    [920, 625],
-    [973, 600],
-  ],
-  [
-    [1110, 715],
-    [1190, 742],
-  ],
-  [
-    [-880, 1187],
-    [-964, 1110],
-    [-843, 870],
-    [-797, 775],
-  ],
-];
-const aprons = [
-  [
-    [-1610, 140],
-    [-1220, 173],
-    [-831, 366],
-    [-712, 622],
-    [-945, 807],
-    [-1280, 680],
-    [-1520, 450],
-  ],
-  [
-    [-1410, 473],
-    [-1170, 585],
-    [-887, 770],
-    [-739, 735],
-    [-921, 1030],
-    [-1150, 1150],
-    [-1520, 919],
-  ],
-  [
-    [-1030, 288],
-    [-602, 125],
-    [-433, 204],
-    [-370, 413],
-    [-640, 555],
-    [-901, 472],
-  ],
-];
 // Terminal/concourses hand-built for this view, not precision stand positions.
 const buildings = [
   [-1345, 482, 282, 61, 21],
@@ -177,20 +83,25 @@ function rwy(r) {
   ];
   return { n, v, quad };
 }
-function polygon(g, points, fill, stroke) {
-  if (!points.length) return;
-  g.beginPath();
-  g.moveTo(...points[0]);
-  for (const a of points.slice(1)) g.lineTo(...a);
-  g.closePath();
-  if (fill) {
-    g.fillStyle = fill;
-    g.fill();
+function pavement(g, polygons, project, fill, edge?: string) {
+  g.fillStyle = fill;
+  if (edge) {
+    g.strokeStyle = edge;
+    g.lineWidth = 0.55;
   }
-  if (stroke) {
-    g.strokeStyle = stroke;
-    g.stroke();
+  for (const rings of polygons) {
+    g.beginPath();
+    for (const ring of rings) {
+      const points = project(ring);
+      if (points.length < 3) continue;
+      g.moveTo(...points[0]);
+      for (const point of points.slice(1)) g.lineTo(...point);
+      g.closePath();
+    }
+    g.fill('evenodd');
+    if (edge) g.stroke();
   }
+  if (edge) g.lineWidth = 1;
 }
 function line(g, pts, col, width = 1) {
   g.beginPath();
@@ -201,7 +112,7 @@ function line(g, pts, col, width = 1) {
   g.stroke();
   g.lineWidth = 1;
 }
-export function drawSfoField({ g, shape, L, dot, p, horizon, w, h }) {
+export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
   const bay = g.createLinearGradient(0, horizon, 0, h);
   bay.addColorStop(0, '#62717d');
   bay.addColorStop(0.25, '#364e64');
@@ -282,8 +193,10 @@ export function drawSfoField({ g, shape, L, dot, p, horizon, w, h }) {
     if (a.length >= 3) shape(a, c, edge);
   };
   G(to3(terrain), landColor);
-  // Below the local tower are deep apron and terminal surfaces; illuminated strip reflects in the bay.
-  for (const ap of aprons) G(to3(ap, 0.12), '#657071', '#697775');
+  const projectPavement = (ring) =>
+    cameraNear(to3(ring, 0.12)).map((point) => p(...point));
+  pavement(g, SFO_APRON_PAVEMENT, projectPavement, '#657071');
+  pavement(g, SFO_TAXI_PAVEMENT, projectPavement, '#555e62');
   for (let i = 0; i < 82; i++) {
     const a = shore[i % shore.length],
       b = shore[(i + 1) % shore.length],
@@ -292,28 +205,6 @@ export function drawSfoField({ g, shape, L, dot, p, horizon, w, h }) {
       z = a[1] + (b[1] - a[1]) * f;
     const v = p(x, 0.5, z);
     if (i % 4 === 0) dot(g, v, 0.75, '#f1b67bc2');
-  }
-  for (const seg of taxi) {
-    for (let i = 1; i < seg.length; i++) {
-      const a = seg[i - 1],
-        b = seg[i],
-        d = Math.hypot(b[0] - a[0], b[1] - a[1]),
-        nx = (a[1] - b[1]) / d,
-        nz = (b[0] - a[0]) / d,
-        v = (q, r) => [q[0] + nx * r, 0.15, q[1] + nz * r];
-      G([v(a, -13), v(b, -13), v(b, 13), v(a, 13)], '#555e62');
-      L(to3([a, b], 0.16), '#c8a454', 0.8);
-      for (let j = 16; j < d; j += 44)
-        for (const e of [-13, 13]) {
-          const k = j / d,
-            vv = p(
-              a[0] + (b[0] - a[0]) * k + nx * e,
-              0.3,
-              a[1] + (b[1] - a[1]) * k + nz * e,
-            );
-          dot(g, vv, 0.78, '#7c91fa');
-        }
-    }
   }
   for (const r of SFO_SCENERY_RUNWAYS) {
     const { n, v, quad } = rwy(r);
@@ -396,22 +287,21 @@ export function drawSfoField({ g, shape, L, dot, p, horizon, w, h }) {
 }
 export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }) {
   const point = ([x, z]) => [sx(x), sz(z)];
-  // Runway outlines and taxi centerlines are operationally useful here;
-  // terrain, apron fills and decorative map labels stay in the tower view.
   g.setLineDash([3, 4]);
   line(g, shore.map(point), secondary, 0.7);
   g.setLineDash([]);
-  for (const seg of taxi) line(g, seg.map(point), secondary, 0.65);
+  const project = (ring) => ring.map(point);
+  pavement(g, SFO_APRON_PAVEMENT, project, '#101a20');
+  pavement(g, SFO_TAXI_PAVEMENT, project, '#25251e', secondary);
   for (const r of SFO_SCENERY_RUNWAYS) {
     const { n, quad } = rwy(r);
     const pts = quad(0, n, -30.5, 30.5).map(([x, , z]) => point([x, z]));
     line(g, [...pts, pts[0]], edge, 1);
   }
-  // Only name the active pair. Offset them away from one another and
-  // away from the aircraft holding at the thresholds.
+  // Keep labels clear of the pavement centerlines.
   g.font = '600 9px monospace';
   g.fillStyle = edge;
-  for (const r of SFO_SCENERY_RUNWAYS.filter((r) => r.right.startsWith('28'))) {
+  for (const r of SFO_SCENERY_RUNWAYS) {
     const [ax, ay] = point(r.a),
       [bx, by] = point(r.b),
       span = Math.hypot(bx - ax, by - ay) || 1;
@@ -420,6 +310,25 @@ export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }) {
     const x = ax + 0.46 * (bx - ax) - ((by - ay) / span) * offset,
       y = ay + 0.46 * (by - ay) + ((bx - ax) / span) * offset;
     if (x > 9 && x < w - 14 && y > 9 && y < h - 3)
-      g.fillText(r.right, x - 8, y);
+      g.fillText(r.right.startsWith('19') ? r.left : r.right, x - 8, y);
+  }
+  if (Math.abs(sx(1000) - sx(0)) >= 110) {
+    g.font = '8px monospace';
+    g.fillStyle = edge;
+    const placed = [];
+    for (const [name, east, south] of SFO_TAXI_LABELS) {
+      const x = sx(east),
+        y = sz(south);
+      if (
+        x < 9 ||
+        x > w - 20 ||
+        y < 9 ||
+        y > h - 6 ||
+        placed.some(([a, b]) => Math.abs(a - x) < 16 && Math.abs(b - y) < 10)
+      )
+        continue;
+      g.fillText(name, x + 2, y - 2);
+      placed.push([x, y]);
+    }
   }
 }

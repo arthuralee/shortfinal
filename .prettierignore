@@ -2,3 +2,4 @@
 /src/render/terrain/sfo-detail.ts
 /src/render/terrain/sfo-faa-footprints.ts
 /src/render/terrain/sfo-terrain.ts
+/src/render/terrain/sfo-pavement.ts

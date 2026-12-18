@@ -98,11 +98,7 @@ const point = (c: T.ColorRepresentation, t: T.Texture) =>
     }),
   );
 const unavailable = () => ({ ready: false as const });
-export function createTower3D(
-  canvas: HTMLCanvasElement,
-  airport: Airport,
-  paths: Point[][],
-) {
+export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   const scene = sceneryFor(airport);
   if (!scene?.world) return unavailable();
   let r;
@@ -123,7 +119,7 @@ export function createTower3D(
     c = new T.PerspectiveCamera(42, 1, 3, 46000),
     objects = new Map();
   let mapsReady = false;
-  scene.world(s, r, { runways: airport.pavements, paths }).then((ok) => {
+  scene.world(s, r, { runways: airport.pavements }).then((ok) => {
     mapsReady = ok;
   });
   lighting(s, true);
