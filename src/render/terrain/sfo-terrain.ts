@@ -1,4 +1,4 @@
-// Generated with scripts/build-sfo-terrain.py; see SFO-TERRAIN.md.
+// SFO NAIP imagery and 3DEP elevation. See SFO-TERRAIN.md.
 export const SFO_ORTHO=[
   {
     "url": "/terrain/sfo-northwest.webp",

@@ -12,4 +12,5 @@ The source recorded 81 movements in the window. The game baseline includes all 7
 | 28R | 22 | 3 |
 
 The full list is a fleet requirement, **not** approval that the models or skins exist. Operators and branding can differ, especially on regional flights; the source does not identify paint. Keep documented runway assignments, allow an explicit pre-roll so first-minute movements are not lost, and let player instructions drive aircraft movement. Treat the source times as reference operations, not prerecorded outcomes. This branch is data only; it does not expose a partial playable shift.
-Regenerate the checked-in hour with `python3 scripts/export-sfo-busy-hour.py`.
+
+Regenerate the checked-in hour with `node scripts/export-sfo-busy-hour.mjs`. Pass `--input FILE` to use a saved DataSF response and `--output FILE` to write a comparison copy. To import a full local day, run `node scripts/import-sfo-operations.mjs YYYY-MM-DD` with the same optional flags.
