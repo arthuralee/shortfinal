@@ -1,7 +1,7 @@
 import {SFO_RUNWAYS,sfoTaxiPaths} from '../game/sfo.ts';
 // SFO pavement geometry from FAA airport diagram; scenery artwork is schematic.
-export const SFO_VIEW={x:-960,z:760,height:67,pan:1.24,zoom:.84};
-export const SFO_MAP={xMin:-2400,xMax:4700,zMin:-2400,zMax:3300};
+import {practice} from '../game/sfo-config.ts';
+export const SFO_MAP=practice.bounds;
 export const SFO_SCENERY_RUNWAYS=Object.entries(SFO_RUNWAYS).map(([right,{start:a,end:b}])=>({a,b,right,left:({'28R':'10L','28L':'10R','19L':'01R','19R':'01L'})[right]}));
 const shore=[[-3100,-1630],[-1970,-1550],[-1890,-1320],[-1570,-1140],[-1430,-1150],[-1000,-919],[-510,-1180],[370,-1110],[560,-1000],[565,-550],[670,-315],[960,-53],[1110,174],[1320,369],[1500,505],[1510,677],[1395,850],[1210,895],[1110,818],[870,630],[545,525],[290,745],[175,796],[-535,1445],[-800,1490],[-1120,1450],[-1430,1870],[-3000,2100]];
 const taxi=[...sfoTaxiPaths(),

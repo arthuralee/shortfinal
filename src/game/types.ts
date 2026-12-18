@@ -30,6 +30,11 @@ export interface Motion {
 
 export interface FlightStrip {
   id: string;
+  flight?: string;
+  appearance?: import('./fleet.ts').Appearance;
+  legacyModel?: string;
+  operation?: number;
+  second?: number;
   phase?: string;
   kind?: 'landing' | 'departure';
   arrival?: boolean;
@@ -78,7 +83,8 @@ export interface ShiftEvent {
 
 export interface Shift {
   mode: string;
-  airport?: 'SFO';
+  airport?: string;
+  rollingBoard?: boolean;
   t: number;
   planes: Record<string, Aircraft>;
   events: ShiftEvent[];
@@ -89,7 +95,6 @@ export interface Shift {
   finished: boolean;
   seed?: { arrival: Partial<Performance>; nextAt: number; vehicle?: boolean; second?: boolean };
   spawned?: boolean;
-  practice?: boolean;
   shiftDuration?: number;
   scheduleDate?: string;
   clockStart?: number;

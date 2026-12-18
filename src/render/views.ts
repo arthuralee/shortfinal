@@ -7,7 +7,8 @@ interface TowerCamera {
  tilt?: number;
  tags?: boolean;
 }
-import {drawSfoField,drawSfoRadar,SFO_VIEW,SFO_MAP} from './sfo-scenery.ts';
+import {sceneryFor} from './scenery.ts';
+import {missions} from '../game/missions.ts';
 import {drawAircraft} from './aircraft-art.ts';
 import {radarProjection,BROOKHAVEN_RADAR_BOUNDS} from './view-math.ts';
 import {scopeInk,trackMetrics,drawScopeGrid} from './radar-style.ts';
@@ -23,7 +24,7 @@ const dot=(g,p,r,f)=>{if(!p)return;g.fillStyle=f;g.beginPath();g.arc(p[0],p[1],r
 const rect=(a: number,b: number,c: number,d: number,y=0): WorldPoint[]=>[[a,y,b],[c,y,b],[c,y,d],[a,y,d]];
 export function cab(canvas: HTMLCanvasElement,s: Shift,selected: string | null,cam: TowerCamera){
  const [g,w,h]=size(canvas);if(!w||!h)return;
- const sf=s.airport==='SFO',hx=sf?cam.pan:Math.max(-.73,Math.min(.73,cam.pan)),co=Math.cos(hx),si=Math.sin(hx),height=sf?SFO_VIEW.height:77,dist=sf?SFO_VIEW.z:550,origin=sf?SFO_VIEW.x:200,f=w*.49*cam.zoom,horizon=h*.355+f*Math.tan(cam.tilt||0);
+ const sf=sceneryFor(missions.get(s.mode)?.airport),view=missions.get(s.mode)?.airport.view,hx=sf?cam.pan:Math.max(-.73,Math.min(.73,cam.pan)),co=Math.cos(hx),si=Math.sin(hx),height=sf?view.height:77,dist=sf?view.z:550,origin=sf?view.x:200,f=w*.49*cam.zoom,horizon=h*.355+f*Math.tan(cam.tilt||0);
  function p(x: number,y: number,z: number): Point | null{const ax=x-origin,az=dist-z,d=az*co+ax*si;if(d<35)return null;return [w/2+(ax*co-az*si)*f/d,horizon+(height-y)*f/d];}
  const depth=(x,y,z)=>(dist-z)*co+(x-origin)*si;
  const proj=(pts: WorldPoint[])=>pts.map(v=>p(...v));
@@ -38,7 +39,7 @@ export function cab(canvas: HTMLCanvasElement,s: Shift,selected: string | null,c
  for(let tier=0;tier<3;tier++){
   const pts: Point[]=[[0,horizon+7]];for(let i=0;i<=90;i++){const a=i/90;const v=Math.sin(a*13+tier+.9+hx)*5+Math.sin(a*45+hx*5)*2+rng(i+tier*95)*4;pts.push([a*w,horizon+4+tier*4-v*(3-tier)]);}pts.push([w,h]);pts.push([0,h]);poly(g,pts,['#786d7a','#4a5664','#2a3946'][tier]);
  }
- if(sf)drawSfoField({g,shape,L,dot,p,horizon,w,h});else{
+ if(sf)sf.field({g,shape,L,dot,p,horizon,w,h});else{
  const land=g.createLinearGradient(0,horizon,0,h);land.addColorStop(0,'#323f43');land.addColorStop(.5,'#263740');land.addColorStop(1,'#151f29');g.fillStyle=land;g.fillRect(0,horizon+16,w,h);
  for(let i=0;i<200;i++){
    let x=(rng(i+1000)-.5)*6500,z=-120-rng(i+2100)*3800,q=p(x,0,z);if(!q)continue;
@@ -113,10 +114,11 @@ export function layoutScopeLabel(x,y,tw,w,h,occupied=[],bh=14){
 export function radar(canvas: HTMLCanvasElement,s: Shift,selected: string | null,view={zoom:1,dx:0,dy:0}){
  const [g,w,h]=size(canvas);if(!w||!h)return;
  const ink=scopeInk;g.fillStyle=ink.back;g.fillRect(0,0,w,h);
- const sf=s.airport==='SFO';
- const {sx,sz}=radarProjection(w,h,sf?SFO_MAP:BROOKHAVEN_RADAR_BOUNDS,view);
+ const sf=sceneryFor(missions.get(s.mode)?.airport);
+ const bounds=missions.get(s.mode)?.bounds??BROOKHAVEN_RADAR_BOUNDS;
+ const {sx,sz}=radarProjection(w,h,bounds,view);
  const compact=w<220||h<105,legend=drawScopeGrid(g,w,h,{sx,sz},compact);
- if(sf)drawSfoRadar({g,sx,sz,w,h,edge:ink.edge,secondary:ink.secondary});else{
+ if(sf)sf.radar({g,sx,sz,w,h,edge:ink.edge,secondary:ink.secondary});else{
   const box=(a,z,c,d,edge)=>poly(g,[[sx(a),sz(z)],[sx(c),sz(z)],[sx(c),sz(d)],[sx(a),sz(d)]],null,edge);
   const path=(points: Point[],edge: string)=>line(g,points.map(([x,z])=>[sx(x),sz(z)]),edge);
   box(-1000,-25,1000,25,ink.edge);

@@ -39,9 +39,9 @@ function heardFlightNumber(text){
 // The transcription service can render grouped digits with literal hyphens.
 // Treat the local station as a salutation before or just after the callsign,
 // never as arbitrary filler inside the command or a contact instruction.
-export function normalizeTowerAddress(raw: string, planes: Record<string, Pick<FlightStrip, 'phase'>>, airport?: string){
+export function normalizeTowerAddress(raw: string, planes: Record<string, Pick<FlightStrip, 'phase'>>, airport?: string[]){
  const text=raw.replace(/[-‐‑‒–—−]/g,' ').replace(/\s+/g,' ').trim();
- const name=airport==='SFO'?'(?:san francisco|sfo)':'brookhaven';
+ const name=airport?'(?:'+airport.join('|')+')':'brookhaven';
  const station=new RegExp('^(?:(?:'+name+') )?tower(?=$|[ ,.;:])(?:[ ,.;:]*)','i');
  const leading=text.match(station);
  if(leading)return text.slice(leading[0].length);

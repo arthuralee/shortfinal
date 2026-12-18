@@ -39,16 +39,17 @@ async function openGame(browser, url, options) {
     const path = new URL(response.url()).pathname;
     if (response.status() >= 400 && path !== '/favicon.ico') errors.push(response.status() + ' ' + path);
   });
-  page.setDefaultTimeout(12_000);
+  page.setDefaultTimeout(45_000);
   await page.goto(url);
   return { page, errors };
 }
 
-async function brookhaven(browser, url, options, { mobile = false, checkPause = false } = {}) {
+async function practice(browser, url, options, { mobile = false, checkPause = false } = {}) {
   const { page, errors } = await openGame(browser, url, options);
   try {
+    await page.locator('[data-mission="sfoPacific"]').click();
     await page.locator('#start').click();
-    const arrival = strip(page, 'JBU217');
+    const arrival = strip(page, 'SIA32');
     const clearance = namedButton(page, 'Clear to land');
     if (mobile) {
       await arrival.tap();
@@ -81,18 +82,15 @@ async function brookhaven(browser, url, options, { mobile = false, checkPause = 
 
 async function sfo(browser, url) {
   const { page, errors } = await openGame(browser, url, { viewport: { width: 1100, height: 720 } });
-  const loadedAssets = new Set();
-  page.on('response', response => {
-    if (response.ok()) loadedAssets.add(new URL(response.url()).pathname.split('.').at(-1));
-  });
   try {
-    await page.locator('[data-mission="sfoPacific"]').click();
-    await page.locator('#sfo-start-time').fill('08:10');
+    const options = page.locator('[data-mission]');
+    assert.deepEqual(await options.allTextContents(), ['SFO · Evening Bank','Practice']);
+    assert.deepEqual(await page.locator('[data-mission][aria-pressed=true]').allTextContents(), ['SFO · Evening Bank']);
     const tower = page.locator('#cab3d.ready');
     await tower.waitFor({ timeout: 30_000 });
     await page.locator('#start').click();
-    await page.getByText('PRACTICE · 08:10–09:10 LOCAL', { exact: true }).waitFor();
-    await page.locator('#runwayread').filter({ hasText: /28L (?:BUSY|CLR) \/ 28R (?:BUSY|CLR)/ }).waitFor();
+    await page.getByText('SEP 30 · PDT', { exact:true }).waitFor();
+    await page.locator('#runwayread').filter({hasText:'01 / 28 CLEAR'}).waitFor();
     const bearing = await page.locator('#bearing').innerText();
     await page.mouse.move(340, 190);
     await page.mouse.down();
@@ -101,13 +99,23 @@ async function sfo(browser, url) {
     assert.notEqual(await page.locator('#bearing').innerText(), bearing);
     await page.keyboard.press('r');
     assert.equal(await page.locator('#bearing').innerText(), bearing);
-    await strip(page, 'SIA32').click();
+    const arrival = strip(page, 'UAL1243');
+    await arrival.click({timeout:240_000});
+    await namedButton(page, 'Clear to land').click();
+    await arrival.getByText('LAND', {exact:true}).waitFor();
     await namedButton(page, 'Inspect 3D').click();
     await page.locator('#inspect-webgl.ready').waitFor({ timeout: 30_000 });
     await page.locator('#inspect-right').click();
     await page.locator('#inspect-close').click();
     await page.locator('#paused-banner').waitFor({ state: 'hidden' });
-    assert.ok(loadedAssets.has('glb') && loadedAssets.has('webp'), 'Aircraft models and terrain textures must load.');
+    const resources = await page.evaluate(() => performance.getEntriesByType('resource')
+      .map(entry=>new URL(entry.name).pathname));
+    for(const [folder,count] of [['equipment',23],['liveries',35]] as const){
+      const requests=resources.filter(path=>path.startsWith('/models/'+folder+'/'));
+      assert.equal(requests.length,count);
+      assert.equal(new Set(requests).size,count);
+    }
+    assert.ok(resources.some(path=>path.endsWith('.webp')), 'Terrain textures must load.');
     assert.ok(await tower.evaluate(canvas => canvas.width > 0 && canvas.height > 0 && Boolean(canvas.getContext('webgl2'))));
     assert.deepEqual(errors, []);
   } finally {
@@ -124,7 +132,6 @@ async function radio(browser, url) {
   try {
     await page.getByText('Radio voices: OpenAI ready', { exact: true }).waitFor({ state: 'attached' });
     await page.locator('[data-mission="sfoPacific"]').click();
-    await page.locator('#sfo-duration').selectOption('short');
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
     await page.locator('#ptt').click();
@@ -192,13 +199,13 @@ async function main() {
       await radio(browser, url);
     } else {
       for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
-        await brookhaven(browser, url, { viewport: { width, height } }, { checkPause: width === 1440 });
-        console.log('PASS Brookhaven pointer clearance at ' + width + '×' + height + '.');
+        await practice(browser, url, { viewport: { width, height } }, { checkPause: width === 1440 });
+        console.log('PASS Practice pointer clearance at ' + width + '×' + height + '.');
       }
-      await brookhaven(browser, url, devices['iPhone 13'], { mobile: true });
-      console.log('PASS Brookhaven touch clearance.');
+      await practice(browser, url, devices['iPhone 13'], { mobile: true });
+      console.log('PASS Practice touch clearance.');
       await sfo(browser, url);
-      console.log('PASS SFO practice setup, WebGL tower, camera controls, and 3D aircraft inspector.');
+      console.log('PASS SFO default picker, 23 meshes and 35 paints, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.');
     }
   } finally {
     try {

@@ -1,31 +1,10 @@
 import type {Aircraft, Point, Shift} from '../game/types.ts';
+import type {Airport} from '../game/scenario.ts';
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {SFO_RUNWAYS,sfoTaxiPaths} from '../game/sfo.ts';
-import {buildSfoWorld} from './sfo-world-3d.ts';
-const files={SINGAPORE:'singapore-a350',JETBLUE:'jetblue-a320',AMERICAN:'american-a320',DELTA:'delta-a320'};
-const templates=new Map<string, Promise<T.Group | null>>();
-const maxLiveryAnisotropy=12;
-const gltf=new GLTFLoader();
-const model=(p)=>p.id.startsWith('UNITED ')?(p.airframe==='widebody'?'united-b787':'united-b737'):files[p.id.split(' ')[0]];
-function loadAircraft(p: Pick<Aircraft, 'id' | 'airframe'>){
- const name=model(p);
- if(!name)return Promise.resolve(null);
- if(!templates.has(name))templates.set(name,gltf.loadAsync('./models/'+name+'.glb').then(item=>{
-  const s=item.scene;
-  s.traverse(o=>{
-   if(!(o instanceof T.Mesh))return;
-   o.castShadow=true;
-   if(o.material){
-    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-     if(m instanceof T.MeshStandardMaterial){m.roughness=Math.max(.37,m.roughness||.40);m.envMapIntensity=.28;if(m.map)m.map.anisotropy=maxLiveryAnisotropy;}
-    }
-   }
-  });
-  return s;
- }).catch(()=>null));
- return templates.get(name);
-}
+import {loadAircraft} from './fleet.ts';
+import {sceneryFor} from './scenery.ts';
+export {prepareFleet} from './fleet.ts';
+
 function renderer(canvas: HTMLCanvasElement){
  const r=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'high-performance'});
  r.outputColorSpace=T.SRGBColorSpace;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.11;
@@ -67,19 +46,20 @@ const lampTexture=()=>texture((g,n)=>{
 },64);
 const point=(c: T.ColorRepresentation,t: T.Texture)=>new T.Sprite(new T.SpriteMaterial({color:c,map:t,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
 const unavailable=()=>({ready:false as const});
-export function createSfo3D(canvas: HTMLCanvasElement){
+export function createTower3D(canvas:HTMLCanvasElement,airport:Airport,paths:Point[][]){
+ const scene=sceneryFor(airport);
+ if(!scene?.world)return unavailable();
  let r;
  try{r=renderer(canvas);}catch{return unavailable();}
  let lost=false;
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;});
  canvas.addEventListener('webglcontextrestored',()=>{lost=false;});
  const s=new T.Scene(),c=new T.PerspectiveCamera(42,1,3,46000),objects=new Map();
- let mapsReady=false;buildSfoWorld(s,r,{runways:SFO_RUNWAYS,paths:sfoTaxiPaths()}).then(ok=>{mapsReady=ok;});lighting(s,true);
+ let mapsReady=false;scene.world(s,r,{runways:airport.pavements,paths}).then(ok=>{mapsReady=ok;});lighting(s,true);
  const shadows=softShadow(),lights=lampTexture();
  // Static apron detail uses the same correctly scaled art, but is not interactive traffic.
- for(const [id,x,z,heading] of [['JETBLUE EXHIBIT',-956,-194,2.24],['UNITED EXHIBIT',-577,168,-2.54],
-                                ['SINGAPORE EXHIBIT',-1570,265,-.62],['UNITED DISPLAY',-1441,-242,.7]] as const){
-  loadAircraft({id,airframe:id==='UNITED EXHIBIT'?'widebody':undefined}).then(asset=>{
+ for(const [legacyModel,x,z,heading] of airport.exhibits){
+  loadAircraft({legacyModel}).then(asset=>{
    if(!asset)return;
    const a=asset.clone(true),floor=new T.Mesh(new T.PlaneGeometry(67,45),new T.MeshBasicMaterial({map:shadows,transparent:true,opacity:.54,depthWrite:false}));
    a.position.set(x,.14,z);a.rotation.y=-heading;s.add(a);
@@ -88,13 +68,13 @@ export function createSfo3D(canvas: HTMLCanvasElement){
  }
 
  const labelProjector=new T.Vector3();
- const cameraBase={x:-1064.5,z:269.4,y:67};
+ const cameraBase=airport.camera;
  function make(p: Aircraft){
   const frame=new T.Group(),moving=new T.Group(),shadow=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:shadows,transparent:true,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;shadow.renderOrder=2;frame.add(moving,shadow);s.add(frame);
   const nav=[point(0xff4635,lights),point(0x50edae,lights),point(0xfff2bc,lights),point(0xff4030,lights)];
   for(const l of nav)moving.add(l);
-  const item={frame,moving,shadow,nav,mesh:null,bounds:null};objects.set(p.id,item);
+  const item={frame,moving,shadow,nav,mesh:null,bounds:null,appearance:p.appearance,legacyModel:p.legacyModel};objects.set(p.id,item);
   loadAircraft(p).then(asset=>{
    if(!asset||!objects.has(p.id)||objects.get(p.id)!==item)return;
    item.mesh=asset.clone(true);moving.add(item.mesh);
@@ -126,7 +106,7 @@ export function createSfo3D(canvas: HTMLCanvasElement){
   paneCamera={w,h,heading,tilt:pitch,focal,cx:w/2-offsetX,cy:h/2-offsetY};
   if(target)c.lookAt(target.x,target.y+4,target.z);
   else c.lookAt(cameraBase.x+Math.sin(pan)*1000,cameraBase.y+Math.tan(tilt)*1000,cameraBase.z-Math.cos(pan)*1000);
-  for(const [id,o] of objects)if(!state.planes[id]){s.remove(o.frame);o.shadow.geometry.dispose();o.shadow.material.dispose();for(const l of o.nav)l.material.dispose();objects.delete(id);}
+  for(const [id,o] of objects)if(!state.planes[id]||state.planes[id].appearance!==o.appearance||state.planes[id].legacyModel!==o.legacyModel){s.remove(o.frame);o.shadow.geometry.dispose();o.shadow.material.dispose();for(const l of o.nav)l.material.dispose();objects.delete(id);}
   for(const p of Object.values(state.planes)){
    const o=objects.get(p.id)||make(p);
    o.frame.visible=!!o.mesh&&!['parked','resequence'].includes(p.phase)&&!(p.phase==='departed'&&p.y<1);
@@ -201,10 +181,11 @@ export function createAircraftInspector(canvas: HTMLCanvasElement){
  };
  return {ready:true as const,async show(p: Aircraft,angle=.93){
   theta=angle;
-  if(key===p.id&&current)return draw();
-  key=p.id;if(current){s.remove(current);current=null;}
+  const identity=JSON.stringify([p.id,p.appearance,p.legacyModel]);
+  if(key===identity&&current)return draw();
+  key=identity;if(current){s.remove(current);current=null;}
   const template=await loadAircraft(p);
-  if(!template||key!==p.id)return false;
+  if(!template||key!==identity)return false;
   current=template.clone(true);current.userData.bounds=new T.Box3().setFromObject(current);s.add(current);return draw();
  },orbit(angle: number,tilt?: number){theta=angle;elevation=tilt??elevation;return draw();},draw};
 }

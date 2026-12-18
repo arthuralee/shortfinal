@@ -1,3 +1,4 @@
+import {liveries,resolveAppearance} from '../game/fleet.ts';
 import type {WorldPoint} from './types.ts';
 // Original facet meshes in aircraft-local coordinates: forward, starboard, up.
 // Carrier markings are painted onto mesh geometry rather than screen sprites.
@@ -117,7 +118,8 @@ export function aircraftMesh(carrier,type=marks[carrier]??'narrow'){
 }
 
 export function drawAircraft(g,plane,{project,depth,polygon,dot,time}){
- const [carrier]=plane.id.toUpperCase().split(' ');
+ const skin=plane.appearance&&resolveAppearance(plane.appearance)?.livery;
+ const carrier=plane.appearance?({UAL:'UNITED',ASA:'ALASKA',AAL:'AMERICAN',DAL:'DELTA',SWA:'SOUTHWEST',DLH:'LUFTHANSA'}[liveries[skin]?.scheme]??'NEUTRAL'):plane.id.toUpperCase().split(' ')[0];
  const mesh=aircraftMesh(carrier,plane.airframe),c=Math.cos(plane.heading),s=Math.sin(plane.heading);
  const lean=plane.y>40&&plane.phase==='goaround'?.08:0;
  const lift=plane.phase==='final'?.016:plane.y>2&&['rolling','airborne','departed'].includes(plane.phase)?.082:0;

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {createFleetLoader} from '../fleet.ts';
+import {bankAssets} from '../../game/sfo-bank.ts';
+
+test('paint instances reuse the real aircraft buffers without sharing mutable materials',async()=>{
+ const meshes=[],textures=[];
+ const load=createFleetLoader(async id=>{
+  meshes.push(id);
+  const bytes=readFileSync('public/models/equipment/'+id+'.glb');
+  const gltf=await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');
+  return gltf.scene;
+ },async id=>{
+  textures.push(id);
+  const texture=new T.Texture();
+  texture.name=id;
+  return texture;
+ });
+ const asset=bankAssets.UAL1243;
+ const [ua,as,again]=await Promise.all([load(asset),load({...asset,livery:'asa-b738'}),load(asset)]);
+ const first=o=>o.getObjectByProperty('isMesh',true);
+ assert.equal(ua,again);
+ assert.deepEqual(meshes,['b738-scimitar']);
+ assert.deepEqual(textures.sort(),['asa-b738','ual-b738']);
+ assert.equal(first(ua).geometry,first(as).geometry);
+ assert.notEqual(first(ua).material,first(as).material);
+ assert.equal(first(ua).material.map.name,'ual-b738');
+ assert.equal(first(as).material.map.name,'asa-b738');
+ assert.equal(first(ua).material.map.flipY,false);
+ const neutral=await load({...asset,livery:'aca-a321'});
+ assert.equal(first(neutral).material.map,null);
+ assert.equal(neutral,await load({...asset,livery:'unknown'}));
+ assert.equal(first(ua).material.map.name,'ual-b738');
+ assert.equal(await load({equipment:'unknown'}),null);
+ const [ge,pw]=await Promise.all([load(bankAssets.UAL507),load(bankAssets.UAL948)]);
+ assert.notEqual(first(ge).geometry,first(pw).geometry);
+ assert.equal(first(ge).material.map,first(pw).material.map);
+ assert.equal(textures.filter(x=>x==='ual-b772').length,1);
+});

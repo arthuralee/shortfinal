@@ -1,0 +1,306 @@
+{
+  "UAL1243": {
+    "equipment": "b738-scimitar",
+    "livery": "ual-b738"
+  },
+  "ACA743": {
+    "equipment": "a321",
+    "livery": "aca-a321"
+  },
+  "SAS936": {
+    "equipment": "a359",
+    "livery": "sas-a359"
+  },
+  "UAL1577": {
+    "equipment": "b753",
+    "livery": "ual-b753"
+  },
+  "SKW4632": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "UAL1336": {
+    "equipment": "b38m",
+    "livery": "ual-b38m"
+  },
+  "UAL1749": {
+    "equipment": "b38m",
+    "livery": "ual-b38m"
+  },
+  "UAL1001": {
+    "equipment": "b738-scimitar",
+    "livery": "ual-b738"
+  },
+  "UAL751J": {
+    "equipment": "b738-scimitar",
+    "livery": "ual-b738"
+  },
+  "UAL2862": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "SWA4785": {
+    "equipment": "b38m",
+    "livery": "swa-b38m"
+  },
+  "ASA1340": {
+    "equipment": "b739-scimitar",
+    "livery": "asa-b739"
+  },
+  "SKW5921": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "UAL1812": {
+    "equipment": "a320",
+    "livery": "ual-a320"
+  },
+  "UAL2633": {
+    "equipment": "b753",
+    "livery": "ual-b753"
+  },
+  "UAL1230": {
+    "equipment": "b38m",
+    "livery": "ual-b38m"
+  },
+  "SWA1231": {
+    "equipment": "b738-scimitar",
+    "livery": "swa-b738"
+  },
+  "UAL1427": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "CFG097": {
+    "equipment": "a339",
+    "livery": "cfg-a339"
+  },
+  "ASA1450": {
+    "equipment": "b39m",
+    "livery": "asa-b39m"
+  },
+  "UAL1225": {
+    "equipment": "a320",
+    "livery": "ual-a320"
+  },
+  "AAL557": {
+    "equipment": "a321",
+    "livery": "aal-a321"
+  },
+  "DAL2114": {
+    "equipment": "b739-scimitar",
+    "livery": "dal-b739"
+  },
+  "UAL1367": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "SKW5417": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "UAL2418": {
+    "equipment": "b738-scimitar",
+    "livery": "ual-b738"
+  },
+  "SKW5503": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "SKW5256": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "UAL1509": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "UAL1561": {
+    "equipment": "b739-scimitar",
+    "livery": "ual-b739"
+  },
+  "UAL2413": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "UAL3940": {
+    "equipment": "b788",
+    "livery": "ual-b788"
+  },
+  "UAL751": {
+    "equipment": "a319",
+    "livery": "ual-a319"
+  },
+  "UAL1453": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "SKW5597": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "UAL1176": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "SKW5351": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "SWA3546": {
+    "equipment": "b737-scimitar",
+    "livery": "swa-b737"
+  },
+  "FLE1848": {
+    "equipment": "b38m",
+    "livery": "fle-b38m"
+  },
+  "SKW4653": {
+    "equipment": "crj2",
+    "livery": "unitedexpress-crj2"
+  },
+  "UAL507": {
+    "equipment": "b772-ge90",
+    "livery": "ual-b772"
+  },
+  "SKW5985": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "SKW5577": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "AAL2817": {
+    "equipment": "b738-scimitar",
+    "livery": "aal-b738"
+  },
+  "UAL1649": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "UAL2117": {
+    "equipment": "b739-scimitar",
+    "livery": "ual-b739"
+  },
+  "DAL679": {
+    "equipment": "b763",
+    "livery": "dal-b763"
+  },
+  "UAL419": {
+    "equipment": "a320",
+    "livery": "ual-a320"
+  },
+  "UAL1702": {
+    "equipment": "a320",
+    "livery": "ual-a320"
+  },
+  "APZ112": {
+    "equipment": "b789",
+    "livery": "apz-b789"
+  },
+  "AAL2411": {
+    "equipment": "a321",
+    "livery": "aal-a321"
+  },
+  "SKW5951": {
+    "equipment": "e75l",
+    "livery": "unitedexpress-e75l"
+  },
+  "SKW5627": {
+    "equipment": "crj2",
+    "livery": "unitedexpress-crj2"
+  },
+  "HVN98": {
+    "equipment": "a359",
+    "livery": "hvn-a359"
+  },
+  "DLH455": {
+    "equipment": "b748",
+    "livery": "dlh-b748"
+  },
+  "UAL442": {
+    "equipment": "b738-scimitar",
+    "livery": "ual-b738"
+  },
+  "UAL2626": {
+    "equipment": "b752",
+    "livery": "ual-b752"
+  },
+  "CMP408": {
+    "equipment": "b39m",
+    "livery": "cmp-b39m"
+  },
+  "UAE41P": {
+    "equipment": "a388",
+    "livery": "uae-a388"
+  },
+  "UAL2019": {
+    "equipment": "b38m",
+    "livery": "ual-b38m"
+  },
+  "AAL1253": {
+    "equipment": "b738-scimitar",
+    "livery": "aal-b738"
+  },
+  "SWA3551": {
+    "equipment": "b738-scimitar",
+    "livery": "swa-b738"
+  },
+  "UAL1066": {
+    "equipment": "a319",
+    "livery": "ual-a319"
+  },
+  "DAL1088": {
+    "equipment": "a320",
+    "livery": "dal-a320"
+  },
+  "UAL1957": {
+    "equipment": "b39m",
+    "livery": "ual-b39m"
+  },
+  "ASA1407": {
+    "equipment": "b738-scimitar",
+    "livery": "asa-b738"
+  },
+  "ASA1385": {
+    "equipment": "b738-scimitar",
+    "livery": "asa-b738"
+  },
+  "DAL442": {
+    "equipment": "b739-scimitar",
+    "livery": "dal-b739"
+  },
+  "UAL2421": {
+    "equipment": "b739-scimitar",
+    "livery": "ual-b739"
+  },
+  "UAL948": {
+    "equipment": "b772-pw4000",
+    "livery": "ual-b772"
+  },
+  "ASA1326": {
+    "equipment": "b38m",
+    "livery": "asa-b38m"
+  },
+  "AAL2810": {
+    "equipment": "a321",
+    "livery": "aal-a321"
+  },
+  "UAL2282": {
+    "equipment": "b738-scimitar",
+    "livery": "ual-b738"
+  },
+  "UAL1334": {
+    "equipment": "b739-scimitar",
+    "livery": "ual-b739"
+  },
+  "EIN960": {
+    "equipment": "a333",
+    "livery": "ein-a333"
+  },
+  "FFT4157": {
+    "equipment": "a20n",
+    "livery": "fft-a20n"
+  }
+}

@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import http from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
@@ -17,6 +18,12 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,hostOrigin);
   if(url.origin!==hostOrigin.origin||(env.OPENAI_API_KEY&&!local.has(url.hostname))){res.writeHead(403);res.end();return;}
   if(isPost&&!['/api/radio/transcribe','/api/radio/readback'].includes(url.pathname)){res.writeHead(405);res.end();return;}
+  if (!isPost && /^\/models\/(?:equipment\/[a-z0-9_-]+\.glb|liveries\/[a-z0-9_-]+\.webp)$/.test(url.pathname)) {
+   const bytes=await readFile(new URL('../dist/client'+url.pathname,import.meta.url)).catch(()=>null);
+   res.writeHead(bytes?200:404,{'Content-Type':url.pathname.endsWith('.webp')?'image/webp':'model/gltf-binary','Cache-Control':'no-cache'});
+   res.end(method==='HEAD'?undefined:bytes);
+   return;
+  }
   const headers=new Headers();
   for(const name of ['content-type','content-length','origin','sec-fetch-site','accept']){
    if(typeof req.headers[name]==='string')headers.set(name,req.headers[name]);

@@ -10,7 +10,7 @@
   <svg id="window-frame" class="window-frame" aria-hidden="true" focusable="false"><defs><linearGradient id="mullion-edge"><stop stop-color="#111a1b"/><stop offset=".6" stop-color="#344343"/><stop offset=".82" stop-color="#627879"/><stop offset="1" stop-color="#172121"/></linearGradient></defs><g fill="url(#mullion-edge)"></g></svg>
  </div>
  <header class="hud">
-  <div class="placard" aria-label="Brookhaven Tower, runway 27"><i></i><div><strong>BROOKHAVEN</strong><span>TOWER / RWY 27</span></div></div>
+  <div class="placard" aria-label="Tower"><i></i><div><strong>Airport</strong><span>Tower</span></div></div>
   <div class="compass" aria-label="Camera heading"><div><span>NW</span><span>N</span><span>NE</span></div><output id="bearing">013°</output></div>
   <div class="hud-right"><button type="button" id="help" title="Quick reference" aria-label="Quick reference">?</button><button type="button" id="fullscreen" title="Full screen (F)" aria-label="Enter fullscreen"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button><button type="button" id="pause" disabled>Pause</button></div>
  </header>
@@ -29,7 +29,7 @@
   <section class="radio instrument" aria-label="Radio and weather">
    <div class="radio-metal">
     <div class="hardware-title"><span>TWR COM 1</span><span class="radio-tag">VOICE</span></div>
-    <div class="frequency-box"><div><span id="radioSignal"><i></i> RX</span><span class="weather">260° / 08 KT</span></div><strong>118<span>.</span>700</strong><span class="freq-meta">VFR <b>·</b> 10 SM <b>·</b> SIMULATED</span></div>
+    <div class="frequency-box"><div><span id="radioSignal"><i></i> RX</span><span class="weather">260° / 08 KT</span></div><strong>—</strong><span class="freq-meta">VFR <b>·</b> 10 SM <b>·</b> SIMULATED</span></div>
     <div class="radio-buttons"><button type="button" id="log-toggle" aria-pressed="false">Log</button><button type="button" id="audio" aria-pressed="true">Audio on</button><button id="tempo" type="button" title="Pilot speech speed">1.25×</button></div>
     <div class="freq-meta" id="pilotVoice" aria-live="polite">Checking OpenAI radio…</div>
     <div class="talk"><button id="ptt" disabled><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 14a3 3 0 0 1-3-3V6a3 3 0 0 1 6 0v5a3 3 0 0 1-3 3Zm6-3a6 6 0 0 1-12 0m6 6v4m-4 0h8"/></svg><span>Enable mic</span><kbd hidden>Space</kbd></button><span id="micstatus" role="status">Desktop Chrome recommended</span></div>
@@ -40,20 +40,11 @@
  <div id="caption" class="caption" hidden aria-live="polite" aria-atomic="true"><span id="caption-source"></span><strong id="caption-line"></strong></div>
  <section id="startscreen" class="overlay">
   <div class="brief">
-   <div class="eyebrow"><i></i> <span id="brief-airport">BROOKHAVEN FIELD</span> <b>·</b> TOWER SIM</div>
+   <div class="eyebrow"><i></i> <span id="brief-airport">Airport</span> <b>·</b> TOWER SIM</div>
    <h1>SHORT<br>FINAL<span>.</span></h1><div class="brief-rule"></div>
-   <h2 id="missiontitle">Evening Rush</h2><p id="missionbrief">One runway. Arrivals on final. Departures holding short. The frequency is yours.</p>
+   <h2 id="missiontitle">Choose a shift</h2><p id="missionbrief">Loading aircraft…</p>
    <div class="mission-selector" role="group" aria-label="Choose a shift">
-    <button data-mission="evening" aria-pressed="true">Evening Rush</button><button data-mission="field" aria-pressed="false">Field Check</button><button data-mission="sequence" aria-pressed="false">In Sequence</button><button data-mission="late" aria-pressed="false">Runway Not Clear</button>
-    <button data-mission="sfoPacific" aria-pressed="false">SFO · Pacific Morning</button><button data-mission="sfoBay" aria-pressed="false">SFO · Bay Evening Bank</button>
    </div>
-   <fieldset id="sfo-session" class="session-config" hidden>
-    <legend>SFO shift settings</legend>
-    <label>Length <select id="sfo-duration"><option value="hour">60-minute practice</option><option value="short">Original short shift</option></select></label>
-    <label>Start time (SFO local) <input id="sfo-start-time" type="time" value="07:49" required></label>
-    <button type="button" id="sfo-random">Randomize start</button>
-    <small id="sfo-time-note" aria-live="polite">Simulated traffic for the selected hour.</small>
-   </fieldset>
    <button class="primary" id="start">Take the tower <span aria-hidden="true">▸</span></button>
    <span class="hint">PUSH TO TALK <kbd>SPACE</kbd> <em>·</em> DRAG TO LOOK</span>
   </div>
@@ -61,8 +52,7 @@
  <div id="paused-banner" class="paused-banner" hidden><span>SIMULATION PAUSED</span><strong>On hold</strong><button id="resume" class="primary" type="button">Resume shift</button></div>
 </main>
 <dialog id="aircraft-inspector"><div class="dialog-body"><div class="eyebrow">AIRCRAFT IDENTIFICATION</div><h2 id="inspect-title">Aircraft</h2><p id="inspect-detail"></p><canvas id="inspect-webgl" aria-label="Textured 3D aircraft model" hidden></canvas><canvas id="inspect-canvas" aria-label="Aircraft livery preview"></canvas><div class="inspect-controls"><button type="button" id="inspect-left" aria-label="Rotate left">↶ Rotate</button><button type="button" id="inspect-right" aria-label="Rotate right">Rotate ↷</button><button type="button" class="primary" id="inspect-close">Back to tower</button></div></div></dialog>
-<dialog id="guide"><div class="dialog-body"><div class="eyebrow" id="guide-station">BROOKHAVEN TOWER · 118.700</div><h2>Quick reference</h2><p>Choose Enable mic once before using the radio. Then hold <kbd>Space</kbd> or the radio button and speak immediately. Release to send the call. While the mic is armed, the input stays ready but audio is recorded and sent to OpenAI only when you hold transmit. Pause the shift to turn the mic off. If phone playback pauses, use Resume audio in the radio panel. Tap the radio speed button to cycle 1.25×, 1.5×, 2× and normal speed. The game does not store recordings. Drag the tower view to look around; scroll or pinch to zoom. Desktop shortcuts: R resets the camera, T tracks a selected SFO flight, G toggles tags, and D hides the workstation. Flight strips and click controls work without a mic. With audio on, the AI tower controller speaks the clicked clearance in a clean local voice. Pilot readbacks use the radio filter.</p><p id="sfo-guide" hidden><strong>SFO:</strong> Use the runway shown on the strip; say “runway two eight left” or “runway two eight right” for landing, takeoff or line-up. SFO has four visible runways, but these shifts use the two 28s. The original short shifts use the December 16, 2026 published roster. The 60-minute practice shifts use simulated traffic and a selectable local start time. Runways and aircraft movement are simulated; some models are visual stand-ins.</p>
-<div id="brook-guide"><ul><li><b>Field vehicle:</b> “Airport Four, cross runway two seven at Charlie.”</li><li><b>Arrival:</b> “JetBlue two seventeen, runway two seven, cleared to land.”</li><li><b>Departure:</b> “United twenty eighty-three, runway two seven, cleared for takeoff.”</li><li><b>Ground:</b> “Delta six thirty-nine, pushback approved.” Then say “Delta six thirty-nine, taxi.”</li><li><b>After landing:</b> Once the strip shows runway vacated, say “JetBlue two seventeen, contact ground,” or issue taxi instructions yourself.</li><li><b>Airborne:</b> “United twenty eighty-three, contact departure.”</li></ul><p>You can also say “Delta six thirty-nine, hold position” and “Delta six thirty-nine, resume taxi,” or give an arrival an exit: “JetBlue two seventeen, exit at Delta.” In the In Sequence shift, try “American three zero five, follow JetBlue two seventeen” or add “runway two seven, cleared to land.” Follow alone is not a landing clearance. After pushback, try “Delta six thirty-nine, taxi to North Parking via Alpha, cross runway two seven at Charlie.” A pilot will not turn off too fast or land on an occupied runway. If you need space, tell an arrival to go around. </p></div><p>This is a game, not an ATC training tool. <a href="/graphics-credits.html" target="_blank" rel="noopener">Graphics credits</a> · <a href="/radio-check.html" target="_blank" rel="noopener">Radio timing check</a></p><button class="primary close">Back to tower</button></div></dialog>
+<dialog id="guide"><div class="dialog-body"><div class="eyebrow" id="guide-station">Tower</div><h2>Quick reference</h2><p>Choose Enable mic once before using the radio. Then hold <kbd>Space</kbd> or the radio button and speak immediately. Release to send the call. While the mic is armed, the input stays ready but audio is recorded and sent to OpenAI only when you hold transmit. Pause the shift to turn the mic off. If phone playback pauses, use Resume audio in the radio panel. Tap the radio speed button to cycle 1.25×, 1.5×, 2× and normal speed. The game does not store recordings. Drag the tower view to look around; scroll or pinch to zoom. Desktop shortcuts: R resets the camera, T tracks a selected flight, G toggles tags, and D hides the workstation. Flight strips and click controls work without a mic. With audio on, the AI tower controller speaks the clicked clearance in a clean local voice. Pilot readbacks use the radio filter.</p><p id="shift-guide"></p><p>This is a game, not an ATC training tool. <a href="/graphics-credits.html" target="_blank" rel="noopener">Graphics credits</a> · <a href="/radio-check.html" target="_blank" rel="noopener">Radio timing check</a></p><button class="primary close">Back to tower</button></div></dialog>
 <dialog id="debrief"><div class="dialog-body"><div class="eyebrow">SHIFT DEBRIEF</div><h2>Frequency closed</h2><div id="summary"></div><button class="primary" id="restart">Play this shift again</button> <button id="choose-again">Choose a shift</button></div></dialog>
 <noscript>This game needs JavaScript.</noscript>
 <script type="module" src="/src/main.ts"></script></body></html>

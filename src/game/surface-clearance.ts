@@ -3,16 +3,18 @@ import type {Aircraft, ParsedClearance, SurfaceAction} from './types.ts';
 import {radioCallPattern} from '../radio/radio-performance.ts';
 
 const direction={left:'L',l:'L',right:'R',r:'R',center:'C',c:'C'};
-const runway = '(?:(?:runway|rwy) )?(28|two eight|twenty eight|01|zero one|oh one|19|one nine|27|two seven) *(left|right|center|l|r|c)?\\b';
+const digitNames='zero one two three four five six seven eight nine'.split(' ');
+const spoken='(?:'+[...digitNames,'oh'].join('|')+')';
+const runway = '(?:(?:runway|rwy) )?([0-3][0-9]|'+spoken+' '+spoken+'|(?:twenty|thirty) '+spoken+') *(left|right|center|l|r|c)?\\b';
 const surfaceVerb=/\b(?:cross|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
 const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][]=[
  ['cross',new RegExp('^cross '+runway),m=>({action:'cross',runway:runwayId(m)})],
  ['hold',new RegExp('^hold short (?:of )?'+runway),m=>({action:'hold',runway:runwayId(m)})],
  ['exit',/^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? (when able|alpha|alfa|bravo|charlie|delta|echo|foxtrot|golf|quebec)\b/,m=>({action:'exit',exit:m[1]})],
- ['handoffGround',/^(?:contact|switch to|go over to|over to) ground(?: (?:on )?(?:(?:one two one|121) )?(?:point|decimal) (?:eight|8|80|800))?(?= |$)/,()=>({action:'handoffGround'})]
+
 ];
 function runwayId(m){
- const n=({'two eight':'28','twenty eight':'28','zero one':'01','oh one':'01','one nine':'19','two seven':'27'})[m[1]]??m[1];
+ const n=m[1].split(' ').map(word=>({oh:'0',twenty:'2',thirty:'3'})[word]??(digitNames.includes(word)?digitNames.indexOf(word):word)).join('');
  return n+(direction[m[2]]??'');
 }
 // A controller can front the runway before a surface verb. Keep the
@@ -20,7 +22,7 @@ function runwayId(m){
 const preposedRunway=new RegExp('^(?=runway |rwy )'+runway+' +(?=hold short\\b|cross\\b)');
 const bareRunwayVerb=/^(hold short|cross)(?=$| +(?:and|then|contact ground|switch to ground|go over to ground|over to ground)\b)/;
 const join=/^(?:(?:and then|then|and) +)/;
-export function parseSfoSurface(raw: string, planes: Record<string, Aircraft>): ParsedClearance | null{
+export function parseSurface(raw: string, planes: Record<string, Aircraft>, groundFrequency?:string): ParsedClearance | null{
  const s=raw.toLowerCase().replace(/(\d)\.(?=\d)/g,'$1 point ').replace(/(?<!\d)\.(?=\d)/g,' point ').replace(/[^a-z0-9 ]/g,' ').replace(/ +/g,' ').trim();
  if(!surfaceVerb.test(s))return null;
  // Only remove an exact addressed callsign at an endpoint. Do not use route
@@ -34,11 +36,18 @@ export function parseSfoSurface(raw: string, planes: Record<string, Aircraft>): 
  if(!first&&!last)return fail('Say again, with the full callsign.');
  let rest=s.slice(first?.end??0,last?.at??s.length).trim();
  const actions=[];
+ // An optional frequency must match the local ground channel, including
+ // the abbreviated decimal-only form used on the tower frequency.
+ const [whole,fraction]=groundFrequency?.split('.')??[];
+ const words=n=>[...n].map(d=>digitNames[d]).join(' ');
+ const frequency=whole&&fraction?'(?: (?:on )?(?:(?:'+words(whole)+'|'+whole+') )?(?:point|decimal) (?:'+words(fraction)+'|'+fraction+'0{0,2}))?':'';
+ const ground=new RegExp('^(?:contact|switch to|go over to|over to) ground'+frequency+'(?= |$)');
+ const clauses:typeof verbs=[...verbs,['handoffGround',ground,()=>({action:'handoffGround'})]];
  while(rest){
   const prefix=rest.match(preposedRunway),qualified=prefix?runwayId(prefix):null;
   if(prefix)rest=rest.slice(prefix[0].length);
   let matched=false;
-  for(const [,re,make] of verbs){
+  for(const [,re,make] of clauses){
    const m=rest.match(re);if(!m)continue;
    const a=make(m);
    if(qualified&&a.runway!==qualified)return fail('Say again which runway: '+qualified+' or '+a.runway+'.');
