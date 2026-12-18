@@ -17,7 +17,9 @@ async function waitForServer(server) {
   const timeout = setTimeout(() => output.close(), 20_000);
   try {
     for await (const line of output) {
-      const ready = line.match(/^Short Final preview listening at (http:\/\/127\.0\.0\.1:\d+)$/);
+      const ready = line.match(
+        /^Short Final preview listening at (http:\/\/127\.0\.0\.1:\d+)$/,
+      );
       if (ready) return ready[1];
     }
     throw new Error('The Short Final test server did not start.');
@@ -28,23 +30,31 @@ async function waitForServer(server) {
   }
 }
 
-const strip = (page, callsign) => page.locator('#strips .strip').filter({ hasText: callsign });
-const namedButton = (page, name) => page.getByRole('button', { name, exact: true });
+const strip = (page, callsign) =>
+  page.locator('#strips .strip').filter({ hasText: callsign });
+const namedButton = (page, name) =>
+  page.getByRole('button', { name, exact: true });
 
 async function openGame(browser, url, options) {
   const page = await browser.newPage(options);
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('response', response => {
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('response', (response) => {
     const path = new URL(response.url()).pathname;
-    if (response.status() >= 400 && path !== '/favicon.ico') errors.push(response.status() + ' ' + path);
+    if (response.status() >= 400 && path !== '/favicon.ico')
+      errors.push(response.status() + ' ' + path);
   });
   page.setDefaultTimeout(45_000);
   await page.goto(url);
   return { page, errors };
 }
 
-async function practice(browser, url, options, { mobile = false, checkPause = false } = {}) {
+async function practice(
+  browser,
+  url,
+  options,
+  { mobile = false, checkPause = false } = {},
+) {
   const { page, errors } = await openGame(browser, url, options);
   try {
     await page.locator('[data-mission="sfoPacific"]').click();
@@ -68,7 +78,10 @@ async function practice(browser, url, options, { mobile = false, checkPause = fa
       await delay(1100);
       assert.equal(await page.locator('#viewclock').innerText(), clock);
       await page.locator('#resume').click();
-      await page.waitForFunction(time => document.querySelector('#viewclock').textContent !== time, clock);
+      await page.waitForFunction(
+        (time) => document.querySelector('#viewclock').textContent !== time,
+        clock,
+      );
       await page.locator('#help').click();
       await page.locator('#guide[open]').waitFor();
       await page.locator('#guide .close').click();
@@ -81,16 +94,27 @@ async function practice(browser, url, options, { mobile = false, checkPause = fa
 }
 
 async function sfo(browser, url) {
-  const { page, errors } = await openGame(browser, url, { viewport: { width: 1100, height: 720 } });
+  const { page, errors } = await openGame(browser, url, {
+    viewport: { width: 1100, height: 720 },
+  });
   try {
     const options = page.locator('[data-mission]');
-    assert.deepEqual(await options.allTextContents(), ['SFO · Evening Bank','Practice']);
-    assert.deepEqual(await page.locator('[data-mission][aria-pressed=true]').allTextContents(), ['SFO · Evening Bank']);
+    assert.deepEqual(await options.allTextContents(), [
+      'SFO · Evening Bank',
+      'Practice',
+    ]);
+    assert.deepEqual(
+      await page.locator('[data-mission][aria-pressed=true]').allTextContents(),
+      ['SFO · Evening Bank'],
+    );
     const tower = page.locator('#cab3d.ready');
     await tower.waitFor({ timeout: 30_000 });
     await page.locator('#start').click();
-    await page.getByText('SEP 30 · PDT', { exact:true }).waitFor();
-    await page.locator('#runwayread').filter({hasText:'01 / 28 CLEAR'}).waitFor();
+    await page.getByText('SEP 30 · PDT', { exact: true }).waitFor();
+    await page
+      .locator('#runwayread')
+      .filter({ hasText: '01 / 28 CLEAR' })
+      .waitFor();
     const bearing = await page.locator('#bearing').innerText();
     await page.mouse.move(340, 190);
     await page.mouse.down();
@@ -100,23 +124,41 @@ async function sfo(browser, url) {
     await page.keyboard.press('r');
     assert.equal(await page.locator('#bearing').innerText(), bearing);
     const arrival = strip(page, 'UAL1243');
-    await arrival.click({timeout:240_000});
+    await arrival.click({ timeout: 240_000 });
     await namedButton(page, 'Clear to land').click();
-    await arrival.getByText('LAND', {exact:true}).waitFor();
+    await arrival.getByText('LAND', { exact: true }).waitFor();
     await namedButton(page, 'Inspect 3D').click();
     await page.locator('#inspect-webgl.ready').waitFor({ timeout: 30_000 });
     await page.locator('#inspect-right').click();
     await page.locator('#inspect-close').click();
     await page.locator('#paused-banner').waitFor({ state: 'hidden' });
-    const resources = await page.evaluate(() => performance.getEntriesByType('resource')
-      .map(entry=>new URL(entry.name).pathname));
-    for(const [folder,count] of [['equipment',23],['liveries',35]] as const){
-      const requests=resources.filter(path=>path.startsWith('/models/'+folder+'/'));
-      assert.equal(requests.length,count);
-      assert.equal(new Set(requests).size,count);
+    const resources = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((entry) => new URL(entry.name).pathname),
+    );
+    for (const [folder, count] of [
+      ['equipment', 23],
+      ['liveries', 35],
+    ] as const) {
+      const requests = resources.filter((path) =>
+        path.startsWith('/models/' + folder + '/'),
+      );
+      assert.equal(requests.length, count);
+      assert.equal(new Set(requests).size, count);
     }
-    assert.ok(resources.some(path=>path.endsWith('.webp')), 'Terrain textures must load.');
-    assert.ok(await tower.evaluate(canvas => canvas.width > 0 && canvas.height > 0 && Boolean(canvas.getContext('webgl2'))));
+    assert.ok(
+      resources.some((path) => path.endsWith('.webp')),
+      'Terrain textures must load.',
+    );
+    assert.ok(
+      await tower.evaluate(
+        (canvas) =>
+          canvas.width > 0 &&
+          canvas.height > 0 &&
+          Boolean(canvas.getContext('webgl2')),
+      ),
+    );
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -124,13 +166,18 @@ async function sfo(browser, url) {
 }
 
 async function radio(browser, url) {
-  const { page, errors } = await openGame(browser, url, { viewport: { width: 1280, height: 800 } });
+  const { page, errors } = await openGame(browser, url, {
+    viewport: { width: 1280, height: 800 },
+  });
   const uploads = [];
-  page.on('request', request => {
-    if (new URL(request.url()).pathname === '/api/radio/transcribe') uploads.push(request);
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/radio/transcribe')
+      uploads.push(request);
   });
   try {
-    await page.getByText('Radio voices: OpenAI ready', { exact: true }).waitFor({ state: 'attached' });
+    await page
+      .getByText('Radio voices: OpenAI ready', { exact: true })
+      .waitFor({ state: 'attached' });
     await page.locator('[data-mission="sfoPacific"]').click();
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
@@ -149,20 +196,33 @@ async function radio(browser, url) {
     const transcription = await uploads[0].response();
     assert.equal(transcription?.status(), 200);
     assert.match(transcription.headers()['content-type'], /text\/event-stream/);
-    const timing = page.locator('#radio-timing').filter({ hasText: /^Last readback / });
+    const timing = page
+      .locator('#radio-timing')
+      .filter({ hasText: /^Last readback / });
     await timing.waitFor({ state: 'attached', timeout: 25_000 });
     const log = await page.locator('#log').innerText();
     assert.match(log, /YOU.+Singapore/i);
     assert.match(log, /SINGAPORE 32.+cleared to land/i);
     await page.locator('#pause').click();
-    await page.locator('#ptt').getByText('Enable mic', { exact: true }).waitFor({ state: 'attached' });
-    console.log('PASS live push-to-talk, transcription, SFO clearance, readback playback, and mic disarm.');
+    await page
+      .locator('#ptt')
+      .getByText('Enable mic', { exact: true })
+      .waitFor({ state: 'attached' });
+    console.log(
+      'PASS live push-to-talk, transcription, SFO clearance, readback playback, and mic disarm.',
+    );
     console.log(await timing.textContent());
   } catch (error) {
     console.error({
       requests: errors,
-      mic: await page.locator('#micstatus').textContent({ timeout: 1000 }).catch(() => ''),
-      voice: await page.locator('#pilotVoice').textContent({ timeout: 1000 }).catch(() => ''),
+      mic: await page
+        .locator('#micstatus')
+        .textContent({ timeout: 1000 })
+        .catch(() => ''),
+      voice: await page
+        .locator('#pilotVoice')
+        .textContent({ timeout: 1000 })
+        .catch(() => ''),
     });
     throw error;
   } finally {
@@ -172,11 +232,16 @@ async function radio(browser, url) {
 
 async function main() {
   const env = { ...process.env };
-  if (liveRadio && !env.OPENAI_API_KEY?.trim()) throw new Error('Set OPENAI_API_KEY in the environment for the live radio test.');
+  if (liveRadio && !env.OPENAI_API_KEY?.trim())
+    throw new Error(
+      'Set OPENAI_API_KEY in the environment for the live radio test.',
+    );
   if (!liveRadio) delete env.OPENAI_API_KEY;
 
   const server = spawn(process.execPath, ['scripts/dev.mjs', '--port', '0'], {
-    cwd: root, env, stdio: ['ignore', 'pipe', 'inherit'],
+    cwd: root,
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
   });
   const exited = once(server, 'exit');
   let browser;
@@ -188,24 +253,56 @@ async function main() {
       tempDir = await mkdtemp(join(root, 'node_modules/.shortfinal-radio-'));
       const audio = join(tempDir, 'test-mic.wav');
       await promisify(execFile)('ffmpeg', [
-        '-v', 'error', '-nostdin', '-i', join(root, 'public/radio-check.webm'),
-        '-af', 'adelay=1600,apad=pad_dur=3', '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', audio,
+        '-v',
+        'error',
+        '-nostdin',
+        '-i',
+        join(root, 'public/radio-check.webm'),
+        '-af',
+        'adelay=1600,apad=pad_dur=3',
+        '-ac',
+        '1',
+        '-ar',
+        '48000',
+        '-c:a',
+        'pcm_s16le',
+        audio,
       ]);
-      args.push('--disable-webgl', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
-        '--use-file-for-fake-audio-capture=' + audio);
+      args.push(
+        '--disable-webgl',
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+        '--use-file-for-fake-audio-capture=' + audio,
+      );
     }
-    browser = await chromium.launch({ executablePath: env.CHROMIUM_PATH || undefined, args });
+    browser = await chromium.launch({
+      executablePath: env.CHROMIUM_PATH || undefined,
+      args,
+    });
     if (liveRadio) {
       await radio(browser, url);
     } else {
-      for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
-        await practice(browser, url, { viewport: { width, height } }, { checkPause: width === 1440 });
-        console.log('PASS Practice pointer clearance at ' + width + '×' + height + '.');
+      for (const [width, height] of [
+        [1280, 720],
+        [1440, 900],
+        [1920, 1080],
+      ]) {
+        await practice(
+          browser,
+          url,
+          { viewport: { width, height } },
+          { checkPause: width === 1440 },
+        );
+        console.log(
+          'PASS Practice pointer clearance at ' + width + '×' + height + '.',
+        );
       }
       await practice(browser, url, devices['iPhone 13'], { mobile: true });
       console.log('PASS Practice touch clearance.');
       await sfo(browser, url);
-      console.log('PASS SFO default picker, 23 meshes and 35 paints, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.');
+      console.log(
+        'PASS SFO default picker, 23 meshes and 35 paints, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.',
+      );
     }
   } finally {
     try {

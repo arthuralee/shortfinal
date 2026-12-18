@@ -5,7 +5,10 @@ export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 
 export function append<K extends keyof HTMLElementTagNameMap>(
-  parent: Element, tag: K, className = '', text?: string,
+  parent: Element,
+  tag: K,
+  className = '',
+  text?: string,
 ): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   element.className = className;

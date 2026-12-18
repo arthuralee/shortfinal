@@ -1,323 +1,707 @@
 import assert from 'node:assert/strict';
-import {SFO_RUNWAYS} from '../sfo.ts';
-import {session} from '../session.ts';
-import {practice} from '../sfo-config.ts';
-import {flightBoard} from '../flight-board.ts';
-import {fresh} from '../sim.ts';
-import {authorizeCue} from '../../server/voice.ts';
-const sfoFresh=id=>session(id).fresh();
-const sfoParse=session(practice.id).parse;
-const sfoStep=(s,dt)=>session(s.mode).step(s,dt);
-const sfoCommand=(s,...args)=>session(s.mode).command(s,...args);
-const sfoOccupied=(s,rwy)=>session(s.mode).occupied(s,rwy);
-const sfoActivate=s=>session(s.mode).activate(s);
-const sfoClearance=(s,...args)=>session(s.mode).clearance(s,...args);
-const s=sfoFresh('sfoPacific');
-const voice=(line,game=s)=>{const k=sfoParse(line,game.planes);return k.error?k:k.actions?sfoClearance(game,k.id,k.actions):sfoCommand(game,k.id,k.action);};
-assert.equal(Object.keys(SFO_RUNWAYS).length,4);
+import { SFO_RUNWAYS } from '../sfo.ts';
+import { session } from '../session.ts';
+import { practice } from '../sfo-config.ts';
+import { flightBoard } from '../flight-board.ts';
+import { fresh } from '../sim.ts';
+import { authorizeCue } from '../../server/voice.ts';
+const sfoFresh = (id) => session(id).fresh();
+const sfoParse = session(practice.id).parse;
+const sfoStep = (s, dt) => session(s.mode).step(s, dt);
+const sfoCommand = (s, ...args) => session(s.mode).command(s, ...args);
+const sfoOccupied = (s, rwy) => session(s.mode).occupied(s, rwy);
+const sfoActivate = (s) => session(s.mode).activate(s);
+const sfoClearance = (s, ...args) => session(s.mode).clearance(s, ...args);
+const s = sfoFresh('sfoPacific');
+const voice = (line, game = s) => {
+  const k = sfoParse(line, game.planes);
+  return k.error
+    ? k
+    : k.actions
+      ? sfoClearance(game, k.id, k.actions)
+      : sfoCommand(game, k.id, k.action);
+};
+assert.equal(Object.keys(SFO_RUNWAYS).length, 4);
 sfoActivate(s);
-assert(voice('Singapore three two runway two eight left cleared to land').error);
+assert(
+  voice('Singapore three two runway two eight left cleared to land').error,
+);
 assert(voice('Singapore 32 cleared to land').error);
-assert(voice('Singapore 32 runway two eight right runway 27 cleared to land').error);
+assert(
+  voice('Singapore 32 runway two eight right runway 27 cleared to land').error,
+);
 assert(voice('Singapore 32 runway 29 cleared to land').error);
-assert.match(voice('Singapore three two runway two eight right cleared to land').text,/two eight right, cleared to land/i);
-assert.match(voice('United two thirty-four runway two eight left line up and wait').text,/line up and wait/i);
-for(let i=0;i<2200;i++){
- sfoStep(s,.05);
- const u=s.planes['UNITED 234'];
- if(u.phase==='lined')break;
+assert.match(
+  voice('Singapore three two runway two eight right cleared to land').text,
+  /two eight right, cleared to land/i,
+);
+assert.match(
+  voice('United two thirty-four runway two eight left line up and wait').text,
+  /line up and wait/i,
+);
+for (let i = 0; i < 2200; i++) {
+  sfoStep(s, 0.05);
+  const u = s.planes['UNITED 234'];
+  if (u.phase === 'lined') break;
 }
-assert.equal(s.planes['UNITED 234'].phase,'lined');
-assert(sfoOccupied(s,'28L'));assert(!sfoOccupied(s,'28R'));
-assert.match(voice('United 234 runway 28L cleared for takeoff').text,/two eight left/i);
-assert.equal(authorizeCue({id:'SINGAPORE 32',radio:'land',rwy:'28X'}),null);
-assert.equal(authorizeCue({id:'SINGAPORE 32',radio:'land',rwy:'28R',text:'insert new words'}),null);
-assert.equal(authorizeCue({id:'SINGAPORE 32',radio:'takeoff',rwy:'28R'}),null);
-assert.equal(authorizeCue({id:'UNITED 2083',radio:'takeoff',rwy:'28R'}),null);
-assert.ok(authorizeCue({id:'SINGAPORE 32',radio:'land',rwy:'28R'}).voice);
+assert.equal(s.planes['UNITED 234'].phase, 'lined');
+assert(sfoOccupied(s, '28L'));
+assert(!sfoOccupied(s, '28R'));
+assert.match(
+  voice('United 234 runway 28L cleared for takeoff').text,
+  /two eight left/i,
+);
+assert.equal(
+  authorizeCue({ id: 'SINGAPORE 32', radio: 'land', rwy: '28X' }),
+  null,
+);
+assert.equal(
+  authorizeCue({
+    id: 'SINGAPORE 32',
+    radio: 'land',
+    rwy: '28R',
+    text: 'insert new words',
+  }),
+  null,
+);
+assert.equal(
+  authorizeCue({ id: 'SINGAPORE 32', radio: 'takeoff', rwy: '28R' }),
+  null,
+);
+assert.equal(
+  authorizeCue({ id: 'UNITED 2083', radio: 'takeoff', rwy: '28R' }),
+  null,
+);
+assert.ok(
+  authorizeCue({ id: 'SINGAPORE 32', radio: 'land', rwy: '28R' }).voice,
+);
 {
- const name='sfoPacific';
- const game=sfoFresh(name);sfoActivate(game);
- const expected=game.total;
- for(let i=0;i<6200&&!game.finished;i++){
-  for(const p of Object.values(game.planes)){
-   if(p.phase==='final'&&!p.clear)assert(sfoCommand(game,p.id,'land').text);
-   if(p.phase==='holding')sfoCommand(game,p.id,'takeoff');
-   if(p.phase==='vacated'){assert(p.motion.z>=58);assert(sfoCommand(game,p.id,'handoffGround').text);}
-   if(p.phase==='airborne')assert(sfoCommand(game,p.id,'handoff').text);
+  const name = 'sfoPacific';
+  const game = sfoFresh(name);
+  sfoActivate(game);
+  const expected = game.total;
+  for (let i = 0; i < 6200 && !game.finished; i++) {
+    for (const p of Object.values(game.planes)) {
+      if (p.phase === 'final' && !p.clear)
+        assert(sfoCommand(game, p.id, 'land').text);
+      if (p.phase === 'holding') sfoCommand(game, p.id, 'takeoff');
+      if (p.phase === 'vacated') {
+        assert(p.motion.z >= 58);
+        assert(sfoCommand(game, p.id, 'handoffGround').text);
+      }
+      if (p.phase === 'airborne')
+        assert(sfoCommand(game, p.id, 'handoff').text);
+    }
+    sfoStep(game, 0.05);
   }
-  sfoStep(game,.05);
- }
- assert.deepEqual({moves:game.moved,conflicts:game.conflicts},{moves:expected,conflicts:0},name+' '+JSON.stringify(Object.values(game.planes).map(p=>[p.id,p.phase])));
- for(const e of game.events.filter(e=>e.radio))assert(authorizeCue({id:e.id,radio:e.radio,rwy:e.rwy,...(e.cause?{cause:e.cause}:{})}),e.text);
+  assert.deepEqual(
+    { moves: game.moved, conflicts: game.conflicts },
+    { moves: expected, conflicts: 0 },
+    name +
+      ' ' +
+      JSON.stringify(Object.values(game.planes).map((p) => [p.id, p.phase])),
+  );
+  for (const e of game.events.filter((e) => e.radio))
+    assert(
+      authorizeCue({
+        id: e.id,
+        radio: e.radio,
+        rwy: e.rwy,
+        ...(e.cause ? { cause: e.cause } : {}),
+      }),
+      e.text,
+    );
 }
-const notCleared=sfoFresh('sfoPacific');
-for(let i=0;i<1200;i++)sfoStep(notCleared,.05);
-assert.equal(notCleared.planes['SINGAPORE 32'].phase,'goaround');
-assert(notCleared.events.some(e=>e.cause==='no-landing-clearance'));
-console.log('PASS: Practice, exact runway parsing, departure hold and readbacks, rollout/ground handoff, all four movements and uncleared go-around.');
+const notCleared = sfoFresh('sfoPacific');
+for (let i = 0; i < 1200; i++) sfoStep(notCleared, 0.05);
+assert.equal(notCleared.planes['SINGAPORE 32'].phase, 'goaround');
+assert(notCleared.events.some((e) => e.cause === 'no-landing-clearance'));
+console.log(
+  'PASS: Practice, exact runway parsing, departure hold and readbacks, rollout/ground handoff, all four movements and uncleared go-around.',
+);
 
-function simulateSfoCrossing(utterance, then){
- const game=sfoFresh('sfoPacific'),id='SINGAPORE 32';
- sfoActivate(game);
- assert.deepEqual(sfoParse(utterance,game.planes),{id,actions:[{action:'cross',runway:'28L'},...(then?[{action:'handoffGround'}]:[])]});
- const tx=(line)=>voice(line,game);
- assert(tx(utterance).error,'cannot cross while still on final');
- assert(tx('Singapore 32 runway 28R cleared to land').text);
- for(let i=0;i<2500&&game.planes[id].phase!=='holdingCross';i++)sfoStep(game,.05);
- const p=game.planes[id];
- assert.equal(p.phase,'holdingCross');
- assert(game.events.some(e=>e.id===id&&e.text==='Holding short of runway 28L.'));
- assert(tx('Singapore 32 cross runway 28R contact ground').error);
- assert(tx('Singapore 32 cross runway 28L contact ground one two four point seven').error);
- assert(tx('Singapore 32 cross runway 28L cleared for takeoff').error);
- assert(tx('Singapore 32 cross runway 28L then frequency change').error);
- assert.equal(p.phase,'holdingCross');assert(!p.groundHandoff);
- const departure=game.planes['UNITED 234'];
- assert(sfoCommand(game,departure.id,'lineup').text);
- // An aircraft accepting takeoff blocks the crossing even before rolling.
- departure.clear='takeoff';
- assert(tx(utterance).error,'takeoff clearance reserves the crossing corridor');
- departure.clear='lineup';
- if(then)for(let i=0;i<700&&departure.phase!=='lined';i++)sfoStep(game,.05);
- assert(tx(utterance).text,'threshold lineup is geometrically separate from the crossing');
- const readback=game.events.at(-1);
- assert.match(readback.text,then?/^Cross two eight left and over to ground, Singapore thirty two\.$/:/^Crossing two eight left, Singapore thirty two\.$/);
- assert.equal(readback.radio,then?'crossGround':'cross');
- assert(authorizeCue({id,radio:readback.radio,rwy:readback.rwy}));
- if(then){
-  assert(!authorizeCue({id,radio:'crossGround',rwy:'28R'}));
-  assert(!authorizeCue({id:'UNITED 234',radio:'crossGround',rwy:'28L'}));
- }
- assert(authorizeCue({id,radio:'cross',rwy:'28L'}));
- assert(!authorizeCue({id,radio:'cross',rwy:'28R'}));
- assert(sfoOccupied(game,'28L'));assert(!sfoOccupied(game,'28R'));assert(!p.groundHandoff);
- assert(flightBoard(game).arrival.includes(p),'retain strip while crossing, prior to actual ground handoff');
- assert(sfoCommand(game,departure.id,'takeoff').error);
- assert(sfoCommand(game,id,'handoffGround').error);
- const {start:[x,z],end:[ex,ez]}=SFO_RUNWAYS['28L'];
- const distance=()=>((p.z-z)*(ex-x)-(p.x-x)*(ez-z))/Math.hypot(ex-x,ez-z);
- assert(distance()<=-57.98&&distance()>-59,'must actually stop at the protected crossing line');
- let sawRunway=false;
- for(let i=0;i<1400&&p.phase==='crossing';i++){
-  const old=[p.x,p.z];sfoStep(game,.05);
-  assert(Math.hypot(p.x-old[0],p.z-old[1])<1,'crossing must not teleport');
-  if(Math.abs(distance())<29){sawRunway=true;assert(!p.groundHandoff);assert(sfoOccupied(game,'28L'));}
- }
- assert(sawRunway);assert(distance()>58);assert(!p.crossingRunway);
- for(let i=0;i<700&&departure.phase!=='lined';i++)sfoStep(game,.05);
- assert(sfoCommand(game,departure.id,'takeoff').text);
- const clearIndex=game.events.findIndex(e=>e.id===id&&e.text==='Runway 28L crossed and clear.');
- assert(clearIndex>-1);
- if(then){
-  assert(p.groundHandoff);
-  assert(!flightBoard(game).arrival.includes(p),'hide strip after ground handoff, before parking');
-  assert.equal(game.planes[id],p,'ground taxi remains in the simulation');
-  assert.equal(game.events.filter(e=>e.id===id&&e.radio==='crossGround').length,1);
-  assert(!game.events.some(e=>e.id===id&&e.radio==='ground'),'do not retransmit the acknowledged handoff');
- }else{
-  assert(!p.groundHandoff);assert.equal(p.phase,'vacated');
-  assert(tx('Singapore 32 contact ground').text);
- }
+function simulateSfoCrossing(utterance, then) {
+  const game = sfoFresh('sfoPacific'),
+    id = 'SINGAPORE 32';
+  sfoActivate(game);
+  assert.deepEqual(sfoParse(utterance, game.planes), {
+    id,
+    actions: [
+      { action: 'cross', runway: '28L' },
+      ...(then ? [{ action: 'handoffGround' }] : []),
+    ],
+  });
+  const tx = (line) => voice(line, game);
+  assert(tx(utterance).error, 'cannot cross while still on final');
+  assert(tx('Singapore 32 runway 28R cleared to land').text);
+  for (let i = 0; i < 2500 && game.planes[id].phase !== 'holdingCross'; i++)
+    sfoStep(game, 0.05);
+  const p = game.planes[id];
+  assert.equal(p.phase, 'holdingCross');
+  assert(
+    game.events.some(
+      (e) => e.id === id && e.text === 'Holding short of runway 28L.',
+    ),
+  );
+  assert(tx('Singapore 32 cross runway 28R contact ground').error);
+  assert(
+    tx('Singapore 32 cross runway 28L contact ground one two four point seven')
+      .error,
+  );
+  assert(tx('Singapore 32 cross runway 28L cleared for takeoff').error);
+  assert(tx('Singapore 32 cross runway 28L then frequency change').error);
+  assert.equal(p.phase, 'holdingCross');
+  assert(!p.groundHandoff);
+  const departure = game.planes['UNITED 234'];
+  assert(sfoCommand(game, departure.id, 'lineup').text);
+  // An aircraft accepting takeoff blocks the crossing even before rolling.
+  departure.clear = 'takeoff';
+  assert(
+    tx(utterance).error,
+    'takeoff clearance reserves the crossing corridor',
+  );
+  departure.clear = 'lineup';
+  if (then)
+    for (let i = 0; i < 700 && departure.phase !== 'lined'; i++)
+      sfoStep(game, 0.05);
+  assert(
+    tx(utterance).text,
+    'threshold lineup is geometrically separate from the crossing',
+  );
+  const readback = game.events.at(-1);
+  assert.match(
+    readback.text,
+    then
+      ? /^Cross two eight left and over to ground, Singapore thirty two\.$/
+      : /^Crossing two eight left, Singapore thirty two\.$/,
+  );
+  assert.equal(readback.radio, then ? 'crossGround' : 'cross');
+  assert(authorizeCue({ id, radio: readback.radio, rwy: readback.rwy }));
+  if (then) {
+    assert(!authorizeCue({ id, radio: 'crossGround', rwy: '28R' }));
+    assert(
+      !authorizeCue({ id: 'UNITED 234', radio: 'crossGround', rwy: '28L' }),
+    );
+  }
+  assert(authorizeCue({ id, radio: 'cross', rwy: '28L' }));
+  assert(!authorizeCue({ id, radio: 'cross', rwy: '28R' }));
+  assert(sfoOccupied(game, '28L'));
+  assert(!sfoOccupied(game, '28R'));
+  assert(!p.groundHandoff);
+  assert(
+    flightBoard(game).arrival.includes(p),
+    'retain strip while crossing, prior to actual ground handoff',
+  );
+  assert(sfoCommand(game, departure.id, 'takeoff').error);
+  assert(sfoCommand(game, id, 'handoffGround').error);
+  const {
+    start: [x, z],
+    end: [ex, ez],
+  } = SFO_RUNWAYS['28L'];
+  const distance = () =>
+    ((p.z - z) * (ex - x) - (p.x - x) * (ez - z)) / Math.hypot(ex - x, ez - z);
+  assert(
+    distance() <= -57.98 && distance() > -59,
+    'must actually stop at the protected crossing line',
+  );
+  let sawRunway = false;
+  for (let i = 0; i < 1400 && p.phase === 'crossing'; i++) {
+    const old = [p.x, p.z];
+    sfoStep(game, 0.05);
+    assert(
+      Math.hypot(p.x - old[0], p.z - old[1]) < 1,
+      'crossing must not teleport',
+    );
+    if (Math.abs(distance()) < 29) {
+      sawRunway = true;
+      assert(!p.groundHandoff);
+      assert(sfoOccupied(game, '28L'));
+    }
+  }
+  assert(sawRunway);
+  assert(distance() > 58);
+  assert(!p.crossingRunway);
+  for (let i = 0; i < 700 && departure.phase !== 'lined'; i++)
+    sfoStep(game, 0.05);
+  assert(sfoCommand(game, departure.id, 'takeoff').text);
+  const clearIndex = game.events.findIndex(
+    (e) => e.id === id && e.text === 'Runway 28L crossed and clear.',
+  );
+  assert(clearIndex > -1);
+  if (then) {
+    assert(p.groundHandoff);
+    assert(
+      !flightBoard(game).arrival.includes(p),
+      'hide strip after ground handoff, before parking',
+    );
+    assert.equal(game.planes[id], p, 'ground taxi remains in the simulation');
+    assert.equal(
+      game.events.filter((e) => e.id === id && e.radio === 'crossGround')
+        .length,
+      1,
+    );
+    assert(
+      !game.events.some((e) => e.id === id && e.radio === 'ground'),
+      'do not retransmit the acknowledged handoff',
+    );
+  } else {
+    assert(!p.groundHandoff);
+    assert.equal(p.phase, 'vacated');
+    assert(tx('Singapore 32 contact ground').text);
+  }
 }
-simulateSfoCrossing('Singapore 32 cross runway 28L contact ground',true);
-simulateSfoCrossing('Singapore three two cross runway two eight left',false);
-console.log('PASS: crossing alone and in an ordered clearance, busy runway rejection, continuous crossing, and a handoff only beyond the runway.');
+simulateSfoCrossing('Singapore 32 cross runway 28L contact ground', true);
+simulateSfoCrossing('Singapore three two cross runway two eight left', false);
+console.log(
+  'PASS: crossing alone and in an ordered clearance, busy runway rejection, continuous crossing, and a handoff only beyond the runway.',
+);
 
-simulateSfoCrossing('Singapore 32 cross 28L and go over to ground point eight',true);
-simulateSfoCrossing('Singapore 32 cross two eight left, then switch to ground .8',true);
-const planTest=sfoFresh('sfoPacific'), target='SINGAPORE 32', arrival=planTest.planes[target];
-assert.deepEqual(sfoParse('Singapore 32 exit at Delta, hold short runway 28L',planTest.planes),
- {id:target,actions:[{action:'exit',exit:'delta'},{action:'hold',runway:'28L'}]});
-assert.deepEqual(sfoParse('United 234 cross runway zero one left hold short 01R',planTest.planes),
- {id:'UNITED 234',actions:[{action:'cross',runway:'01L'},{action:'hold',runway:'01R'}]});
-assert.deepEqual(sfoParse('Singapore 32 cross 28L cross 28R',planTest.planes),
- {id:target,actions:[{action:'cross',runway:'28L'},{action:'cross',runway:'28R'}]});
-assert(voice('Singapore 32 runway 28R cleared to land',planTest).text);
-while(arrival.phase==='final')sfoStep(planTest,.05);
-assert.equal(arrival.phase,'rolling');
-const before=structuredClone(arrival);
-assert.match(voice('Singapore 32 exit at Delta hold short 28L',planTest).error,/not modeled/);
-assert.deepEqual(arrival,before);
-assert(voice('Singapore 32 exit when able, hold short 28L',planTest).text);
-while(!['holdingCross','runwaystop'].includes(arrival.phase))sfoStep(planTest,.05);
-assert.equal(arrival.phase,'holdingCross');
+simulateSfoCrossing(
+  'Singapore 32 cross 28L and go over to ground point eight',
+  true,
+);
+simulateSfoCrossing(
+  'Singapore 32 cross two eight left, then switch to ground .8',
+  true,
+);
+const planTest = sfoFresh('sfoPacific'),
+  target = 'SINGAPORE 32',
+  arrival = planTest.planes[target];
+assert.deepEqual(
+  sfoParse(
+    'Singapore 32 exit at Delta, hold short runway 28L',
+    planTest.planes,
+  ),
+  {
+    id: target,
+    actions: [
+      { action: 'exit', exit: 'delta' },
+      { action: 'hold', runway: '28L' },
+    ],
+  },
+);
+assert.deepEqual(
+  sfoParse(
+    'United 234 cross runway zero one left hold short 01R',
+    planTest.planes,
+  ),
+  {
+    id: 'UNITED 234',
+    actions: [
+      { action: 'cross', runway: '01L' },
+      { action: 'hold', runway: '01R' },
+    ],
+  },
+);
+assert.deepEqual(
+  sfoParse('Singapore 32 cross 28L cross 28R', planTest.planes),
+  {
+    id: target,
+    actions: [
+      { action: 'cross', runway: '28L' },
+      { action: 'cross', runway: '28R' },
+    ],
+  },
+);
+assert(voice('Singapore 32 runway 28R cleared to land', planTest).text);
+while (arrival.phase === 'final') sfoStep(planTest, 0.05);
+assert.equal(arrival.phase, 'rolling');
+const before = structuredClone(arrival);
+assert.match(
+  voice('Singapore 32 exit at Delta hold short 28L', planTest).error,
+  /not modeled/,
+);
+assert.deepEqual(arrival, before);
+assert(voice('Singapore 32 exit when able, hold short 28L', planTest).text);
+while (!['holdingCross', 'runwaystop'].includes(arrival.phase))
+  sfoStep(planTest, 0.05);
+assert.equal(arrival.phase, 'holdingCross');
 assert(!arrival.groundHandoff);
-assert(!sfoOccupied(planTest,'28L'));
-const atHold=structuredClone(arrival);
-for(const line of ['Singapore 32 cross 28L cross 28R','Singapore 32 cross 28L except when clear','Singapore 32 cross 28L contact ground United 234',
- 'Singapore 32 hold short 28L cross 28L','Singapore 32 cross 28 contact ground','Singapore 32 cross 28L and maybe come over to ground']){
- assert(voice(line,planTest).error,line);
- assert.deepEqual(arrival,atHold,line);
+assert(!sfoOccupied(planTest, '28L'));
+const atHold = structuredClone(arrival);
+for (const line of [
+  'Singapore 32 cross 28L cross 28R',
+  'Singapore 32 cross 28L except when clear',
+  'Singapore 32 cross 28L contact ground United 234',
+  'Singapore 32 hold short 28L cross 28L',
+  'Singapore 32 cross 28 contact ground',
+  'Singapore 32 cross 28L and maybe come over to ground',
+]) {
+  assert(voice(line, planTest).error, line);
+  assert.deepEqual(arrival, atHold, line);
 }
 assert(!arrival.surfacePlan);
-console.log('PASS: composable action lists, modeled hold, alternate phraseology, and transactional rejection of unavailable routes.');
+console.log(
+  'PASS: composable action lists, modeled hold, alternate phraseology, and transactional rejection of unavailable routes.',
+);
 
-const morn=flightBoard(sfoFresh('sfoPacific'));
-assert.deepEqual(morn.arrival.map(x=>[x.id,x.scheduledLocal]),[['SINGAPORE 32','07:50'],['UNITED 876','11:15']]);
-assert.deepEqual(morn.departure.map(x=>[x.id,x.scheduledLocal]),[['UNITED 234','10:30'],['JETBLUE 2634','10:30']]);
-assert(!morn.arrival[1].phase,'scheduled arrivals appear before checking in');
-assert.equal(flightBoard(fresh('sequence')).arrival.length,2);
-assert.equal(flightBoard(fresh('field')).vehicle[0].id,'AIRPORT 4');
-for(const b of [morn]){
- const ids=[...b.arrival,...b.departure].map(x=>x.id);
- for(const a of ids)for(const d of ids)if(a!==d&&a.split(' ')[0]===d.split(' ')[0])assert.notEqual(Math.abs(Number(a.split(' ')[1])-Number(d.split(' ')[1])),1);
+const morn = flightBoard(sfoFresh('sfoPacific'));
+assert.deepEqual(
+  morn.arrival.map((x) => [x.id, x.scheduledLocal]),
+  [
+    ['SINGAPORE 32', '07:50'],
+    ['UNITED 876', '11:15'],
+  ],
+);
+assert.deepEqual(
+  morn.departure.map((x) => [x.id, x.scheduledLocal]),
+  [
+    ['UNITED 234', '10:30'],
+    ['JETBLUE 2634', '10:30'],
+  ],
+);
+assert(!morn.arrival[1].phase, 'scheduled arrivals appear before checking in');
+assert.equal(flightBoard(fresh('sequence')).arrival.length, 2);
+assert.equal(flightBoard(fresh('field')).vehicle[0].id, 'AIRPORT 4');
+for (const b of [morn]) {
+  const ids = [...b.arrival, ...b.departure].map((x) => x.id);
+  for (const a of ids)
+    for (const d of ids)
+      if (a !== d && a.split(' ')[0] === d.split(' ')[0])
+        assert.notEqual(
+          Math.abs(Number(a.split(' ')[1]) - Number(d.split(' ')[1])),
+          1,
+        );
 }
-console.log('PASS: dated timetable groups, queued strips, sorted local times, and separate ground traffic.');
+console.log(
+  'PASS: dated timetable groups, queued strips, sorted local times, and separate ground traffic.',
+);
 
-const depSeq=sfoFresh('sfoPacific'),front=depSeq.planes['UNITED 234'];
-while(!depSeq.planes['JETBLUE 2634'])sfoStep(depSeq,.05);
-const back=depSeq.planes['JETBLUE 2634'];
-assert(back.motion.z-front.motion.z>=90,'waiting jets do not stack at the same position');
-assert(sfoCommand(depSeq,back.id,'takeoff').error,'the trailing aircraft cannot skip through the lead');
-assert(sfoCommand(depSeq,front.id,'lineup').text);
-while(front.phase!=='lined')sfoStep(depSeq,.05);
-assert(sfoCommand(depSeq,back.id,'lineup').error);
-assert(sfoCommand(depSeq,front.id,'takeoff').text);
-sfoStep(depSeq,.05);
-assert(front.spd>0);
-assert(sfoCommand(depSeq,back.id,'lineup').text);
-assert.equal(back.phase,'lineupwait');
-while(back.phase==='lineupwait')sfoStep(depSeq,.05);
-assert(front.phase==='rolling','following entry opens before the leader is airborne');
-while(back.phase==='turning')sfoStep(depSeq,.05);
-assert.equal(back.phase,'lined');assert.equal(back.spd,0);
-assert.equal(depSeq.conflicts,0);
+const depSeq = sfoFresh('sfoPacific'),
+  front = depSeq.planes['UNITED 234'];
+while (!depSeq.planes['JETBLUE 2634']) sfoStep(depSeq, 0.05);
+const back = depSeq.planes['JETBLUE 2634'];
+assert(
+  back.motion.z - front.motion.z >= 90,
+  'waiting jets do not stack at the same position',
+);
+assert(
+  sfoCommand(depSeq, back.id, 'takeoff').error,
+  'the trailing aircraft cannot skip through the lead',
+);
+assert(sfoCommand(depSeq, front.id, 'lineup').text);
+while (front.phase !== 'lined') sfoStep(depSeq, 0.05);
+assert(sfoCommand(depSeq, back.id, 'lineup').error);
+assert(sfoCommand(depSeq, front.id, 'takeoff').text);
+sfoStep(depSeq, 0.05);
+assert(front.spd > 0);
+assert(sfoCommand(depSeq, back.id, 'lineup').text);
+assert.equal(back.phase, 'lineupwait');
+while (back.phase === 'lineupwait') sfoStep(depSeq, 0.05);
+assert(
+  front.phase === 'rolling',
+  'following entry opens before the leader is airborne',
+);
+while (back.phase === 'turning') sfoStep(depSeq, 0.05);
+assert.equal(back.phase, 'lined');
+assert.equal(back.spd, 0);
+assert.equal(depSeq.conflicts, 0);
 
-const conflictCross=sfoFresh('sfoPacific'),sqp=conflictCross.planes['SINGAPORE 32'];
-assert(sfoCommand(conflictCross,sqp.id,'land').text);
-while(sqp.phase!=='holdingCross')sfoStep(conflictCross,.05);
-const obstacle=conflictCross.planes['UNITED 234'];
-Object.assign(obstacle,{phase:'lined',clear:'lineup'});
+const conflictCross = sfoFresh('sfoPacific'),
+  sqp = conflictCross.planes['SINGAPORE 32'];
+assert(sfoCommand(conflictCross, sqp.id, 'land').text);
+while (sqp.phase !== 'holdingCross') sfoStep(conflictCross, 0.05);
+const obstacle = conflictCross.planes['UNITED 234'];
+Object.assign(obstacle, { phase: 'lined', clear: 'lineup' });
 // Different from the threshold: put the lined-up aircraft across the taxi crossing.
-obstacle.motion.x=1600;
-assert(sfoCommand(conflictCross,sqp.id,'cross','28L').error);
-console.log('PASS: SFO runway segments permit trailing line-up and a separated crossing, not conflicting takeoff or crossing.');
+obstacle.motion.x = 1600;
+assert(sfoCommand(conflictCross, sqp.id, 'cross', '28L').error);
+console.log(
+  'PASS: SFO runway segments permit trailing line-up and a separated crossing, not conflicting takeoff or crossing.',
+);
 
-const correction=sfoFresh('sfoPacific');
-const singapore='SINGAPORE 32',united='UNITED 234';
-assert.deepEqual(sfoParse('Singapore 32 cross runway 28R, correction, cross runway 28L contact ground',correction.planes),
- {id:singapore,actions:[{action:'cross',runway:'28L'},{action:'handoffGround'}]});
-assert.deepEqual(sfoParse('Singapore 32 runway 28 right cleared to land, correction, United 234 runway 28 left line up and wait',correction.planes),
- {id:united,action:'lineup'});
-assert.deepEqual(sfoParse('Singapore 32 go around, correction, continue approach',correction.planes),{id:singapore,action:'continue'});
-assert.deepEqual(sfoParse('Singapore 32 go around, make that continue approach',correction.planes),{id:singapore,action:'continue'});
-assert(sfoParse('Singapore 32 go around, correction',correction.planes).error);
-assert(sfoParse('Singapore 32 go around, correction, United 235 runway 28L line up and wait',correction.planes).error);
-assert(sfoParse('Singapore 32 go around, correction, no clearance',correction.planes).error);
-const correctedCall=voice('Singapore 32 go around, correction, runway 28R cleared to land',correction);
-assert(correctedCall.text);assert.equal(correction.planes[singapore].phase,'final');
-assert.equal(correction.planes[singapore].clear,'land');
-assert(!correction.events.some(e=>e.radio==='goAround'));
-console.log('PASS: spoken corrections replace the pending instruction and can address a different explicit callsign.');
+const correction = sfoFresh('sfoPacific');
+const singapore = 'SINGAPORE 32',
+  united = 'UNITED 234';
+assert.deepEqual(
+  sfoParse(
+    'Singapore 32 cross runway 28R, correction, cross runway 28L contact ground',
+    correction.planes,
+  ),
+  {
+    id: singapore,
+    actions: [{ action: 'cross', runway: '28L' }, { action: 'handoffGround' }],
+  },
+);
+assert.deepEqual(
+  sfoParse(
+    'Singapore 32 runway 28 right cleared to land, correction, United 234 runway 28 left line up and wait',
+    correction.planes,
+  ),
+  { id: united, action: 'lineup' },
+);
+assert.deepEqual(
+  sfoParse(
+    'Singapore 32 go around, correction, continue approach',
+    correction.planes,
+  ),
+  { id: singapore, action: 'continue' },
+);
+assert.deepEqual(
+  sfoParse(
+    'Singapore 32 go around, make that continue approach',
+    correction.planes,
+  ),
+  { id: singapore, action: 'continue' },
+);
+assert(sfoParse('Singapore 32 go around, correction', correction.planes).error);
+assert(
+  sfoParse(
+    'Singapore 32 go around, correction, United 235 runway 28L line up and wait',
+    correction.planes,
+  ).error,
+);
+assert(
+  sfoParse(
+    'Singapore 32 go around, correction, no clearance',
+    correction.planes,
+  ).error,
+);
+const correctedCall = voice(
+  'Singapore 32 go around, correction, runway 28R cleared to land',
+  correction,
+);
+assert(correctedCall.text);
+assert.equal(correction.planes[singapore].phase, 'final');
+assert.equal(correction.planes[singapore].clear, 'land');
+assert(!correction.events.some((e) => e.radio === 'goAround'));
+console.log(
+  'PASS: spoken corrections replace the pending instruction and can address a different explicit callsign.',
+);
 
-const namedTower=sfoFresh('sfoPacific'),exactCall='Singapore three-two, San Francisco tower, runway two-eight right, cleared to land.';
-assert.deepEqual(sfoParse(exactCall,namedTower.planes),{id:'SINGAPORE 32',action:'land'});
-assert.match(voice(exactCall,namedTower).text,/two eight right, cleared to land/i);
-assert.equal(namedTower.planes['SINGAPORE 32'].clear,'land');
-for(const wording of [
- 'San Francisco Tower, Singapore three–two, runway two‑eight right, cleared to land.',
- 'Singapore three two SFO Tower runway two eight right cleared to land',
- 'Tower, Singapore 32, runway two eight right, cleared to land.',
- 'San Francisco Tower, Singapore three-two, go around, correction, runway two-eight right cleared to land.'
-])assert.deepEqual(sfoParse(wording,namedTower.planes),{id:'SINGAPORE 32',action:'land'},wording);
-assert.deepEqual(sfoParse('Singapore three-two, San Francisco Tower, cross runway two-eight left, contact ground.',namedTower.planes),
- {id:'SINGAPORE 32',actions:[{action:'cross',runway:'28L'},{action:'handoffGround'}]});
-for(const bad of [
- 'Singapore three-two, San Francisco Tower, runway two-eight left, cleared to land.',
- 'Singapore three-two, San Francisco Tower, United 234, runway two-eight right, cleared to land.',
- 'San Francisco Tower, runway two-eight right, cleared to land.',
- 'Singapore three-two cross runway two-eight left, contact San Francisco tower.'
-])assert(sfoParse(bad,namedTower.planes).error,bad);
-console.log('PASS: exact reported transmission with station address and hyphenated numerals, guarded by runway and callsign checks.');
+const namedTower = sfoFresh('sfoPacific'),
+  exactCall =
+    'Singapore three-two, San Francisco tower, runway two-eight right, cleared to land.';
+assert.deepEqual(sfoParse(exactCall, namedTower.planes), {
+  id: 'SINGAPORE 32',
+  action: 'land',
+});
+assert.match(
+  voice(exactCall, namedTower).text,
+  /two eight right, cleared to land/i,
+);
+assert.equal(namedTower.planes['SINGAPORE 32'].clear, 'land');
+for (const wording of [
+  'San Francisco Tower, Singapore three–two, runway two‑eight right, cleared to land.',
+  'Singapore three two SFO Tower runway two eight right cleared to land',
+  'Tower, Singapore 32, runway two eight right, cleared to land.',
+  'San Francisco Tower, Singapore three-two, go around, correction, runway two-eight right cleared to land.',
+])
+  assert.deepEqual(
+    sfoParse(wording, namedTower.planes),
+    { id: 'SINGAPORE 32', action: 'land' },
+    wording,
+  );
+assert.deepEqual(
+  sfoParse(
+    'Singapore three-two, San Francisco Tower, cross runway two-eight left, contact ground.',
+    namedTower.planes,
+  ),
+  {
+    id: 'SINGAPORE 32',
+    actions: [{ action: 'cross', runway: '28L' }, { action: 'handoffGround' }],
+  },
+);
+for (const bad of [
+  'Singapore three-two, San Francisco Tower, runway two-eight left, cleared to land.',
+  'Singapore three-two, San Francisco Tower, United 234, runway two-eight right, cleared to land.',
+  'San Francisco Tower, runway two-eight right, cleared to land.',
+  'Singapore three-two cross runway two-eight left, contact San Francisco tower.',
+])
+  assert(sfoParse(bad, namedTower.planes).error, bad);
+console.log(
+  'PASS: exact reported transmission with station address and hyphenated numerals, guarded by runway and callsign checks.',
+);
 
-const repeat=sfoFresh('sfoPacific'),exactRepeat='Singapore three two runway two eight left hold short runway two eight left.';
-const idRepeat='SINGAPORE 32';
-assert.deepEqual(sfoParse(exactRepeat,repeat.planes),{id:idRepeat,actions:[{action:'hold',runway:'28L'}]});
-assert.equal(sfoParse('Singapore 32 runway 28L hold short runway 28R',repeat.planes).error,'Say again which runway: 28L or 28R.');
-assert.equal(sfoParse('Singapore 32 runway 28L cross runway 28R',repeat.planes).error,'Say again which runway: 28L or 28R.');
-assert.deepEqual(sfoParse('Singapore three-two, San Francisco Tower, runway two-eight left, hold short.',repeat.planes),
- {id:idRepeat,actions:[{action:'hold',runway:'28L'}]});
-assert.deepEqual(sfoParse('Singapore 32 runway 28L cross, contact ground',repeat.planes),
- {id:idRepeat,actions:[{action:'cross',runway:'28L'},{action:'handoffGround'}]});
-assert(sfoParse('Singapore 32 runway 28L hold short runway 29',repeat.planes).error);
-assert(voice(exactRepeat,repeat).error,'readable, but cannot hold short while on final');
-assert(voice('Singapore 32 runway 28R cleared to land',repeat).text);
-const hp=repeat.planes[idRepeat];
-for(let i=0;i<2500&&hp.phase!=='holdingCross';i++)sfoStep(repeat,.05);
-assert.equal(hp.phase,'holdingCross');
-assert.match(voice(exactRepeat,repeat).text,/holding short two eight left/i);
-assert.equal(hp.phase,'holdingCross');assert(!hp.groundHandoff);
-assert.equal(repeat.events.at(-1).radio,'hold');
-console.log('PASS: runway-first repetitions and shorthand resolve to one hold, conflicting references still cannot move aircraft.');
-const namedDeparture=sfoFresh('sfoPacific'),U234='UNITED 234';
-const norcal='United two thirty four contact Norcal departure';
-assert.deepEqual(sfoParse(norcal,namedDeparture.planes),{id:U234,action:'handoff'});
-assert.deepEqual(sfoParse('United 234 switch to Nor-Cal Departure',namedDeparture.planes),{id:U234,action:'handoff'});
-assert(sfoParse('United 234 do not contact NorCal Departure',namedDeparture.planes).error);
-assert(sfoParse('United 234 contact Oakland Departure',namedDeparture.planes).error);
-assert(voice(norcal,namedDeparture).error,'handoff is not valid while on the ground');
-assert(voice('United 234 runway 28L cleared for takeoff',namedDeparture).text);
-for(let i=0;i<1800&&namedDeparture.planes[U234].phase!=='airborne';i++)sfoStep(namedDeparture,.05);
-assert.equal(namedDeparture.planes[U234].phase,'airborne');
-assert(flightBoard(namedDeparture).departure.some(p=>p.id===U234));
-assert.match(voice(norcal,namedDeparture).text,/switch to departure/i);
-assert.equal(namedDeparture.planes[U234].phase,'departed');
-assert(!flightBoard(namedDeparture).departure.some(p=>p.id===U234));
-assert(flightBoard(namedDeparture).departure.some(p=>p.id==='JETBLUE 2634'));
-const brookBoard=fresh('evening');
-const [brookArrival]=flightBoard(brookBoard).arrival, [brookDep]=flightBoard(brookBoard).departure;
-brookArrival.groundHandoff=true;brookDep.phase='departed';
+const repeat = sfoFresh('sfoPacific'),
+  exactRepeat =
+    'Singapore three two runway two eight left hold short runway two eight left.';
+const idRepeat = 'SINGAPORE 32';
+assert.deepEqual(sfoParse(exactRepeat, repeat.planes), {
+  id: idRepeat,
+  actions: [{ action: 'hold', runway: '28L' }],
+});
+assert.equal(
+  sfoParse('Singapore 32 runway 28L hold short runway 28R', repeat.planes)
+    .error,
+  'Say again which runway: 28L or 28R.',
+);
+assert.equal(
+  sfoParse('Singapore 32 runway 28L cross runway 28R', repeat.planes).error,
+  'Say again which runway: 28L or 28R.',
+);
+assert.deepEqual(
+  sfoParse(
+    'Singapore three-two, San Francisco Tower, runway two-eight left, hold short.',
+    repeat.planes,
+  ),
+  { id: idRepeat, actions: [{ action: 'hold', runway: '28L' }] },
+);
+assert.deepEqual(
+  sfoParse('Singapore 32 runway 28L cross, contact ground', repeat.planes),
+  {
+    id: idRepeat,
+    actions: [{ action: 'cross', runway: '28L' }, { action: 'handoffGround' }],
+  },
+);
+assert(
+  sfoParse('Singapore 32 runway 28L hold short runway 29', repeat.planes).error,
+);
+assert(
+  voice(exactRepeat, repeat).error,
+  'readable, but cannot hold short while on final',
+);
+assert(voice('Singapore 32 runway 28R cleared to land', repeat).text);
+const hp = repeat.planes[idRepeat];
+for (let i = 0; i < 2500 && hp.phase !== 'holdingCross'; i++)
+  sfoStep(repeat, 0.05);
+assert.equal(hp.phase, 'holdingCross');
+assert.match(voice(exactRepeat, repeat).text, /holding short two eight left/i);
+assert.equal(hp.phase, 'holdingCross');
+assert(!hp.groundHandoff);
+assert.equal(repeat.events.at(-1).radio, 'hold');
+console.log(
+  'PASS: runway-first repetitions and shorthand resolve to one hold, conflicting references still cannot move aircraft.',
+);
+const namedDeparture = sfoFresh('sfoPacific'),
+  U234 = 'UNITED 234';
+const norcal = 'United two thirty four contact Norcal departure';
+assert.deepEqual(sfoParse(norcal, namedDeparture.planes), {
+  id: U234,
+  action: 'handoff',
+});
+assert.deepEqual(
+  sfoParse('United 234 switch to Nor-Cal Departure', namedDeparture.planes),
+  { id: U234, action: 'handoff' },
+);
+assert(
+  sfoParse('United 234 do not contact NorCal Departure', namedDeparture.planes)
+    .error,
+);
+assert(
+  sfoParse('United 234 contact Oakland Departure', namedDeparture.planes).error,
+);
+assert(
+  voice(norcal, namedDeparture).error,
+  'handoff is not valid while on the ground',
+);
+assert(voice('United 234 runway 28L cleared for takeoff', namedDeparture).text);
+for (
+  let i = 0;
+  i < 1800 && namedDeparture.planes[U234].phase !== 'airborne';
+  i++
+)
+  sfoStep(namedDeparture, 0.05);
+assert.equal(namedDeparture.planes[U234].phase, 'airborne');
+assert(flightBoard(namedDeparture).departure.some((p) => p.id === U234));
+assert.match(voice(norcal, namedDeparture).text, /switch to departure/i);
+assert.equal(namedDeparture.planes[U234].phase, 'departed');
+assert(!flightBoard(namedDeparture).departure.some((p) => p.id === U234));
+assert(
+  flightBoard(namedDeparture).departure.some((p) => p.id === 'JETBLUE 2634'),
+);
+const brookBoard = fresh('evening');
+const [brookArrival] = flightBoard(brookBoard).arrival,
+  [brookDep] = flightBoard(brookBoard).departure;
+brookArrival.groundHandoff = true;
+brookDep.phase = 'departed';
 assert(!flightBoard(brookBoard).arrival.includes(brookArrival));
 assert(!flightBoard(brookBoard).departure.includes(brookDep));
-console.log('PASS: named NorCal departure handoff executes after takeoff and strips drop at both types of handoff.');
+console.log(
+  'PASS: named NorCal departure handoff executes after takeoff and strips drop at both types of handoff.',
+);
 
 // Isolate same-runway decisions using recorded aircraft with compressed test timing.
-const departureId='UAL 1509',firstArrival='UAL 1243',secondArrival='SKW 4632';
-function sameRunway(){
- const game=sfoFresh('sfoHistorical');
- game.queue=game.queue.filter(([id])=>[firstArrival,secondArrival,departureId].includes(id))
-  .map(([id,rwy])=>[id,rwy,0]);
- sfoStep(game,.05);
- game.planes[firstArrival].motion.x-=12038-3900;
- game.planes[secondArrival].motion.x-=12038-3900-64*64;
- return game;
+const departureId = 'UAL 1509',
+  firstArrival = 'UAL 1243',
+  secondArrival = 'SKW 4632';
+function sameRunway() {
+  const game = sfoFresh('sfoHistorical');
+  game.queue = game.queue
+    .filter(([id]) => [firstArrival, secondArrival, departureId].includes(id))
+    .map(([id, rwy]) => [id, rwy, 0]);
+  sfoStep(game, 0.05);
+  game.planes[firstArrival].motion.x -= 12038 - 3900;
+  game.planes[secondArrival].motion.x -= 12038 - 3900 - 64 * 64;
+  return game;
 }
-const rollout=sameRunway();
-assert(sfoCommand(rollout,firstArrival,'land').text);
-while(rollout.t<75)sfoStep(rollout,.05);
-assert.equal(rollout.planes[firstArrival].phase,'rolling');
-assert.equal(rollout.planes[secondArrival].phase,'final');
-assert.match(voice('United one five zero nine runway two eight left line up and wait',rollout).text,/line up and wait/i);
-assert.equal(rollout.planes[departureId].phase,'turning','entry is open despite the arrival farther down');
-assert(sfoCommand(rollout,departureId,'takeoff').error);
-assert.equal(rollout.conflicts,0);
+const rollout = sameRunway();
+assert(sfoCommand(rollout, firstArrival, 'land').text);
+while (rollout.t < 75) sfoStep(rollout, 0.05);
+assert.equal(rollout.planes[firstArrival].phase, 'rolling');
+assert.equal(rollout.planes[secondArrival].phase, 'final');
+assert.match(
+  voice(
+    'United one five zero nine runway two eight left line up and wait',
+    rollout,
+  ).text,
+  /line up and wait/i,
+);
+assert.equal(
+  rollout.planes[departureId].phase,
+  'turning',
+  'entry is open despite the arrival farther down',
+);
+assert(sfoCommand(rollout, departureId, 'takeoff').error);
+assert.equal(rollout.conflicts, 0);
 
-const risk=sameRunway();
-risk.planes[firstArrival].phase='departed';
-const dl=risk.planes[secondArrival];
-assert(sfoCommand(risk,secondArrival,'land').text);
-while(dl.motion.y>84)sfoStep(risk,.05);
-assert(sfoCommand(risk,departureId,'lineup').text,'bad short-final lineup is accepted as a player decision');
-while(dl.phase==='final')sfoStep(risk,.05);
-assert.equal(dl.phase,'goaround');assert.equal(risk.conflicts,1);
-assert(!risk.finished,'a successful go-around is not a crash');
-while(dl.motion.y<17)sfoStep(risk,.05);
-assert.match(voice('SkyWest four six three two contact departure.',risk).text,/switch to departure/i);
-assert.equal(dl.phase,'departed');assert(dl.missedApproach);
+const risk = sameRunway();
+risk.planes[firstArrival].phase = 'departed';
+const dl = risk.planes[secondArrival];
+assert(sfoCommand(risk, secondArrival, 'land').text);
+while (dl.motion.y > 84) sfoStep(risk, 0.05);
+assert(
+  sfoCommand(risk, departureId, 'lineup').text,
+  'bad short-final lineup is accepted as a player decision',
+);
+while (dl.phase === 'final') sfoStep(risk, 0.05);
+assert.equal(dl.phase, 'goaround');
+assert.equal(risk.conflicts, 1);
+assert(!risk.finished, 'a successful go-around is not a crash');
+while (dl.motion.y < 17) sfoStep(risk, 0.05);
+assert.match(
+  voice('SkyWest four six three two contact departure.', risk).text,
+  /switch to departure/i,
+);
+assert.equal(dl.phase, 'departed');
+assert(dl.missedApproach);
 assert(!flightBoard(risk).arrival.includes(dl));
-assert(authorizeCue({scenario:'sfoHistorical',id:secondArrival,radio:'missedDeparture',rwy:'28L',cause:'missed-approach'}));
-assert(!authorizeCue({scenario:'sfoHistorical',id:secondArrival,radio:'missedDeparture',rwy:'28L'}));
-const alt=dl.y;
-sfoStep(risk,.05);assert(dl.y>alt,'visual aircraft continues on climb after manual handoff');
+assert(
+  authorizeCue({
+    scenario: 'sfoHistorical',
+    id: secondArrival,
+    radio: 'missedDeparture',
+    rwy: '28L',
+    cause: 'missed-approach',
+  }),
+);
+assert(
+  !authorizeCue({
+    scenario: 'sfoHistorical',
+    id: secondArrival,
+    radio: 'missedDeparture',
+    rwy: '28L',
+  }),
+);
+const alt = dl.y;
+sfoStep(risk, 0.05);
+assert(dl.y > alt, 'visual aircraft continues on climb after manual handoff');
 
-const impact=sameRunway();
-const first=impact.planes[firstArrival],other=impact.planes[departureId];
-first.phase='rolling';other.phase='lined';
-first.motion.x=other.motion.x;first.motion.y=other.motion.y=0;first.motion.z=other.motion.z=0;
-sfoStep(impact,.05);
-assert(impact.finished);assert(impact.collision);assert.equal(impact.score,0);
-assert.match(impact.events.at(-1).text,/collision.*Shift failed/i);
-console.log('PASS: Same-runway rollout lineup, player-caused go-around, manual missed approach handoff, and terminal collision.');
+const impact = sameRunway();
+const first = impact.planes[firstArrival],
+  other = impact.planes[departureId];
+first.phase = 'rolling';
+other.phase = 'lined';
+first.motion.x = other.motion.x;
+first.motion.y = other.motion.y = 0;
+first.motion.z = other.motion.z = 0;
+sfoStep(impact, 0.05);
+assert(impact.finished);
+assert(impact.collision);
+assert.equal(impact.score, 0);
+assert.match(impact.events.at(-1).text, /collision.*Shift failed/i);
+console.log(
+  'PASS: Same-runway rollout lineup, player-caused go-around, manual missed approach handoff, and terminal collision.',
+);
 
-assert.throws(()=>sfoFresh('sfoBay'),/Unknown scenario/);
+assert.throws(() => sfoFresh('sfoBay'), /Unknown scenario/);

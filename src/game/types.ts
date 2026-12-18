@@ -51,7 +51,10 @@ export interface FlightStrip {
   scheduledOrder?: number;
 }
 
-export interface Aircraft extends FlightStrip, Pick<Motion, 'x' | 'y' | 'z' | 'heading' | 'spd' | 'groundSpeed'> {
+export interface Aircraft
+  extends
+    FlightStrip,
+    Pick<Motion, 'x' | 'y' | 'z' | 'heading' | 'spd' | 'groundSpeed'> {
   phase: string;
   color: string;
   route?: Point[];
@@ -93,7 +96,12 @@ export interface Shift {
   conflicts: number;
   activeConflict: boolean;
   finished: boolean;
-  seed?: { arrival: Partial<Performance>; nextAt: number; vehicle?: boolean; second?: boolean };
+  seed?: {
+    arrival: Partial<Performance>;
+    nextAt: number;
+    vehicle?: boolean;
+    second?: boolean;
+  };
   spawned?: boolean;
   shiftDuration?: number;
   scheduleDate?: string;

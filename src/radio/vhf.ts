@@ -1,139 +1,264 @@
 // Playback-only VHF color. One shared AudioContext, no samples or dependencies.
-export function createVhfRadio(onContextState?: (state: AudioContextState) => void) {
-  let audio, noise, keys={};
+export function createVhfRadio(
+  onContextState?: (state: AudioContextState) => void,
+) {
+  let audio,
+    noise,
+    keys = {};
   const bursts = new Set<{ stop(): void }>();
-  const curve = Float32Array.from({length: 513}, (_, i) => Math.tanh(4.0 * (i / 256 - 1)));
+  const curve = Float32Array.from({ length: 513 }, (_, i) =>
+    Math.tanh(4.0 * (i / 256 - 1)),
+  );
   // Call resume synchronously from the player's tap. Check its outcome
   // separately, since mobile browsers don't make the context usable instantly.
   function unlock() {
     try {
-      const Context = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const Context =
+        window.AudioContext ||
+        (window as Window & { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
       if ((!audio || audio.state === 'closed') && Context) {
-        const context=audio=new Context(); noise = null;keys={};
-        context.addEventListener?.('statechange',()=>{if(audio===context)onContextState?.(context.state);});
+        const context = (audio = new Context());
+        noise = null;
+        keys = {};
+        context.addEventListener?.('statechange', () => {
+          if (audio === context) onContextState?.(context.state);
+        });
       }
-      if(!audio)return Promise.resolve(false);
-      const context=audio;
-      if(context.state==='running')return Promise.resolve(true);
-      if(!context.resume)return Promise.resolve(false);
-      return Promise.resolve(context.resume()).then(()=>audio===context&&context.state==='running',()=>false);
-    } catch { return Promise.resolve(false); }
+      if (!audio) return Promise.resolve(false);
+      const context = audio;
+      if (context.state === 'running') return Promise.resolve(true);
+      if (!context.resume) return Promise.resolve(false);
+      return Promise.resolve(context.resume()).then(
+        () => audio === context && context.state === 'running',
+        () => false,
+      );
+    } catch {
+      return Promise.resolve(false);
+    }
   }
   function noiseBuffer() {
     if (!noise) {
-      noise = audio.createBuffer(1, Math.ceil(audio.sampleRate * 1.2), audio.sampleRate);
+      noise = audio.createBuffer(
+        1,
+        Math.ceil(audio.sampleRate * 1.2),
+        audio.sampleRate,
+      );
       const samples = noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < samples.length; i++)
+        samples[i] = Math.random() * 2 - 1;
     }
     return noise;
   }
-  function squelch(duration = .05, at = audio?.currentTime, volume = .10) {
+  function squelch(duration = 0.05, at = audio?.currentTime, volume = 0.1) {
     if (audio?.state !== 'running') return;
-    const src = audio.createBufferSource(), band = audio.createBiquadFilter(), gain = audio.createGain();
-    band.type = 'bandpass'; band.frequency.value = 1740; band.Q.value = .74;
+    const src = audio.createBufferSource(),
+      band = audio.createBiquadFilter(),
+      gain = audio.createGain();
+    band.type = 'bandpass';
+    band.frequency.value = 1740;
+    band.Q.value = 0.74;
     src.buffer = noiseBuffer();
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(volume, at + .004);
-    gain.gain.exponentialRampToValueAtTime(.001, at + duration - .003);
+    gain.gain.linearRampToValueAtTime(volume, at + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + duration - 0.003);
     gain.gain.linearRampToValueAtTime(0, at + duration);
     src.connect(band).connect(gain).connect(audio.destination);
     bursts.add(src);
-    src.onended = () => { bursts.delete(src); src.disconnect(); band.disconnect(); gain.disconnect(); };
+    src.onended = () => {
+      bursts.delete(src);
+      src.disconnect();
+      band.disconnect();
+      gain.disconnect();
+    };
     src.start(at, 0, duration);
   }
   // Quiet, very short TX cues; no continuous noise is played into an open mic.
-  function key(kind, {at=audio?.currentTime, receive=false}={}) {
-    if(audio?.state!=='running'||!['down','up'].includes(kind))return false;
-    const down=kind==='down', duration=down ? .031:.081, hz=audio.sampleRate;
-    if(!keys[kind]){
-      const buffer=audio.createBuffer(1,Math.ceil(hz*duration),hz),pcm=buffer.getChannelData(0);
-      let last=0;
-      for(let i=0;i<pcm.length;i++){
-        const t=i/hz,rand=2*Math.random()-1;
-        last=.72*last+.28*rand;
-        const impulse=(rand*.55+Math.sin(2*Math.PI*(down?670:540)*t)*.68)*Math.exp(-t/(down ? .0038:.0028));
-        const tail=(rand-last)*Math.exp(-t/(down ? .007:.022))*(down ? .18:.33);
-        const release=down?0:Math.sin(2*Math.PI*1280*t)*Math.exp(-Math.abs(t-.016)/.004)*.16;
-        pcm[i]=(impulse+tail+release)*Math.min(1,i/(hz*.0007),(pcm.length-i)/(hz*.003));
+  function key(kind, { at = audio?.currentTime, receive = false } = {}) {
+    if (audio?.state !== 'running' || !['down', 'up'].includes(kind))
+      return false;
+    const down = kind === 'down',
+      duration = down ? 0.031 : 0.081,
+      hz = audio.sampleRate;
+    if (!keys[kind]) {
+      const buffer = audio.createBuffer(1, Math.ceil(hz * duration), hz),
+        pcm = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < pcm.length; i++) {
+        const t = i / hz,
+          rand = 2 * Math.random() - 1;
+        last = 0.72 * last + 0.28 * rand;
+        const impulse =
+          (rand * 0.55 +
+            Math.sin(2 * Math.PI * (down ? 670 : 540) * t) * 0.68) *
+          Math.exp(-t / (down ? 0.0038 : 0.0028));
+        const tail =
+          (rand - last) *
+          Math.exp(-t / (down ? 0.007 : 0.022)) *
+          (down ? 0.18 : 0.33);
+        const release = down
+          ? 0
+          : Math.sin(2 * Math.PI * 1280 * t) *
+            Math.exp(-Math.abs(t - 0.016) / 0.004) *
+            0.16;
+        pcm[i] =
+          (impulse + tail + release) *
+          Math.min(1, i / (hz * 0.0007), (pcm.length - i) / (hz * 0.003));
       }
-      keys[kind]=buffer;
+      keys[kind] = buffer;
     }
-    const src=audio.createBufferSource(),band=audio.createBiquadFilter(),gain=audio.createGain();
-    band.type='bandpass';band.frequency.value=receive?(down?1920:2100):(down?1250:1650);band.Q.value=.74;
-    gain.gain.value=receive?(down ? .34:.28):(down ? .21:.25);src.buffer=keys[kind];
+    const src = audio.createBufferSource(),
+      band = audio.createBiquadFilter(),
+      gain = audio.createGain();
+    band.type = 'bandpass';
+    band.frequency.value = receive ? (down ? 1920 : 2100) : down ? 1250 : 1650;
+    band.Q.value = 0.74;
+    gain.gain.value = receive ? (down ? 0.34 : 0.28) : down ? 0.21 : 0.25;
+    src.buffer = keys[kind];
     src.connect(band).connect(gain).connect(audio.destination);
-    bursts.add(src);src.onended=()=>{bursts.delete(src);src.disconnect();band.disconnect();gain.disconnect();};
-    src.start(at,0,duration);
+    bursts.add(src);
+    src.onended = () => {
+      bursts.delete(src);
+      src.disconnect();
+      band.disconnect();
+      gain.disconnect();
+    };
+    src.start(at, 0, duration);
     return true;
   }
   function silence() {
-    for (const burst of bursts) { try { burst.stop(); } catch {} }
+    for (const burst of bursts) {
+      try {
+        burst.stop();
+      } catch {}
+    }
     bursts.clear();
   }
-  function play(buffer: AudioBuffer, onAir?: () => void,{filtered=true}={}) {
-    const src=audio.createBufferSource(), effect=[src];
-    src.buffer=buffer;
-    const now=audio.currentTime, leadTime=filtered ? .074 : .014, start=now+leadTime, end=start+buffer.duration;
-    let carrier=null;
-    if(filtered){
-      const eq=(type,hz,q,db=0)=>{
-        const node=audio.createBiquadFilter();
-        node.type=type;node.frequency.value=hz;node.Q.value=q;
-        if(db)node.gain.value=db;
-        effect.push(node);return node;
+  function play(
+    buffer: AudioBuffer,
+    onAir?: () => void,
+    { filtered = true } = {},
+  ) {
+    const src = audio.createBufferSource(),
+      effect = [src];
+    src.buffer = buffer;
+    const now = audio.currentTime,
+      leadTime = filtered ? 0.074 : 0.014,
+      start = now + leadTime,
+      end = start + buffer.duration;
+    let carrier = null;
+    if (filtered) {
+      const eq = (type, hz, q, db = 0) => {
+        const node = audio.createBiquadFilter();
+        node.type = type;
+        node.frequency.value = hz;
+        node.Q.value = q;
+        if (db) node.gain.value = db;
+        effect.push(node);
+        return node;
       };
-      const high=eq('highpass',520,.72),low=eq('lowpass',2580,.71);
-      const chest=eq('peaking',680,.92,-3.5),presence=eq('peaking',1450,1.25,5);
-      const compressor=audio.createDynamicsCompressor(),clip=audio.createWaveShaper(),gain=audio.createGain();
-      effect.push(compressor,clip,gain);
-      compressor.threshold.value=-29;compressor.knee.value=8;compressor.ratio.value=6.5;
-      compressor.attack.value=.0025;compressor.release.value=.070;
-      clip.curve=curve;clip.oversample='2x';gain.gain.value=.60;
+      const high = eq('highpass', 520, 0.72),
+        low = eq('lowpass', 2580, 0.71);
+      const chest = eq('peaking', 680, 0.92, -3.5),
+        presence = eq('peaking', 1450, 1.25, 5);
+      const compressor = audio.createDynamicsCompressor(),
+        clip = audio.createWaveShaper(),
+        gain = audio.createGain();
+      effect.push(compressor, clip, gain);
+      compressor.threshold.value = -29;
+      compressor.knee.value = 8;
+      compressor.ratio.value = 6.5;
+      compressor.attack.value = 0.0025;
+      compressor.release.value = 0.07;
+      clip.curve = curve;
+      clip.oversample = '2x';
+      gain.gain.value = 0.6;
       // Strip the high harmonics added by the receiver saturation. The
       // second low-pass is deliberately gentler to preserve consonants.
-      const speaker=eq('lowpass',2840,.72);
-      src.connect(high).connect(low).connect(chest).connect(presence).connect(compressor)
-        .connect(clip).connect(speaker).connect(gain).connect(audio.destination);
+      const speaker = eq('lowpass', 2840, 0.72);
+      src
+        .connect(high)
+        .connect(low)
+        .connect(chest)
+        .connect(presence)
+        .connect(compressor)
+        .connect(clip)
+        .connect(speaker)
+        .connect(gain)
+        .connect(audio.destination);
       // Receiver opens and closes squelch around pilot speech only.
-      key('down',{at:now+.005,receive:true});
-      squelch(.041,now+.022,.23);
-      key('up',{at:end+.007,receive:true});
-      squelch(.089,end+.015,.25);
-      carrier=audio.createBufferSource();
-      const hissBand=eq('bandpass',2050,.82),hiss=audio.createGain();
-      effect.push(carrier,hiss);
-      carrier.buffer=noiseBuffer();carrier.loop=true;
-      hiss.gain.setValueAtTime(0,start);
-      hiss.gain.linearRampToValueAtTime(.041,start+Math.min(.012,buffer.duration/4));
-      hiss.gain.setValueAtTime(.041,end-Math.min(.016,buffer.duration/4));
-      hiss.gain.linearRampToValueAtTime(0,end);
+      key('down', { at: now + 0.005, receive: true });
+      squelch(0.041, now + 0.022, 0.23);
+      key('up', { at: end + 0.007, receive: true });
+      squelch(0.089, end + 0.015, 0.25);
+      carrier = audio.createBufferSource();
+      const hissBand = eq('bandpass', 2050, 0.82),
+        hiss = audio.createGain();
+      effect.push(carrier, hiss);
+      carrier.buffer = noiseBuffer();
+      carrier.loop = true;
+      hiss.gain.setValueAtTime(0, start);
+      hiss.gain.linearRampToValueAtTime(
+        0.041,
+        start + Math.min(0.012, buffer.duration / 4),
+      );
+      hiss.gain.setValueAtTime(
+        0.041,
+        end - Math.min(0.016, buffer.duration / 4),
+      );
+      hiss.gain.linearRampToValueAtTime(0, end);
       carrier.connect(hissBand).connect(hiss).connect(audio.destination);
-    }else{
+    } else {
       // Local tower voice is dry: no receiver processing or RX bookends.
       src.connect(audio.destination);
     }
-    let stopped = false, onsetTimer;
-    if(onAir){
-      const reveal=()=>{
-        if(stopped)return;
-        const stamp=audio.getOutputTimestamp?.();
-        const lead=Number.isFinite(stamp?.contextTime)&&stamp.contextTime>0?stamp.contextTime:audio.currentTime;
-        if(audio.state!=='running'||lead<start)onsetTimer=setTimeout(reveal,12);
+    let stopped = false,
+      onsetTimer;
+    if (onAir) {
+      const reveal = () => {
+        if (stopped) return;
+        const stamp = audio.getOutputTimestamp?.();
+        const lead =
+          Number.isFinite(stamp?.contextTime) && stamp.contextTime > 0
+            ? stamp.contextTime
+            : audio.currentTime;
+        if (audio.state !== 'running' || lead < start)
+          onsetTimer = setTimeout(reveal, 12);
         else onAir();
       };
-      onsetTimer=setTimeout(reveal,leadTime*1000);
+      onsetTimer = setTimeout(reveal, leadTime * 1000);
     }
-    const done = new Promise<void>(resolve => {
-      src.onended = () => { clearTimeout(onsetTimer);for (const node of effect) node.disconnect(); resolve(); };
+    const done = new Promise<void>((resolve) => {
+      src.onended = () => {
+        clearTimeout(onsetTimer);
+        for (const node of effect) node.disconnect();
+        resolve();
+      };
     });
     carrier?.start(start, 0, buffer.duration);
     src.start(start);
-    return {done, stop() {
-      if(stopped)return;
-      stopped=true;clearTimeout(onsetTimer);
-      try { carrier?.stop(); } catch {}
-      try { src.stop(); } catch {}
-    }};
+    return {
+      done,
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        clearTimeout(onsetTimer);
+        try {
+          carrier?.stop();
+        } catch {}
+        try {
+          src.stop();
+        } catch {}
+      },
+    };
   }
-  return {unlock, key, silence, play, get context() { return audio; }};
+  return {
+    unlock,
+    key,
+    silence,
+    play,
+    get context() {
+      return audio;
+    },
+  };
 }

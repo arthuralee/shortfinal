@@ -12,7 +12,9 @@
     "deploy:cloudflare": "cf deploy --prebuilt",
     "test:e2e": "node e2e/short-final.ts",
     "test:e2e:radio": "node e2e/short-final.ts --live-radio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write \"**/*.{ts,tsx,mts,cts}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mts,cts}\""
   },
   "dependencies": {
     "jose": "6.3.1",
@@ -24,6 +26,7 @@
     "@types/three": "0.181.0",
     "cf": "1.1.0",
     "playwright": "1.66.0",
+    "prettier": "3.10.3",
     "typescript": "5.9.3",
     "vite": "8.4.4"
   }

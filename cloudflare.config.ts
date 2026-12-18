@@ -14,7 +14,10 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       ...(team && audience
-        ? { CF_ACCESS_TEAM_DOMAIN: bindings.text(team), CF_ACCESS_AUD: bindings.text(audience) }
+        ? {
+            CF_ACCESS_TEAM_DOMAIN: bindings.text(team),
+            CF_ACCESS_AUD: bindings.text(audience),
+          }
         : {}),
     },
     observability: {
