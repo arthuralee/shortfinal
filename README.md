@@ -19,15 +19,18 @@ node --env-file=.env.local scripts/dev.mjs
 
 The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. The local server sends each completed recording to OpenAI for transcription. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
 
+Open [the local debug workbench](http://localhost:4173/debug/) for SFO pavement and route overlays, fleet and livery previews, scenario schedules, and browser asset checks.
+
 ## Project layout
 
 - `src/main.ts` starts the browser game. `src/ui/` handles DOM controls and shift setup.
 - `src/game/` contains the simulation, aircraft motion, and clearance rules.
 - `src/render/` contains Canvas and Three.js views and terrain data.
+- `src/debug/` contains the workbench, served from `/debug/`.
 - `src/radio/` contains the phrase catalog, recording, and playback.
 - `src/server/` contains the radio API and the Sites and Cloudflare Worker entry points.
 - Each area keeps its tests under `__tests__/`. Browser tests live in `e2e/`.
-- `public/` contains models, textures, recordings, and credits served at stable URLs. Vite builds `index.html` and `radio-check.html` from the same frontend configuration for both hosts.
+- `public/` contains models, textures, recordings, and credits served at stable URLs. Both hosts use the same Vite configuration for the game, workbench, and radio timing check.
 
 ## Testing
 
@@ -44,9 +47,10 @@ The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radi
 verification and the checks required before pushing.
 
 `npm run build` bundles the Sites Worker from `src/server/sites.ts` into
-`dist/server/index.js`. The local dev server also serves the 58 external fleet
-files from `dist/client/models/`. A standalone copy of the Sites Worker requires
-static routes for `/models/equipment/` and `/models/liveries/` under the same access protection.
+`dist/server/index.js`. The local dev server also serves fleet assets and workbench
+preview sheets from `dist/client/models/`. A standalone copy of the Sites Worker
+requires static routes for `/models/equipment/`, `/models/liveries/`, and
+`/models/previews/` under the same access protection.
 Cloudflare uses `src/server/cloudflare.ts` and its existing static asset binding
 after Access verification. The fleet binaries stay outside both Worker bundles.
 

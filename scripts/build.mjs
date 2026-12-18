@@ -34,7 +34,7 @@ async function collectAssets(directory, prefix = '') {
     }
     if (!entry.isFile()) continue;
     // Fleet binaries travel as static assets. Never base64 encode them into the Worker.
-    if (url.startsWith('/models/equipment/') || url.startsWith('/models/liveries/')) {
+    if (url.startsWith('/models/equipment/') || url.startsWith('/models/liveries/') || url.startsWith('/models/previews/')) {
       continue;
     }
     const extension = extname(entry.name);
@@ -84,7 +84,7 @@ try {
       },
     },
   });
-  for (const kind of ['equipment','liveries']) {
+  for (const kind of ['equipment','liveries','previews']) {
     await cp(join(clientDir,'models',kind),join(dist,'client/models',kind),{recursive:true});
   }
 } finally {

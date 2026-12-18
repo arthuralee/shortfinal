@@ -28,9 +28,9 @@ async function geometry(url: string) {
   return scene;
 }
 export function createFleetLoader(
-  loadMesh = (id: string) => geometry('./models/equipment/' + id + '.glb'),
+  loadMesh = (id: string) => geometry('/models/equipment/' + id + '.glb'),
   loadPaint = (id: string) =>
-    images.loadAsync('./models/liveries/' + id + '.webp'),
+    images.loadAsync('/models/liveries/' + id + '.webp'),
 ) {
   const mesh = cached(loadMesh);
   const paint = cached(async (id) => {
@@ -73,7 +73,7 @@ export function createFleetLoader(
 }
 const resolve = createFleetLoader();
 const legacy = cached((id: string) =>
-  geometry('./models/' + id + '.glb').catch(() => null),
+  geometry('/models/' + id + '.glb').catch(() => null),
 );
 export function loadAircraft(
   p: Pick<FlightStrip, 'appearance' | 'legacyModel'>,

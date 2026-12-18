@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101923">
+  <title>Debug Workbench · Short Final</title>
+  <link rel="stylesheet" href="/src/debug/workbench.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a href="/" class="wordmark"><span class="brand-icon" aria-hidden="true"></span> Short Final</a>
+      <a href="/" class="return-link">Back to simulator</a>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1>Debug workbench</h1>
+      <p>Inspect scenery, aircraft, and scenario schedules.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Debug tools">
+      <button id="tab-airports" role="tab" aria-controls="airports" aria-selected="true">Airports &amp; textures</button>
+      <button id="tab-aircraft" role="tab" aria-controls="aircraft" aria-selected="false" tabindex="-1">Aircraft &amp; liveries</button>
+      <button id="tab-scenarios" role="tab" aria-controls="scenarios" aria-selected="false" tabindex="-1">Scenarios</button>
+      <button id="tab-checks" role="tab" aria-controls="checks" aria-selected="false" tabindex="-1">Diagnostics</button>
+    </div>
+
+    <section id="airports" class="panel viewer" role="tabpanel" aria-labelledby="tab-airports">
+      <header class="panel-head">
+        <div><p class="eyebrow">San Francisco · SFO</p><h2>Airport plan</h2></div>
+        <div class="controls" role="group" aria-label="Visible layers">
+          <button id="plan-aerial" type="button" aria-pressed="true">Aerial imagery</button>
+          <button id="plan-detail" type="button" aria-pressed="true">Detail textures</button>
+          <button id="plan-roofs" type="button" aria-pressed="true">Terminal roofs</button>
+          <button id="plan-taxi" type="button" aria-pressed="true">Taxiways</button>
+        </div>
+      </header>
+      <div class="viewer-toolbar">
+        <div class="controls" role="group" aria-label="Map navigation">
+          <button id="plan-zoom-out" type="button" aria-label="Zoom out of airport plan">−</button>
+          <button id="plan-zoom-in" type="button" aria-label="Zoom into airport plan">+</button>
+          <button id="plan-reset" type="button">Fit airport</button>
+          <label class="map-focus">Zoom to
+            <select id="plan-focus"><option value="" disabled>Custom view</option></select>
+          </label>
+        </div>
+        <span class="subtle" id="plan-hint">Drag to pan · scroll or pinch to zoom</span>
+      </div>
+      <div id="airport-stage" class="stage">
+        <canvas id="plan-canvas" aria-label="SFO airport plan" aria-describedby="plan-hint" tabindex="0"></canvas>
+        <span class="plan-compass" aria-label="North is up">↑ N</span>
+        <span class="plan-scale" id="plan-scale"></span>
+      </div>
+      <div class="panel-foot">
+        <div id="taxi-legend" class="controls taxi-legend"><span>FAA taxiway pavement</span><span>Simulated taxi routes</span></div>
+        <p id="plan-status" role="status"></p>
+        <details class="plan-textures"><summary>Source textures</summary>
+          <div class="controls" id="plan-sources"></div>
+          <div class="controls">
+            <a href="/terrain/qwantani-dusk.webp" target="_blank" rel="noopener">Dusk environment</a>
+            <a href="/terrain/hangar-light.webp" target="_blank" rel="noopener">Hangar reflections</a>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="aircraft" class="workspace" role="tabpanel" aria-labelledby="tab-aircraft" hidden>
+      <div class="panel viewer">
+        <header class="panel-head">
+          <div><p id="carrier" class="eyebrow"></p><h2 id="aircraft-title"></h2></div>
+          <div class="controls" id="aircraft-modes" role="group" aria-label="Aircraft preview mode">
+            <button id="show-model" type="button" aria-pressed="true">Model</button>
+            <button id="show-atlas" type="button" aria-pressed="false">Texture atlas</button>
+            <button id="show-fallback" type="button" aria-pressed="false">Procedural</button>
+          </div>
+        </header>
+        <div class="viewer-toolbar" id="orbit-toolbar">
+          <div class="controls" role="group" aria-label="Aircraft camera">
+            <button id="orbit-left" type="button" aria-label="Rotate aircraft left">Left</button>
+            <button id="orbit-right" type="button" aria-label="Rotate aircraft right">Right</button>
+            <button id="orbit-side" type="button">Side</button>
+            <button id="orbit-top" type="button">Top</button>
+            <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+            <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button id="orbit-reset" type="button">Reset view</button>
+          </div>
+          <span class="subtle" id="orbit-hint">Drag to orbit</span>
+        </div>
+        <div class="viewer-toolbar" id="atlas-toolbar" hidden>
+          <label id="atlas-label" for="atlas-select">Embedded image</label><select id="atlas-select"></select>
+          <button id="atlas-size" type="button" aria-pressed="false">1:1 pixels</button>
+        </div>
+        <div class="stage" id="aircraft-stage">
+          <canvas id="model-view" aria-label="Textured 3D model" hidden></canvas>
+          <canvas id="aircraft-preview" aria-label="Rendered views of the textured aircraft model" hidden></canvas>
+          <canvas id="fallback-view" aria-label="Procedural aircraft livery" hidden></canvas>
+          <div class="image-scroll" id="atlas-scroll" tabindex="0" aria-label="Livery texture preview" hidden><img id="atlas-image" alt=""></div>
+          <span id="aircraft-render-label" class="render-label" hidden></span>
+          <p class="stage-notice" id="aircraft-notice" role="status" hidden></p>
+        </div>
+        <div class="panel-foot">
+          <p id="aircraft-status" role="status"></p>
+          <dl id="aircraft-facts" class="facts"></dl>
+          <a id="aircraft-file" class="text-link" target="_blank" rel="noopener" hidden>Open GLB file</a>
+        </div>
+      </div>
+      <aside class="panel library" aria-labelledby="aircraft-library-heading">
+        <header class="panel-head">
+          <div><h2 id="aircraft-library-heading">Aircraft library</h2><p>Select an airframe and livery.</p></div>
+        </header>
+        <div class="library-body"><label for="aircraft-search">Search fleet</label><input type="search" id="aircraft-search" placeholder="Aircraft, airline or livery"><div id="aircraft-list"></div></div>
+      </aside>
+    </section>
+
+    <section id="scenarios" class="panel" role="tabpanel" aria-labelledby="tab-scenarios" hidden>
+      <header class="panel-head">
+        <div><p class="eyebrow">San Francisco · SFO</p><h2>Scenario schedule</h2></div>
+        <div class="scenario-controls">
+          <label>Scenario <select id="scenario-mode"></select></label>
+        </div>
+      </header>
+      <div class="scenario-section">
+        <div class="scenario-heading">
+          <div><h3>Spawn timeline</h3><p class="subtle" id="scenario-period"></p></div>
+          <dl id="scenario-counts" class="facts"></dl>
+        </div>
+        <div class="controls scenario-legend" aria-label="Timeline legend">
+          <span class="arrival">Arrival</span><span class="departure">Departure</span>
+        </div>
+        <div class="scenario-scroll" tabindex="0" role="region" aria-label="Runway spawn timeline">
+          <div id="scenario-timeline"></div>
+        </div>
+        <p id="scenario-flight" class="subtle scenario-flight" role="status">Select a marker to see its flight and spawn time.</p>
+      </div>
+      <div class="scenario-section schedule-section">
+        <div class="scenario-heading">
+          <div><h3>Scheduled traffic</h3><p id="scenario-note" class="subtle"></p></div>
+          <div class="scenario-controls">
+            <label>Movement <select id="scenario-movement"><option value="all">All movements</option><option value="arrival">Arrivals</option><option value="departure">Departures</option></select></label>
+            <label>Runway <select id="scenario-runway"><option value="all">All runways</option></select></label>
+          </div>
+        </div>
+        <p id="scenario-visible" class="subtle scenario-visible" role="status"></p>
+        <div class="scenario-scroll" tabindex="0" role="region" aria-label="Scheduled flights">
+          <table class="schedule-table" aria-label="Flights in spawn order">
+            <thead><tr>
+              <th scope="col">Flight</th><th scope="col">Movement</th><th scope="col">Route</th><th scope="col">Type</th>
+              <th scope="col">Runway</th><th scope="col">Elapsed</th><th scope="col">Spawn (SFO local)</th>
+              <th id="scenario-timetable" scope="col">Reference time</th>
+              <th scope="col" title="Time since the previous scheduled spawn on this runway, including flights hidden by filters">Runway gap</th>
+            </tr></thead>
+            <tbody id="scenario-flights"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="checks" class="workspace checks" role="tabpanel" aria-labelledby="tab-checks" hidden>
+      <div class="panel">
+        <header class="panel-head">
+          <div><h2>Browser &amp; asset checks</h2><p>Check WebGL 2, scene textures, and the bundled GLB files from this server.</p></div>
+          <div class="controls">
+            <button id="run-checks" class="primary" type="button">Run checks</button>
+            <button id="copy-report" type="button" disabled>Copy report</button>
+          </div>
+        </header>
+        <p id="checks-status" class="checks-status" role="status">Ready to check this browser and the current asset build.</p>
+        <div class="check-table">
+          <table>
+            <thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead>
+            <tbody id="checks-list"></tbody>
+          </table>
+        </div>
+        <textarea id="check-report" class="report" aria-label="Diagnostic report" rows="8" readonly hidden></textarea>
+      </div>
+      <aside class="panel library">
+        <header class="panel-head"><div><h2>References</h2></div></header>
+        <div class="library-body references">
+          <a href="/graphics-credits.html">Graphics credits</a>
+          <a href="/radio-check.html">Radio timing check</a>
+          <a href="/">Simulator</a>
+        </div>
+      </aside>
+    </section>
+    <noscript>JavaScript is required to inspect assets and run checks.</noscript>
+  </main>
+  <script type="module" src="/src/debug/workbench.ts"></script>
+</body>
+</html>

@@ -6,11 +6,30 @@ import worker from '../../../dist/server/index.js';
 import { SFO_ORTHO, elevationAt } from '../terrain/sfo-terrain.ts';
 import { SFO_RUNWAYS, sfoTaxiPaths } from '../../game/sfo.ts';
 import { SFO_TAXI_PAVEMENT } from '../terrain/sfo-pavement.ts';
+import { fleet } from '../../debug/fleet-catalog.ts';
 const req = (path, method = 'GET') =>
   worker.fetch(
     new Request('https://short-final.example' + path, { method }),
     {},
   );
+for (const path of ['/debug', '/debug/']) {
+  const page = await req(path);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /<h1>Debug workbench<\/h1>/);
+  const script = html.match(/<script type="module"[^>]+src="([^"]+)"/)?.[1];
+  assert(script);
+  assert.equal((await req(script)).status, 200);
+}
+for (const { key } of fleet) {
+  const file = await readFile(
+    new URL(
+      `../../../dist/client/models/previews/${key}.webp`,
+      import.meta.url,
+    ),
+  );
+  assert.equal(file.toString('ascii', 8, 12), 'WEBP', key);
+}
 for (const [name, length] of [
   ['singapore-a350', 66.8],
   ['united-b787', 62.8],

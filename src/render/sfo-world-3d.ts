@@ -2,12 +2,8 @@ import type { Point } from '../game/types.ts';
 import type { SFO_RUNWAYS } from '../game/sfo.ts';
 import * as T from 'three';
 import { makeSfoSurfaceMaps } from './terrain/sfo-surface.ts';
-import { SFO_TERMINALS } from './terrain/sfo-terminals.ts';
-import { SFO_FAA_TERMINALS } from './terrain/sfo-faa-footprints.ts';
-export const renderTerminals = [
-  ...SFO_FAA_TERMINALS,
-  ...SFO_TERMINALS.filter((b) => b.name.includes('parking')),
-];
+import { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
+export { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
 import { SFO_DETAIL } from './terrain/sfo-detail.ts';
 import { SFO_ORTHO, elevationAt } from './terrain/sfo-terrain.ts';
 import {
@@ -441,13 +437,6 @@ function runwayDetail(
     );
   }
 }
-export const SFO_ROOF = {
-  url: '/terrain/sfo-terminal-roofs.webp',
-  xMin: -1940,
-  xMax: -660,
-  zMin: -350,
-  zMax: 930,
-};
 export function roofUv(x: number, z: number): Point {
   const { xMin, xMax, zMin, zMax } = SFO_ROOF;
   return [(x - xMin) / (xMax - xMin), (zMax - z) / (zMax - zMin)];

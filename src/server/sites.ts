@@ -7,7 +7,12 @@ export default {
     const path = new URL(request.url).pathname;
     if (path.startsWith('/api/radio/')) return voiceAPI(request, env);
 
-    const assetPath = path === '/' ? '/index.html' : path;
+    const assetPath =
+      path === '/'
+        ? '/index.html'
+        : path === '/debug' || path === '/debug/'
+          ? '/debug/index.html'
+          : path;
     if (!Object.hasOwn(assets, assetPath))
       return new Response('Not found', { status: 404 });
     if (request.method !== 'GET' && request.method !== 'HEAD') {

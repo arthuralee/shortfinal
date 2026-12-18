@@ -7,6 +7,7 @@ export const clientConfig = {
     rolldownOptions: {
       input: {
         game: resolve(import.meta.dirname, 'index.html'),
+        debug: resolve(import.meta.dirname, 'debug/index.html'),
         radioCheck: resolve(import.meta.dirname, 'radio-check.html'),
       },
     },
