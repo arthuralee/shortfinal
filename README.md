@@ -1,6 +1,6 @@
 # Short Final
 
-A voice-first tower-control game at San Francisco International. **SFO · Evening Bank** starts at 16:57 PDT for the 76 recorded movements from 17:00 to 18:00 on September 30, 2026. **Practice** offers four flights with compressed timing. Both use the same microphone and on-screen controls. See [timing, aircraft and provenance](scripts/sfo-fleet/README.md).
+A voice-first tower-control game at San Francisco International. **SFO · Evening Bank** starts at 16:57 PDT for the 76 recorded movements from 17:00 to 18:00 on September 30, 2026. **Practice** offers four flights with compressed timing. Both use the same microphone and on-screen controls. See [timing, aircraft and provenance](scripts/fleet/README.md).
 
 ## Run locally
 
@@ -43,11 +43,24 @@ set `CHROMIUM_PATH` to its executable. The [testing skill](.agents/skills/shortf
 covers live radio verification and the checks required before pushing.
 
 `npm run build` bundles the Sites Worker from `src/server/sites.ts` into
-`dist/server/index.js`. The local dev server also serves the 36 external fleet
+`dist/server/index.js`. The local dev server also serves the 58 external fleet
 files from `dist/client/models/`. A standalone copy of the Sites Worker requires
-a static route for `/models/sfo-*.glb` under the same access protection.
+static routes for `/models/equipment/` and `/models/liveries/` under the same access protection.
 Cloudflare uses `src/server/cloudflare.ts` and its existing static asset binding
 after Access verification. The fleet binaries stay outside both Worker bundles.
+
+## Adding a shift
+
+Define the airport and mission with [the shared scenario types](src/game/scenario.ts).
+Runway directions reference physical pavement, including reciprocal directions.
+The controller, parser, radio and picker use the same registered traffic and runway assignments.
+Register the mission in [missions.ts](src/game/missions.ts). A basic diagram works
+without a custom terrain renderer. Register optional art in [scenery.ts](src/render/scenery.ts).
+See the [single-runway test airport](src/game/__tests__/new-airport.test.ts) for a small example.
+
+Flights choose equipment and livery separately from [the fleet catalogue](src/game/data/fleet.json).
+The operator and flight number determine the radio callsign. The equipment supplies
+the physical variant and UV layout. Only compatible paint can be applied.
 
 ## Credits and limits
 

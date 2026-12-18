@@ -1,14 +1,23 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import hashes from '../../../scripts/sfo-fleet/sha256.json' with {type:'json'};
+import hashes from '../../../scripts/fleet/sha256.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {sfoFresh,sfoStep,sfoCommand,sfoParse,SFO_RUNWAYS,sfoOccupied} from '../sfo.ts';
-import {BANK_MODE,bankModels,bankFlights,bankAssets} from '../sfo-bank.ts';
+import {SFO_RUNWAYS} from '../sfo.ts';
+import {session} from '../session.ts';
+import {bank} from '../sfo-config.ts';
+import {BANK_MODE,bankFlights,bankAssets} from '../sfo-bank.ts';
 import {authorizeCue} from '../../server/voice.ts';
 import {sayCall} from '../../radio/radio-performance.ts';
-import {sfoInstruction} from '../../radio/controller-radio.ts';
+import {sfo} from '../sfo-config.ts';
+import {requireAppearance} from '../fleet.ts';
+import {towerInstruction} from '../../radio/controller-radio.ts';
 import hour from '../data/sfo-busy-hour.json' with {type:'json'};
+const sfoFresh=id=>session(id).fresh();
+const sfoParse=session(bank.id).parse;
+const sfoStep=(s,dt)=>session(s.mode).step(s,dt);
+const sfoCommand=(s,...args)=>session(s.mode).command(s,...args);
+const sfoOccupied=(s,rwy)=>session(s.mode).occupied(s,rwy);
 
 function until(s,t){
  while(s.t<t&&!s.finished)sfoStep(s,Math.min(.25,t-s.t));
@@ -51,7 +60,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
    assert.equal(authorizeCue({station:'tower',scenario:BANK_MODE,id,action,rwy:wrong}),null);
    assert.equal(authorizeCue({scenario:BANK_MODE,id,radio:row.arrival?'visual':'hold',rwy:wrong}),null);
   }
-  assert.deepEqual(sfoParse(sayCall(id)+' '+sfoInstruction(row,action),planes),{id,action});
+  assert.deepEqual(sfoParse(sayCall(id)+' '+towerInstruction(row,action,sfo),planes),{id,action});
  }
  assert(sfoParse('United 751J runway 01R cleared for takeoff',planes).error);
  assert.equal(sfoParse('UAL751J runway 01L cleared for takeoff',planes).id,'UAL 751J');
@@ -84,24 +93,28 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer',()=>
  }
 });
 
-test('all 76 assignments and all 36 self-contained models match the reviewed fleet',()=>{
- const models=bankModels(bankAssets);
- assert.equal(models.length,36);
- const digest=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
- assert.equal(digest('src/game/data/sfo-bank-assets.json'),hashes['sfo-bank-assets.candidate.json']);
- for(const name of models){
-  const path='public/models/'+name+'.glb';
-  assert.equal(digest(path),hashes[path]);
+test('all 76 assignments resolve to independently verified geometry and paint',()=>{
+ assert.equal(Object.keys(bankAssets).length,76);
+ const files=new Set();
+ for(const {strip} of bankFlights){
+  const asset=bankAssets[strip.flight];
+  assert.deepEqual(requireAppearance(strip.type,asset),strip.appearance);
+  files.add('equipment/'+asset.equipment+'.glb');
+  files.add('liveries/'+asset.livery+'.webp');
  }
-});
-
-test('asset coverage rejects missing flights, incorrect types, paint and geometry collisions',()=>{
- const manifest=Object.fromEntries(bankFlights.map(({strip:f})=>[f.flight,{type:f.type,paint:'test',model:f.type}]));
- assert.equal(bankModels(manifest).length,22);
- const a=manifest.UAL1243;
- for(const replacement of [null,{...a,type:'B739'},{...a,paint:''},{...a,paint:'other'},{...a,variant:'other'},{...a,model:'../bad'}])
-  assert.equal(bankModels({...manifest,UAL1243:replacement}),null);
- assert.equal(bankModels({}),null);
+ assert.equal(files.size,58);
+ for(const file of files){
+  const bytes=readFileSync('public/models/'+file);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),hashes[file]);
+  assert.deepEqual(readFileSync('dist/client/models/'+file),bytes);
+ }
+ assert.equal(bankAssets.UAL507.equipment,'b772-ge90');
+ assert.equal(bankAssets.UAL948.equipment,'b772-pw4000');
+ assert.equal(bankAssets.SKW4632.livery,'unitedexpress-e75l');
+ assert.match(sayCall('SKW 4632'),/^SkyWest /);
+ for(const invalid of [null,{equipment:'b738-scimitar'},{equipment:'a321',livery:'aca-a321'},
+  {equipment:'b738-scimitar',livery:'aca-a321'},{equipment:'../bad',livery:'ual-b738'}])
+  assert.throws(()=>requireAppearance('B738',invalid));
 });
 
 test('an 01 departure and a crossing of 28L cannot take conflicting clearances',()=>{

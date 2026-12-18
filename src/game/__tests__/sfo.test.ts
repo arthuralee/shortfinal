@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
-import {sfoFresh,sfoActivate,sfoParse,sfoClearance,sfoCommand,sfoStep,sfoOccupied,SFO_RUNWAYS} from '../sfo.ts';
+import {SFO_RUNWAYS} from '../sfo.ts';
+import {session} from '../session.ts';
+import {practice} from '../sfo-config.ts';
 import {flightBoard} from '../flight-board.ts';
 import {fresh} from '../sim.ts';
 import {authorizeCue} from '../../server/voice.ts';
+const sfoFresh=id=>session(id).fresh();
+const sfoParse=session(practice.id).parse;
+const sfoStep=(s,dt)=>session(s.mode).step(s,dt);
+const sfoCommand=(s,...args)=>session(s.mode).command(s,...args);
+const sfoOccupied=(s,rwy)=>session(s.mode).occupied(s,rwy);
+const sfoActivate=s=>session(s.mode).activate(s);
+const sfoClearance=(s,...args)=>session(s.mode).clearance(s,...args);
 const s=sfoFresh('sfoPacific');
 const voice=(line,game=s)=>{const k=sfoParse(line,game.planes);return k.error?k:k.actions?sfoClearance(game,k.id,k.actions):sfoCommand(game,k.id,k.action);};
 assert.equal(Object.keys(SFO_RUNWAYS).length,4);
@@ -264,18 +273,14 @@ assert(!flightBoard(brookBoard).departure.includes(brookDep));
 console.log('PASS: named NorCal departure handoff executes after takeoff and strips drop at both types of handoff.');
 
 // Isolate same-runway decisions using recorded aircraft with compressed test timing.
-const departureId='UNITED 234',firstArrival='UAL 1243',secondArrival='SKW 4632';
+const departureId='UAL 1509',firstArrival='UAL 1243',secondArrival='SKW 4632';
 function sameRunway(){
- const game=sfoFresh('sfoPacific');
- const source=sfoFresh('sfoHistorical');
- while(!source.planes[secondArrival])sfoStep(source,.05);
- delete game.planes['SINGAPORE 32'];
- const inbound=source.planes[secondArrival];
- game.planes[firstArrival]={...structuredClone(inbound),id:firstArrival};
+ const game=sfoFresh('sfoHistorical');
+ game.queue=game.queue.filter(([id])=>[firstArrival,secondArrival,departureId].includes(id))
+  .map(([id,rwy])=>[id,rwy,0]);
+ sfoStep(game,.05);
  game.planes[firstArrival].motion.x-=12038-3900;
- game.planes[secondArrival]=inbound;
  game.planes[secondArrival].motion.x-=12038-3900-64*64;
- game.queue=[];
  return game;
 }
 const rollout=sameRunway();
@@ -283,7 +288,7 @@ assert(sfoCommand(rollout,firstArrival,'land').text);
 while(rollout.t<75)sfoStep(rollout,.05);
 assert.equal(rollout.planes[firstArrival].phase,'rolling');
 assert.equal(rollout.planes[secondArrival].phase,'final');
-assert.match(voice('United two three four runway two eight left line up and wait',rollout).text,/line up and wait/i);
+assert.match(voice('United one five zero nine runway two eight left line up and wait',rollout).text,/line up and wait/i);
 assert.equal(rollout.planes[departureId].phase,'turning','entry is open despite the arrival farther down');
 assert(sfoCommand(rollout,departureId,'takeoff').error);
 assert.equal(rollout.conflicts,0);
@@ -315,4 +320,4 @@ assert(impact.finished);assert(impact.collision);assert.equal(impact.score,0);
 assert.match(impact.events.at(-1).text,/collision.*Shift failed/i);
 console.log('PASS: Same-runway rollout lineup, player-caused go-around, manual missed approach handoff, and terminal collision.');
 
-assert.throws(()=>sfoFresh('sfoBay'),/Unknown SFO scenario/);
+assert.throws(()=>sfoFresh('sfoBay'),/Unknown scenario/);

@@ -31,6 +31,8 @@ export interface Motion {
 export interface FlightStrip {
   id: string;
   flight?: string;
+  appearance?: import('./fleet.ts').Appearance;
+  legacyModel?: string;
   operation?: number;
   second?: number;
   phase?: string;
@@ -81,7 +83,8 @@ export interface ShiftEvent {
 
 export interface Shift {
   mode: string;
-  airport?: 'SFO';
+  airport?: string;
+  rollingBoard?: boolean;
   t: number;
   planes: Record<string, Aircraft>;
   events: ShiftEvent[];

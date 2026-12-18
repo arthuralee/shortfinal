@@ -110,7 +110,11 @@ async function sfo(browser, url) {
     await page.locator('#paused-banner').waitFor({ state: 'hidden' });
     const resources = await page.evaluate(() => performance.getEntriesByType('resource')
       .map(entry=>new URL(entry.name).pathname));
-    assert.equal(new Set(resources.filter(path=>path.startsWith('/models/sfo-'))).size,36);
+    for(const [folder,count] of [['equipment',23],['liveries',35]] as const){
+      const requests=resources.filter(path=>path.startsWith('/models/'+folder+'/'));
+      assert.equal(requests.length,count);
+      assert.equal(new Set(requests).size,count);
+    }
     assert.ok(resources.some(path=>path.endsWith('.webp')), 'Terrain textures must load.');
     assert.ok(await tower.evaluate(canvas => canvas.width > 0 && canvas.height > 0 && Boolean(canvas.getContext('webgl2'))));
     assert.deepEqual(errors, []);
@@ -201,7 +205,7 @@ async function main() {
       await practice(browser, url, devices['iPhone 13'], { mobile: true });
       console.log('PASS Practice touch clearance.');
       await sfo(browser, url);
-      console.log('PASS SFO default picker, 36 models, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.');
+      console.log('PASS SFO default picker, 23 meshes and 35 paints, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.');
     }
   } finally {
     try {

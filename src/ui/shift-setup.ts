@@ -1,47 +1,51 @@
-import {BANK_MODE,bankAssets,bankModels} from '../game/sfo-bank.ts';
+import {missions,defaultMission} from '../game/missions.ts';
+import {session} from '../game/session.ts';
 import type {Shift} from '../game/types.ts';
-import { byId } from './dom.ts';
-import { sfoFresh, sfoScenarios } from '../game/sfo.ts';
+import {append,byId} from './dom.ts';
 
-export function bindShiftSetup({ canChoose, onChoose }: { canChoose: () => boolean; onChoose: (shift: Shift) => void }) {
-  const missionButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mission]'));
-  const start = byId<HTMLButtonElement>('start');
-  const status = byId('missionbrief');
-  const models = bankModels(bankAssets);
-  let state = 'Loading aircraft…';
-  let mission = BANK_MODE;
-  function refresh() {
-    const pending = mission === BANK_MODE && state;
-    start.disabled = Boolean(pending);
-    status.textContent = sfoScenarios[mission].brief + (pending ? ' ' + pending : '');
-  }
-  async function preload() {
-    try {
-      const graphics = await import('../render/tower-3d.ts');
-      if (models && await graphics.prepareBank(models)) state = '';
-    } finally {
-      if (state) state = 'Aircraft unavailable. Reload or choose Practice.';
-      refresh();
-    }
-  }
-  void preload().catch(console.error);
-  function choose(key = mission) {
-    if (!canChoose() || !Object.hasOwn(sfoScenarios, key)) return;
-    mission = key;
-    const scenario = sfoScenarios[key];
-    const historical = key === BANK_MODE;
-    document.querySelector('.placard span').textContent = historical ? 'TOWER / RWY 01 · 28' : 'TOWER / RWY 28L · 28R';
-    byId('sfo-guide').textContent = historical
-      ? 'Use the assigned runway, for example “runway zero one right”. Wait for departures to reach the hold. Check intersecting traffic before takeoff or crossing. Strip times show recorded movements in PDT. Your clearances determine outcomes.'
-      : 'Try “Singapore three two, runway two eight right, cleared to land” or select SIA32 and Clear to land. Departures use 28L.';
-    byId('missiontitle').textContent = scenario.title;
-    byId('shiftlabel').textContent = scenario.title.toUpperCase();
-    for (const button of missionButtons) button.setAttribute('aria-pressed', String(button.dataset.mission === key));
+export function bindShiftSetup({canChoose,onChoose}:{canChoose:()=>boolean;onChoose:(shift:Shift)=>void}){
+ const group=document.querySelector('.mission-selector');
+ const start=byId<HTMLButtonElement>('start');
+ const buttons=new Map<string,HTMLButtonElement>();
+ const loading=new Map<string,Promise<boolean>>();
+ let selected=defaultMission;
+ const createShift=()=>session(selected.id).fresh();
 
-    refresh();
-    onChoose(sfoFresh(mission));
+ function choose(id=selected.id){
+  const mission=missions.get(id);
+  if(!mission||!canChoose())return;
+  selected=mission;
+  const {airport,active,title,guide,brief,fleet}=mission;
+  const placard=document.querySelector('.placard');
+  placard.setAttribute('aria-label',airport.city+' Tower');
+  placard.querySelector('strong').textContent=airport.city.toUpperCase();
+  const axes=[...new Set(active.map(r=>airport.directions[r].axis))];
+  placard.querySelector('span').textContent='TOWER / RWY '+(axes.length>1?axes:active).join(' · ');
+  byId('brief-airport').textContent=airport.name.toUpperCase();
+  byId('guide-station').textContent=airport.city.toUpperCase()+' TOWER · '+airport.frequency;
+  document.querySelector('.frequency-box strong').textContent=airport.frequency;
+  byId('shift-guide').textContent=guide;
+  byId('missiontitle').textContent=title;
+  byId('shiftlabel').textContent=title.toUpperCase();
+  for(const [key,button] of buttons)button.setAttribute('aria-pressed',String(id===key));
+  const assets=Object.values(fleet).flatMap(f=>f.appearance?[f.appearance]:[]);
+  start.disabled=assets.length>0;
+  byId('missionbrief').textContent=brief+(start.disabled?' Loading aircraft…':'');
+  if(assets.length){
+   if(!loading.has(id))loading.set(id,import('../render/tower-3d.ts').then(g=>g.prepareFleet(assets)).catch(()=>false));
+   void loading.get(id).then(ok=>{
+    if(selected!==mission)return;
+    start.disabled=!ok;
+    byId('missionbrief').textContent=brief+(ok?'':' Aircraft unavailable. Reload or choose another shift.');
+   });
   }
-
-  for (const button of missionButtons) button.onclick = () => choose(button.dataset.mission);
-  return { choose, createShift: () => sfoFresh(mission) };
+  onChoose(createShift());
+ }
+ for(const [id,mission] of missions){
+  const button=append(group,'button','',mission.title);
+  button.dataset.mission=id;
+  button.onclick=()=>choose(id);
+  buttons.set(id,button);
+ }
+ return {choose,createShift};
 }

@@ -4,7 +4,7 @@ export type StripGroup = 'arrival' | 'departure' | 'vehicle';
 export const hasFlightStrip=(p: FlightStrip)=>!!p&&p.phase!=='departed'&&!p.groundHandoff;
 
 export function flightBoard(s: Shift){
- const rollingBoard=s.mode==='sfoHistorical';
+ const rollingBoard=s.rollingBoard;
  const rows=s.schedule?.length?s.schedule.map(seed=>s.planes[seed.id]||seed):Object.values(s.planes);
  const out: Record<StripGroup, FlightStrip[]>={arrival:[],departure:[],vehicle:[]};
  for(const p of rows){

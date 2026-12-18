@@ -1,14 +1,15 @@
 import {byId} from '../ui/dom.ts';
 // A fixed test packet. Run only on an explicit click in the signed-in game.
 import {createTowerRadio} from './realtime.ts';
-import {sfoFresh,sfoParse,sfoCommand} from '../game/sfo.ts';
+import {session} from '../game/session.ts';
+const tower=session('sfoPacific');
 const run=byId<HTMLButtonElement>('run'),status=document.getElementById('status'),rows=byId<HTMLTableSectionElement>('results');
 let fixture: Blob,enabled=false,playing=false,number=0;
 const fmt=ms=>(ms/1000).toFixed(2)+' s';
 function finish(text){status.textContent=text;playing=false;run.disabled=!enabled||!fixture;}
 function cue(text){
- const state=sfoFresh('sfoPacific'),c=sfoParse(text,state.planes);
- if(c.id!=='SINGAPORE 32'||c.action!=='land'||sfoCommand(state,c.id,c.action).error)return null;
+ const state=tower.fresh(),c=tower.parse(text,state.planes);
+ if(c.id!=='SINGAPORE 32'||c.action!=='land'||tower.command(state,c.id,c.action).error)return null;
  return {id:c.id,radio:'land',rwy:'28R'};
 }
 const radio=createTowerRadio({

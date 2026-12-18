@@ -23,7 +23,7 @@ interface FlightPanelActions {
 import { append } from './dom.ts';
 import { flightBoard, type StripGroup } from '../game/flight-board.ts';
 import { available, followChoices, labels, OPS } from '../game/sim.ts';
-import { sfoAvailable } from '../game/sfo.ts';
+import {session} from '../game/session.ts';
 
 const airlines = {
   UNITED: ['UAL', 'B738', 'DEPARTURE'],
@@ -41,7 +41,7 @@ export function aircraftDescription(aircraft: FlightStrip) {
 
 const phases = {
   taxiIn: ['TAXI TO HOLD', 'TAXI'], lineupwait: ['LINE-UP CLEARED', 'LUW'], holding: ['HOLD SHORT', 'HOLD'],
-  holdingCross: ['HOLD SHORT · 28L', 'HOLD'], lined: ['LINE UP', 'LUW'],
+  holdingCross: ['HOLD SHORT', 'HOLD'], lined: ['LINE UP', 'LUW'],
   final: ['ON FINAL', 'FIN'], gate: ['AT GATE', 'GATE'], turning: ['ENTERING RWY', 'ENTR'],
   rolling: ['ON RUNWAY', 'ROLL'], exiting: ['EXITING RWY', 'EXIT'], airborne: ['AIRBORNE', 'AIR'],
   vacated: ['RWY VACATED', 'CLR'], pushing: ['PUSHBACK', 'PUSH'], ramp: ['ON APRON', 'RAMP'],
@@ -86,7 +86,7 @@ function renderStrip(group: HTMLElement, aircraft: FlightStrip, { active, select
   if (aircraft.scheduledLocal) {
     const time = append(tripCell, 'time', 'strip-time', aircraft.scheduledLocal);
     time.dateTime = aircraft.scheduledLocal;
-    time.title = aircraft.operation ? 'Recorded operation, PDT' : 'Scheduled SFO local time';
+    time.title = aircraft.operation ? 'Recorded operation, local time' : 'Scheduled local time';
   }
   append(strip, 'span', 'strip-cell strip-runway', runway);
   const status = append(strip, 'span', 'strip-cell strip-state', state);
@@ -98,11 +98,11 @@ function renderStrip(group: HTMLElement, aircraft: FlightStrip, { active, select
 export function createFlightPanel({ strips, commands, selectedLabel, boardDate, trafficCount }: FlightPanelElements, { onSelect, onIssue, onInspect }: FlightPanelActions) {
   let previousSignature;
   return function render(shift: Shift, { selected, started, paused }: { selected: string | null; started: boolean; paused: boolean }) {
-    const sfo = shift.airport === 'SFO';
-    const controls = sfo ? sfoAvailable : available;
+    const tower = shift.airport ? session(shift.mode) : null;
+    const controls = tower ? tower.available : available;
     const planes = Object.values(shift.planes);
     const aircraft = shift.planes[selected];
-    const leads = aircraft && !sfo ? followChoices(shift, selected) : [];
+    const leads = aircraft && !tower ? followChoices(shift, selected) : [];
     const signature = JSON.stringify([selected, started, paused, shift.finished, leads, planes.map(p => [
       p.id, p.phase, p.clear, p.follow, p.groundHandoff,
       p.phase === 'rolling' && p.kind === 'landing' ? controls(p) : null,
@@ -112,7 +112,7 @@ export function createFlightPanel({ strips, commands, selectedLabel, boardDate, 
 
     const board = flightBoard(shift);
     strips.replaceChildren();
-    boardDate.textContent = shift.mode === 'sfoHistorical' ? 'SEP 30 · PDT' : shift.scheduleDate ? 'DEC 16 · PST' : '';
+    boardDate.textContent = tower?.mission.boardDate ?? '';
     for (const [kind, title] of ([['arrival', 'Arrivals'], ['departure', 'Departures'], ['vehicle', 'Ground']] as const)) {
       if (kind === 'vehicle' && !board[kind].length) continue;
       const group = append(strips, 'section', 'strip-group');
@@ -129,7 +129,7 @@ export function createFlightPanel({ strips, commands, selectedLabel, boardDate, 
     const actions = aircraft ? controls(aircraft).filter(action => action !== 'land' || aircraft.clear !== 'land') : [];
     const disabled = !started || paused || shift.finished;
     for (const action of actions) {
-      const button = append(commands, 'button', '', sfo && action === 'cross' ? 'Cross runway 28L' : labels[action]);
+      const button = append(commands, 'button', '', tower && action === 'cross' ? 'Cross runway '+tower.mission.airport.directions[aircraft.rwy].cross : labels[action]);
       button.disabled = disabled;
       button.onclick = () => onIssue(selected, action);
     }

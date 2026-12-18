@@ -1,6 +1,6 @@
 import type {Aircraft, ShiftEvent} from './game/types.ts';
-import {sfoFresh,sfoActivate,sfoCue,sfoParse,sfoClearance,sfoCommand,sfoStep,sfoOccupied} from './game/sfo.ts';
-import {SFO_VIEW} from './render/sfo-scenery.ts';
+import {session} from './game/session.ts';
+import {defaultMission} from './game/missions.ts';
 import {RADIO_TEMPOS as tempos} from './radio/radio-tempo.ts';
 import {event} from './game/sim.ts';
 import {cab,radar,inspectAircraft} from './render/views.ts';
@@ -12,17 +12,18 @@ import {controllerTransmission} from './radio/controller-radio.ts';
 import {createTowerRadio} from './radio/realtime.ts';
 import {bindSurfaceGestures} from './ui/surface-gestures.ts';
 import {TOWER_ZOOM,RADAR_ZOOM,clampViewZoom,cabMullions} from './render/view-math.ts';
-let s=sfoFresh('sfoHistorical'), started=false, paused=false, sound=true, selected=null, unseen=0, pressed=false, txAllowed=false, last=performance.now(), accumulator=0, lastHUD=-1;
+let tower=session(defaultMission.id);
+let s=tower.fresh(), started=false, paused=false, sound=true, selected=null, unseen=0, pressed=false, txAllowed=false, last=performance.now(), accumulator=0, lastHUD=-1;
 const cam={pan:.22,tilt:0,zoom:1,trackZoom:1.55,tags:false,tracking:false};
 const scopeView={zoom:1,dx:0,dy:0};
 type GraphicsModule = typeof import('./render/tower-3d.ts');
 let glModule: Promise<GraphicsModule | null> | null=null;
-let world3d: ReturnType<GraphicsModule['createSfo3D']> | null=null;
+let world3d: ReturnType<GraphicsModule['createTower3D']> | null=null;
 let model3d: ReturnType<GraphicsModule['createAircraftInspector']> | null=null;
 const get3d=()=>glModule??=import('./render/tower-3d.ts').catch(()=>null);
-const getSfoWorld=async()=>{
+const getTowerWorld=async()=>{
  const api=await get3d();
- if(api&&!world3d){$<HTMLCanvasElement>('cab3d').hidden=false;world3d=api.createSfo3D($<HTMLCanvasElement>('cab3d'));}
+ if(api&&!world3d){$<HTMLCanvasElement>('cab3d').hidden=false;world3d=api.createTower3D($<HTMLCanvasElement>('cab3d'),tower.mission.airport,tower.taxiPaths());}
 };
 const tagNodes=new Map();
 const frameSvg=$('window-frame'),mullionGroup=frameSvg.querySelector('g');
@@ -122,10 +123,10 @@ function previewVoiceCue(tx){
  if(!sound||!txAllowed||paused||!started||s.finished)return null;
  // Avoid launching on incidental whitespace/chopped keywords. Leave complex
  // unsupported partials alone. This simulation clone cannot touch live state.
- const c=sfoParse(tx,s.planes);
+ const c=tower.parse(tx,s.planes);
  if(c.error)return null;
  const copy=structuredClone({...s,events:[]});
- const result=c.actions?sfoClearance(copy,c.id,c.actions):sfoCommand(copy,c.id,c.action,c.destination);
+ const result=c.actions?tower.clearance(copy,c.id,c.actions):tower.command(copy,c.id,c.action,c.destination);
  const e=copy.events.find(e=>e.radio&&e.id===c.id&&e.kind==='clearance');
  return !result.error&&e?voicePayload(e):null;
 }
@@ -136,10 +137,10 @@ function say(e){
 }
 function transmit(tx){
  event(s,'tx','YOU · '+tx);
- const c=sfoParse(tx,s.planes);
- if(c.error){event(s,'advisory',c.error,c.id);if(c.id){sfoCue(s,s.planes[c.id],'again');}update();return;}
+ const c=tower.parse(tx,s.planes);
+ if(c.error){event(s,'advisory',c.error,c.id);if(c.id){tower.radioCue(s,s.planes[c.id],'again');}update();return;}
  if(c.actions){
-  const result=sfoClearance(s,c.id,c.actions);
+  const result=tower.clearance(s,c.id,c.actions);
   if(result.error)event(s,'advisory',result.error,c.id);
   selected=c.id;update();return;
  }
@@ -159,7 +160,7 @@ function issue(id: string,a: string,log=true,destination?: string){
    }
   }
  }
- const o=sfoCommand(s,id,a,destination);
+ const o=tower.command(s,id,a,destination);
  if(o.error)event(s,'advisory',o.error,id);
  selected=id;
  update();
@@ -175,10 +176,11 @@ function update(){
  }
  renderFlightPanel(s,{selected,started,paused});
  if(lastHUD!==Math.floor(s.t)){
-  const left=sfoOccupied(s,'28L'),right=sfoOccupied(s,'28R');
-  const busy=s.mode==='sfoHistorical'?['01L','01R','28L','28R'].filter(r=>sfoOccupied(s,r)):null;
-  const occupied=busy?busy.length>0:left||right;
-  $('runwayread').textContent=busy?(busy.length?'BUSY '+busy.join(' '):'01 / 28 CLEAR'):'28L '+(left?'BUSY':'CLR')+' / 28R '+(right?'BUSY':'CLR');
+  const {active,airport}=tower.mission;
+  const busy=active.filter(r=>tower.occupied(s,r)),occupied=busy.length>0;
+  const axes=[...new Set(active.map(r=>airport.directions[r].axis))];
+  $('runwayread').textContent=active.length>2?(occupied?'BUSY '+busy.join(' '):axes.join(' / ')+' CLEAR'):
+    active.map(r=>r+' '+(busy.includes(r)?'BUSY':'CLR')).join(' / ');
   $('runwaylamp').className=s.activeConflict?'conflict':occupied?'occupied':'';
   lastHUD=Math.floor(s.t);const secs=(s.clockStart??(18*60+42)*60)+s.t;$('viewclock').textContent=String(Math.floor(secs/3600)%24).padStart(2,'0')+':'+clock(secs%3600)+' LOCAL';
   $('moves').textContent=String(s.moved).padStart(2,'0');$('alerts').textContent=String(s.conflicts).padStart(2,'0');$('alerts').classList.toggle('alert',s.conflicts>0);
@@ -187,7 +189,7 @@ function update(){
   radio.disarm();radio.silence();clearTimeout(captionTimer);$('caption').hidden=true;$<HTMLButtonElement>('ptt').disabled=true;$<HTMLButtonElement>('pause').disabled=true;
   const root=$('summary');root.replaceChildren();
   $<HTMLDialogElement>('debrief').querySelector('h2').textContent=s.collision?'Shift failed: runway collision':'Frequency closed';
-  if(s.mode==='sfoHistorical')append(root,'p','','Sep 30 · 17:00–18:00 PDT · 76 recorded operations');
+  if(tower.mission.summary)append(root,'p','',tower.mission.summary);
   append(root,'p','',s.moved+' movements completed · '+s.conflicts+' conflicts · '+Math.max(0,s.score)+' points');
   const alerts=s.events.filter(e=>e.kind==='alert'||e.kind==='advisory').slice(-5);
   if(alerts.length){const ul=append(root,'ul');for(const e of alerts)append(ul,'li','',clock(e.t)+' · '+e.text);}
@@ -204,8 +206,10 @@ const renderFlightPanel=createFlightPanel({
 });
 
 const shiftSetup=bindShiftSetup({canChoose:()=>!started,onChoose(shift){
+ if(s.airport!==shift.airport)world3d=null;
+ tower=session(shift.mode);
  s=shift;lastHUD=-1;centerView();resetScope();
- void getSfoWorld();
+ void getTowerWorld();
  update();
 }});
 
@@ -214,7 +218,7 @@ function activate(){
  s=shiftSetup.createShift();started=true;paused=false;selected=null;unseen=0;lastHUD=-1;accumulator=0;txAllowed=false;
  $('log').replaceChildren();$('radio-timing').textContent='Readback timing appears here after a spoken clearance.';$('startscreen').hidden=true;document.body.classList.remove('preflight','desk-off');document.querySelector<HTMLElement>('.desk').inert=false;document.querySelector<HTMLElement>('.radio').inert=false;$('paused-banner').hidden=true;captionOn=true;toggleLog(false);$<HTMLButtonElement>('pause').disabled=false;$<HTMLButtonElement>('pause').textContent='Pause';$<HTMLButtonElement>('ptt').disabled=!radio.supported;
  $('micstatus').textContent=radio.supported?'Enable the mic to use voice.':'OpenAI mic unavailable. Click controls still work.';
- sfoActivate(s);
+ tower.activate(s);
  update();$<HTMLButtonElement>('start').blur();
 }
 $<HTMLButtonElement>('start').onclick=activate;
@@ -309,7 +313,7 @@ $<HTMLCanvasElement>('cab').addEventListener('wheel',e=>{
  e.preventDefault();
  changeCabZoom(Math.exp(-clamp(wheelPixels(e,$<HTMLCanvasElement>('cab')),-200,200)*.003));
 },{passive:false});
-function centerView(){cam.tracking=false;cam.pan=$<HTMLCanvasElement>('cab').clientWidth<580?.89:SFO_VIEW.pan;cam.zoom=SFO_VIEW.zoom;cam.tilt=0;updateBearing();}
+function centerView(){const view=tower.mission.airport.view;cam.tracking=false;cam.pan=$<HTMLCanvasElement>('cab').clientWidth<580?view.mobilePan:view.pan;cam.zoom=view.zoom;cam.tilt=0;updateBearing();}
 function trackSelected(){
  if(!started||!selected||!world3d?.ready)return;
  cam.tracking=!cam.tracking;
@@ -372,7 +376,7 @@ scope.onkeydown=e=>{
 };
 function frame(now){
  const dt=Math.min(.12,(now-last)/1000);last=now;
- if(started&&!paused&&!s.finished){accumulator+=dt;while(accumulator>=.05){sfoStep(s,.05);accumulator-=.05;}}
+ if(started&&!paused&&!s.finished){accumulator+=dt;while(accumulator>=.05){tower.step(s,.05);accumulator-=.05;}}
  update();renderScene(now);radar($<HTMLCanvasElement>('radar'),s,selected,scopeView);
  requestAnimationFrame(frame);
 }
