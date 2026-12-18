@@ -69,15 +69,17 @@ This is an unaffiliated simulation, not a training aid or navigation reference. 
 ## Cloudflare Worker hosting
 
 The Cloudflare deployment uses one Worker for both the game and its radio API.
-Configure a per-Worker Cloudflare Access application for all traffic and allow
-only your beta testers. Leave preview URLs disabled. The Worker independently
-checks the Access token signature, issuer, application audience, and expiration
-before serving either assets or API requests. It does not accept an identity
-header provided by the browser.
+The production Worker has a per-Worker Cloudflare Access application for all
+traffic. Leave preview URLs disabled. The Worker checks the Access token
+signature, issuer, application audience, and expiration before serving assets
+or API requests. Cloudflare's Static Assets router does not pass `ctx.access`
+to the Worker.
 
-Use Node 24 and `npm ci`. Set the build variables `CF_ACCESS_TEAM_DOMAIN`
-(the bare Cloudflare Access hostname) and `CF_ACCESS_AUD` (this app's audience).
-Run `npm test && npm run build:cloudflare`, then
+Use Node 24 and `npm ci`. `cloudflare.config.ts` supplies the production team
+hostname and Access application audience. For a separate deployment, configure
+an Access application for all traffic and set both `CF_ACCESS_TEAM_DOMAIN`
+(the bare team hostname) and `CF_ACCESS_AUD` (that application's audience) to
+override the defaults. Run `npm test && npm run build:cloudflare`, then
 `npm run deploy:cloudflare` with an authorized Cloudflare CLI session.
 For Cloudflare Workers Builds, use the same build and deploy commands on
 `main` only.
