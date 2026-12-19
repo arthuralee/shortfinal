@@ -16,6 +16,7 @@ import {
   RADAR_ZOOM,
   clampViewZoom,
   cabMullions,
+  cabSill,
 } from './render/view-math.ts';
 let tower = session(defaultMission.id);
 let s = tower.fresh(),
@@ -75,6 +76,17 @@ const mullionNodes = Array.from({ length: 10 }, () =>
     document.createElementNS('http://www.w3.org/2000/svg', 'polygon'),
   ),
 );
+const deskShell = document.querySelector<HTMLElement>('.desk-shell');
+const viewport = $<HTMLDivElement>('viewport');
+let sillTop = 0;
+let sillRise = 0;
+const sillObserver = new ResizeObserver(() => {
+  sillRise = -deskShell.offsetTop;
+  sillTop = deskShell.parentElement.offsetTop - sillRise - viewport.offsetTop;
+});
+sillObserver.observe(deskShell);
+sillObserver.observe(viewport);
+
 function renderPanes(view) {
   if (!view?.w || !view.h) return;
   const viewBox = '0 0 ' + view.w + ' ' + view.h;
@@ -87,6 +99,13 @@ function renderPanes(view) {
       '';
     if (mullionNodes[i].getAttribute('points') !== coords)
       mullionNodes[i].setAttribute('points', coords);
+  }
+  if (sillRise > 0) {
+    const edge = cabSill(posts, view.w, sillTop, sillRise)
+      .map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`)
+      .join(', ');
+    if (deskShell.style.getPropertyValue('--sill-edge') !== edge)
+      deskShell.style.setProperty('--sill-edge', edge);
   }
 }
 let lastPaint = 0;

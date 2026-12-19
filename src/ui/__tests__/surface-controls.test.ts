@@ -8,6 +8,7 @@ import {
   RADAR_ZOOM,
   BROOKHAVEN_RADAR_BOUNDS,
   cabMullions,
+  cabSill,
 } from '../../render/view-math.ts';
 import { sfoBounds } from '../../airports/sfo/airport.ts';
 
@@ -226,16 +227,35 @@ assert.notDeepEqual(
   second,
   'vertical panning changes frame perspective',
 );
+const sill = (posts) => cabSill(posts, 1100, 320, 42);
+assert.notDeepEqual(sill(first), sill(second), 'the sill follows the posts');
+const slantedPost: [number, number][] = [
+  [0, 0],
+  [2, 0],
+  [102, 100],
+  [100, 100],
+];
+const [, [cornerX, cornerY]] = cabSill([slantedPost], 1000, 10, 40);
+assert(Math.abs(cornerX - (11 + cornerY)) < 1e-6);
 for (let h = -Math.PI; h <= Math.PI; h += 0.055)
   for (const t of [-0.42, 0, 0.3])
     for (const f of [160, 620, 3600]) {
+      const posts = frame(h, t, f);
       assert(
-        frame(h, t, f).flat(2).every(Number.isFinite),
+        posts.flat(2).every(Number.isFinite),
         'pane coordinates stay finite at every view limit',
+      );
+      const edge = sill(posts);
+      assert(
+        edge.every(
+          ([x, y], i) =>
+            x >= (edge[i - 1]?.[0] ?? 0) && x <= 1100 && y >= 0 && y <= 42,
+        ),
+        'the sill covers the desk without folding at every view limit',
       );
     }
 console.log(
-  'PASS: tower mullions move oppositely to pan, wrap continuously, respond to tilt and zoom, and remain finite.',
+  'PASS: tower mullions and sill stay aligned through pans, tilt, zoom, and full turns.',
 );
 
 const { trackMetrics, radarRangeNm } =

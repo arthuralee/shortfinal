@@ -1,5 +1,7 @@
 export const TOWER_ZOOM = Object.freeze({ min: 0.5, max: 8 });
 export const RADAR_ZOOM = Object.freeze({ min: 0.5, max: 12 });
+
+type ScreenPoint = [number, number];
 export const BROOKHAVEN_RADAR_BOUNDS = Object.freeze({
   xMin: -1140,
   xMax: 4900,
@@ -43,7 +45,7 @@ export function cabMullions({
 }) {
   const cos = Math.cos(tilt),
     sin = Math.sin(tilt),
-    out = [];
+    out: ScreenPoint[][] = [];
   const levels = [
     { y: 11, r: 7.5 },
     { y: -11, r: 8.1 },
@@ -52,7 +54,7 @@ export function cabMullions({
     const a = 0.035 + (i * Math.PI) / 5 - heading;
     // A post is either fully on the near side or fully behind the viewer.
     if (Math.cos(a) < 0.16) continue;
-    const project = (angle, { y, r }) => {
+    const project = (angle, { y, r }): ScreenPoint | null => {
       const x = r * Math.sin(angle),
         z = r * Math.cos(angle);
       const depth = z * cos + y * sin;
@@ -71,7 +73,7 @@ export function cabMullions({
     // Clip a post if one end falls behind the pitched camera's near plane.
     // Extending that end outside the screen preserves a continuous silhouette.
     if (points.some((p) => !p)) {
-      const edge = (angle, level) => {
+      const edge = (angle, level): ScreenPoint => {
         const p = project(angle, level);
         if (p) return p;
         const z = level.r * Math.cos(angle),
@@ -98,4 +100,41 @@ export function cabMullions({
     out.push(points);
   }
   return out;
+}
+
+// Place each corner where its mullion meets the sill. The shoulders drop to
+// the panel tops at the sides, so posts can enter and leave without a jump.
+export function cabSill(
+  posts: ScreenPoint[][],
+  width: number,
+  top: number,
+  rise: number,
+): ScreenPoint[] {
+  const left = width * 0.22;
+  const right = width - left;
+  const corners: ScreenPoint[] = [];
+  for (const [a, b, c, d] of posts) {
+    const upperX = (a[0] + b[0]) / 2;
+    const upperY = (a[1] + b[1]) / 2;
+    const lowerX = (c[0] + d[0]) / 2;
+    const lowerY = (c[1] + d[1]) / 2;
+    if (upperY === lowerY) continue;
+
+    const slope = (lowerX - upperX) / (lowerY - upperY);
+    const topX = upperX + (top - upperY) * slope;
+    if (topX >= left && topX <= right) {
+      corners.push([topX, 0]);
+      continue;
+    }
+
+    const atLeft = topX < left;
+    const shoulderX = atLeft ? left : right;
+    const edgeX = atLeft ? 0 : width;
+    const fraction = (topX - shoulderX) / (edgeX - shoulderX - rise * slope);
+    if (fraction >= 0 && fraction <= 1) {
+      corners.push([topX + fraction * rise * slope, fraction * rise]);
+    }
+  }
+  corners.sort(([x], [nextX]) => x - nextX);
+  return [[0, rise], ...corners, [width, rise]];
 }
