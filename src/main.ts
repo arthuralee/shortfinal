@@ -21,6 +21,7 @@ let tower = session(defaultMission.id);
 let s = tower.fresh(),
   started = false,
   paused = false,
+  simulationSpeed = 1,
   sound = true,
   selected = null,
   unseen = 0,
@@ -527,6 +528,7 @@ function activate() {
   s = shiftSetup.createShift();
   started = true;
   paused = false;
+  setSimulationSpeed(1);
   selected = null;
   unseen = 0;
   lastHUD = -1;
@@ -594,6 +596,24 @@ function pause(v) {
 }
 $<HTMLButtonElement>('pause').onclick = () => pause(!paused);
 $('resume').onclick = () => pause(false);
+const speedControls = $('simulation-speed');
+const speedButtons =
+  speedControls.querySelectorAll<HTMLButtonElement>('button');
+function setSimulationSpeed(speed: number) {
+  simulationSpeed = speed;
+  for (const button of speedButtons)
+    button.setAttribute(
+      'aria-pressed',
+      String(Number(button.dataset.speed) === speed),
+    );
+}
+for (const button of speedButtons) {
+  button.onclick = (e) => {
+    const speed = Number(button.dataset.speed);
+    setSimulationSpeed(simulationSpeed === speed ? 1 : speed);
+    if (e.detail) button.blur();
+  };
+}
 $('log-toggle').onclick = (e) => {
   toggleLog();
   if (e.detail) $('log-toggle').blur();
@@ -761,7 +781,8 @@ window.addEventListener('keydown', (e) => {
     started &&
     !paused &&
     e.target !== $('log-toggle') &&
-    e.target !== $('log')
+    e.target !== $('log') &&
+    !speedControls.contains(document.activeElement)
   ) {
     e.preventDefault();
     if (!e.repeat) start();
@@ -939,7 +960,7 @@ function frame(now) {
   const dt = Math.min(0.12, (now - last) / 1000);
   last = now;
   if (started && !paused && !s.finished) {
-    accumulator += dt;
+    accumulator += dt * simulationSpeed;
     while (accumulator >= 0.05) {
       tower.step(s, 0.05);
       accumulator -= 0.05;

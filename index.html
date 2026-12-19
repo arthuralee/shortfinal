@@ -14,7 +14,14 @@
   <div class="compass" aria-label="Camera heading"><div><span>NW</span><span>N</span><span>NE</span></div><output id="bearing">013°</output></div>
   <div class="hud-right"><button type="button" id="help" title="Quick reference" aria-label="Quick reference">?</button><button type="button" id="fullscreen" title="Full screen (F)" aria-label="Enter fullscreen"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button><button type="button" id="pause" disabled>Pause</button></div>
  </header>
- <div class="outside-controls"><span class="clock" id="viewclock">18:42:00 LOCAL</span></div>
+ <div class="outside-controls">
+  <span class="clock" id="viewclock">18:42:00 LOCAL</span>
+  <div id="simulation-speed" class="speed-controls" role="group" aria-label="Simulation speed">
+   <button type="button" data-speed="2" aria-pressed="false" title="Toggle 2× speed">2×</button>
+   <button type="button" data-speed="4" aria-pressed="false" title="Toggle 4× speed">4×</button>
+   <button type="button" data-speed="8" aria-pressed="false" title="Toggle 8× speed">8×</button>
+  </div>
+ </div>
  <div class="desk" aria-label="Controller workstation">
   <div class="desk-shell" aria-hidden="true"></div>
   <section class="scope instrument" aria-label="Surface radar">
