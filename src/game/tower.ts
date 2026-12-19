@@ -308,6 +308,11 @@ export function createTower(mission: Mission) {
     return true;
   }
   const crossingTarget = (p: Aircraft) => p.holdShortRunway ?? cross(p.rwy);
+  function shouldReportHold(p: Aircraft, runway: string) {
+    const alreadyReadBack = p.acknowledgedHold === runway;
+    delete p.acknowledgedHold;
+    return !alreadyReadBack;
+  }
   const info = (s: Shift, text: string, id?: string, kind = 'info') =>
     s.events.push({ kind, text, t: s.t, id });
   function radioCue(
@@ -317,8 +322,9 @@ export function createTower(mission: Mission) {
     kind = 'request',
     cause?: string,
     rwy = p.rwy,
+    holdRunway?: string,
   ) {
-    const m = pilotMessage(p.id, key, cause, rwy, mission);
+    const m = pilotMessage(p.id, key, cause, rwy, mission, holdRunway);
     if (m) s.events.push({ ...m, kind, t: s.t });
     return m;
   }
@@ -481,6 +487,7 @@ export function createTower(mission: Mission) {
               : 'clear'
             : 'unavailable';
     let stop = null;
+    let departureHold = p.rwy;
     for (const a of actions) {
       const unable = (text) => ({ error: text });
       if (stop)
@@ -498,11 +505,17 @@ export function createTower(mission: Mission) {
               a.runway +
               '.',
           );
-        node = 'clear';
+        if (p.arrival) node = 'clear';
+        else {
+          // The crossing leg is followed by a taxi leg to the next hold point.
+          departureHold =
+            groundDepartures.get(p.id)?.legs[p.groundLeg + 2]?.runway ?? p.rwy;
+          node = 'departureHold';
+        }
       } else if (a.action === 'hold') {
         const next =
           node === 'departureHold'
-            ? p.rwy
+            ? departureHold
             : node === 'nearCrossing'
               ? crossingLink
               : null;
@@ -524,14 +537,27 @@ export function createTower(mission: Mission) {
   function advanceSurfacePlan(s, p, actions, quiet = false) {
     const [step, ...remaining] = actions;
     if (!step) return { text: 'Clearance complete.' };
-    const combined =
-      step.action === 'cross' &&
-      remaining.length === 1 &&
-      remaining[0].action === 'handoffGround';
+    const next =
+      step.action === 'cross' && remaining.length === 1 ? remaining[0] : null;
+    const holdRunway = next?.action === 'hold' ? next.runway : undefined;
+    const combined = next?.action === 'handoffGround' || !!holdRunway;
     const r = command(s, p.id, step.action, step.exit ?? step.runway, {
       quiet: quiet || combined,
     });
     if (r.error) return r;
+    if (holdRunway) {
+      const m = radioCue(
+        s,
+        p,
+        'crossHold',
+        'clearance',
+        undefined,
+        step.runway,
+        holdRunway,
+      );
+      if (m) p.acknowledgedHold = holdRunway;
+      return { text: m?.text || r.text };
+    }
     if (step.action === 'cross' || step.action === 'exit') {
       p.surfacePlan = remaining;
       if (combined) {
@@ -620,6 +646,7 @@ export function createTower(mission: Mission) {
           error: 'Unable, our next hold is runway ' + target + '.',
         };
       const m = radioCue(s, p, 'hold', 'clearance', undefined, target);
+      if (m && p.phase === 'vacated') p.acknowledgedHold = target;
       return {
         text: m?.text || 'Holding short of runway ' + target + '.',
       };
@@ -655,6 +682,7 @@ export function createTower(mission: Mission) {
       p.phase = 'crossing';
       p.crossingRunway = target;
       delete p.holdShortRunway;
+      delete p.acknowledgedHold;
       const m = quiet
         ? null
         : radioCue(s, p, 'cross', 'clearance', undefined, target);
@@ -703,6 +731,7 @@ export function createTower(mission: Mission) {
       cue = 'departure';
     }
     if (a === 'handoffGround') {
+      delete p.acknowledgedHold;
       p.groundHandoff = true;
       p.controller = 'ground';
       p.phase = 'taxi';
@@ -847,13 +876,14 @@ export function createTower(mission: Mission) {
           p.phase = 'holding';
           p.controller = 'tower';
           delete p.groundLeg;
-          radioCue(s, p, 'departureCheckIn');
+          if (shouldReportHold(p, p.rwy)) radioCue(s, p, 'departureCheckIn');
         } else {
           const target = groundDepartures.get(p.id)?.legs[p.groundLeg].runway;
           if (target) {
             p.controller = 'tower';
             p.holdShortRunway = target;
-            radioCue(s, p, 'departureCheckIn', 'request', undefined, target);
+            if (shouldReportHold(p, target))
+              radioCue(s, p, 'departureCheckIn', 'request', undefined, target);
           }
         }
         break;
@@ -936,7 +966,7 @@ export function createTower(mission: Mission) {
               );
             delete p.crossingRunway;
             delete p.surfacePlan;
-            p.controller = 'ground';
+            if (!p.acknowledgedHold) p.controller = 'ground';
             continueGroundTaxi(p, p.groundLeg + 1);
             break;
           }
@@ -976,7 +1006,8 @@ export function createTower(mission: Mission) {
           out.routeDone
         ) {
           p.phase = 'holdingCross';
-          info(s, 'Holding short of runway ' + cross(p.rwy) + '.', p.id);
+          if (shouldReportHold(p, cross(p.rwy)))
+            info(s, 'Holding short of runway ' + cross(p.rwy) + '.', p.id);
         }
         if (p.phase === 'taxi' && out.routeDone) {
           p.phase = 'parked';

@@ -5,6 +5,7 @@ export interface RadioCue {
   radio?: string;
   action?: string;
   rwy?: string;
+  holdRunway?: string;
   cause?: string;
   lead?: string;
   taxiTo?: string;

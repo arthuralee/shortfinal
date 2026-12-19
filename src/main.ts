@@ -337,6 +337,7 @@ function voicePayload(e: ShiftEvent) {
     id: e.id,
     radio: e.radio,
     ...(e.rwy ? { rwy: e.rwy } : {}),
+    ...(e.holdRunway ? { holdRunway: e.holdRunway } : {}),
     ...(e.cause ? { cause: e.cause } : {}),
   };
 }

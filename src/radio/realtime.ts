@@ -110,6 +110,7 @@ const cueKey = (q: RadioCue) =>
     q.id,
     q.radio ?? q.action ?? '',
     q.rwy ?? '',
+    q.holdRunway ?? '',
     q.cause ?? '',
     q.lead ?? '',
     q.taxiTo ?? '',

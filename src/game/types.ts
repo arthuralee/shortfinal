@@ -77,6 +77,7 @@ export interface Aircraft
   previous?: string;
   crossedRunway?: string;
   crossingRunway?: string;
+  acknowledgedHold?: string;
   missedApproach?: boolean;
   surfacePlan?: SurfaceAction[];
   surfacePlanAcknowledged?: boolean;
@@ -89,6 +90,7 @@ export interface ShiftEvent {
   id?: string;
   radio?: string;
   rwy?: string;
+  holdRunway?: string;
   cause?: string;
 }
 

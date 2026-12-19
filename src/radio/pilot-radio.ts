@@ -190,6 +190,16 @@ export const pilotPhrases = Object.freeze({
     ),
     localArrivals,
   ),
+  crossHold: line(
+    (c, runway, _station, holdRunway) =>
+      `Cross ${runway}, hold short ${holdRunway}, ${c}.`,
+    observed(
+      docket(19706523, 27),
+      'Grand Junction PDF page 27, hold-short readback paired with the crossing clause',
+      'user-requested-wording',
+    ),
+    localDepartures,
+  ),
   crossClear: line(
     (c, runway) => 'Tower, ' + c + ', clear of ' + runway + '.',
     observed(anc, 'Anchorage PDF page 5, A10 reports runway clear'),
@@ -249,8 +259,11 @@ export function pilotMessage(
   cause?: string,
   rwy?: string,
   mission?: Mission,
+  holdRunway?: string,
 ) {
   if (!Object.hasOwn(pilotPhrases, key)) return null;
+  if (key === 'crossHold' ? !mission || !holdRunway : holdRunway !== undefined)
+    return null;
   const entry = pilotPhrases[key];
   if (
     entry.category === 'unusual'
@@ -267,6 +280,17 @@ export function pilotMessage(
       if (
         (crossing ? mission.airport.directions[assigned].cross : assigned) !==
         rwy
+      )
+        return null;
+    } else if (key === 'crossHold') {
+      if (
+        !mission.groundRoutes
+          .get(id)
+          ?.crossings.some(
+            ({ runway }, index, crossings) =>
+              runway === rwy &&
+              (crossings[index + 1]?.runway ?? assigned) === holdRunway,
+          )
       )
         return null;
     } else if (key === 'cross' || assigned !== rwy) {
@@ -294,6 +318,7 @@ export function pilotMessage(
           'departureCheckIn',
           'hold',
           'cross',
+          'crossHold',
           'lineup',
           'takeoff',
           'departure',
@@ -310,6 +335,7 @@ export function pilotMessage(
     sayCall(mission?.fleet[id]?.callsign ?? id),
     rwy ? spokenRunway(rwy) : 'two seven',
     mission ? `${mission.airport.city} Tower` : 'Tower',
+    holdRunway ? spokenRunway(holdRunway) : undefined,
   );
   return {
     kind: 'request',
@@ -317,6 +343,7 @@ export function pilotMessage(
     radio: key,
     text,
     ...(rwy ? { rwy } : {}),
+    ...(holdRunway ? { holdRunway } : {}),
     ...(cause === undefined ? {} : { cause }),
   };
 }
@@ -326,7 +353,8 @@ export function pilotCue(payload, registry = missions) {
     typeof payload !== 'object' ||
     Array.isArray(payload) ||
     Object.keys(payload).some(
-      (k) => !['id', 'radio', 'cause', 'rwy', 'scenario'].includes(k),
+      (k) =>
+        !['id', 'radio', 'cause', 'rwy', 'holdRunway', 'scenario'].includes(k),
     ) ||
     typeof payload.radio !== 'string' ||
     typeof payload.id !== 'string'
@@ -340,6 +368,7 @@ export function pilotCue(payload, registry = missions) {
     payload.cause,
     payload.rwy,
     mission,
+    payload.holdRunway,
   );
   if (!event) return null;
   const style =

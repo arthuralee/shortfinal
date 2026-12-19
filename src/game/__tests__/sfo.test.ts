@@ -308,6 +308,15 @@ assert.equal(arrival.phase, 'holdingCross');
 assert.equal(arrival.exitName, 'D');
 assert(!arrival.groundHandoff);
 assert(!sfoOccupied(planTest, '28L'));
+assert.equal(
+  planTest.events.filter((e) => e.id === target && e.radio === 'hold').length,
+  1,
+);
+assert(
+  !planTest.events.some(
+    (e) => e.id === target && e.text === 'Holding short of runway 28L.',
+  ),
+);
 const atHold = structuredClone(arrival);
 for (const line of [
   'Singapore 32 cross 28L cross 28R',
@@ -383,7 +392,10 @@ assert(
 stepToPhase(depSeq, 'JETBLUE 2634', 'gate');
 const back = depSeq.planes['JETBLUE 2634'];
 assert.equal(back.controller, 'ground');
-for (const runway of ['01L', '01R']) {
+for (const [runway, holdRunway] of [
+  ['01L', '01R'],
+  ['01R', '28L'],
+]) {
   stepToPhase(depSeq, back.id, 'holdingCross');
   assert.equal(back.holdShortRunway, runway);
   assert.equal(back.controller, 'tower');
@@ -394,11 +406,42 @@ for (const runway of ['01L', '01R']) {
   assert.equal(back.phase, 'holdingCross');
   assert(!sfoOccupied(depSeq, runway));
   assert(sfoCommand(depSeq, back.id, 'cross', '28L').error);
-  assert(voice('JetBlue 2634 cross runway ' + runway, depSeq).text);
+  assert(
+    voice(
+      `JetBlue 2634 cross runway ${runway} and hold short ${runway}`,
+      depSeq,
+    ).error,
+  );
+  const beforeClearance = depSeq.events.length;
+  assert(
+    voice(
+      `JetBlue 2634 cross runway ${runway} and hold short ${holdRunway}`,
+      depSeq,
+    ).text,
+  );
+  const readback = depSeq.events.at(-1);
+  assert.equal(depSeq.events.length, beforeClearance + 1);
+  assert.equal(readback.radio, 'crossHold');
+  assert.equal(readback.rwy, runway);
+  assert.equal(readback.holdRunway, holdRunway);
+  assert.match(readback.text, /Cross .+, hold short .+, JetBlue/);
+  const cue = { id: back.id, radio: readback.radio, rwy: runway, holdRunway };
+  assert(authorizeCue(cue));
+  assert(!authorizeCue({ ...cue, holdRunway: runway }));
+  assert(!authorizeCue({ ...cue, holdRunway: undefined }));
   assert(sfoOccupied(depSeq, runway));
   assert.equal(back.controller, 'tower');
-  assert(authorizeCue({ id: back.id, radio: 'cross', rwy: runway }));
   stepToPhase(depSeq, back.id, 'taxiIn');
+  assert.equal(back.controller, 'tower');
+  if (holdRunway !== back.rwy) {
+    stepToPhase(depSeq, back.id, 'holdingCross');
+    assert(
+      !depSeq.events
+        .slice(beforeClearance + 1)
+        .some((e) => e.id === back.id && e.radio),
+    );
+    assert.equal(back.groundSpeed, 0);
+  }
 }
 stepToPhase(depSeq, front.id, 'holding');
 assert.equal(front.controller, 'tower');
@@ -417,10 +460,7 @@ assert.deepEqual(
     .map((e) => e.id),
   [front.id],
 );
-assert(
-  sfoClearance(depSeq, back.id, [{ action: 'hold', runway: '28L' }]).error,
-  'Tower cannot instruct a departure that is still with Ground',
-);
+assert.equal(back.controller, 'tower');
 assert(sfoCommand(depSeq, front.id, 'lineup').text);
 stepToPhase(depSeq, front.id, 'lined');
 stepToPhase(depSeq, back.id, 'holding');
@@ -429,7 +469,7 @@ assert.deepEqual(
   depSeq.events
     .filter((e) => e.radio === 'departureCheckIn' && e.rwy === '28L')
     .map((e) => e.id),
-  [front.id, back.id],
+  [front.id],
 );
 assert(sfoCommand(depSeq, front.id, 'takeoff').text);
 stepToPhase(depSeq, front.id, 'airborne');
@@ -437,7 +477,9 @@ assert(sfoCommand(depSeq, back.id, 'lineup').text);
 stepToPhase(depSeq, back.id, 'lined');
 assert.equal(back.spd, 0);
 assert.equal(depSeq.conflicts, 0);
-console.log('PASS: Both Practice taxi crossings require Tower authorization.');
+console.log(
+  'PASS: Cross-and-hold clearances get one readback and no repeat call at the next hold.',
+);
 
 const correction = sfoFresh('sfoPacific');
 const singapore = 'SINGAPORE 32',

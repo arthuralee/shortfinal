@@ -121,6 +121,12 @@ test('the recorded UAL573 departure waits for Tower at Charlie', () => {
   runUntil(hard, shift, flight.due + 130);
   assert.equal(p.phase, 'holding');
   assert(!hard.occupied(shift, '28L'));
+  assert.equal(
+    shift.events.filter(
+      (e) => e.id === p.id && e.radio === 'departureCheckIn' && e.rwy === '28R',
+    ).length,
+    1,
+  );
 });
 
 test('UAL2842 can clear the intersection ahead of SKW5831 with time to spare', () => {
