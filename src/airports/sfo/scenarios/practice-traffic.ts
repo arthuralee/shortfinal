@@ -44,7 +44,7 @@ export const practiceFlights: ScenarioFlight[] = [
   {
     id: 'JETBLUE 2634',
     rwy: '28L',
-    due: 43,
+    due: 145,
     legacyModel: 'jetblue-a320',
     departureStand: 'jetblue-stand',
     from: sfo.code,

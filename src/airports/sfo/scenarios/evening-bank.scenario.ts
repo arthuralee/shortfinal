@@ -17,7 +17,7 @@ export const bank = defineScenario({
   title: 'SFO · Evening Bank',
   brief: 'Sep 30, 2026 · 17:00–18:00 PDT · 76 flights',
   guide:
-    'The shift runs 16:57–18:03 PDT. Arrivals call at 6.5 NM. Departures queue 90 seconds early. Use the assigned runway, for example “runway zero one right”. Wait for departures to reach the hold. Check intersecting traffic before takeoff or crossing. Enter the 01s via Mike, 28R via Charlie Two, and 28L via Foxtrot Two. Arrivals can use Tango or Delta on either 28, or Echo on 28L. Strip times show recorded movements in PDT.',
+    'The shift runs 16:57–18:03 PDT. Arrivals call at 6.5 NM. Departures begin staging 90 seconds early. Wait for departures to reach the hold. Runway 01L uses Mike, 01R uses Alpha One, 28L uses Foxtrot Two, and 28R uses Charlie across 28L. Arrivals can use Tango or Delta on either 28, or Echo on 28L. Strip times show recorded movements in PDT.',
   intro:
     'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s. Strip times are references.',
   summary: 'Sep 30 · 17:00–18:00 PDT · 76 recorded operations',

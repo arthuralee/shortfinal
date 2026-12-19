@@ -12,8 +12,13 @@ import { createAirportGeometry } from '../../airports/geometry.ts';
 import { SFO_TAXI_PAVEMENT } from '../../airports/sfo/scenery/terrain/sfo-pavement.ts';
 import { fleet } from '../../debug/fleet-catalog.ts';
 const SFO_RUNWAYS = sfo.pavements;
-const { groundPaths: sfoGroundPaths, taxiPaths: sfoTaxiPaths } =
-  createAirportGeometry(sfo);
+const {
+  groundDeparture,
+  groundPaths: sfoGroundPaths,
+  lane,
+  taxiPaths: sfoTaxiPaths,
+  worldToLocal,
+} = createAirportGeometry(sfo);
 const req = (path, method = 'GET') =>
   worker.fetch(
     new Request('https://short-final.example' + path, { method }),
@@ -161,25 +166,51 @@ const inside = (x, z, ring) =>
       : hit;
   }, false);
 const onRunway = (x, z) =>
-  Object.values(SFO_RUNWAYS).some(({ start: [a, b], end: [c, d] }) => {
-    const length = Math.hypot(c - a, d - b),
-      u = (c - a) / length,
-      v = (d - b) / length;
-    const along = (x - a) * u + (z - b) * v,
-      across = (z - b) * u - (x - a) * v;
-    // Allow for the join between the FAA polygon and the simulated runway rectangle.
-    return along >= 0 && along <= length && Math.abs(across) <= 34;
-  });
+  Object.entries(SFO_RUNWAYS).find(
+    ([
+      ,
+      {
+        start: [a, b],
+        end: [c, d],
+      },
+    ]) => {
+      const length = Math.hypot(c - a, d - b),
+        u = (c - a) / length,
+        v = (d - b) / length;
+      const along = (x - a) * u + (z - b) * v,
+        across = (z - b) * u - (x - a) * v;
+      // Allow for the join between the FAA polygon and the simulated runway rectangle.
+      return along >= 0 && along <= length && Math.abs(across) <= 34;
+    },
+  )?.[0];
 assert.equal(sfoTaxiPaths().length, 9);
-assert.equal(sfoGroundPaths().length, 2);
+const domestic = groundDeparture('jetblue-stand', '28L');
+assert.deepEqual(
+  domestic.crossings.map(({ runway }) => runway),
+  ['01L', '01R'],
+);
+assert.equal(groundDeparture('united-stand', '28L').crossings.length, 0);
+assert.deepEqual(
+  groundDeparture(undefined, '28R').crossings.map(({ runway }) => runway),
+  ['28L'],
+);
+const groundPaths = sfoGroundPaths();
+for (const { taxi, crossings } of groundPaths)
+  for (const { runway, from, to } of crossings) {
+    const frame = lane(runway);
+    const [, near] = worldToLocal(frame, taxi[from]);
+    const [, far] = worldToLocal(frame, taxi[to]);
+    assert(near * far < 0, `Crossing of ${runway} must connect opposite sides`);
+    assert(Math.min(Math.abs(near), Math.abs(far)) >= sfo.layout.clear);
+  }
 const surfacePaths = [
-  ...sfoTaxiPaths().map((path) => ({ path, kind: 'tower' })),
-  ...sfoGroundPaths().flatMap(({ pushback, taxi }) => [
-    { path: pushback, kind: 'pushback' },
-    { path: taxi, kind: 'ground' },
+  ...sfoTaxiPaths().map((path) => ({ path, crossings: [], kind: 'tower' })),
+  ...groundPaths.flatMap(({ pushback, taxi, crossings }) => [
+    { path: pushback, crossings: [], kind: 'pushback' },
+    { path: taxi, crossings, kind: 'ground' },
   ]),
 ];
-for (const { path, kind } of surfacePaths)
+for (const { path, kind, crossings } of surfacePaths)
   for (let i = 1; i < path.length; i++) {
     const [a, b] = path[i - 1],
       [c, d] = path[i],
@@ -188,8 +219,16 @@ for (const { path, kind } of surfacePaths)
       const x = a + ((c - a) * j) / n,
         z = b + ((d - b) * j) / n;
       const runway = onRunway(x, z);
-      if (kind !== 'tower')
-        assert(!runway, `Gate route enters a runway at ${x}, ${z}`);
+      if (kind !== 'tower' && runway)
+        assert(
+          crossings.some(
+            (crossing) =>
+              i > crossing.from &&
+              i <= crossing.to &&
+              sfo.directions[crossing.runway].pavement === runway,
+          ),
+          `Gate route has an unmarked runway crossing at ${x}, ${z}`,
+        );
       // The FAA surface polygons end at the apron taxi lanes. The stand
       // portions of the pushbacks use the pavement shown in the ortho.
       if (kind !== 'pushback')

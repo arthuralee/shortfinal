@@ -149,7 +149,7 @@ test('another airport can route departures from one stand without SFO data', () 
           ],
         },
         stands: {
-          A1: { pushback: 'push', departures: { '09': ['apron'] } },
+          A1: { pushback: 'push', departures: { '09': [['apron']] } },
         },
       },
     },

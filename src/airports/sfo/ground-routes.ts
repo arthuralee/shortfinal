@@ -4,10 +4,16 @@ import type { Point } from '../../game/types.ts';
 // Simulation stands and centerlines traced against the checked-in NAIP apron
 // and FAA surface geometry. Distances are metres east and south of the SFO origin.
 const unitedPushback: Point = [-918, 722];
-const jetBluePushback: Point = [-808, 545];
+const jetBluePushback: Point = [-838, 550];
 const apronMerge: Point = [-955, 795];
 const limaSouth: Point = [-507, 1285];
 const foxtrotBend: Point = [80, 314];
+
+const alpha = ['toSouthA', 'A', 'A-to-A1'];
+const perimeter = [...alpha, 'L2', 'L', 'limaNorth'];
+const golf = ['gStart', 'gWest', 'g01L', 'gMid', 'g01R', 'gEast', 'limaNorth'];
+const foxtrot = ['gStart', 'fWest', 'f01L', 'fMid', 'f01R', 'fEast'];
+const charlie = ['F-south', 'F-to-C', 'C28L'];
 
 export const SFO_GROUND: GroundNetwork = {
   segments: {
@@ -24,24 +30,25 @@ export const SFO_GROUND: GroundNetwork = {
       [-868, 480],
       [-843, 501],
       [-830, 528],
-      [-827, 540],
-      [-818, 548],
+      [-831, 539],
       jetBluePushback,
     ],
     unitedApron: [unitedPushback, [-932, 749], apronMerge],
     jetBlueApron: [
       jetBluePushback,
-      [-829, 553],
-      [-844, 570],
+      [-845, 570],
       [-855, 590],
       [-909, 700],
       apronMerge,
     ],
-    southPerimeter: [
+    toSouthA: [
       apronMerge,
       [-999, 876],
       [-1047, 945],
       [-1074, 991],
+      [-1088, 1030],
+    ],
+    A: [
       [-1088, 1030],
       [-1090, 1087],
       [-1080, 1150],
@@ -51,6 +58,12 @@ export const SFO_GROUND: GroundNetwork = {
       [-1050, 1302],
       [-1037, 1320],
       [-993, 1360],
+    ],
+    'A-to-A1': [
+      [-993, 1360],
+      [-942, 1401],
+    ],
+    L2: [
       [-942, 1401],
       [-898, 1444],
       [-854, 1475],
@@ -77,6 +90,9 @@ export const SFO_GROUND: GroundNetwork = {
       [-279, 850],
       [-210.8, 725.8],
       [-145, 600],
+    ],
+    limaNorth: [
+      [-145, 600],
       [-96, 505],
       [-60, 430],
       [-35, 390],
@@ -101,15 +117,177 @@ export const SFO_GROUND: GroundNetwork = {
       [456, 549],
       [479, 565],
     ],
+    gStart: [
+      [-838, 550],
+      [-810, 543],
+      [-780, 533],
+      [-750, 525],
+      [-722, 523],
+    ],
+    gWest: [
+      [-722, 523],
+      [-700, 530],
+      [-677, 539],
+      [-648, 550],
+      [-629, 560],
+    ],
+    g01L: [
+      [-629, 560],
+      [-584, 581],
+      [-543, 602],
+      [-509, 615],
+    ],
+    gMid: [
+      [-509, 615],
+      [-481, 626],
+      [-453, 630],
+      [-437, 638],
+      [-420, 654],
+    ],
+    g01R: [
+      [-420, 654],
+      [-387, 676],
+      [-353, 695],
+      [-322, 705],
+      [-297, 706],
+    ],
+    gEast: [
+      [-297, 706],
+      [-274, 705],
+      [-248, 699],
+      [-225, 687],
+      [-201, 675],
+      [-172, 650],
+      [-155, 620],
+      [-145, 600],
+    ],
+    fWest: [
+      [-722, 523],
+      [-683, 507],
+      [-661, 480],
+      [-647, 454],
+      [-623, 408],
+      [-599, 362],
+      [-573, 314],
+      [-550, 278],
+      [-527, 235],
+      [-523, 212],
+      [-524, 190],
+      [-523, 160],
+      [-514, 127],
+      [-505, 98],
+      [-506, 71],
+      [-503, 55],
+      [-493, 48],
+      [-473, 42],
+      [-443, 55],
+      [-409, 77],
+      [-383, 91],
+    ],
+    f01L: [
+      [-383, 91],
+      [-356, 104],
+      [-314, 126],
+      [-278, 137],
+      [-263, 145],
+    ],
+    fMid: [
+      [-263, 145],
+      [-231, 158],
+      [-199, 176],
+      [-178, 187],
+      [-168, 191],
+    ],
+    f01R: [
+      [-168, 191],
+      [-127, 210],
+      [-91, 225],
+      [-61, 243],
+    ],
+    fEast: [
+      [-61, 243],
+      [-34, 255],
+      [-16, 269],
+      [-12, 287],
+      [-12, 303],
+      [12, 316],
+      [37, 315],
+      [58, 310],
+      [80, 314],
+    ],
+    A1: [
+      [-942, 1401],
+      [-912, 1413],
+      [-892, 1408],
+      [-874, 1392],
+      [-865, 1373],
+      [-849, 1349],
+      [-829, 1329],
+      [-804, 1320],
+    ],
+    C28L: [
+      [1234, 804],
+      [1260, 766],
+      [1279, 733],
+      [1309, 694],
+    ],
+    'F-south': [
+      [479, 565],
+      [510.2806437733654, 579.9039431816484],
+      [687, 673],
+      [864, 767],
+      [952, 814],
+      [978, 824],
+      [1014, 845],
+      [1052, 871],
+      [1084, 891],
+    ],
+    'F-to-C': [
+      [1084, 891],
+      [1119, 899],
+      [1154, 896],
+      [1183, 881],
+      [1205, 857],
+      [1221, 832],
+      [1234, 804],
+    ],
+  },
+  crossings: {
+    g01L: '01L',
+    g01R: '01R',
+    f01L: '01L',
+    f01R: '01R',
+    C28L: '28L',
+  },
+  staging: {
+    '01R': ['A-to-A1', 'A1'],
+    '28R': ['F-to-C', 'C28L'],
   },
   stands: {
+    // United's international Practice flight keeps the perimeter route.
     'united-stand': {
       pushback: 'unitedPushback',
-      departures: { '28L': ['unitedApron', 'southPerimeter', 'L', 'F'] },
+      departures: {
+        '01R': [['unitedApron', ...alpha, 'A1']],
+        '28L': [['unitedApron', ...perimeter, 'F']],
+        '28R': [['unitedApron', ...perimeter, 'F', ...charlie]],
+      },
     },
     'jetblue-stand': {
       pushback: 'jetBluePushback',
-      departures: { '28L': ['jetBlueApron', 'southPerimeter', 'L', 'F'] },
+      departures: {
+        '01R': [['jetBlueApron', ...alpha, 'A1']],
+        '28L': [
+          [...golf, 'F'],
+          [...foxtrot, 'F'],
+          ['jetBlueApron', ...perimeter, 'F'],
+        ],
+        '28R': [
+          [...golf, 'F', ...charlie],
+          [...foxtrot, 'F', ...charlie],
+          ['jetBlueApron', ...perimeter, 'F', ...charlie],
+        ],
+      },
     },
   },
 };

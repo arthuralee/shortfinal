@@ -54,14 +54,26 @@ export function createTower(mission: Mission) {
   const groundDepartures = new Map(
     source.flatMap(([id, runway]) => {
       const stand = fleet[id].departureStand;
-      if (!stand) return [];
+      if (fleet[id].arrival) return [];
       const paths = groundDeparture(stand, runway);
+      if (!paths) return [];
       const r = lane(runway);
-      const [parkedAt, ...reverse] = paths.pushback.map((p) =>
-        worldToLocal(r, p),
-      );
-      const forward = paths.taxi.slice(1).map((p) => worldToLocal(r, p));
-      return [[id, { parkedAt, reverse, forward }] as const];
+      const start = paths.pushback[0] ?? paths.taxi[0];
+      const parkedAt = worldToLocal(r, start);
+      const reverse = paths.pushback.slice(1).map((p) => worldToLocal(r, p));
+      const taxi = paths.taxi.map((p) => worldToLocal(r, p));
+      const legs: { points: Point[]; runway?: string }[] = [];
+      let last = 0;
+      for (const crossing of paths.crossings) {
+        legs.push({ points: taxi.slice(last + 1, crossing.from + 1) });
+        legs.push({
+          points: taxi.slice(crossing.from + 1, crossing.to + 1),
+          runway: crossing.runway,
+        });
+        last = crossing.to;
+      }
+      legs.push({ points: taxi.slice(last + 1) });
+      return [[id, { start, parkedAt, reverse, legs }] as const];
     }),
   );
   const usedExit = (p: Aircraft) =>
@@ -170,6 +182,7 @@ export function createTower(mission: Mission) {
       departure = r.routes?.entry,
       ground = groundDepartures.get(id);
     const airframe = f.airframe ?? airframeFor(f.type);
+    const atGate = !!ground?.reverse.length;
     const [x, z] =
       ground?.parkedAt ??
       (f.arrival
@@ -178,6 +191,7 @@ export function createTower(mission: Mission) {
           departure?.feed.at(-1) ?? [r.entry, r.side * taxi.hold]));
     const next =
       ground?.reverse[0] ??
+      ground?.legs[0].points[0] ??
       (slot >= 0
         ? (departure?.queue[slot - 1] ?? departure?.feed[0])
         : departure?.line[0]);
@@ -199,7 +213,13 @@ export function createTower(mission: Mission) {
       spd: 0,
       groundSpeed: 0,
       kind: f.arrival ? 'landing' : 'departure',
-      phase: f.arrival ? 'final' : ground ? 'gate' : 'holding',
+      phase: f.arrival
+        ? 'final'
+        : atGate
+          ? 'gate'
+          : ground
+            ? 'taxiIn'
+            : 'holding',
       controller: ground ? 'ground' : 'tower',
       ...strip(id, rwy, due),
       airframe,
@@ -211,7 +231,7 @@ export function createTower(mission: Mission) {
         y: f.arrival ? distance * HEIGHT : 0,
         heading:
           !f.arrival && next
-            ? Math.atan2(next[1] - z, next[0] - x) + (ground ? Math.PI : 0)
+            ? Math.atan2(next[1] - z, next[0] - x) + (atGate ? Math.PI : 0)
             : directions[rwy].taxiIn
               ? (-r.side * Math.PI) / 2
               : Math.PI,
@@ -221,6 +241,7 @@ export function createTower(mission: Mission) {
         perf,
       },
     };
+    if (ground && !atGate) continueGroundTaxi(p, 0);
     sync(p);
     return p;
   }
@@ -229,7 +250,7 @@ export function createTower(mission: Mission) {
     const queue: TrafficSeed[] = [];
     for (const seed of source) {
       const [id, , due] = seed;
-      if (due || standOccupied(planes, id)) queue.push(seed);
+      if (due || groundStartBlocked(planes, id)) queue.push(seed);
       else planes[id] = plane(...seed);
     }
     return {
@@ -252,16 +273,25 @@ export function createTower(mission: Mission) {
       total: source.length,
     };
   }
-  function standOccupied(planes: Shift['planes'], id: string) {
+  function groundStartBlocked(planes: Shift['planes'], id: string) {
+    const route = groundDepartures.get(id);
+    if (!route) return false;
     const stand = fleet[id].departureStand;
-    return (
-      stand &&
-      Object.values(planes).some(
-        (p) =>
-          fleet[p.id].departureStand === stand &&
-          (p.phase === 'gate' || p.phase === 'pushing'),
-      )
+    const [x, z] = route.start;
+    return Object.values(planes).some((p) =>
+      stand
+        ? fleet[p.id]?.departureStand === stand &&
+          (p.phase === 'gate' || p.phase === 'pushing')
+        : onGround(p) && Math.hypot(p.x - x, p.z - z) < SURFACE_SPACING,
     );
+  }
+  function continueGroundTaxi(p: Aircraft, index: number) {
+    const leg = groundDepartures.get(p.id)?.legs[index];
+    if (!leg) return false;
+    p.groundLeg = index;
+    p.phase = leg.runway ? 'holdingCross' : 'taxiIn';
+    if (!leg.runway) p.motion.route = [...leg.points];
+    return true;
   }
   const info = (s: Shift, text: string, id?: string, kind = 'info') =>
     s.events.push({ kind, text, t: s.t, id });
@@ -948,18 +978,41 @@ export function createTower(mission: Mission) {
         }
         break;
       case 'pushing':
-        if (taxiDeparture(true).routeDone) {
-          p.phase = 'taxiIn';
-          q.route = [...groundDepartures.get(p.id).forward];
-        }
+        if (taxiDeparture(true).routeDone) continueGroundTaxi(p, 0);
         break;
       case 'taxiIn':
-        if (taxiDeparture(false).routeDone) {
+        if (
+          taxiDeparture(false).routeDone &&
+          !continueGroundTaxi(p, (p.groundLeg ?? -1) + 1)
+        ) {
           p.phase = 'holding';
           p.controller = 'tower';
+          delete p.groundLeg;
           radioCue(s, p, 'departureCheckIn');
         }
         break;
+      case 'holdingCross': {
+        const leg = groundDepartures.get(p.id)?.legs[p.groundLeg];
+        if (
+          !leg?.runway ||
+          crossingBlocked(s, p, leg.runway, [q.x, q.z], leg.points.at(-1))
+        )
+          break;
+        const [x, z] = localToWorld(r, leg.points.at(-1));
+        if (
+          planes.some(
+            (o) =>
+              o !== p &&
+              onGround(o) &&
+              Math.hypot(o.x - x, o.z - z) < SURFACE_SPACING,
+          )
+        )
+          break;
+        p.phase = 'crossing';
+        p.crossingRunway = leg.runway;
+        q.route = [...leg.points];
+        break;
+      }
       case 'turning':
         out = advance({ mode: 'ground', speed: 9, trafficDistance: distance });
         if (out.routeDone) {
@@ -1030,8 +1083,16 @@ export function createTower(mission: Mission) {
         }
         break;
       case 'crossing':
-        out = taxiArrival();
+        out =
+          p.controller === 'ground' && !p.arrival
+            ? taxiDeparture(false)
+            : taxiArrival();
         if (out.routeDone) {
+          if (p.controller === 'ground' && !p.arrival) {
+            delete p.crossingRunway;
+            continueGroundTaxi(p, p.groundLeg + 1);
+            break;
+          }
           p.phase = 'vacated';
           p.crossedRunway = p.crossingRunway;
           info(s, 'Runway ' + p.crossedRunway + ' crossed and clear.', p.id);
@@ -1126,7 +1187,7 @@ export function createTower(mission: Mission) {
       const [id, rwy, due] = seed;
       if (due > s.t) return true;
       if (groundDepartures.has(id)) {
-        if (standOccupied(s.planes, id)) return true;
+        if (groundStartBlocked(s.planes, id)) return true;
         s.planes[id] = plane(...seed);
         return false;
       }

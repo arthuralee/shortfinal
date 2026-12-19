@@ -82,7 +82,9 @@ export function createAirportPlan(onChange: () => void) {
     const { taxiPaths, groundPaths } = createAirportGeometry(airport);
     routes = [
       ...taxiPaths(),
-      ...groundPaths().flatMap(({ pushback, taxi }) => [pushback, taxi]),
+      ...groundPaths().flatMap(({ pushback, taxi }) =>
+        pushback.length ? [pushback, taxi] : [taxi],
+      ),
     ];
     const field = extent(
       [
