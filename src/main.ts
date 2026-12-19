@@ -1,4 +1,5 @@
 import type { Aircraft, ShiftEvent } from './game/types.ts';
+import type { RadioCue } from './radio/types.ts';
 import { session } from './game/session.ts';
 import { defaultMission } from './game/missions.ts';
 import { event } from './game/sim.ts';
@@ -135,6 +136,7 @@ function renderScene(now) {
 }
 let micMode = 'off',
   captionTimer: ReturnType<typeof setTimeout> | number = 0,
+  spokenCaption: ShiftEvent | null = null,
   captionOn = false;
 function audioButton(retry = false) {
   const b = $('audio');
@@ -215,23 +217,25 @@ function updateMicControl(state) {
           : 'Enable mic';
   p.querySelector('kbd').hidden = micMode !== 'armed';
 }
-function showCaption(e) {
-  if (
-    !captionOn ||
-    !['request', 'clearance', 'alert', 'advisory'].includes(e.kind)
-  )
-    return;
+function hideCaption() {
+  clearTimeout(captionTimer);
+  spokenCaption = null;
+  $('caption').hidden = true;
+}
+function showCaption(source: string, text: string, alert = false) {
+  clearTimeout(captionTimer);
   const c = $('caption');
   c.hidden = false;
-  c.classList.toggle('alert', e.kind === 'alert');
-  $('caption-source').textContent =
-    e.kind === 'alert' ? 'TOWER ALERT' : e.id || '118.700 · TOWER';
-  $('caption-line').textContent = e.text;
-  clearTimeout(captionTimer);
+  c.classList.toggle('alert', alert);
+  $('caption-source').textContent = source;
+  $('caption-line').textContent = text;
+}
+function showNotice(e: ShiftEvent) {
+  const alert = e.kind === 'alert';
+  if (!captionOn || spokenCaption || (!alert && e.kind !== 'advisory')) return;
+  showCaption(alert ? 'TOWER ALERT' : 'SIM', e.text, alert);
   captionTimer = setTimeout(
-    () => {
-      c.hidden = true;
-    },
+    hideCaption,
     Math.max(3800, Math.min(7800, e.text.length * 61)),
   );
 }
@@ -301,7 +305,6 @@ function displayRadio(e: ShiftEvent) {
       ' · ' + (keyed ? e.text.slice(keyed[0].length) : e.text),
     ),
   );
-  showCaption(e);
   if (l.children.length > 65) l.firstChild.remove();
   if (atEnd) l.scrollTop = l.scrollHeight;
 }
@@ -329,15 +332,29 @@ function previewVoiceCue(tx) {
   );
   return !result.error && e ? voicePayload(e) : null;
 }
-function say(e) {
-  if (!sound) return;
+function playRadio(cue: RadioCue, e: ShiftEvent, measure = false) {
   const shift = s;
-  radio.say(
-    voicePayload(e),
-    () => {
-      if (s === shift && started && !paused) displayRadio(e);
+  let logged = false;
+  return radio.say(
+    cue,
+    (audible) => {
+      if (!audible) {
+        if (spokenCaption === e) hideCaption();
+        return;
+      }
+      if (s !== shift || !started || paused || !sound) return;
+      if (!logged) {
+        displayRadio(e);
+        logged = true;
+      }
+      spokenCaption = e;
+      if (captionOn)
+        showCaption(
+          e.radio ? e.id : 'TOWER',
+          e.radio ? e.text : e.text.slice('TOWER · '.length),
+        );
     },
-    { measure: e.kind === 'clearance' || e.radio === 'again' },
+    { measure },
   );
 }
 function transmit(tx) {
@@ -365,22 +382,10 @@ function issue(id: string, a: string, log = true, destination?: string) {
   if (log) {
     const tx = controllerTransmission(s.planes[id], a, destination, s.mode);
     if (tx) {
-      event(s, 'tx', 'TOWER · ' + tx.text, id);
-      if (sound) {
-        radio.unlock();
-        const shift = s,
-          at = s.t;
-        // Queue on the same channel before command() emits the pilot readback.
-        radio.say(tx.cue, () => {
-          if (s === shift && started && !paused)
-            showCaption({
-              kind: 'clearance',
-              id: 'TOWER',
-              text: tx.text,
-              t: at,
-            });
-        });
-      }
+      const e = { kind: 'tx', text: 'TOWER · ' + tx.text, id, t: s.t };
+      if (sound) radio.unlock();
+      // Queue the tower call before command() emits the pilot readback.
+      if (!sound || !playRadio(tx.cue, e)) displayRadio(e);
     }
   }
   const o = tower.command(s, id, a, destination);
@@ -391,8 +396,17 @@ function issue(id: string, a: string, log = true, destination?: string) {
 function update() {
   while (unseen < s.events.length) {
     const e = s.events[unseen++];
-    if (e.radio) say(e);
-    else displayRadio(e);
+    if (e.radio) {
+      if (sound)
+        playRadio(
+          voicePayload(e),
+          e,
+          e.kind === 'clearance' || e.radio === 'again',
+        );
+    } else {
+      displayRadio(e);
+      showNotice(e);
+    }
   }
   if (selected && !hasFlightStrip(s.planes[selected])) {
     selected = null;
@@ -431,8 +445,7 @@ function update() {
   if (s.finished && !$<HTMLDialogElement>('debrief').open) {
     radio.disarm();
     radio.silence();
-    clearTimeout(captionTimer);
-    $('caption').hidden = true;
+    hideCaption();
     $<HTMLButtonElement>('ptt').disabled = true;
     $<HTMLButtonElement>('pause').disabled = true;
     const root = $('summary');

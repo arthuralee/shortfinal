@@ -355,26 +355,59 @@ const { createVhfRadio } = await import('../vhf.ts');
 const captions = createVhfRadio();
 await captions.unlock();
 const context = captions.context;
-let heard = 0,
-  output = 7;
+const visibility = [];
+let output = 0;
 context.getOutputTimestamp = () => ({ contextTime: output });
-const current = captions.play({ duration: 1 }, () => heard++);
+const current = captions.play(
+  { duration: 1 },
+  { onSpeech: (audible) => visibility.push(audible) },
+);
+const speech = starts.at(-1).obj;
+context.currentTime = 7.2;
 await new Promise((resolve) => setTimeout(resolve, 93));
-assert.equal(
-  heard,
-  0,
+assert.deepEqual(
+  visibility,
+  [],
   'caption must wait when output clock has not reached speech',
 );
 output = 7.2;
-await new Promise((resolve) => setTimeout(resolve, 25));
-assert.equal(heard, 1);
-current.stop();
+const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+await tick();
+assert.deepEqual(visibility, [true]);
+context.state = 'suspended';
+await tick();
+context.state = 'running';
+await tick();
+assert.deepEqual(visibility, [true, false, true]);
+speech.onended();
+await tick();
+assert.deepEqual(
+  visibility,
+  [true, false, true],
+  'caption remains visible while queued speech still reaches the output',
+);
+output = 8.1;
+await current.done;
+assert.deepEqual(visibility, [true, false, true, false]);
+
+context.currentTime = 7;
 output = 7;
-const cancelled = captions.play({ duration: 1 }, () => heard++);
+const cancelled = captions.play(
+  { duration: 1 },
+  { onSpeech: (audible) => visibility.push(audible) },
+);
 cancelled.stop();
 output = 7.2;
 await new Promise((resolve) => setTimeout(resolve, 95));
-assert.equal(heard, 1, 'cancelled sound never gets a caption');
+assert.deepEqual(visibility, [true, false, true, false]);
+
+const muted = captions.play(
+  { duration: 1 },
+  { filtered: false, onSpeech: (audible) => visibility.push(audible) },
+);
+await tick();
+muted.stop();
+assert.deepEqual(visibility, [true, false, true, false, true, false]);
 console.log(
-  'PASS: pilot text waits for the audio-output clock and stays hidden after cancellation.',
+  'PASS: radio text follows the audio-output clock through pauses, playback end, and cancellation.',
 );

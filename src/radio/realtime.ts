@@ -31,7 +31,7 @@ interface Readback {
 
 interface QueuedReadback extends Readback {
   queuedAt: number;
-  onAir?: () => void;
+  onSpeech?: (audible: boolean) => void;
   timing?: TransmissionTiming;
 }
 
@@ -429,7 +429,11 @@ export function createTowerRadio({
     }
     vhf.silence();
   }
-  function say(cue: RadioCue, onAir?: () => void, { measure = false } = {}) {
+  function say(
+    cue: RadioCue,
+    onSpeech?: (audible: boolean) => void,
+    { measure = false } = {},
+  ) {
     if (enabled === false) {
       onVoiceSource?.('unavailable', 'missing_key');
       return false;
@@ -441,7 +445,7 @@ export function createTowerRadio({
     if (timing) completing = null;
     speechQueue.push(
       Object.assign(spec ?? { cue, key }, {
-        onAir,
+        onSpeech,
         timing,
         queuedAt: Date.now(),
       }),
@@ -540,10 +544,11 @@ export function createTowerRadio({
       }
       const filtered = q.cue?.station !== 'tower';
       const tempo = filtered ? pilotRadioTempo(q.cue.id) : DEFAULT_RADIO_TEMPO;
-      const onAir = () => {
-        if (q.timing) {
+      const onSpeech = (audible: boolean) => {
+        if (audible && q.timing) {
           const at = performance.now(),
             t = q.timing;
+          q.timing = null;
           onTiming?.({
             totalMs: at - t.releasedAt,
             captureMs: t.uploadAt - t.releasedAt,
@@ -553,12 +558,11 @@ export function createTowerRadio({
             postFinalMs: at - t.finalAt,
           });
         }
-        q.onAir?.();
+        q.onSpeech?.(audible);
       };
       const playback = (playing = vhf.play(
         withRadioTempo(context, buf, tempo),
-        onAir,
-        { filtered },
+        { filtered, onSpeech: q.onSpeech || q.timing ? onSpeech : undefined },
       ));
       onVoiceSource?.('openai');
       primeRadio();

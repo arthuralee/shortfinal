@@ -136,9 +136,12 @@ export function createVhfRadio(
   }
   function play(
     buffer: AudioBuffer,
-    onAir?: () => void,
-    { filtered = true } = {},
+    {
+      filtered = true,
+      onSpeech,
+    }: { filtered?: boolean; onSpeech?: (audible: boolean) => void } = {},
   ) {
+    const context: AudioContext = audio;
     const src = audio.createBufferSource(),
       effect = [src];
     src.buffer = buffer;
@@ -213,36 +216,44 @@ export function createVhfRadio(
       src.connect(audio.destination);
     }
     let stopped = false,
-      onsetTimer;
-    if (onAir) {
-      const reveal = () => {
-        if (stopped) return;
-        const stamp = audio.getOutputTimestamp?.();
-        const lead =
-          Number.isFinite(stamp?.contextTime) && stamp.contextTime > 0
-            ? stamp.contextTime
-            : audio.currentTime;
-        if (audio.state !== 'running' || lead < start)
-          onsetTimer = setTimeout(reveal, 12);
-        else onAir();
-      };
-      onsetTimer = setTimeout(reveal, leadTime * 1000);
+      audible = false,
+      speechTimer: ReturnType<typeof setTimeout>;
+    let finishPlayback: () => void;
+    const done = new Promise<void>((resolve) => (finishPlayback = resolve));
+    function setAudible(value: boolean) {
+      if (audible === value) return;
+      audible = value;
+      onSpeech?.(value);
     }
-    const done = new Promise<void>((resolve) => {
-      src.onended = () => {
-        clearTimeout(onsetTimer);
-        for (const node of effect) node.disconnect();
-        resolve();
-      };
-    });
+    function followOutput() {
+      // The render clock and the source's ended event can run ahead of the
+      // samples reaching the speakers, including on Bluetooth devices.
+      const outputTime = context.getOutputTimestamp?.().contextTime;
+      const heard = Number.isFinite(outputTime)
+        ? outputTime
+        : context.currentTime -
+          (context.baseLatency ?? 0) -
+          (context.outputLatency ?? 0);
+      const finished = context.state === 'closed' || heard >= end;
+      setAudible(context.state === 'running' && heard >= start && !finished);
+      if (finished) finishPlayback();
+      else if (!stopped) speechTimer = setTimeout(followOutput, 12);
+    }
+    src.onended = () => {
+      for (const node of effect) node.disconnect();
+      if (!onSpeech) finishPlayback();
+    };
     carrier?.start(start, 0, buffer.duration);
     src.start(start);
+    if (onSpeech) speechTimer = setTimeout(followOutput, leadTime * 1000);
     return {
       done,
       stop() {
         if (stopped) return;
         stopped = true;
-        clearTimeout(onsetTimer);
+        clearTimeout(speechTimer);
+        setAudible(false);
+        finishPlayback();
         try {
           carrier?.stop();
         } catch {}

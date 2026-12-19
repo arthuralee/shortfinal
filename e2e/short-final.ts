@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, devices } from 'playwright';
+import { wav } from '../src/server/voice.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const smoke = process.argv.includes('--smoke');
@@ -105,6 +106,84 @@ async function practice(
     }
     assert.deepEqual(errors, []);
   } finally {
+    await page.close();
+  }
+}
+
+async function clickRadio(browser, url) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  let startTower: () => void, startPilot: () => void;
+  const tower = new Promise<void>((resolve) => (startTower = resolve));
+  const pilot = new Promise<void>((resolve) => (startPilot = resolve));
+  const samples = new Int16Array(48_000);
+  for (let i = 0; i < samples.length; i++)
+    samples[i] = Math.round(4000 * Math.sin((2 * Math.PI * 440 * i) / 24_000));
+  const pcm = new Uint8Array(samples.buffer);
+  const body = Buffer.from(wav([pcm], pcm.byteLength));
+  await page.route('**/api/radio/status', (route) =>
+    route.fulfill({ json: { enabled: true } }),
+  );
+  await page.route('**/api/radio/readback', async (route) => {
+    const cue = route.request().postDataJSON();
+    if (cue.station === 'tower') await tower;
+    else if (cue.radio === 'land') await pilot;
+    await route.fulfill({ contentType: 'audio/wav', body });
+  });
+  try {
+    await page.goto(url);
+    await page.locator('[data-mission="sfoPacific"]').click();
+    await page.locator('#start').click();
+    await page.locator('#log-toggle').click();
+    const caption = page.locator('#caption');
+    const log = page.locator('#log');
+    await log.getByText(/United two thirty four, holding short/).waitFor();
+    await caption.waitFor({ state: 'hidden' });
+
+    const arrival = strip(page, 'SIA32');
+    await arrival.click();
+    await namedButton(page, 'Clear to land').click();
+    await arrival.getByText('LAND', { exact: true }).waitFor();
+    assert.equal(await caption.isVisible(), false);
+    assert.equal(await log.getByText(/cleared to land/i).count(), 0);
+
+    startTower();
+    await caption
+      .filter({ hasText: 'TOWER' })
+      .getByText(/cleared to land/i)
+      .waitFor();
+    assert.equal(
+      await log
+        .locator('.tx')
+        .getByText(/cleared to land/i)
+        .count(),
+      1,
+    );
+    assert.equal(await log.locator('.clearance').count(), 0);
+    await caption.waitFor({ state: 'hidden' });
+    assert.equal(await log.locator('.clearance').count(), 0);
+
+    startPilot();
+    await caption
+      .filter({ hasText: 'SINGAPORE 32' })
+      .getByText(/cleared to land/i)
+      .waitFor();
+    assert.equal(
+      await log
+        .locator('.clearance')
+        .getByText(/cleared to land/i)
+        .count(),
+      1,
+    );
+    await page.locator('#audio').click();
+    await caption.waitFor({ state: 'hidden', timeout: 500 });
+    console.log(
+      'PASS click radio captions and log follow tower and pilot playback.',
+    );
+  } finally {
+    startTower();
+    startPilot();
     await page.close();
   }
 }
@@ -361,6 +440,7 @@ async function main() {
       console.log(
         'PASS browser smoke: SFO Practice landing clearance, radio log, pause/resume, and quick reference.',
       );
+      await clickRadio(browser, url);
     } else {
       for (const [width, height] of [
         [1280, 720],
