@@ -119,7 +119,10 @@ function renderScene(now) {
     }
   for (const p of Object.values(s.planes)) {
     if (!tagNodes.has(p.id))
-      tagNodes.set(p.id, append($('tags3d'), 'span', 'tag3d', p.id));
+      tagNodes.set(
+        p.id,
+        append($('tags3d'), 'span', 'tag3d', p.callsign ?? p.id),
+      );
     const node = tagNodes.get(p.id);
     const xy =
       (cam.tags || p.id === selected) &&
@@ -291,7 +294,7 @@ function displayRadio(e: ShiftEvent) {
   const msg = append(row, 'span', 'log-message');
   const keyed = e.kind === 'tx' && /^(YOU|TOWER) · /.exec(e.text);
   const speaker = e.radio
-    ? e.id
+    ? (tower.mission.fleet[e.id]?.callsign ?? e.id)
     : keyed
       ? keyed[1] === 'YOU'
         ? 'You'
@@ -350,7 +353,7 @@ function playRadio(cue: RadioCue, e: ShiftEvent, measure = false) {
       spokenCaption = e;
       if (captionOn)
         showCaption(
-          e.radio ? e.id : 'TOWER',
+          e.radio ? (tower.mission.fleet[e.id]?.callsign ?? e.id) : 'TOWER',
           e.radio ? e.text : e.text.slice('TOWER · '.length),
         );
     },
@@ -432,7 +435,9 @@ function update() {
         ? 'occupied'
         : '';
     lastHUD = Math.floor(s.t);
-    const secs = (s.clockStart ?? (18 * 60 + 42) * 60) + s.t;
+    const day = 24 * 3600;
+    const timestamp = (s.clockStart ?? (18 * 60 + 42) * 60) + s.t;
+    const secs = ((timestamp % day) + day) % day;
     $('viewclock').textContent =
       String(Math.floor(secs / 3600) % 24).padStart(2, '0') +
       ':' +
@@ -627,7 +632,7 @@ async function openInspect(p: Aircraft) {
   inspectionReady = false;
   inspectWasPaused = paused;
   if (!paused) pause(true);
-  $('inspect-title').textContent = p.id;
+  $('inspect-title').textContent = p.callsign ?? p.id;
   $('inspect-detail').textContent = aircraftDescription(p);
   inspectGL.hidden = false;
   inspectGL.classList.remove('ready');

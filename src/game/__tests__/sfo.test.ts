@@ -664,11 +664,15 @@ console.log(
 );
 
 // Isolate same-runway decisions using recorded aircraft with compressed test timing.
-const departureId = 'UAL 1509',
-  firstArrival = 'UAL 1243',
-  secondArrival = 'SKW 4632';
+const recordedScope = 'sfoSchedule@1020+60';
+const recordedSchedule = sfoFresh(recordedScope).schedule;
+const recordedId = (callsign: string) =>
+  recordedSchedule.find((row) => row.callsign === callsign).id;
+const departureId = recordedId('UAL 1509'),
+  firstArrival = recordedId('UAL 1243'),
+  secondArrival = recordedId('SKW 4632');
 function sameRunway() {
-  const game = sfoFresh('sfoHistorical');
+  const game = sfoFresh(recordedScope);
   game.queue = game.queue
     .filter(([id]) => [firstArrival, secondArrival, departureId].includes(id))
     .map(([id, rwy]) => [id, rwy, 0]);
@@ -720,7 +724,7 @@ assert(dl.missedApproach);
 assert(!flightBoard(risk).arrival.includes(dl));
 assert(
   authorizeCue({
-    scenario: 'sfoHistorical',
+    scenario: recordedScope,
     id: secondArrival,
     radio: 'missedDeparture',
     rwy: '28L',
@@ -729,7 +733,7 @@ assert(
 );
 assert(
   !authorizeCue({
-    scenario: 'sfoHistorical',
+    scenario: recordedScope,
     id: secondArrival,
     radio: 'missedDeparture',
     rwy: '28L',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { session } from '../../game/session.ts';
 import { authorizeCue, wav, voiceAPI } from '../voice.ts';
 const origin = 'https://test.shortfinal.example';
 const owner = { 'oai-authenticated-user-id': 'demo-private-user' };
@@ -240,16 +241,18 @@ try {
     { ...tower, lead: 'JETBLUE 217' },
   ])
     assert.equal((await rb(bad)).status, 422);
+  const scope = 'sfoSchedule@1020+60';
+  const recorded = session(scope).fresh().schedule;
   const departure = {
     station: 'tower',
-    scenario: 'sfoHistorical',
-    id: 'SAS 936',
+    scenario: scope,
+    id: recorded.find((row) => row.callsign === 'SAS 936').id,
     action: 'takeoff',
     rwy: '01R',
   };
   const pilot = {
-    scenario: 'sfoHistorical',
-    id: 'UAL 1243',
+    scenario: scope,
+    id: recorded.find((row) => row.callsign === 'UAL 1243').id,
     radio: 'land',
     rwy: '28L',
   };
@@ -263,7 +266,7 @@ try {
     { ...pilot, radio: 'cross' },
     { ...pilot, scenario: 'sfoPacific' },
     { ...tower, rwy: '28L' },
-    { ...tower, scenario: 'sfoHistorical' },
+    { ...tower, scenario: scope },
     { ...tower, action: 'takeoff' },
   ])
     assert.equal((await rb(bad)).status, 422);

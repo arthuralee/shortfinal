@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createFleetLoader } from '../fleet.ts';
-import { bankAssets } from '../../airports/sfo/scenarios/evening-bank-traffic.ts';
+import bankAssets from '../../airports/sfo/scenarios/sfo-bank-assets.json' with { type: 'json' };
 
 test('paint instances reuse the real aircraft buffers without sharing mutable materials', async () => {
   const meshes = [],

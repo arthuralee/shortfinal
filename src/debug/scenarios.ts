@@ -81,7 +81,7 @@ export function createScenarioInspector(onChange: () => void) {
           track.append(guide);
         }
         for (const flight of flights) {
-          const info = `${flight.id} · ${label} · ${flight.rwy} · +${elapsed(flight.due)} · ${flight.local}`;
+          const info = `${flight.callsign ?? flight.id} · ${label} · ${flight.rwy} · +${elapsed(flight.due)} · ${flight.local}`;
           const marker = element('button', null, `timeline-marker ${kind}`);
           marker.type = 'button';
           marker.style.left = position(flight.due);
@@ -170,7 +170,7 @@ export function createScenarioInspector(onChange: () => void) {
       ...matching.map((flight) => {
         const row = element('tr');
         row.id = flight.rowId;
-        const callsign = element('th', flight.id);
+        const callsign = element('th', flight.callsign ?? flight.id);
         callsign.scope = 'row';
         if (!flight.due)
           callsign.append(element('small', 'At start', 'subtle'));

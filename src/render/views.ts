@@ -349,7 +349,7 @@ export function cab(
         g.fillStyle = '#142329df';
         g.fillRect(v[0] - 2, v[1] - 13, 98, 15);
         g.fillStyle = col;
-        g.fillText(a.id, v[0] + 3, v[1] - 2);
+        g.fillText(a.callsign ?? a.id, v[0] + 3, v[1] - 2);
         line(
           g,
           [
@@ -573,7 +573,15 @@ export function radar(
         0.9,
       );
     }
-    markers.push({ x, y, c, active, alert, id: a.id, detail: metrics.text });
+    markers.push({
+      x,
+      y,
+      c,
+      active,
+      alert,
+      id: a.callsign ?? a.id,
+      detail: metrics.text,
+    });
   }
   markers.sort(
     (a, b) =>

@@ -115,9 +115,13 @@ export function parseSurface(
   // Only remove an exact addressed callsign at an endpoint. Do not use route
   // eligibility to select a callsign, or ignore other language mid-clearance.
   const hits = Object.values(planes)
-    .filter((p) => !['departed', 'resequence', 'parked'].includes(p.phase))
+    .filter(
+      (p) =>
+        !['departed', 'resequence', 'parked'].includes(p.phase) &&
+        !(p.callsign && p.groundHandoff),
+    )
     .flatMap((p) =>
-      [...s.matchAll(radioCallPattern(p.id))].map((hit) => ({
+      [...s.matchAll(radioCallPattern(p.callsign ?? p.id))].map((hit) => ({
         id: p.id,
         at: hit.index,
         end: hit.index + hit[0].length,

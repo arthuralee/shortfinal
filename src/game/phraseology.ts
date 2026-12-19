@@ -97,7 +97,10 @@ function heardFlightNumber(text) {
 // never as arbitrary filler inside the command or a contact instruction.
 export function normalizeTowerAddress(
   raw: string,
-  planes: Record<string, Pick<FlightStrip, 'phase'>>,
+  planes: Record<
+    string,
+    Pick<FlightStrip, 'phase' | 'callsign' | 'groundHandoff'>
+  >,
   airport?: string[],
 ) {
   const text = raw
@@ -112,7 +115,7 @@ export function normalizeTowerAddress(
   const leading = text.match(station);
   if (leading) return text.slice(leading[0].length);
   for (const id of Object.keys(planes)) {
-    const call = radioCallPattern(id).exec(text);
+    const call = radioCallPattern(planes[id].callsign ?? id).exec(text);
     if (call?.index !== 0) continue;
     const rest = text.slice(call[0].length).replace(/^[ ,.;:]+/, '');
     const addressed = rest.match(station);
@@ -124,7 +127,10 @@ export function normalizeTowerAddress(
 // A replacement is a fresh instruction, not a command appended to the old one.
 export function resolveRadioCorrection(
   raw: string,
-  planes: Record<string, Pick<FlightStrip, 'phase'>>,
+  planes: Record<
+    string,
+    Pick<FlightStrip, 'phase' | 'callsign' | 'groundHandoff'>
+  >,
 ): { text?: string; error?: string } {
   const marker = /\b(?:correction|make that)\b/gi,
     marks = [...raw.matchAll(marker)];
@@ -143,14 +149,17 @@ export function resolveRadioCorrection(
     return Object.keys(planes)
       .filter(
         (id) =>
-          !['departed', 'resequence', 'parked'].includes(planes[id].phase),
+          !['departed', 'resequence', 'parked'].includes(planes[id].phase) &&
+          !(planes[id].callsign && planes[id].groundHandoff),
       )
       .flatMap((id) =>
-        [...words.matchAll(radioCallPattern(id))].map((hit) => ({
-          id,
-          start: hit.index === 0,
-          end: hit.index + hit[0].length === words.length,
-        })),
+        [...words.matchAll(radioCallPattern(planes[id].callsign ?? id))].map(
+          (hit) => ({
+            id,
+            start: hit.index === 0,
+            end: hit.index + hit[0].length === words.length,
+          }),
+        ),
       );
   };
   const explicit = addresses(after);
@@ -167,11 +176,14 @@ export function resolveRadioCorrection(
   const previous = addresses(before),
     first = previous.find((x) => x.start);
   if (!first || previous.some((x) => x.id !== first.id)) return { error };
-  return { text: first.id + ' ' + after };
+  return { text: (planes[first.id].callsign ?? first.id) + ' ' + after };
 }
 export function parse(
   raw: string,
-  planes: Record<string, Pick<FlightStrip, 'phase'>>,
+  planes: Record<
+    string,
+    Pick<FlightStrip, 'phase' | 'callsign' | 'groundHandoff'>
+  >,
 ): ParsedClearance {
   if (mostlyNonLatin(raw))
     return {
@@ -205,8 +217,9 @@ export function parse(
   // Expand aliases before the existing digit-by-digit parser, without consuming
   // the command or translating numbers anywhere else in the transmission.
   for (const id of Object.keys(planes)) {
-    const [name, n] = id.toLowerCase().split(' ');
-    s = s.replace(radioCallPattern(id), name + ' ' + n);
+    const callsign = planes[id].callsign ?? id;
+    const [name, n] = callsign.toLowerCase().split(' ');
+    s = s.replace(radioCallPattern(callsign), name + ' ' + n);
   }
   s = s
     .split(' ')
@@ -228,8 +241,13 @@ export function parse(
     .replace(/(?<=\d) (?=\d)/g, '');
   const matches = Object.keys(planes)
     .flatMap((k) => {
-      if (['departed', 'resequence'].includes(planes[k].phase)) return [];
-      const [w, n] = k.toLowerCase().split(' ');
+      const p = planes[k];
+      if (
+        ['departed', 'resequence'].includes(p.phase) ||
+        (p.callsign && (p.groundHandoff || p.phase === 'parked'))
+      )
+        return [];
+      const [w, n] = (p.callsign ?? k).toLowerCase().split(' ');
       const names =
         { united: 'united', jetblue: 'jet[ -]?blue', delta: 'delta' }[w] || w;
       const d = [...n]

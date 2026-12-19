@@ -30,6 +30,7 @@ export interface Motion {
 
 export interface FlightStrip {
   id: string;
+  callsign?: string;
   flight?: string;
   appearance?: import('./fleet.ts').Appearance;
   legacyModel?: string;

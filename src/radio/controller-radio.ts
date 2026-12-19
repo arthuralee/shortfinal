@@ -127,7 +127,7 @@ export function controllerCue(payload, registry = missions) {
   return {
     station,
     id,
-    text: sayCall(id) + ', ' + line + '.',
+    text: sayCall(mission?.fleet[id]?.callsign ?? id) + ', ' + line + '.',
     direction:
       'Clear, clipped controller cadence. Keep the callsign attached to the clearance. Separate the clauses lightly without inserting dead air.',
   };

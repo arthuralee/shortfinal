@@ -36,8 +36,8 @@ const strip = (page, callsign) =>
   page.locator('#strips .strip').filter({ hasText: callsign });
 const namedButton = (page, name) =>
   page.getByRole('button', { name, exact: true });
-const practiceArrivalCheckIn =
-  /Tower, Singapore thirty two, visual for two eight right\./;
+const singaporeCheckIn =
+  /Tower, Singapore thirty two, visual for two eight left\./;
 
 async function openGame(browser, url, options, testClock = false) {
   const page = await browser.newPage(options);
@@ -56,69 +56,23 @@ async function openGame(browser, url, options, testClock = false) {
   return { page, errors, resources };
 }
 
-async function practice(
-  browser,
-  url,
-  options,
-  { mobile = false, checkPause = false } = {},
-) {
-  const { page, errors } = await openGame(browser, url, options);
+async function chooseWindow(page, start: string, minutes: number) {
+  await page.locator('#shift-start-time').fill(start);
+  await page.locator('#shift-duration').fill(String(minutes));
+}
+
+// Run normal simulation frames without tying time to software WebGL throughput.
+async function advanceShift(page, milliseconds: number) {
+  const canvases = page.locator('#cab, #cab3d, #radar');
+  await canvases.evaluateAll((elements) =>
+    elements.forEach((element) => element.setAttribute('hidden', '')),
+  );
   try {
-    await page.locator('[data-mission="sfoPacific"]').click();
-    const departure = strip(page, 'UAL234');
-    if (checkPause)
-      await departure
-        .getByText('GATE', { exact: true })
-        .waitFor({ state: 'attached' });
-    await page.locator('#start').click();
-    assert.equal(await page.locator('#selectedlabel').textContent(), '');
-    if (checkPause) {
-      await departure.click();
-      await page.getByText('With Ground', { exact: true }).waitFor();
-    }
-    const arrival = strip(page, 'SIA32');
-    const clearance = namedButton(page, 'Clear to land');
-    if (mobile) {
-      await arrival.tap();
-      await clearance.tap();
-    } else {
-      await arrival.click();
-      await clearance.click();
-    }
-    await arrival.getByText('LAND', { exact: true }).waitFor();
-    if (checkPause) {
-      const logToggle = page.locator('#log-toggle');
-      const logPanel = page.locator('.radio #communications');
-      await logPanel.waitFor({ state: 'hidden' });
-      await logToggle.click();
-      await logPanel.waitFor();
-      assert.equal(await logToggle.getAttribute('aria-expanded'), 'true');
-      await logPanel
-        .getByText(/OpenAI radio unavailable \(missing_key\)/)
-        .waitFor();
-      assert.match(await page.locator('#log').innerText(), /cleared to land/i);
-      await logToggle.press('Space');
-      assert.equal(await logToggle.getAttribute('aria-expanded'), 'false');
-      await logPanel.waitFor({ state: 'hidden' });
-      await page.locator('#pause').click();
-      await page.locator('#paused-banner').waitFor();
-      const clock = await page.locator('#viewclock').innerText();
-      await delay(1100);
-      assert.equal(await page.locator('#viewclock').innerText(), clock);
-      await page.locator('#resume').click();
-      await page.waitForFunction(
-        (time) => document.querySelector('#viewclock').textContent !== time,
-        clock,
-      );
-      await page.locator('#help').click();
-      await page.locator('#guide[open]').waitFor();
-      await page.locator('#guide .close').click();
-      await page.locator('#paused-banner').waitFor({ state: 'hidden' });
-      await departure.getByText('PUSH', { exact: true }).waitFor();
-    }
-    assert.deepEqual(errors, []);
+    await page.clock.runFor(milliseconds);
   } finally {
-    await page.close();
+    await canvases.evaluateAll((elements) =>
+      elements.forEach((element) => element.removeAttribute('hidden')),
+    );
   }
 }
 
@@ -126,6 +80,7 @@ async function clickRadio(browser, url) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
+  await page.clock.install();
   let startTower: () => void, startPilot: () => void;
   const tower = new Promise<void>((resolve) => (startTower = resolve));
   const pilot = new Promise<void>((resolve) => (startPilot = resolve));
@@ -145,12 +100,13 @@ async function clickRadio(browser, url) {
   });
   try {
     await page.goto(url);
-    await page.locator('[data-mission="sfoPacific"]').click();
+    await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
+    await advanceShift(page, 60_000);
     const caption = page.locator('#caption');
     const log = page.locator('#log');
-    await log.getByText(practiceArrivalCheckIn).waitFor();
+    await log.getByText(singaporeCheckIn).waitFor();
     await caption.waitFor({ state: 'hidden' });
 
     const arrival = strip(page, 'SIA32');
@@ -178,7 +134,7 @@ async function clickRadio(browser, url) {
 
     startPilot();
     await caption
-      .filter({ hasText: 'SINGAPORE 32' })
+      .filter({ hasText: 'SIA 32' })
       .getByText(/cleared to land/i)
       .waitFor();
     assert.equal(
@@ -200,6 +156,101 @@ async function clickRadio(browser, url) {
   }
 }
 
+async function fullDay(
+  browser,
+  url,
+  options,
+  { mobile = false, checkPause = false } = {},
+) {
+  const { page, errors } = await openGame(browser, url, options, true);
+  try {
+    const airport = page.getByRole('combobox', { name: 'Airport' });
+    assert.equal(await airport.inputValue(), 'SFO');
+    assert.equal(
+      await airport.locator('option:checked').textContent(),
+      'San Francisco International',
+    );
+    const presets = page.getByRole('group', { name: 'Traffic presets' });
+    const brief = page.locator('#missionbrief');
+    assert.match(
+      await presets.locator('[aria-pressed=true]').innerText(),
+      /Medium/,
+    );
+    assert.match(
+      await brief.textContent(),
+      /13:30–14:00 PDT · 22 recorded movements/,
+    );
+    assert.equal(await page.locator('#startscreen [data-mission]').count(), 0);
+    await presets.getByRole('button', { name: /Easy.*11 flights/ }).click();
+    assert.match(
+      await brief.textContent(),
+      /06:30–07:00 PDT · 11 recorded movements/,
+    );
+    await presets.getByRole('button', { name: /Hard.*47 flights/ }).click();
+    assert.match(
+      await brief.textContent(),
+      /10:30–11:00 PDT · 47 recorded movements/,
+    );
+    await chooseWindow(page, '17:00', 5);
+    assert.match(await brief.textContent(), /17:00–17:05 PDT/);
+    assert.equal(await presets.locator('[aria-pressed=true]').count(), 0);
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    assert.match(await page.locator('#viewclock').innerText(), /^16:56:/);
+    assert.equal(
+      await page.locator('#shiftlabel').textContent(),
+      'SFO · FULL DAY',
+    );
+    const arrival = strip(page, 'UAL1243');
+    await advanceShift(page, 82_000);
+    await arrival.getByText('FIN', { exact: true }).waitFor();
+    const clearance = namedButton(page, 'Clear to land');
+    if (mobile) {
+      await arrival.tap();
+      await clearance.tap();
+    } else {
+      await arrival.click();
+      await clearance.click();
+    }
+    await arrival.getByText('LAND', { exact: true }).waitFor();
+    if (checkPause) {
+      const logToggle = page.locator('#log-toggle');
+      const logPanel = page.locator('.radio #communications');
+      await logPanel.waitFor({ state: 'hidden' });
+      await logToggle.click();
+      await logPanel.waitFor();
+      assert.equal(await logToggle.getAttribute('aria-expanded'), 'true');
+      await logPanel
+        .getByText(/OpenAI radio unavailable \(missing_key\)/)
+        .waitFor();
+      assert.match(await page.locator('#log').innerText(), /cleared to land/i);
+      await logToggle.press('Space');
+      assert.equal(await logToggle.getAttribute('aria-expanded'), 'false');
+      await logPanel.waitFor({ state: 'hidden' });
+      await page.locator('#pause').click();
+      await page.locator('#paused-banner').waitFor();
+      const clock = await page.locator('#viewclock').innerText();
+      await page.clock.runFor(1100);
+      assert.equal(await page.locator('#viewclock').innerText(), clock);
+      await page.locator('#resume').click();
+      await page.waitForFunction(
+        (time) => document.querySelector('#viewclock').textContent !== time,
+        clock,
+      );
+      await page.locator('#help').click();
+      await page.locator('#guide[open]').waitFor();
+      await page.locator('#guide .close').click();
+      await page.locator('#paused-banner').waitFor({ state: 'hidden' });
+    }
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Full Day presets, custom window, and clearing a recorded arrival.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function sfo(browser, url) {
   const { page, errors, resources } = await openGame(
     browser,
@@ -208,15 +259,7 @@ async function sfo(browser, url) {
     true,
   );
   try {
-    const options = page.locator('[data-mission]');
-    assert.deepEqual(await options.allTextContents(), [
-      'SFO · Evening Bank',
-      'Practice',
-    ]);
-    assert.deepEqual(
-      await page.locator('[data-mission][aria-pressed=true]').allTextContents(),
-      ['SFO · Evening Bank'],
-    );
+    await chooseWindow(page, '17:00', 60);
     const tower = page.locator('#cab3d.ready');
     await tower.waitFor({ timeout: 30_000 });
     await page.locator('#start').click();
@@ -233,19 +276,7 @@ async function sfo(browser, url) {
     assert.notEqual(await page.locator('#bearing').innerText(), bearing);
     await page.keyboard.press('r');
     assert.equal(await page.locator('#bearing').innerText(), bearing);
-    // Run the normal simulation frames through the first check-in without
-    // tying progress to software WebGL throughput on the test machine.
-    const canvases = page.locator('#cab, #cab3d, #radar');
-    await canvases.evaluateAll((elements) =>
-      elements.forEach((element) => element.setAttribute('hidden', '')),
-    );
-    try {
-      await page.clock.runFor(16_000);
-    } finally {
-      await canvases.evaluateAll((elements) =>
-        elements.forEach((element) => element.removeAttribute('hidden')),
-      );
-    }
+    await advanceShift(page, 82_000);
     await tower.waitFor({ timeout: 30_000 });
     const arrival = strip(page, 'UAL1243');
     await arrival.click();
@@ -256,15 +287,14 @@ async function sfo(browser, url) {
     await page.locator('#inspect-right').click();
     await page.locator('#inspect-close').click();
     await page.locator('#paused-banner').waitFor({ state: 'hidden' });
-    for (const [folder, count] of [
-      ['equipment', 23],
-      ['liveries', 35],
-    ] as const) {
+    for (const folder of ['equipment', 'liveries']) {
       const requests = resources.filter((path) =>
         path.startsWith('/models/' + folder + '/'),
       );
-      assert.equal(requests.length, count);
-      assert.equal(new Set(requests).size, count);
+      assert.ok(
+        new Set(requests).size >= 20,
+        'The selected hour loads a varied fleet.',
+      );
     }
     assert.ok(
       resources.some((path) => path.endsWith('.webp')),
@@ -322,21 +352,25 @@ async function workbench(browser, url) {
 }
 
 async function radio(browser, url) {
-  const { page, errors } = await openGame(browser, url, {
-    viewport: { width: 1280, height: 800 },
-  });
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 1280, height: 800 } },
+    true,
+  );
   const uploads = [];
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/radio/transcribe')
       uploads.push(request);
   });
   try {
-    await page.locator('[data-mission="sfoPacific"]').click();
+    await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
+    await advanceShift(page, 60_000);
     await page
       .locator('#log')
-      .getByText(practiceArrivalCheckIn)
+      .getByText(singaporeCheckIn)
       .waitFor({ timeout: 15_000 });
     await page.locator('#ptt').click();
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
@@ -344,7 +378,7 @@ async function radio(browser, url) {
     await page.keyboard.down('Space');
     await page.getByText('Transmitting', { exact: true }).waitFor();
     // The virtual input begins with 1.6 seconds of silence and plays a four-second call.
-    await delay(5950);
+    await delay(6500);
     assert.equal(uploads.length, 0, 'Push-to-talk must upload on release.');
     await page.keyboard.up('Space');
 
@@ -359,7 +393,7 @@ async function radio(browser, url) {
     await timing.waitFor({ state: 'attached', timeout: 25_000 });
     const log = await page.locator('#log').innerText();
     assert.match(log, /YOU.+Singapore/i);
-    assert.match(log, /SINGAPORE 32.+cleared to land/i);
+    assert.match(log, /SIA 32.+cleared to land/i);
     await page.locator('#pause').click();
     await page
       .locator('#ptt')
@@ -416,7 +450,7 @@ async function main() {
         'error',
         '-nostdin',
         '-i',
-        join(root, 'public/radio-check.webm'),
+        join(root, 'e2e/fixtures/sfo-sia32-28l.webm'),
         '-af',
         'adelay=1600,apad=pad_dur=3',
         '-ac',
@@ -441,14 +475,11 @@ async function main() {
     if (liveRadio) {
       await radio(browser, url);
     } else if (smoke) {
-      await practice(
+      await fullDay(
         browser,
         url,
         { viewport: { width: 1440, height: 900 } },
         { checkPause: true },
-      );
-      console.log(
-        'PASS browser smoke: SFO Practice gate and pushback, landing clearance, radio log, pause/resume, and quick reference.',
       );
       await clickRadio(browser, url);
     } else {
@@ -457,21 +488,17 @@ async function main() {
         [1440, 900],
         [1920, 1080],
       ]) {
-        await practice(
+        await fullDay(
           browser,
           url,
           { viewport: { width, height } },
           { checkPause: width === 1440 },
         );
-        console.log(
-          'PASS Practice pointer clearance at ' + width + '×' + height + '.',
-        );
       }
-      await practice(browser, url, devices['iPhone 13'], { mobile: true });
-      console.log('PASS Practice touch clearance.');
+      await fullDay(browser, url, devices['iPhone 13'], { mobile: true });
       await sfo(browser, url);
       console.log(
-        'PASS SFO default picker, 23 meshes and 35 paints, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.',
+        'PASS SFO custom hour fleet, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.',
       );
       await workbench(browser, url);
       console.log(

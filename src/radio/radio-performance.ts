@@ -17,8 +17,60 @@ const operators: Record<string, string> = {
   UAE: 'Emirates',
   EIN: 'Shamrock',
   FFT: 'Frontier',
+  AAR: 'Asiana',
+  ABX: 'Abex',
+  AFR: 'Air France',
+  AIC: 'Air India',
+  AMX: 'Aeromexico',
+  ANA: 'All Nippon',
+  ANZ: 'New Zealand',
+  ATN: 'Air Transport',
+  BAW: 'Speedbird',
+  CAL: 'Dynasty',
+  CCA: 'Air China',
+  CPA: 'Cathay',
+  CSN: 'China Southern',
+  EVA: 'Eva',
+  FBU: 'French Bee',
+  FDX: 'FedEx',
+  FJI: 'Fiji',
+  ITY: 'Itarrow',
+  JAL: 'Japan Air',
+  JBU: 'JetBlue',
+  JZA: 'Jazz',
+  KAL: 'Korean Air',
+  LOT: 'Lot',
+  MXY: 'Breeze',
+  PAL: 'Philippine',
+  POE: 'Porter',
+  QXE: 'Horizon',
+  ROU: 'Rouge',
+  SCX: 'Sun Country',
+  SIA: 'Singapore',
+  SJX: 'Starwalker',
+  SWR: 'Swiss',
+  TAI: 'Taca',
+  TAP: 'Air Portugal',
+  THY: 'Turkish',
+  TZP: 'Zipair',
+  VIR: 'Virgin',
+  WJA: 'WestJet',
 };
-const phonetic = { J: 'Juliett', P: 'Papa' };
+const phonetic = Object.fromEntries(
+  [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter, i) => [
+    letter,
+    'Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu'.split(
+      ' ',
+    )[i],
+  ]),
+);
+const splitNumber = (number: string) => {
+  const suffix = number.match(/[A-Z]+$/i)?.[0] ?? '';
+  return [
+    number.slice(0, number.length - suffix.length),
+    suffix.toUpperCase(),
+  ] as const;
+};
 const RADIO_DIGITS = [
   'zero',
   'one',
@@ -66,8 +118,8 @@ const radioPair = (s) => {
 };
 export function sayCall(id) {
   const [carrier, number] = id.split(' ');
-  const suffix = phonetic[number.at(-1)];
-  const n = suffix ? number.slice(0, -1) : number;
+  const [n, letters] = splitNumber(number);
+  const suffix = [...letters].map((letter) => phonetic[letter]).join(' ');
   const name =
     carrier === 'JETBLUE'
       ? 'JetBlue'
@@ -85,9 +137,7 @@ export function sayCall(id) {
 export function radioCallPattern(id) {
   const [name, number] = id.toLowerCase().split(' ');
   const operator = operators[name.toUpperCase()];
-  const letter = number.at(-1),
-    suffixWord = phonetic[letter.toUpperCase()];
-  const n = suffixWord ? number.slice(0, -1) : number;
+  const [n, letters] = splitNumber(number);
   // Only try grouped aliases immediately following the matching airline.
   const grouped = sayCall(id.split(' ')[0] + ' ' + n)
     .split(' ')
@@ -132,17 +182,29 @@ export function radioCallPattern(id) {
     airport: '(?:airport|ops)',
   };
   const carrier = operator
-    ? '(?:' + name + '|' + operator.replace(' ', ' *') + ')'
+    ? '(?:' +
+      name +
+      '|' +
+      operator.replaceAll(' ', ' *') +
+      (name === 'sia' ? '(?: +airlines)?' : '') +
+      ')'
     : carriers[name] || name;
   const separator = '(?: +|(?=\\d))';
-  const tail = suffixWord
-    ? ' *(?:' +
-      letter +
-      '|' +
-      suffixWord +
-      (letter === 'j' ? '|juliet' : '') +
-      ')'
-    : '(?! +(?:j|juliett?|p|papa)\\b)';
+  const tail = letters
+    ? [...letters]
+        .map((letter) => {
+          const word = phonetic[letter].toLowerCase().replace('-', '[- ]?');
+          const alternative = { A: '|alpha', J: '|juliet' }[letter] ?? '';
+          return (
+            ' *(?:' + letter.toLowerCase() + '|' + word + alternative + ')'
+          );
+        })
+        .join('')
+    : '(?! +(?:[a-z]|' +
+      Object.values(phonetic)
+        .map((word) => word.toLowerCase().replace('-', '[- ]?'))
+        .join('|') +
+      '|alpha|juliet)\\b)';
   const suffix =
     '(?! +(?:[0-9]+|zero|oh|one|two|three|four|five|six|seven|eight|nine|niner)\\b)';
   const aliases = [...(groups ? [groups] : []), units, grouped, n];

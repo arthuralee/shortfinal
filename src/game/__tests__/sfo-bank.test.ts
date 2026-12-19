@@ -6,19 +6,19 @@ import { test } from 'node:test';
 import { sfo } from '../../airports/sfo/airport.ts';
 import { createAirportGeometry } from '../../airports/geometry.ts';
 import { session } from '../session.ts';
-import { bank } from '../../airports/sfo/scenarios/evening-bank.scenario.ts';
-import {
-  BANK_MODE,
-  bankFlights,
-  bankAssets,
-} from '../../airports/sfo/scenarios/evening-bank-traffic.ts';
+import bankAssets from '../../airports/sfo/scenarios/sfo-bank-assets.json' with { type: 'json' };
 import { authorizeCue } from '../../server/voice.ts';
 import { sayCall } from '../../radio/radio-performance.ts';
 import { requireAppearance } from '../fleet.ts';
 import { towerInstruction } from '../../radio/controller-radio.ts';
 import hour from '../../airports/sfo/scenarios/sfo-busy-hour.json' with { type: 'json' };
-const sfoFresh = (id) => session(id).fresh();
-const sfoParse = session(bank.id).parse;
+const scope = 'sfoSchedule@1020+60';
+const tower = session(scope);
+const sfoFresh = () => tower.fresh();
+const sfoParse = tower.parse;
+const schedule = sfoFresh().schedule;
+const idFor = (callsign: string) =>
+  schedule.find((row) => row.callsign === callsign).id;
 const sfoStep = (s, dt) => session(s.mode).step(s, dt);
 const sfoCommand = (s, ...args) => session(s.mode).command(s, ...args);
 const sfoOccupied = (s, rwy) => session(s.mode).occupied(s, rwy);
@@ -28,9 +28,9 @@ function until(s, t, dt = 0.25) {
 }
 
 test('recorded traffic keeps its timing and full taxi queues defer departures without automatic takeoffs', () => {
-  const s = sfoFresh(BANK_MODE);
-  assert.equal(s.clockStart, 16 * 3600 + 57 * 60);
-  assert.equal(s.clockStart + s.shiftDuration, 18 * 3600 + 180);
+  const s = sfoFresh();
+  assert.equal(s.clockStart, 16 * 3600 + 56 * 60);
+  assert.equal(s.clockStart + s.shiftDuration, 18 * 3600 + 240);
   assert.equal(s.scheduleDate, hour.date);
   assert.equal(s.schedule.length, 76);
   for (const row of s.schedule) {
@@ -110,7 +110,7 @@ test('recorded traffic keeps its timing and full taxi queues defer departures wi
 });
 
 test('all 76 controller and pilot slots, with distinct suffixes and assigned directions', () => {
-  const s = sfoFresh(BANK_MODE);
+  const s = sfoFresh();
   const planes = Object.fromEntries(
     s.schedule.map((f) => [
       f.id,
@@ -121,7 +121,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
     const { id, rwy } = row,
       action = row.arrival ? 'land' : 'takeoff';
     const tx = authorizeCue({
-      scenario: BANK_MODE,
+      scenario: scope,
       station: 'tower',
       id,
       action,
@@ -130,7 +130,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
     assert(
       tx &&
         authorizeCue({
-          scenario: BANK_MODE,
+          scenario: scope,
           id,
           radio: row.arrival ? 'visual' : 'departureCheckIn',
           rwy,
@@ -140,7 +140,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
       assert.equal(
         authorizeCue({
           station: 'tower',
-          scenario: BANK_MODE,
+          scenario: scope,
           id,
           action,
           rwy: wrong,
@@ -149,7 +149,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
       );
       assert.equal(
         authorizeCue({
-          scenario: BANK_MODE,
+          scenario: scope,
           id,
           radio: row.arrival ? 'visual' : 'departureCheckIn',
           rwy: wrong,
@@ -158,20 +158,24 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
       );
     }
     assert.deepEqual(
-      sfoParse(sayCall(id) + ' ' + towerInstruction(row, action, sfo), planes),
+      sfoParse(
+        sayCall(row.callsign) + ' ' + towerInstruction(row, action, sfo),
+        planes,
+      ),
       { id, action },
     );
   }
   assert(sfoParse('United 751J runway 01R cleared for takeoff', planes).error);
   assert.equal(
     sfoParse('UAL751J runway 01L cleared for takeoff', planes).id,
-    'UAL 751J',
+    idFor('UAL 751J'),
   );
 });
 
 test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () => {
-  for (const id of ['SAS 936', 'UAL 751J']) {
-    const s = sfoFresh(BANK_MODE);
+  for (const callsign of ['SAS 936', 'UAL 751J']) {
+    const id = idFor(callsign);
+    const s = sfoFresh();
     const due = s.schedule.find((f) => f.id === id).due;
     until(s, due);
     const p = s.planes[id],
@@ -186,13 +190,13 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
     assert.equal(initialCalls.length, 1);
     const checkIn = initialCalls[0];
     assert.equal(checkIn.radio, 'departureCheckIn');
-    const runway = id === 'SAS 936' ? 'zero one right' : 'zero one left';
+    const runway = callsign === 'SAS 936' ? 'zero one right' : 'zero one left';
     assert.equal(
       checkIn.text,
-      `San Francisco Tower, ${sayCall(id)}, holding short of runway ${runway}.`,
+      `San Francisco Tower, ${sayCall(callsign)}, holding short of runway ${runway}.`,
     );
     const spoken = authorizeCue({
-      scenario: BANK_MODE,
+      scenario: scope,
       id,
       radio: checkIn.radio,
       rwy: checkIn.rwy,
@@ -201,7 +205,7 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
     assert.equal(spoken.text, checkIn.text.replaceAll(',', ''));
     assert.equal(
       sfoCommand(s, id, 'hold').text,
-      `Holding short ${runway}, ${sayCall(id)}.`,
+      `Holding short ${runway}, ${sayCall(callsign)}.`,
     );
     assert(sfoCommand(s, id, 'lineup').text);
     until(s, s.t + 24);
@@ -221,7 +225,7 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
 test('all 76 assignments resolve to independently verified geometry and paint', () => {
   assert.equal(Object.keys(bankAssets).length, 76);
   const files = new Set();
-  for (const strip of bankFlights) {
+  for (const strip of schedule) {
     const asset = bankAssets[strip.flight];
     assert.deepEqual(requireAppearance(strip.type, asset), strip.appearance);
     files.add('equipment/' + asset.equipment + '.glb');
@@ -251,29 +255,29 @@ test('all 76 assignments resolve to independently verified geometry and paint', 
 });
 
 test('an 01 departure and a crossing of 28L cannot take conflicting clearances', () => {
-  const s = sfoFresh(BANK_MODE);
-  const arrival = 'ACA 743',
-    departure = 'SAS 936';
+  const s = sfoFresh();
+  const arrival = idFor('ACA 743'),
+    departure = idFor('SAS 936');
   s.queue = s.queue.filter(([id]) => id === arrival || id === departure);
-  until(s, 100);
+  until(s, 160);
   assert(sfoCommand(s, arrival, 'land').text);
-  until(s, 234);
+  until(s, 294);
   assert.match(sfoCommand(s, departure, 'takeoff').error, /intersecting/);
-  until(s, 385);
+  until(s, 445);
   assert.equal(s.planes[arrival].phase, 'holdingCross');
   const alternate = structuredClone(s);
   assert(sfoCommand(s, departure, 'takeoff').text);
   assert(sfoCommand(s, arrival, 'cross', '28L').error);
   assert(sfoCommand(alternate, arrival, 'cross', '28L').text);
   assert(sfoCommand(alternate, departure, 'takeoff').error);
-  until(alternate, 410);
+  until(alternate, 470);
   assert.equal(alternate.planes[arrival].crossedRunway, '28L');
   assert(sfoCommand(alternate, departure, 'takeoff').text);
 });
 
 test('a departure for 28R holds south of 28L, then crosses on C before checking in', () => {
-  const s = sfoFresh(BANK_MODE);
-  const departure = 'UAL 1749';
+  const s = sfoFresh();
+  const departure = idFor('UAL 1749');
   const arrival = s.schedule.find((row) => row.arrival && row.rwy === '28L').id;
   s.queue = [
     [departure, '28R', 1],
@@ -310,21 +314,21 @@ test('a departure for 28R holds south of 28L, then crosses on C before checking 
 });
 
 for (const [rwy, departure] of [
-  ['01R', 'SAS 936'],
-  ['01L', 'UAL 751J'],
+  ['01R', idFor('SAS 936')],
+  ['01L', idFor('UAL 751J')],
 ]) {
   test(
     rwy +
       ' accepts takeoff as soon as the landing rollout clears its intersection',
     () => {
-      const s = sfoFresh(BANK_MODE);
-      const arrival = 'ACA 743';
+      const s = sfoFresh();
+      const arrival = idFor('ACA 743');
       s.queue = s.queue
         .filter(([id]) => id === arrival || id === departure)
-        .map(([id, runway, due]) => [id, runway, id === departure ? 203 : due]);
-      until(s, 100);
+        .map(([id, runway, due]) => [id, runway, id === departure ? 263 : due]);
+      until(s, 160);
       assert(sfoCommand(s, arrival, 'land').text);
-      until(s, 270);
+      until(s, 330);
       assert.equal(s.planes[arrival].phase, 'rolling');
       assert(!sfoOccupied(s, rwy));
       assert(sfoCommand(s, departure, 'takeoff').error);
@@ -339,7 +343,7 @@ for (const [rwy, departure] of [
       assert.equal(s.planes[arrival].phase, 'rolling');
       assert(sfoOccupied(s, '28R'));
       assert(sfoCommand(s, departure, 'takeoff').text);
-      until(s, 355);
+      until(s, 415);
       assert.equal(s.planes[departure].phase, 'airborne');
       assert(!s.collision);
     },
@@ -355,14 +359,14 @@ function spaceArrivals(s, id) {
 }
 
 test('arrivals pick another exit when the first exit is in use', () => {
-  const s = sfoFresh(BANK_MODE);
-  const first = 'ACA 743',
-    second = 'UAL 1577';
+  const s = sfoFresh();
+  const first = idFor('ACA 743'),
+    second = idFor('UAL 1577');
   spaceArrivals(s, second);
-  until(s, 180, 0.05);
+  until(s, 240, 0.05);
   assert(sfoCommand(s, first, 'land').text);
   assert(sfoCommand(s, second, 'land').text);
-  until(s, 425, 0.05);
+  until(s, 485, 0.05);
   assert.equal(s.planes[first].phase, 'holdingCross');
   assert.equal(s.planes[second].phase, 'holdingCross');
   assert.equal(s.planes[first].exitName, 'T');
@@ -371,15 +375,15 @@ test('arrivals pick another exit when the first exit is in use', () => {
 });
 
 test('arrivals on the two 28s prefer different exits while both are taxiing out', () => {
-  const s = sfoFresh(BANK_MODE);
-  const first = 'UAL 1243',
-    second = 'ACA 743';
-  until(s, 100, 0.05);
+  const s = sfoFresh();
+  const first = idFor('UAL 1243'),
+    second = idFor('ACA 743');
+  until(s, 160, 0.05);
   assert(sfoCommand(s, first, 'land').text);
   assert(sfoCommand(s, second, 'land').text);
-  until(s, 206, 0.05);
+  until(s, 266, 0.05);
   assert(sfoCommand(s, first, 'exit', 'T').text);
-  until(s, 350, 0.05);
+  until(s, 410, 0.05);
   const left = s.planes[first],
     right = s.planes[second];
   assert.equal(left.phase, 'vacated');
@@ -390,20 +394,19 @@ test('arrivals on the two 28s prefer different exits while both are taxiing out'
 });
 
 test('shared exits keep arrivals separated with a named clearance or when both exits are in use', () => {
-  const tower = session(BANK_MODE);
-  const first = 'ACA 743',
-    second = 'UAL 1577',
-    third = 'UAL 2862';
+  const first = idFor('ACA 743'),
+    second = idFor('UAL 1577'),
+    third = idFor('UAL 2862');
   for (const named of [true, false]) {
     const s = tower.fresh(),
       follower = named ? second : third;
     s.queue = s.queue.filter(([id]) => [first, second, follower].includes(id));
     spaceArrivals(s, second);
-    until(s, 180, 0.05);
+    until(s, 240, 0.05);
     assert(sfoCommand(s, first, 'land').text);
     assert(sfoCommand(s, second, 'land').text);
     if (named) {
-      until(s, 365, 0.05);
+      until(s, 425, 0.05);
       const clearance = tower.parse('United 1577 exit at Tango', s.planes);
       assert.deepEqual(clearance.actions, [{ action: 'exit', exit: 'T' }]);
       assert.match(
@@ -411,11 +414,11 @@ test('shared exits keep arrivals separated with a named clearance or when both e
         /Exit at taxiway T/,
       );
     } else {
-      until(s, 425, 0.05);
+      until(s, 485, 0.05);
       assert.equal(s.planes[second].phase, 'holdingCross');
       assert.equal(s.planes[second].exitName, 'D');
       assert(sfoCommand(s, follower, 'land').text);
-      until(s, 572, 0.05);
+      until(s, 632, 0.05);
     }
     const lead = s.planes[first],
       trail = s.planes[follower];
@@ -444,7 +447,7 @@ test('shared exits keep arrivals separated with a named clearance or when both e
 });
 
 test('full shift with prompt clearances services all departures and keeps late arrivals playable', () => {
-  const s = sfoFresh(BANK_MODE);
+  const s = sfoFresh();
   while (!s.finished) {
     for (const p of Object.values(s.planes)) {
       const action = {
@@ -466,6 +469,6 @@ test('full shift with prompt clearances services all departures and keeps late a
   assert(
     Object.values(s.planes).every((p) => p.arrival || p.phase === 'departed'),
   );
-  assert.equal(s.planes['FFT 4157'].phase, 'parked');
-  assert.equal(s.planes['UAL 1243'].phase, 'parked');
+  assert.equal(s.planes[idFor('FFT 4157')].phase, 'parked');
+  assert.equal(s.planes[idFor('UAL 1243')].phase, 'parked');
 });

@@ -44,8 +44,15 @@
  <section id="startscreen" class="overlay">
   <div class="brief">
    <h1>SHORT<br>FINAL<span>.</span></h1><div class="brief-rule"></div>
-   <label class="airport-selector" hidden>Airport <select id="shift-airport"></select></label>
-   <div class="mission-selector" role="group" aria-label="Choose a shift">
+   <label class="airport-selector">Airport <select id="shift-airport"></select></label>
+   <div id="shift-window" hidden>
+    <div id="traffic-presets" role="group" aria-label="Traffic presets"></div>
+    <div id="traffic-histogram" aria-hidden="true"></div>
+    <div class="traffic-scale" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+    <div class="shift-window-fields">
+     <label>Start time <span id="shift-zone"></span><input id="shift-start-time" type="time" step="60"></label>
+     <label>Duration (minutes)<input id="shift-duration" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
+    </div>
    </div>
    <p id="missionbrief" aria-live="polite">Loading aircraft…</p>
    <button class="primary" id="start">Take the tower <span aria-hidden="true">▸</span></button>

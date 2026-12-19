@@ -10,6 +10,19 @@ export type ScenarioFlight = FlightStrip & {
   departureStand?: string;
 };
 
+export interface SchedulePreset {
+  label: string;
+  start: number;
+  minutes: number;
+}
+
+export interface RecordedSchedule {
+  // Recorded movement and spawn times in seconds from midnight, local time.
+  flights: (ScenarioFlight & { second: number })[];
+  presets: SchedulePreset[];
+  timeZoneLabel: string;
+}
+
 export interface Scenario {
   id: string;
   default?: true;
@@ -32,6 +45,8 @@ export interface Scenario {
   rollingBoard?: boolean;
   bounds: { xMin: number; xMax: number; zMin: number; zMax: number };
   traffic: ScenarioFlight[];
+  recordedSchedule?: RecordedSchedule;
+  scheduleWindow?: { start: number; minutes: number };
   allowUnscopedRadio?: boolean;
 }
 export function defineScenario({ traffic, ...config }: Scenario) {
@@ -96,6 +111,80 @@ export function defineScenario({ traffic, ...config }: Scenario) {
   return { ...config, seeds, fleet: Object.fromEntries(flights), assignments };
 }
 export type Mission = ReturnType<typeof defineScenario>;
+
+export const MINUTES_PER_DAY = 24 * 60;
+const WINDOW_PADDING = 240;
+export const isScheduleWindow = (start: number, minutes: number) =>
+  Number.isInteger(start) &&
+  Number.isInteger(minutes) &&
+  start >= 0 &&
+  minutes > 0 &&
+  start + minutes <= MINUTES_PER_DAY;
+export const scheduleWindowId = (id: string, start: number, minutes: number) =>
+  `${id}@${start}+${minutes}`;
+export const scheduleTime = (minute: number) =>
+  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+export const scheduleFlights = (
+  schedule: RecordedSchedule,
+  start: number,
+  minutes: number,
+) =>
+  schedule.flights.filter(
+    (f) => f.second >= start * 60 && f.second < (start + minutes) * 60,
+  );
+
+export function buildScheduleWindow(
+  config: Omit<Scenario, 'traffic' | 'start' | 'duration'>,
+  start: number,
+  minutes: number,
+  id = config.id,
+) {
+  if (!config.recordedSchedule || !isScheduleWindow(start, minutes))
+    throw new Error('Invalid recorded schedule window');
+  const clockStart = start * 60 - WINDOW_PADDING;
+  const traffic = scheduleFlights(config.recordedSchedule, start, minutes)
+    .map((f) => ({ ...f, due: f.due - clockStart }))
+    .sort((a, b) => a.due - b.due);
+  const window = `${scheduleTime(start)}–${scheduleTime(start + minutes)} ${config.recordedSchedule.timeZoneLabel}`;
+  const count = `${traffic.length} recorded ${traffic.length === 1 ? 'movement' : 'movements'}`;
+  return defineScenario({
+    ...config,
+    id,
+    brief: `${window} · ${count}`,
+    summary: `${config.date} · ${window}`,
+    start: clockStart,
+    duration: minutes * 60 + 2 * WINDOW_PADDING,
+    scheduleWindow: { start, minutes },
+    traffic,
+  });
+}
+
+const lastWindows = new WeakMap<Mission, Mission>();
+export function resolveScenario(
+  registry: ReadonlyMap<string, Mission>,
+  id: string,
+) {
+  const existing = registry.get(id);
+  if (existing || typeof id !== 'string') return existing;
+  const window = /^([a-zA-Z0-9]+)@(\d{1,4})\+(\d{1,4})$/.exec(id);
+  if (!window) return;
+  const [, base, from, duration] = window;
+  const start = Number(from),
+    minutes = Number(duration);
+  const mission = registry.get(base);
+  if (
+    !mission?.recordedSchedule ||
+    !isScheduleWindow(start, minutes) ||
+    scheduleWindowId(base, start, minutes) !== id
+  )
+    return;
+  const cached = lastWindows.get(mission);
+  if (cached?.id === id) return cached;
+  const selected = buildScheduleWindow(mission, start, minutes, id);
+  lastWindows.set(mission, selected);
+  return selected;
+}
+
 export function register(missions: Mission[]) {
   const registry = new Map<string, Mission>();
   const airports = new Map<string, Airport>();

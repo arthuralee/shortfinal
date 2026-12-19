@@ -1,6 +1,6 @@
 import { radioPerformance, sayCall } from './radio-performance.ts';
 import { missions } from '../game/missions.ts';
-import type { Mission } from '../game/scenario.ts';
+import { resolveScenario, type Mission } from '../game/scenario.ts';
 import { spokenRunway } from '../game/runways.ts';
 
 const files = {
@@ -22,14 +22,20 @@ const docket = (id, page) =>
   '#page=' +
   page;
 const brookAir = ['UNITED 2083', 'JETBLUE 217', 'DELTA 639', 'AMERICAN 305'];
-const identifiers = [...missions.values()].flatMap((m) => [
-  ...m.assignments.keys(),
-]);
+const identifiers = [...missions.values()].flatMap((m) =>
+  m.recordedSchedule
+    ? m.recordedSchedule.flights.map((f) => f.callsign ?? f.id)
+    : [...m.assignments.keys()],
+);
 const localArrivals = [...missions.values()].flatMap((m) =>
-  [...m.assignments.keys()].filter((id) => m.fleet[id].arrival),
+  Object.entries(m.fleet)
+    .filter(([, f]) => f.arrival)
+    .map(([id, f]) => f.callsign ?? id),
 );
 const localDepartures = [...missions.values()].flatMap((m) =>
-  [...m.assignments.keys()].filter((id) => !m.fleet[id].arrival),
+  Object.entries(m.fleet)
+    .filter(([, f]) => !f.arrival)
+    .map(([id, f]) => f.callsign ?? id),
 );
 const air = [...new Set([...brookAir, ...identifiers])];
 const arrivals = [
@@ -44,7 +50,7 @@ export function radioMission(
   registry = missions,
 ) {
   if (scenario !== undefined) {
-    const mission = registry.get(scenario);
+    const mission = resolveScenario(registry, scenario);
     return mission?.assignments.has(id) ? mission : null;
   }
   return (
@@ -283,7 +289,7 @@ export function pilotMessage(
   )
     return null;
   const text = entry.template(
-    sayCall(id),
+    sayCall(mission?.fleet[id]?.callsign ?? id),
     rwy ? spokenRunway(rwy) : 'two seven',
     mission ? `${mission.airport.city} Tower` : 'Tower',
   );
@@ -334,6 +340,9 @@ export function pilotCue(payload, registry = missions) {
   return {
     ...event,
     ...radioPerformance(event.text, style),
-    voiceIndex: Math.max(0, fleet.indexOf(event.id)),
+    voiceIndex: Math.max(
+      0,
+      fleet.indexOf(mission?.fleet[event.id]?.callsign ?? event.id),
+    ),
   };
 }

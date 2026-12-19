@@ -35,7 +35,8 @@ const airlines = {
 };
 
 export function aircraftDescription(aircraft: FlightStrip) {
-  const [, type, role] = airlines[aircraft.id.split(' ')[0]] ?? [];
+  const [, type, role] =
+    airlines[(aircraft.callsign ?? aircraft.id).split(' ')[0]] ?? [];
   return aircraft.strip || (type ? type + ' · ' + role : '');
 }
 
@@ -92,21 +93,15 @@ function renderStrip(
   strip.onclick = () => onSelect(aircraft.id);
 
   const [label, state] = stripPhase(aircraft, active);
-  const [carrier, flightNo] = aircraft.id.split(' ');
+  const callsign = aircraft.callsign ?? aircraft.id;
+  const [carrier, flightNo] = callsign.split(' ');
   const [code = carrier, defaultType = ''] = airlines[carrier] ?? [];
   const type = aircraft.type || defaultType;
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;
   const runway = aircraft.rwy || '27';
   strip.setAttribute(
     'aria-label',
-    [
-      aircraft.id,
-      type,
-      route,
-      aircraft.scheduledLocal,
-      'runway ' + runway,
-      label,
-    ]
+    [callsign, type, route, aircraft.scheduledLocal, 'runway ' + runway, label]
       .filter(Boolean)
       .join(', '),
   );
@@ -207,7 +202,9 @@ export function createFlightPanel(
     }
 
     commands.replaceChildren();
-    selectedLabel.textContent = aircraft ? selected + ' · click controls' : '';
+    selectedLabel.textContent = aircraft
+      ? (aircraft.callsign ?? selected) + ' · click controls'
+      : '';
     const actions = aircraft
       ? controls(aircraft).filter(
           (action) => action !== 'land' || aircraft.clear !== 'land',

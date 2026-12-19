@@ -717,7 +717,7 @@ export function createTower(mission: Mission) {
             'Unable, entry to runway ' +
             p.rwy +
             ' is blocked by ' +
-            bypassingHold.id +
+            (bypassingHold.callsign ?? bypassingHold.id) +
             '.',
         };
       if (
@@ -734,7 +734,7 @@ export function createTower(mission: Mission) {
         return {
           error:
             'Unable, ' +
-            occupying.map((o) => o.id).join(' and ') +
+            occupying.map((o) => o.callsign ?? o.id).join(' and ') +
             ' still blocking runway ' +
             p.rwy +
             '.',

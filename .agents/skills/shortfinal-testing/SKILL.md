@@ -15,9 +15,9 @@ npm run test:smoke
 
 `npm test` type-checks the application, builds the Sites Worker, and runs the tests in `src/**/__tests__/`. Those tests use fixtures and mocked provider responses.
 
-`npm run test:smoke` starts a loopback build of the Sites Worker and runs SFO Practice at one desktop size in Chromium. It uses the Canvas tower view and checks a click landing clearance, the radio log, pause/resume, and the quick reference. The smoke test runs without an API key.
+`npm run test:smoke` starts a loopback build of the Sites Worker and runs SFO at one desktop size in Chromium. It uses the Canvas tower view and checks traffic presets, custom times, a click landing clearance, the radio log, pause/resume, and the quick reference. The smoke test runs without an API key.
 
-Use `npm run test:e2e` for changes that need coverage across desktop sizes, touch input, or the SFO Evening Bank's WebGL tower, terrain and fleet loading, camera controls, and aircraft inspector. Use real pointer actions when checking for overlap or clipping.
+Use `npm run test:e2e` for changes that need coverage across desktop sizes, touch input, or the SFO WebGL tower, terrain and fleet loading, camera controls, and aircraft inspector. Use real pointer actions when checking for overlap or clipping.
 
 Install the browser with `npx playwright install chromium` if needed. If the environment already supplies a compatible Chromium, set `CHROMIUM_PATH` to its executable. In Codex Cloud, use `CHROMIUM_PATH=/usr/bin/chromium` when that path exists. The full suite uses software WebGL in Chromium.
 
@@ -29,7 +29,7 @@ For changes to radio, the shift controller, or shared build and hosting code, ru
 npm run test:e2e:radio
 ```
 
-The check feeds the repo's prerecorded clearance through Chromium's virtual microphone. Release of Space triggers one live upload. Watch for Singapore 32's runway 28R landing clearance, the radio log readback and playback timing, and the mic disarming when paused. One measured run is a smoke check. For a physical mic or Safari issue, repeat the affected interaction on that hardware or browser.
+The check feeds a synthesized clearance from `e2e/fixtures/sfo-sia32-28l.webm` through Chromium's virtual microphone. Release of Space triggers one live upload. Watch for Singapore 32's runway 28L landing clearance in the recorded 09:12 shift, the radio log readback and playback timing, and the mic disarming when paused. One measured run is a smoke check. For a physical mic or Safari issue, repeat the affected interaction on that hardware or browser.
 
 If the Cloud shell can reach OpenAI through its configured proxy and the Node server reports `provider_host_unreachable`, rerun with `NODE_USE_ENV_PROXY=1` on the repo's Node version. Keep the key in the environment and use loopback for the voice-enabled server. Report a provider error and the step it blocked if the live check stays incomplete.
 

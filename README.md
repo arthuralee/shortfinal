@@ -1,6 +1,6 @@
 # Short Final
 
-A voice-first tower-control game at San Francisco International. **SFO · Evening Bank** starts at 16:57 PDT for the 76 recorded movements from 17:00 to 18:00 on September 30, 2026. **Practice** offers four flights with compressed timing. Both use the same microphone and on-screen controls. See [timing, aircraft and provenance](scripts/fleet/README.md).
+A voice-first tower-control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute shift, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Each shift includes four minutes before and after the selected period for check-ins and recovery. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
 
 ## Run locally
 
@@ -42,7 +42,7 @@ npx playwright install chromium
 npm run test:smoke
 ```
 
-The smoke test runs one desktop Practice shift against a loopback build. Use
+The smoke test picks a custom SFO shift against a loopback build. Use
 `npm run test:e2e` for desktop and touch coverage, SFO WebGL, and the aircraft
 inspector. To use an installed Chromium, set `CHROMIUM_PATH` to its executable.
 The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio
