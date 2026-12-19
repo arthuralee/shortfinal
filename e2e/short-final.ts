@@ -297,8 +297,8 @@ async function sfo(browser, url) {
       );
     }
     assert.ok(
-      resources.some((path) => path.endsWith('.webp')),
-      'Terrain textures must load.',
+      resources.includes('/terrain/sfo-airfield-update.webp'),
+      'The updated SFO airfield texture must load in the tower view.',
     );
     assert.ok(
       await tower.evaluate(
@@ -323,7 +323,11 @@ async function workbench(browser, url) {
       await page.locator('#plan-canvas').getAttribute('aria-label'),
       'SFO airport plan',
     );
-    assert.equal(await page.locator('#plan-sources a').count(), 6);
+    const sources = page.locator('#plan-sources a');
+    assert.equal(await sources.count(), 7);
+    await sources
+      .filter({ hasText: 'Airfield imagery update' })
+      .waitFor({ state: 'attached' });
     await page.locator('#plan-aerial').click();
     assert.equal(
       await page.locator('#plan-aerial').getAttribute('aria-pressed'),
