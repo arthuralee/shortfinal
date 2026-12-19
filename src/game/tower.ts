@@ -15,8 +15,11 @@ import { runwayAliases } from './runways.ts';
 import { parseSurface } from './surface-clearance.ts';
 import {
   advanceAircraft,
+  GATE_WAIT,
+  PUSHBACK_SPEED,
   resolveMotionTransitions,
   stoppingSpeed,
+  TAXI_SPEED,
 } from './aircraft-dynamics.ts';
 import { pilotMessage } from '../radio/pilot-radio.ts';
 import {
@@ -45,8 +48,6 @@ export function createTower(mission: Mission) {
     TURN = 14,
     HEIGHT = 0.052;
   const SURFACE_SPACING = 80;
-  const GATE_WAIT = 4;
-  const PUSHBACK_SPEED = 4;
   const LINEUP_SPEED = 9;
   const TAKEOFF_SPEED = 92;
   const RUNWAY_CLEAR_HEIGHT = 17;
@@ -79,7 +80,8 @@ export function createTower(mission: Mission) {
         last = crossing.to;
       }
       legs.push({ points: taxi.slice(last + 1) });
-      return [id, { start, parkedAt, reverse, legs }] as const;
+      const spawnArea = paths.pushback.length ? paths.pushback : [start];
+      return [id, { spawnArea, parkedAt, reverse, legs }] as const;
     }),
   );
   const monitoredRunways = new Map(
@@ -189,7 +191,13 @@ export function createTower(mission: Mission) {
         .join(' · '),
     };
   };
-  function plane(id: string, rwy: string, due: number, slot = -1): Aircraft {
+  function plane(
+    id: string,
+    rwy: string,
+    due: number,
+    slot = -1,
+    spawnedAt = due,
+  ): Aircraft {
     const f = fleet[id],
       r = lane(rwy),
       distance = mission.checkIn,
@@ -214,7 +222,7 @@ export function createTower(mission: Mission) {
       rotation: airframe === 'narrow' ? 71 : 77,
       takeoffAccel: 3.3,
       brake: 1.9,
-      taxi: 12,
+      taxi: TAXI_SPEED,
       climb: 9,
     };
     const p: Aircraft = {
@@ -235,6 +243,7 @@ export function createTower(mission: Mission) {
             ? 'taxiIn'
             : 'holding',
       controller: ground ? 'ground' : 'tower',
+      pushbackAt: atGate ? spawnedAt + GATE_WAIT : undefined,
       ...strip(id, rwy, due),
       airframe,
       clear: null,
@@ -291,12 +300,15 @@ export function createTower(mission: Mission) {
     const route = groundDepartures.get(id);
     if (!route) return false;
     const stand = fleet[id].departureStand;
-    const [x, z] = route.start;
-    return Object.values(planes).some((p) =>
-      stand
-        ? fleet[p.id]?.departureStand === stand &&
-          (p.phase === 'gate' || p.phase === 'pushing')
-        : onGround(p) && Math.hypot(p.x - x, p.z - z) < SURFACE_SPACING,
+    return Object.values(planes).some(
+      (p) =>
+        onGround(p) &&
+        ((stand &&
+          fleet[p.id]?.departureStand === stand &&
+          (p.phase === 'gate' || p.phase === 'pushing')) ||
+          route.spawnArea.some(
+            ([x, z]) => Math.hypot(p.x - x, p.z - z) < SURFACE_SPACING,
+          )),
     );
   }
   function continueGroundTaxi(p: Aircraft, index: number) {
@@ -862,8 +874,9 @@ export function createTower(mission: Mission) {
         }
         break;
       case 'gate':
-        if (s.t - p.due >= GATE_WAIT) {
+        if (s.t >= p.pushbackAt) {
           p.phase = 'pushing';
+          delete p.pushbackAt;
           q.route = [...groundDepartures.get(p.id).reverse];
         }
         break;
@@ -1111,7 +1124,7 @@ export function createTower(mission: Mission) {
       if (due > s.t) return true;
       if (groundDepartures.has(id)) {
         if (groundStartBlocked(s.planes, id)) return true;
-        s.planes[id] = plane(...seed);
+        s.planes[id] = plane(...seed, -1, s.t);
         return false;
       }
       const r = lane(rwy),

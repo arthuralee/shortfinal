@@ -47,14 +47,20 @@ test('recorded traffic keeps its strip times and full taxi queues defer departur
       [f.runway, f.type, f.flight, f.arrival, f.second, f.remote],
     );
     if (f.arrival) assert(s.clockStart + row.due >= f.second - 12038 / 64);
-    else assert.equal(s.clockStart + row.due, f.second - 90);
+    else {
+      const planned = tower.mission.recordedSchedule.flights.find(
+        (f) => f.id === row.id,
+      );
+      assert.equal(row.due, Math.max(0, planned.due - s.clockStart));
+      assert(tower.mission.fleet[row.id].departureStand);
+    }
     until(s, row.due);
     const p = s.planes[row.id];
     if (!p) {
       assert(!row.arrival, 'arrivals still enter at the scheduled second');
       assert(
         s.queue.some(([id]) => id === row.id),
-        'departure waits for paved queue space',
+        'departure waits for its stand or pushback path',
       );
       continue;
     }
@@ -86,21 +92,16 @@ test('recorded traffic keeps its strip times and full taxi queues defer departur
     const stopped = Object.values(s.planes).filter(
       (p) => p.rwy === runway && !p.arrival,
     );
-    if (sfo.ground.staging[runway]) {
-      const hold = runway === '28R' ? 'holdingCross' : 'holding';
-      assert.equal(stopped.filter((p) => p.phase === hold).length, 1);
-      assert(
-        stopped.every((p) => p.phase === hold || p.controller === 'ground'),
-      );
-      assert.equal(
-        new Set(stopped.map((p) => [p.x.toFixed(1), p.z.toFixed(1)].join(',')))
-          .size,
-        stopped.length,
-      );
-      continue;
-    }
+    assert(
+      stopped.every(
+        (p) =>
+          ['holding', 'holdingCross'].includes(p.phase) ||
+          p.controller === 'ground',
+      ),
+    );
     assert.equal(
-      new Set(stopped.map((p) => p.departureSlot)).size,
+      new Set(stopped.map((p) => [p.x.toFixed(1), p.z.toFixed(1)].join(',')))
+        .size,
       stopped.length,
     );
   }
@@ -150,7 +151,9 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
         radio: row.arrival ? 'visual' : 'departureCheckIn',
         rwy: wrong,
       });
-      if (!row.arrival && rwy === '28R' && wrong === '28L') assert(checkIn);
+      const route = tower.mission.groundRoutes.get(id);
+      if (route?.crossings.some((crossing) => crossing.runway === wrong))
+        assert(checkIn);
       else assert.equal(checkIn, null);
     }
     assert.deepEqual(
@@ -173,13 +176,18 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
     const id = idFor(callsign);
     const s = sfoFresh();
     const due = s.schedule.find((f) => f.id === id).due;
+    s.queue = s.queue.filter(([flight]) => flight === id);
     until(s, due);
     const p = s.planes[id],
       start = [p.x, p.z];
+    assert.equal(p.phase, 'gate');
+    until(s, due + 10);
+    assert.equal(p.phase, 'pushing');
+    until(s, due + 40);
     assert.equal(p.phase, 'taxiIn');
     assert(!s.events.some((e) => e.id === id && e.radio));
     assert(sfoCommand(s, id, 'takeoff').error);
-    until(s, due + 36);
+    until(s, due + 160);
     assert.equal(p.phase, 'holding');
     assert(Math.hypot(p.x - start[0], p.z - start[1]) > 79);
     const initialCalls = s.events.filter((e) => e.id === id && e.radio);
@@ -268,17 +276,21 @@ test('a departure for 28R checks in at Charlie and crosses only on a tower clear
   const s = sfoFresh();
   const departure = idFor('UAL 1749');
   const arrival = s.schedule.find((row) => row.arrival && row.rwy === '28L').id;
-  s.queue = [
-    [departure, '28R', 1],
-    [arrival, '28L', 2],
-  ];
-  until(s, 20, 0.05);
-  const p = s.planes[departure];
+  s.queue = [[departure, '28R', 1]];
   const { lane, worldToLocal } = createAirportGeometry(sfo);
+  for (const rwy of ['01L', '01R', '28L']) {
+    while (s.t < 325 && s.planes[departure]?.holdShortRunway !== rwy)
+      sfoStep(s, 0.05);
+    assert.equal(s.planes[departure].holdShortRunway, rwy);
+    if (rwy !== '28L') assert(sfoCommand(s, departure, 'cross', rwy).text);
+  }
+  const p = s.planes[departure];
+  s.queue = [[arrival, '28L', s.t + 1]];
+  until(s, s.t + 2, 0.05);
   const runway = lane('28L');
   s.planes[arrival].motion.x = runway.threshold + 1700;
   assert(sfoCommand(s, arrival, 'land').text);
-  until(s, 24, 0.05);
+  until(s, s.t + 4, 0.05);
   assert.equal(p.phase, 'holdingCross');
   assert.equal(p.controller, 'tower');
   assert.equal(p.holdShortRunway, '28L');
@@ -289,7 +301,7 @@ test('a departure for 28R checks in at Charlie and crosses only on a tower clear
 
   assert(sfoCommand(s, arrival, 'around').text);
   const position = [p.x, p.z];
-  until(s, 35, 0.05);
+  until(s, s.t + 11, 0.05);
   assert.deepEqual([p.x, p.z], position);
   assert.equal(p.phase, 'holdingCross');
   assert(sfoCommand(s, departure, 'takeoff').error);
@@ -297,7 +309,7 @@ test('a departure for 28R checks in at Charlie and crosses only on a tower clear
   assert(sfoCommand(s, departure, 'cross').text);
   assert.equal(p.crossingRunway, '28L');
   assert(sfoOccupied(s, '28L'));
-  until(s, 80, 0.05);
+  until(s, s.t + 65, 0.05);
   assert.equal(p.phase, 'holding');
   assert.equal(p.controller, 'tower');
   assert(worldToLocal(runway, [p.x, p.z])[1] <= -sfo.layout.clear);
@@ -308,7 +320,7 @@ test('a departure for 28R checks in at Charlie and crosses only on a tower clear
         (event) => event.id === departure && event.radio === 'departureCheckIn',
       )
       .map((event) => event.rwy),
-    ['28L', '28R'],
+    ['01L', '01R', '28L', '28R'],
   );
 });
 
@@ -324,7 +336,7 @@ for (const [rwy, departure] of [
       const arrival = idFor('ACA 743');
       s.queue = s.queue
         .filter(([id]) => id === arrival || id === departure)
-        .map(([id, runway, due]) => [id, runway, id === departure ? 263 : due]);
+        .map(([id, runway, due]) => [id, runway, id === departure ? 1 : due]);
       until(s, 160);
       assert(sfoCommand(s, arrival, 'land').text);
       until(s, 330);

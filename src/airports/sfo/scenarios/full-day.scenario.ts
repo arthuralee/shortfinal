@@ -1,4 +1,10 @@
 import { sfo, sfoBounds } from '../airport.ts';
+import { createAirportGeometry } from '../../geometry.ts';
+import {
+  GATE_WAIT,
+  PUSHBACK_SPEED,
+  TAXI_SPEED,
+} from '../../../game/aircraft-dynamics.ts';
 import { airframeFor, equipment } from '../../../game/fleet.ts';
 import {
   buildScheduleWindow,
@@ -12,6 +18,23 @@ const APPROACH_SPEED = 64;
 // Allow time for the modeled rollout, exit, and the following short-final check.
 const ARRIVAL_SPACING = 60;
 const lastArrival = new Map<string, number>();
+const { groundDeparture } = createAirportGeometry(sfo);
+// Use separate exits so pushback and taxi streams do not block each other.
+const departureStands: Record<string, string> = {
+  '01L': 'jetblue-stand',
+  '01R': 'united-stand',
+  '28L': 'united-stand',
+  '28R': 'jetblue-stand',
+};
+const DEPARTURE_BUFFER = 60;
+const departureLeadTimes = new Map(
+  Object.entries(departureStands).map(([runway, stand]) => {
+    const route = groundDeparture(stand, runway);
+    const travelTime =
+      route.pushbackLength / PUSHBACK_SPEED + route.length / TAXI_SPEED;
+    return [runway, GATE_WAIT + Math.ceil(travelTime) + DEPARTURE_BUFFER];
+  }),
+);
 const equipmentByType = new Map(
   Object.entries(equipment).map(([id, model]) => [model.type, id]),
 );
@@ -58,6 +81,7 @@ const schedule: RecordedSchedule = {
       );
       lastArrival.set(runway, simulatedTime);
     }
+    const stand = departureStands[runway];
     return {
       id: 'SFO-' + operation,
       callsign: carrier + ' ' + flight.slice(carrier.length),
@@ -66,7 +90,10 @@ const schedule: RecordedSchedule = {
       second,
       arrival,
       rwy: runway,
-      due: simulatedTime - (arrival ? CHECK_IN / APPROACH_SPEED : 90),
+      due:
+        simulatedTime -
+        (arrival ? CHECK_IN / APPROACH_SPEED : departureLeadTimes.get(runway)),
+      ...(!arrival ? { departureStand: stand } : {}),
       type,
       airframe: airframeFor(modelType),
       appearance: recordedAppearance(flight, carrier, type) ?? {
@@ -90,7 +117,7 @@ export default buildScheduleWindow(
     title: 'SFO · Full Day',
     brief: '',
     guide:
-      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures begin staging 90 seconds before their recorded runway time. Departures for 28R call from Charlie for clearance to cross 28L.',
+      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures push back from simulated gates and request clearance at each runway crossing and before takeoff.',
     intro: 'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s.',
     active: ['01L', '01R', '28L', '28R'],
     date: day.date,

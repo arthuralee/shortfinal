@@ -10,7 +10,7 @@ The feed contains 1,209 operations. The 1,068 playable records are jet and regio
 | Medium | 13:30–14:00 | 22 |
 | Hard | 10:30–11:00 | 47 |
 
-Aircraft use matching liveries from the reviewed 17:00–18:00 records where available. Other aircraft use unpainted models, with a similar airframe where an exact model is unavailable. Aircraft enter at simulated check-in and staging times. The source provides runway movements and the scenario uses the tower-side departure routes.
+Aircraft use matching liveries from the reviewed 17:00–18:00 records where available. Other aircraft use unpainted models, with a similar airframe where an exact model is unavailable. Full Day departures use two simulated stands, assigned by runway, and spawn with time for pushback and taxi. The next departure waits for its pushback path to clear. The player clears runway crossings and takeoffs. A departure whose gate time precedes the shift opens at its assigned stand. The recorded data provides the runway and movement time. The simulator assigns the stand and taxi route.
 
 Of the 535 recorded arrivals, 61 successive same-runway pairs are less than a minute apart. The shortest gap is zero seconds for UAL335 and UAL870 on 28R. The Hard window includes six such pairs, including SKW5831 and UAL1668 on 28L at 10:33:36 and 10:33:50 PDT. An unobstructed arrival generally takes 46–52 seconds to vacate in the game. A 60-second gap leaves about 8–14 seconds between the runway becoming clear and the next touchdown.
 

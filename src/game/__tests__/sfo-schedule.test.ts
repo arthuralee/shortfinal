@@ -19,6 +19,24 @@ function runUntil(tower, shift, time) {
     tower.step(shift, Math.min(0.05, time - shift.t));
 }
 
+function isolate(shift, ids: string[]) {
+  shift.queue = shift.queue.filter(([id]) => ids.includes(id));
+  for (const id of Object.keys(shift.planes)) {
+    if (!ids.includes(id)) delete shift.planes[id];
+  }
+}
+
+function taxiToCharlie(tower, shift, id, deadline) {
+  for (const runway of ['01L', '01R', '28L']) {
+    const holding = () => shift.planes[id]?.holdShortRunway === runway;
+    while (shift.t < deadline && !shift.finished && !holding())
+      tower.step(shift, 0.05);
+    assert(holding(), 'departure reached runway ' + runway);
+    if (runway !== '28L')
+      assert(tower.command(shift, id, 'cross', runway).text);
+  }
+}
+
 test('preset radio check-ins start within five seconds of opening', () => {
   const schedule = base.recordedSchedule;
   for (const { label, start, minutes } of schedule.presets) {
@@ -43,7 +61,13 @@ test('preset radio check-ins start within five seconds of opening', () => {
     for (const flight of shift.schedule) {
       const original = recorded.get(flight.id);
       assert.equal(flight.second, original.second, label);
-      assert.equal(shift.clockStart + flight.due, original.due, label);
+      assert.equal(
+        shift.clockStart + flight.due,
+        original.departureStand
+          ? Math.max(shift.clockStart, original.due)
+          : original.due,
+        label,
+      );
     }
   }
 });
@@ -67,9 +91,7 @@ test('all recorded same-runway arrivals have room for the modeled rollout', () =
   assert.equal(follower.due - lead.due, 60);
 
   const shift = hard.fresh();
-  shift.queue = shift.queue.filter(
-    ([id]) => id === lead.id || id === follower.id,
-  );
+  isolate(shift, [lead.id, follower.id]);
   for (const [, , due] of [...shift.queue]) {
     runUntil(hard, shift, due);
     const checkIn = shift.events.find(
@@ -88,10 +110,32 @@ test('all recorded same-runway arrivals have room for the modeled rollout', () =
 test('the recorded UAL573 departure waits for Tower at Charlie', () => {
   const shift = hard.fresh();
   const flight = shift.schedule.find((f) => f.flight === 'UAL573');
-  shift.queue = shift.queue.filter(([id]) => id === flight.id);
-  runUntil(hard, shift, flight.due + 60);
+  isolate(shift, [flight.id]);
+  runUntil(hard, shift, flight.due);
+  assert.equal(shift.planes[flight.id].phase, 'gate');
+  taxiToCharlie(hard, shift, flight.id, flight.due + 325);
   const p = shift.planes[flight.id];
   assert.equal(p.phase, 'holdingCross');
+  assert.equal(p.holdShortRunway, '28L');
+  const position = [p.x, p.z];
+  runUntil(hard, shift, shift.t + 10);
+  assert.deepEqual([p.x, p.z], position);
+  const combined = structuredClone(shift);
+  const crossAndHold = hard.parse(
+    'United five seventy three cross runway 28L and hold short of runway 28R',
+    combined.planes,
+  );
+  assert(hard.clearance(combined, crossAndHold.id, crossAndHold.actions).text);
+  const afterClearance = combined.events.length - 1;
+  runUntil(hard, combined, combined.t + 70);
+  assert.equal(combined.planes[p.id].phase, 'holding');
+  assert.deepEqual(
+    combined.events
+      .slice(afterClearance)
+      .filter((e) => e.radio)
+      .map((e) => e.radio),
+    ['crossHold'],
+  );
   const { cue, text } = controllerTransmission(
     p,
     'cross',
@@ -118,7 +162,7 @@ test('the recorded UAL573 departure waits for Tower at Charlie', () => {
       rwy: readback.rwy,
     }),
   );
-  runUntil(hard, shift, flight.due + 130);
+  runUntil(hard, shift, shift.t + 70);
   assert.equal(p.phase, 'holding');
   assert(!hard.occupied(shift, '28L'));
   assert.equal(
@@ -133,9 +177,7 @@ test('UAL2842 can clear the intersection ahead of SKW5831 with time to spare', (
   const shift = hard.fresh();
   const arrival = shift.schedule.find((f) => f.flight === 'SKW5831');
   const departure = shift.schedule.find((f) => f.flight === 'UAL2842');
-  shift.queue = shift.queue.filter(
-    ([id]) => id === arrival.id || id === departure.id,
-  );
+  isolate(shift, [arrival.id, departure.id]);
   const touchdown = arrival.second - shift.clockStart;
   runUntil(hard, shift, touchdown - 35);
   assert(hard.command(shift, arrival.id, 'land').text);
@@ -152,14 +194,11 @@ test('UAL2842 can clear the intersection ahead of SKW5831 with time to spare', (
 test('the game accepts a 28R takeoff and landing and scores the actual timing', () => {
   const tower = session('sfoSchedule@720+60');
   const shift = tower.fresh();
-  const arrival = shift.schedule.find((f) => f.flight === 'ACA741');
+  const arrival = shift.schedule.find((f) => f.flight === 'UAL3774');
   const departure = shift.schedule.find((f) => f.flight === 'SIA31');
-  shift.queue = shift.queue.filter(
-    ([id]) => id === arrival.id || id === departure.id,
-  );
+  isolate(shift, [arrival.id, departure.id]);
   const touchdown = arrival.second - shift.clockStart;
-  runUntil(tower, shift, departure.due + 21.25);
-  assert.equal(shift.planes[departure.id].phase, 'holdingCross');
+  taxiToCharlie(tower, shift, departure.id, departure.due + 325);
   assert(tower.command(shift, departure.id, 'cross').text);
   runUntil(tower, shift, touchdown - 46);
   assert.equal(shift.planes[departure.id].phase, 'holding');
@@ -179,7 +218,10 @@ test('simultaneous parallel landings can pass separate intersections', () => {
   assert.equal(arrivals.length, 2);
   assert.equal(arrivals[0].second, arrivals[1].second);
   assert.notEqual(arrivals[0].rwy, arrivals[1].rwy);
-  shift.queue = shift.queue.filter(([id]) => arrivals.some((f) => f.id === id));
+  isolate(
+    shift,
+    arrivals.map((f) => f.id),
+  );
   runUntil(tower, shift, Math.max(...arrivals.map((f) => f.due)));
   for (const f of arrivals) assert(tower.command(shift, f.id, 'land').text);
   runUntil(tower, shift, arrivals[0].second - shift.clockStart + 55);
@@ -194,8 +236,15 @@ test('simultaneous parallel landings can pass separate intersections', () => {
 test('the SFO day keeps the recorded chronology and selects minute-aligned windows', () => {
   assert.equal(defaultMission, base);
   const schedule = base.recordedSchedule;
-  const full = session('sfoSchedule@0+1440').fresh();
+  const fullDay = session('sfoSchedule@0+1440');
+  const full = fullDay.fresh();
   assert.equal(full.total, 1068);
+  const departures = full.schedule.filter((f) => !f.arrival);
+  assert.equal(departures.length, 533);
+  for (const flight of departures) {
+    assert(fullDay.mission.fleet[flight.id].departureStand);
+    assert(fullDay.mission.groundRoutes.get(flight.id)?.pushback.length > 1);
+  }
   assert.equal(new Set(full.schedule.map((f) => f.id)).size, full.total);
   assert.equal(full.clockStart, -240);
   assert.equal(full.shiftDuration, 86_880);

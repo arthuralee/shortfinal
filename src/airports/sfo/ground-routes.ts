@@ -124,6 +124,10 @@ export const SFO_GROUND: GroundNetwork = {
       [-750, 525],
       [-722, 523],
     ],
+    'G-to-M': [
+      [-722, 523],
+      [-671.35, 515.19],
+    ],
     gWest: [
       [-722, 523],
       [-700, 530],
@@ -276,6 +280,7 @@ export const SFO_GROUND: GroundNetwork = {
     'jetblue-stand': {
       pushback: 'jetBluePushback',
       departures: {
+        '01L': [['gStart', 'G-to-M']],
         '01R': [['jetBlueApron', ...alpha, 'A1']],
         '28L': [
           [...golf, 'F'],

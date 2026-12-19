@@ -117,10 +117,18 @@ async function departureCrossing(browser, url) {
   try {
     await chooseWindow(page, '10:30', 1);
     await page.locator('#start').click();
-    await advanceShift(page, 225_000);
     const departure = strip(page, 'UAL573');
-    await departure.getByText('HOLD', { exact: true }).waitFor();
+    await departure.getByText('GATE', { exact: true }).waitFor();
     await departure.click();
+    await page.getByText('With Ground', { exact: true }).waitFor();
+    await advanceShift(page, 10_000);
+    await departure.getByText('PUSH', { exact: true }).waitFor();
+    await advanceShift(page, 50_000);
+    await departure.getByText('HOLD', { exact: true }).waitFor();
+    await namedButton(page, 'Cross runway 01L').click();
+    await advanceShift(page, 35_000);
+    await namedButton(page, 'Cross runway 01R').click();
+    await advanceShift(page, 185_000);
     const cross = namedButton(page, 'Cross runway 28L');
     await cross.waitFor();
     assert.equal(await namedButton(page, 'Clear for takeoff').count(), 0);
@@ -131,7 +139,7 @@ async function departureCrossing(browser, url) {
     await namedButton(page, 'Clear for takeoff').waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      'PASS UAL573 holds at Charlie, crosses 28L on clearance, and calls ready at 28R.',
+      'PASS UAL573 pushes from the gate, crosses three runways on Tower clearance, and calls ready at 28R.',
     );
   } finally {
     await page.close();
@@ -146,22 +154,28 @@ async function unsafeLanding(browser, url) {
     true,
   );
   try {
-    await chooseWindow(page, '12:12', 1);
+    await chooseWindow(page, '12:12', 4);
     await page.locator('#start').click();
-    await advanceShift(page, 225_000);
+    await advanceShift(page, 60_000);
     const departure = strip(page, 'SIA31');
     await departure.click();
+    await namedButton(page, 'Cross runway 01L').click();
+    await advanceShift(page, 35_000);
+    await namedButton(page, 'Cross runway 01R').click();
+    await advanceShift(page, 185_000);
     await namedButton(page, 'Cross runway 28L').click();
-    await advanceShift(page, 38_000);
+    await advanceShift(page, 42_000);
     await namedButton(page, 'Line up & wait').click();
-    const arrival = strip(page, 'ACA741');
+    const arrival = strip(page, 'UAL3774');
     await arrival.click();
     await namedButton(page, 'Clear to land').click();
     await arrival.getByText('LAND', { exact: true }).waitFor();
-    await advanceShift(page, 55_000);
+    await advanceShift(page, 145_000);
     const debrief = page.locator('#debrief[open]');
     await debrief.getByText('Shift failed: loss of separation').waitFor();
-    await debrief.getByText(/SIA 31 and ACA 741|ACA 741 and SIA 31/).waitFor();
+    await debrief
+      .getByText(/SIA 31 and UAL 3774|UAL 3774 and SIA 31/)
+      .waitFor();
     assert.deepEqual(errors, []);
     console.log(
       'PASS Tower can clear a landing onto an occupied runway and the debrief reports the resulting separation failure.',

@@ -693,10 +693,15 @@ const departureId = recordedId('UAL 1509'),
   secondArrival = recordedId('SKW 4632');
 function sameRunway() {
   const game = sfoFresh(recordedScope);
-  game.queue = game.queue
-    .filter(([id]) => [firstArrival, secondArrival, departureId].includes(id))
-    .map(([id, rwy]) => [id, rwy, id === secondArrival ? 1 : 0])
-    .sort(([, , a], [, , b]) => Number(a) - Number(b));
+  game.queue = [[departureId, '28L', 0]];
+  while (game.t < 400 && game.planes[departureId]?.phase !== 'holding')
+    sfoStep(game, 0.05);
+  assert.equal(game.planes[departureId].phase, 'holding');
+  game.t = 0;
+  game.queue = [
+    [firstArrival, '28L', 0],
+    [secondArrival, '28L', 1],
+  ];
   while (game.t < 1) sfoStep(game, 0.05);
   game.planes[firstArrival].motion.x -= 12038 - 3900;
   game.planes[secondArrival].motion.x -= 12038 - 3900 - 64 * 64;

@@ -172,14 +172,19 @@ export function buildScheduleWindow(
     (p) => p.start === start && p.minutes === minutes,
   );
   const earliestStart = start * 60 - WINDOW_PADDING;
-  const opening = flights[0];
-  // Trim idle time before the first arrival without skipping departure staging.
+  const opening = flights.find((flight) => !flight.departureStand);
+  // A gate departure scheduled before the opening starts at its stand at time zero.
   const clockStart =
     preset && opening?.arrival
       ? Math.max(earliestStart, Math.floor(opening.due))
       : earliestStart;
   const clockEnd = (start + minutes) * 60 + WINDOW_PADDING;
-  const traffic = flights.map((f) => ({ ...f, due: f.due - clockStart }));
+  const traffic = flights.map((f) => ({
+    ...f,
+    due: f.departureStand
+      ? Math.max(0, f.due - clockStart)
+      : f.due - clockStart,
+  }));
   const window = `${scheduleTime(start)}–${scheduleTime(start + minutes)} ${config.recordedSchedule.timeZoneLabel}`;
   const count = `${traffic.length} recorded ${traffic.length === 1 ? 'movement' : 'movements'}`;
   return defineScenario({

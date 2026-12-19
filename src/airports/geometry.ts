@@ -1,6 +1,13 @@
 import type { Airport, TaxiExit } from './types.ts';
 import type { Point } from '../game/types.ts';
 
+function pathLength(path: Point[]) {
+  return path.slice(1).reduce((total, [x, z], i) => {
+    const [px, pz] = path[i];
+    return total + Math.hypot(x - px, z - pz);
+  }, 0);
+}
+
 export function createAirportGeometry(airport: Airport) {
   const { layout, directions, taxi } = airport;
   const CLEAR = layout.clear;
@@ -59,9 +66,10 @@ export function createAirportGeometry(airport: Airport) {
       throw new Error(`Missing pushback at ${airport.code} stand ${standId}`);
     const r = lane(runway);
     const entry = r.routes?.entry;
-    const toHold: Point[] = entry
+    const queue: Point[] = entry
       ? [...entry.queue.slice().reverse(), ...entry.feed]
       : [[r.entry, r.side * taxi.hold]];
+    const toHold = queue.map((point) => localToWorld(r, point));
     return alternatives.map((segments) => {
       const start = pushback.at(-1) ?? network.segments[segments[0]]?.[0];
       if (!start)
@@ -91,15 +99,19 @@ export function createAirportGeometry(airport: Airport) {
         }
         taxiPath.push(...points);
       }
-      for (const point of toHold.map((p) => localToWorld(r, p))) {
-        const [x, z] = taxiPath.at(-1);
-        if (Math.hypot(point[0] - x, point[1] - z) > 0.1) taxiPath.push(point);
-      }
-      const length = taxiPath.reduce((total, [x, z], i) => {
-        const [px, pz] = taxiPath[i - 1] ?? [x, z];
-        return total + Math.hypot(x - px, z - pz);
-      }, 0);
-      return { pushback, taxi: taxiPath, crossings, length };
+      // A route can join a departure queue partway along the taxiway.
+      const [x, z] = taxiPath.at(-1);
+      const join = toHold.findIndex(
+        ([px, pz]) => Math.hypot(px - x, pz - z) <= 0.1,
+      );
+      taxiPath.push(...toHold.slice(join + 1));
+      return {
+        pushback,
+        taxi: taxiPath,
+        crossings,
+        length: pathLength(taxiPath),
+        pushbackLength: pathLength(pushback),
+      };
     });
   }
   function groundDeparture(standId: string | undefined, runway: string) {

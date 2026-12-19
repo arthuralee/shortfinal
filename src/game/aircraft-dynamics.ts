@@ -1,5 +1,8 @@
 // Motion only. This module does not know clearance names, runway rules, or dialogue.
 // Integrate a private draft; committing it is the world's responsibility.
+export const GATE_WAIT = 4;
+export const PUSHBACK_SPEED = 4;
+export const TAXI_SPEED = 12;
 const approach = (current, target, maxDelta) =>
   current + Math.max(-maxDelta, Math.min(maxDelta, target - current));
 export const stoppingSpeed = (brake, distance) =>
