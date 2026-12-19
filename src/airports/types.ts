@@ -11,6 +11,15 @@ export interface TaxiRoutes {
   exits?: Record<string, TaxiExit>;
 }
 
+export interface GroundNetwork {
+  // Segments include both endpoints and use the airport's world coordinates.
+  segments: Record<string, Point[]>;
+  stands: Record<
+    string,
+    { pushback: string; departures: Record<string, string[]> }
+  >;
+}
+
 export interface Airport {
   code: string;
   name: string;
@@ -19,6 +28,7 @@ export interface Airport {
   departure: string;
   departureAliases?: string[];
   groundFrequency?: string;
+  ground?: GroundNetwork;
   pavements: Record<string, { start: Point; end: Point; width?: number }>;
   directions: Record<
     string,

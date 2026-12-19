@@ -36,6 +36,8 @@ const strip = (page, callsign) =>
   page.locator('#strips .strip').filter({ hasText: callsign });
 const namedButton = (page, name) =>
   page.getByRole('button', { name, exact: true });
+const practiceArrivalCheckIn =
+  /Tower, Singapore thirty two, visual for two eight right\./;
 
 async function openGame(browser, url, options, testClock = false) {
   const page = await browser.newPage(options);
@@ -63,8 +65,17 @@ async function practice(
   const { page, errors } = await openGame(browser, url, options);
   try {
     await page.locator('[data-mission="sfoPacific"]').click();
+    const departure = strip(page, 'UAL234');
+    if (checkPause)
+      await departure
+        .getByText('GATE', { exact: true })
+        .waitFor({ state: 'attached' });
     await page.locator('#start').click();
     assert.equal(await page.locator('#selectedlabel').textContent(), '');
+    if (checkPause) {
+      await departure.click();
+      await page.getByText('With Ground', { exact: true }).waitFor();
+    }
     const arrival = strip(page, 'SIA32');
     const clearance = namedButton(page, 'Clear to land');
     if (mobile) {
@@ -103,6 +114,7 @@ async function practice(
       await page.locator('#guide[open]').waitFor();
       await page.locator('#guide .close').click();
       await page.locator('#paused-banner').waitFor({ state: 'hidden' });
+      await departure.getByText('PUSH', { exact: true }).waitFor();
     }
     assert.deepEqual(errors, []);
   } finally {
@@ -138,7 +150,7 @@ async function clickRadio(browser, url) {
     await page.locator('#log-toggle').click();
     const caption = page.locator('#caption');
     const log = page.locator('#log');
-    await log.getByText(/United two thirty four, holding short/).waitFor();
+    await log.getByText(practiceArrivalCheckIn).waitFor();
     await caption.waitFor({ state: 'hidden' });
 
     const arrival = strip(page, 'SIA32');
@@ -324,9 +336,7 @@ async function radio(browser, url) {
     await page.locator('#log-toggle').click();
     await page
       .locator('#log')
-      .getByText(
-        /San Francisco Tower, United two thirty four, holding short of runway two eight left\./,
-      )
+      .getByText(practiceArrivalCheckIn)
       .waitFor({ timeout: 15_000 });
     await page.locator('#ptt').click();
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
@@ -356,7 +366,7 @@ async function radio(browser, url) {
       .getByText('Enable mic', { exact: true })
       .waitFor({ state: 'attached' });
     console.log(
-      'PASS live departure check-in, push-to-talk, transcription, SFO clearance, readback playback, and mic disarm.',
+      'PASS live arrival check-in, push-to-talk, transcription, SFO clearance, readback playback, and mic disarm.',
     );
     console.log(await timing.textContent());
   } catch (error) {
@@ -438,7 +448,7 @@ async function main() {
         { checkPause: true },
       );
       console.log(
-        'PASS browser smoke: SFO Practice landing clearance, radio log, pause/resume, and quick reference.',
+        'PASS browser smoke: SFO Practice gate and pushback, landing clearance, radio log, pause/resume, and quick reference.',
       );
       await clickRadio(browser, url);
     } else {

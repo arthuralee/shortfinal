@@ -79,7 +79,11 @@ export function createAirportPlan(onChange: () => void) {
     $('plan-status').textContent = '';
     art = airportArt.get(airport.code);
     runways = runwayDiagram(airport);
-    routes = createAirportGeometry(airport).taxiPaths();
+    const { taxiPaths, groundPaths } = createAirportGeometry(airport);
+    routes = [
+      ...taxiPaths(),
+      ...groundPaths().flatMap(({ pushback, taxi }) => [pushback, taxi]),
+    ];
     const field = extent(
       [
         ...(art?.pavement.flat(2) ?? []),

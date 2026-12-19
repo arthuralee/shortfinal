@@ -171,6 +171,7 @@ export function createFlightPanel(
         p.phase,
         p.clear,
         p.follow,
+        p.controller,
         p.groundHandoff,
         p.phase === 'rolling' && p.kind === 'landing' ? controls(p) : null,
       ]),
@@ -245,7 +246,14 @@ export function createFlightPanel(
         onInspect(aircraft);
     }
     if (aircraft && !actions.length && !leads.length)
-      append(commands, 'span', 'unit', 'No clearance available');
+      append(
+        commands,
+        'span',
+        'unit',
+        aircraft.controller === 'ground'
+          ? 'With Ground'
+          : 'No clearance available',
+      );
     trafficCount.textContent =
       planes.filter((p) => !['parked', 'crossed', 'departed'].includes(p.phase))
         .length + ' ACTIVE';

@@ -60,6 +60,7 @@ export interface Aircraft
   route?: Point[];
   perf?: Performance;
   motion?: Motion;
+  controller?: 'ground' | 'tower' | 'departure';
   airframe?: string;
   lineupBehind?: string | null;
   departureSlot?: number;

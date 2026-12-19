@@ -7,6 +7,7 @@ export type ScenarioFlight = FlightStrip & {
   type: string;
   color: string;
   airframe?: string;
+  departureStand?: string;
 };
 
 export interface Scenario {
@@ -82,6 +83,12 @@ export function defineScenario({ traffic, ...config }: Scenario) {
       due >= config.duration
     )
       throw new Error(`Invalid traffic assignment ${id} in ${config.id}`);
+    if (
+      flight.departureStand !== undefined &&
+      (flight.arrival ||
+        !airport.ground?.stands[flight.departureStand]?.departures[rwy])
+    )
+      throw new Error(`Invalid departure stand for ${id} in ${config.id}`);
     assignments.set(id, rwy);
     seeds.push([id, rwy, due]);
     return [id, flight] as const;

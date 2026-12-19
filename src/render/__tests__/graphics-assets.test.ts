@@ -8,12 +8,12 @@ import {
   elevationAt,
 } from '../../airports/sfo/scenery/terrain/sfo-terrain.ts';
 import { sfo } from '../../airports/sfo/airport.ts';
-import { defaultMission } from '../../game/missions.ts';
-import { session } from '../../game/session.ts';
+import { createAirportGeometry } from '../../airports/geometry.ts';
 import { SFO_TAXI_PAVEMENT } from '../../airports/sfo/scenery/terrain/sfo-pavement.ts';
 import { fleet } from '../../debug/fleet-catalog.ts';
 const SFO_RUNWAYS = sfo.pavements;
-const sfoTaxiPaths = session(defaultMission.id).taxiPaths;
+const { groundPaths: sfoGroundPaths, taxiPaths: sfoTaxiPaths } =
+  createAirportGeometry(sfo);
 const req = (path, method = 'GET') =>
   worker.fetch(
     new Request('https://short-final.example' + path, { method }),
@@ -171,7 +171,15 @@ const onRunway = (x, z) =>
     return along >= 0 && along <= length && Math.abs(across) <= 34;
   });
 assert.equal(sfoTaxiPaths().length, 9);
-for (const path of sfoTaxiPaths())
+assert.equal(sfoGroundPaths().length, 2);
+const surfacePaths = [
+  ...sfoTaxiPaths().map((path) => ({ path, kind: 'tower' })),
+  ...sfoGroundPaths().flatMap(({ pushback, taxi }) => [
+    { path: pushback, kind: 'pushback' },
+    { path: taxi, kind: 'ground' },
+  ]),
+];
+for (const { path, kind } of surfacePaths)
   for (let i = 1; i < path.length; i++) {
     const [a, b] = path[i - 1],
       [c, d] = path[i],
@@ -179,14 +187,20 @@ for (const path of sfoTaxiPaths())
     for (let j = 0; j <= n; j++) {
       const x = a + ((c - a) * j) / n,
         z = b + ((d - b) * j) / n;
-      assert(
-        onRunway(x, z) ||
-          SFO_TAXI_PAVEMENT.some(
-            ([outline, ...holes]) =>
-              inside(x, z, outline) && !holes.some((r) => inside(x, z, r)),
-          ),
-        `Taxi centerline is off pavement at ${x}, ${z}`,
-      );
+      const runway = onRunway(x, z);
+      if (kind !== 'tower')
+        assert(!runway, `Gate route enters a runway at ${x}, ${z}`);
+      // The FAA surface polygons end at the apron taxi lanes. The stand
+      // portions of the pushbacks use the pavement shown in the ortho.
+      if (kind !== 'pushback')
+        assert(
+          runway ||
+            SFO_TAXI_PAVEMENT.some(
+              ([outline, ...holes]) =>
+                inside(x, z, outline) && !holes.some((r) => inside(x, z, r)),
+            ),
+          `Taxi centerline is off pavement at ${x}, ${z}`,
+        );
       assert(
         !renderTerminals.some(
           (t) =>

@@ -1,5 +1,6 @@
 import type { Airport } from '../types.ts';
 import { SFO_TAXI_ROUTES } from './taxi-routes.ts';
+import { SFO_GROUND } from './ground-routes.ts';
 
 // Metres east/south of the diagram reference point. Opposite directions
 // use the same physical pavement. Layout offsets are measured from its end.
@@ -9,6 +10,7 @@ export const sfo: Airport = {
   city: 'San Francisco',
   frequency: '118.700',
   groundFrequency: '121.8',
+  ground: SFO_GROUND,
   departure: 'NorCal Departure',
   departureAliases: ['Nor Cal Departure', 'Northern California Departure'],
   pavements: {

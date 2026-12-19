@@ -41,6 +41,44 @@ export function createAirportGeometry(airport: Airport) {
     (x - r.x) * r.ux + (z - r.z) * r.uz,
     -(x - r.x) * r.uz + (z - r.z) * r.ux,
   ];
+  function groundDeparture(standId: string, runway: string) {
+    const network = airport.ground;
+    const stand = network?.stands[standId];
+    const segments = stand?.departures[runway];
+    if (!segments || !Object.hasOwn(directions, runway))
+      throw new Error(
+        `No ground departure route at ${airport.code} from ${standId} to ${runway}`,
+      );
+
+    const pushback = network.segments[stand.pushback];
+    if (!pushback || pushback.length < 2)
+      throw new Error(`Missing pushback at ${airport.code} stand ${standId}`);
+    const taxiPath: Point[] = [pushback.at(-1)];
+    for (const id of segments) {
+      const [start, ...points] = network.segments[id] ?? [];
+      const [x, z] = taxiPath.at(-1);
+      if (!points.length || start[0] !== x || start[1] !== z)
+        throw new Error(
+          `Disconnected ground segment at ${airport.code}: ${id}`,
+        );
+      taxiPath.push(...points);
+    }
+    const r = lane(runway);
+    const entry = r.routes?.entry;
+    const toHold: Point[] = entry
+      ? [...entry.queue.slice().reverse(), ...entry.feed]
+      : [[r.entry, r.side * taxi.hold]];
+    taxiPath.push(...toHold.map((p) => localToWorld(r, p)));
+    return { pushback, taxi: taxiPath };
+  }
+  function groundPaths() {
+    return Object.entries(airport.ground?.stands ?? {}).flatMap(
+      ([standId, stand]) =>
+        Object.keys(stand.departures).map((runway) =>
+          groundDeparture(standId, runway),
+        ),
+    );
+  }
   const tracedExits = Object.fromEntries(
     Object.entries(directions).map(([id, direction]) => [
       id,
@@ -157,6 +195,8 @@ export function createAirportGeometry(airport: Airport) {
     cross,
     crossingRoute,
     taxiPaths,
+    groundDeparture,
+    groundPaths,
     exitRoute,
     exitOffset,
     entryOffset,

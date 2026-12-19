@@ -12,6 +12,11 @@ const sfoCommand = (s, ...args) => session(s.mode).command(s, ...args);
 const sfoOccupied = (s, rwy) => session(s.mode).occupied(s, rwy);
 const sfoActivate = (s) => session(s.mode).activate(s);
 const sfoClearance = (s, ...args) => session(s.mode).clearance(s, ...args);
+function stepToPhase(game, id, phase) {
+  while (!game.finished && game.planes[id]?.phase !== phase)
+    sfoStep(game, 0.05);
+  assert.equal(game.planes[id]?.phase, phase, id);
+}
 const s = sfoFresh('sfoPacific');
 const voice = (line, game = s) => {
   const k = sfoParse(line, game.planes);
@@ -35,10 +40,11 @@ assert.match(
   voice('Singapore three two runway two eight right cleared to land').text,
   /two eight right, cleared to land/i,
 );
-assert.match(
-  voice('United two thirty-four runway two eight left line up and wait').text,
-  /line up and wait/i,
-);
+const unitedLineup =
+  'United two thirty-four runway two eight left line up and wait';
+assert.match(voice(unitedLineup).error, /still with Ground/);
+stepToPhase(s, 'UNITED 234', 'holding');
+assert.match(voice(unitedLineup).text, /line up and wait/i);
 for (let i = 0; i < 2200; i++) {
   sfoStep(s, 0.05);
   const u = s.planes['UNITED 234'];
@@ -80,7 +86,7 @@ assert.ok(
   const game = sfoFresh(name);
   sfoActivate(game);
   const expected = game.total;
-  for (let i = 0; i < 6200 && !game.finished; i++) {
+  while (!game.finished) {
     for (const p of Object.values(game.planes)) {
       if (p.phase === 'final' && !p.clear)
         assert(sfoCommand(game, p.id, 'land').text);
@@ -154,6 +160,7 @@ function simulateSfoCrossing(utterance, then) {
   assert.equal(p.phase, 'holdingCross');
   assert(!p.groundHandoff);
   const departure = game.planes['UNITED 234'];
+  stepToPhase(game, departure.id, 'holding');
   assert(sfoCommand(game, departure.id, 'lineup').text);
   // An aircraft accepting takeoff blocks the crossing even before rolling.
   departure.clear = 'takeoff';
@@ -376,18 +383,49 @@ console.log(
 
 const depSeq = sfoFresh('sfoPacific'),
   front = depSeq.planes['UNITED 234'];
-while (!depSeq.planes['JETBLUE 2634']) sfoStep(depSeq, 0.05);
-const back = depSeq.planes['JETBLUE 2634'];
+const tower = session(depSeq.mode);
+sfoActivate(depSeq);
+assert.equal(front.phase, 'gate');
+assert.equal(front.controller, 'ground');
+assert.deepEqual(tower.available(front), []);
+assert(!sfoOccupied(depSeq, '28L'));
+assert(!depSeq.events.some((e) => e.id === front.id));
+const [gateX, gateZ] = [front.x, front.z];
+stepToPhase(depSeq, front.id, 'pushing');
+sfoStep(depSeq, 0.05);
 assert(
-  back.motion.z - front.motion.z >= 90,
-  'waiting jets do not stack at the same position',
+  (front.x - gateX) * Math.cos(front.heading) +
+    (front.z - gateZ) * Math.sin(front.heading) <
+    0,
+  'pushback moves the aircraft backwards',
+);
+stepToPhase(depSeq, 'JETBLUE 2634', 'gate');
+const back = depSeq.planes['JETBLUE 2634'];
+assert.equal(back.controller, 'ground');
+stepToPhase(depSeq, front.id, 'holding');
+assert.equal(front.controller, 'tower');
+assert.equal(front.groundSpeed, 0);
+const distance = () => Math.hypot(front.x - back.x, front.z - back.z);
+while (distance() > 80.01 && !depSeq.finished) sfoStep(depSeq, 0.05);
+assert(!depSeq.finished);
+assert(distance() >= 79.99, 'the trailing jet leaves space at the hold');
+assert.equal(back.phase, 'taxiIn');
+assert.deepEqual(
+  depSeq.events.filter((e) => e.radio === 'departureCheckIn').map((e) => e.id),
+  [front.id],
 );
 assert(
-  sfoCommand(depSeq, back.id, 'takeoff').error,
-  'the trailing aircraft cannot skip through the lead',
+  sfoClearance(depSeq, back.id, [{ action: 'hold', runway: '28L' }]).error,
+  'Tower cannot instruct a departure that is still with Ground',
 );
 assert(sfoCommand(depSeq, front.id, 'lineup').text);
-while (front.phase !== 'lined') sfoStep(depSeq, 0.05);
+stepToPhase(depSeq, front.id, 'lined');
+stepToPhase(depSeq, back.id, 'holding');
+assert.equal(back.controller, 'tower');
+assert.deepEqual(
+  depSeq.events.filter((e) => e.radio === 'departureCheckIn').map((e) => e.id),
+  [front.id, back.id],
+);
 assert(sfoCommand(depSeq, back.id, 'lineup').error);
 assert(sfoCommand(depSeq, front.id, 'takeoff').text);
 sfoStep(depSeq, 0.05);
@@ -598,6 +636,7 @@ assert(
   voice(norcal, namedDeparture).error,
   'handoff is not valid while on the ground',
 );
+stepToPhase(namedDeparture, U234, 'holding');
 assert(voice('United 234 runway 28L cleared for takeoff', namedDeparture).text);
 for (
   let i = 0;

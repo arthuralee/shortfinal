@@ -129,3 +129,48 @@ test('a second airport uses the same mission loader, engine, parser and radio co
     /Invalid traffic/,
   );
 });
+
+test('another airport can route departures from one stand without SFO data', () => {
+  const departure = { ...sampleDefinition.traffic[1], departureStand: 'A1' };
+  const scenario = defineScenario({
+    ...sampleDefinition,
+    airport: {
+      ...sampleDefinition.airport,
+      ground: {
+        segments: {
+          push: [
+            [300, -250],
+            [220, -250],
+          ],
+          apron: [
+            [220, -250],
+            [190, -200],
+            [130, -100],
+          ],
+        },
+        stands: {
+          A1: { pushback: 'push', departures: { '09': ['apron'] } },
+        },
+      },
+    },
+    traffic: [departure, { ...departure, id: 'UAL 88' }],
+  });
+  const tower = createSessions(register([scenario]))(scenario.id);
+  const shift = tower.fresh();
+  const lead = shift.planes[departure.id];
+  assert.equal(lead.phase, 'gate');
+  assert.deepEqual([lead.x, lead.z], [300, -250]);
+  assert.equal(shift.planes['UAL 88'], undefined);
+  tower.activate(shift);
+  assert(!shift.events.some((event) => event.radio === 'departureCheckIn'));
+  while (!shift.finished && lead.phase !== 'holding') tower.step(shift, 0.05);
+  assert.equal(lead.phase, 'holding');
+  assert.equal(lead.controller, 'tower');
+  assert.deepEqual([lead.x, lead.z], [90, -10]);
+  assert.equal(shift.planes['UAL 88'].controller, 'ground');
+  assert.match(
+    shift.events.find((event) => event.radio === 'departureCheckIn').text,
+    /Lake Tower.*holding short.*zero nine/,
+  );
+  assert(tower.command(shift, lead.id, 'takeoff').text);
+});
