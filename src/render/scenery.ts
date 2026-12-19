@@ -22,7 +22,7 @@ interface FieldView {
   h: number;
 }
 
-interface RadarView {
+export interface RadarView {
   g: CanvasRenderingContext2D;
   sx(x: number): number;
   sz(z: number): number;
@@ -35,6 +35,7 @@ interface RadarView {
 export interface AirportScenery {
   airport: Airport;
   field(view: FieldView): void;
+  radarTerrain?(view: RadarView): void;
   radar(view: RadarView): void;
   camera?: { x: number; y: number; z: number };
   exhibits?: [string, number, number, number][];

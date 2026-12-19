@@ -1,5 +1,6 @@
 import { sfo } from '../airport.ts';
 import { runwayDiagram } from '../../../render/runway-diagram.ts';
+import type { RadarView } from '../../../render/scenery.ts';
 import {
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
@@ -48,6 +49,25 @@ const shore = [
   [-1120, 1450],
   [-1430, 1870],
   [-3000, 2100],
+];
+// Generalized peninsula shoreline outside the detailed airport scenery.
+const radarShore = [
+  [-2900, -14000],
+  [-1850, -8700],
+  [-500, -5300],
+  [-1660, -4740],
+  [-1710, -3650],
+  [-2920, -2500],
+  ...shore,
+  [-2600, 3000],
+  [-1700, 3890],
+  [-560, 4900],
+  [350, 5200],
+  [1160, 6140],
+  [1140, 6700],
+  [3000, 7950],
+  [5300, 11000],
+  [7900, 19000],
 ];
 // Terminal/concourses hand-built for this view, not precision stand positions.
 const buildings = [
@@ -290,11 +310,29 @@ export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
       );
   }
 }
-export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }) {
+export function drawSfoRadarTerrain({ g, sx, sz, h }: RadarView) {
+  const coast = radarShore.map(([x, z]) => [sx(x), sz(z)]);
+  const [northX, northY] = coast[0];
+  const [southX, southY] = coast[coast.length - 1];
+  const west = Math.min(0, ...coast.map(([x]) => x));
+  const top = Math.min(0, northY);
+  const bottom = Math.max(h, southY);
+
+  // Close the land fill beyond the canvas and stroke only the shoreline.
+  g.beginPath();
+  g.moveTo(west, top);
+  g.lineTo(northX, top);
+  for (const [x, y] of coast) g.lineTo(x, y);
+  g.lineTo(southX, bottom);
+  g.lineTo(west, bottom);
+  g.closePath();
+  g.fillStyle = '#102027';
+  g.fill();
+  line(g, coast, '#29434c', 0.85);
+}
+
+export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }: RadarView) {
   const point = ([x, z]) => [sx(x), sz(z)];
-  g.setLineDash([3, 4]);
-  line(g, shore.map(point), secondary, 0.7);
-  g.setLineDash([]);
   const project = (ring) => ring.map(point);
   pavement(g, SFO_APRON_PAVEMENT, project, '#101a20');
   pavement(g, SFO_TAXI_PAVEMENT, project, '#25251e', secondary);

@@ -432,10 +432,19 @@ export function radar(
   const sf = sceneryFor(mission?.airport);
   const bounds = mission?.bounds ?? BROOKHAVEN_RADAR_BOUNDS;
   const { sx, sz } = radarProjection(w, h, bounds, view);
+  const sceneryView = {
+    g,
+    sx,
+    sz,
+    w,
+    h,
+    edge: ink.edge,
+    secondary: ink.secondary,
+  };
+  sf?.radarTerrain?.(sceneryView);
   const compact = w < 220 || h < 105,
     legend = drawScopeGrid(g, w, h, { sx, sz }, compact);
-  if (sf)
-    sf.radar({ g, sx, sz, w, h, edge: ink.edge, secondary: ink.secondary });
+  if (sf) sf.radar(sceneryView);
   else {
     const box = (a, z, c, d, edge) =>
       poly(
