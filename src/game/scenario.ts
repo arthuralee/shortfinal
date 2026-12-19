@@ -1,4 +1,5 @@
 import type { Airport } from '../airports/types.ts';
+import { createAirportGeometry } from '../airports/geometry.ts';
 import type { TrafficSeed, FlightStrip } from './types.ts';
 
 export type ScenarioFlight = FlightStrip & {
@@ -41,7 +42,6 @@ export interface Scenario {
   fullDuration?: boolean;
   approach: number;
   checkIn: number;
-  shortFinal: number;
   rollingBoard?: boolean;
   bounds: { xMin: number; xMax: number; zMin: number; zMax: number };
   traffic: ScenarioFlight[];
@@ -108,9 +108,32 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     seeds.push([id, rwy, due]);
     return [id, flight] as const;
   });
-  return { ...config, seeds, fleet: Object.fromEntries(flights), assignments };
+  const fleet = Object.fromEntries(flights);
+  const groundRoutes = new Map<
+    string,
+    ReturnType<ReturnType<typeof createAirportGeometry>['groundDeparture']>
+  >();
+  if (airport.ground) {
+    const { groundDeparture } = createAirportGeometry(airport);
+    for (const [id, runway] of seeds) {
+      if (fleet[id].arrival) continue;
+      const route = groundDeparture(fleet[id].departureStand, runway);
+      if (route) groundRoutes.set(id, route);
+    }
+  }
+  return { ...config, seeds, fleet, assignments, groundRoutes };
 }
 export type Mission = ReturnType<typeof defineScenario>;
+
+export function isDepartureCrossing(
+  mission: Mission,
+  id: string,
+  runway: string,
+) {
+  return mission.groundRoutes
+    .get(id)
+    ?.crossings.some((c) => c.runway === runway);
+}
 
 export const MINUTES_PER_DAY = 24 * 60;
 const WINDOW_PADDING = 240;

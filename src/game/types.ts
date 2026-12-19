@@ -41,6 +41,7 @@ export interface FlightStrip {
   arrival?: boolean;
   clear?: string | null;
   groundHandoff?: boolean;
+  holdShortRunway?: string;
   follow?: string | null;
   rwy?: string;
   from?: string;
@@ -102,6 +103,7 @@ export interface Shift {
   score: number;
   conflicts: number;
   activeConflict: boolean;
+  runwayConflicts?: string[];
   finished: boolean;
   seed?: {
     arrival: Partial<Performance>;
@@ -116,7 +118,7 @@ export interface Shift {
   total?: number;
   schedule?: FlightStrip[];
   queue?: TrafficSeed[];
-  collision?: { rwy: string; airplanes: string[] };
+  separationFailure?: { airplanes: string[]; distance: number };
 }
 
 export interface SurfaceAction {

@@ -12,4 +12,10 @@ The feed contains 1,209 operations. The 1,068 playable records are jet and regio
 
 Aircraft use matching liveries from the reviewed 17:00–18:00 records where available. Other aircraft use unpainted models, with a similar airframe where an exact model is unavailable. Aircraft enter at simulated check-in and staging times. The source provides runway movements and the scenario uses the tower-side departure routes.
 
+Of the 535 recorded arrivals, 61 successive same-runway pairs are less than a minute apart. The shortest gap is zero seconds for UAL335 and UAL870 on 28R. The Hard window includes six such pairs, including SKW5831 and UAL1668 on 28L at 10:33:36 and 10:33:50 PDT. An unobstructed arrival generally takes 46–52 seconds to vacate in the game. A 60-second gap leaves about 8–14 seconds between the runway becoming clear and the next touchdown.
+
+The simulator spaces same-runway arrivals by at least 60 seconds. This delays 64 simulated check-ins across Full Day. Three of those shifts come from preserving the gap behind a preceding delay. The recorded times and runway assignments stay on the strips.
+
+DataSF defines `flight_date_time` as the date and time of the flight operation. The data dictionary leaves the method for determining the arrival timestamp unspecified. SKW5831 and UAL1668 passed the same Big Sur Two analysis gate at 10:17:53 and 10:19:16 PDT, 83 seconds apart. Those measurements are upstream of the airport. The public records contain neither touchdown tracks nor runway-vacated times for these two flights. [DataSF field definitions](https://data.sf.gov/api/views/43zc-xw3x)
+
 Regenerate the manifest with `python3 scripts/export-sfo-day.py`. Use `--input` to reproduce it from the original response.

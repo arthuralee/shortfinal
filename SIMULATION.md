@@ -35,7 +35,7 @@ This is bounded deterministic language, not an LLM authorizing movements.
 SFO validates each action's projected position and hold limits before sending
 the first action to the simulator. The aircraft traverses the existing taxi
 path and resumes the plan when it reaches the required point. Runway occupancy
-is checked at execution time, including after a deferred exit. A ground handoff
+is scored during movement, including after a deferred exit. A ground handoff
 waits for the end of a crossing. 28R arrivals can hold short of and cross 28L.
 Arrivals prefer an available exit. A controller can assign Tango or Delta on
 either 28, or Echo on 28L. Aircraft sharing an exit keep their spacing and wait
@@ -43,15 +43,13 @@ for the traffic ahead to move.
 
 ### Line-up and crossing intent
 
-An aircraft can receive line up and wait behind a same-direction departure
-after the lead has started moving. It waits outside the runway if the lead
-has not yet opened the entry zone. A distinct crossing can be used while an
-aircraft is turning into or holding at the threshold under line-up authority,
-as long as the modeled routes do not overlap. An overlapping crossing, cleared
-takeoff, or arrival on short final still blocks the crossing. Takeoff is
-separate from line-up and stays blocked while the crossing remains reserved.
-Once an arrival rolls beyond the protected intersection, the intersecting
-departure runway is available for takeoff clearance.
+A crossing requires explicit Tower clearance, including on runways used only
+for taxi crossings in the current shift. Players can issue clearances when an
+aircraft is in position to carry out the instruction. The game records a
+conflict when aircraft occupy the same runway area together and ends the shift
+if they come within 45 metres in three dimensions. Parallel runways stay
+independent when their traffic passes different intersections of an unused
+crossing runway. An arrival without a landing clearance goes around.
 Distances here are game-envelope buffers, not operational minima. Real
 [FAA departure and separation rules](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_9.html)
 also depend on traffic, wake category, and facility procedures.

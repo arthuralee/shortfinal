@@ -38,10 +38,8 @@ export function createTower(mission: Mission) {
     cross,
     crossingRoute,
     taxiPaths,
-    groundDeparture,
     exitRoute,
     exitOffset,
-    entryOffset,
   } = createAirportGeometry(airport);
   const CLEAR = layout.clear,
     TURN = 14,
@@ -49,15 +47,23 @@ export function createTower(mission: Mission) {
   const SURFACE_SPACING = 80;
   const GATE_WAIT = 4;
   const PUSHBACK_SPEED = 4;
+  const LINEUP_SPEED = 9;
+  const TAKEOFF_SPEED = 92;
+  const RUNWAY_CLEAR_HEIGHT = 17;
+  const MIN_SEPARATION = 45;
+  const SHORT_FINAL_CHECK = 330;
   const transverse = (a: string, b: string) =>
     directions[a].axis !== directions[b].axis;
+  const takeoffControl = (q: Aircraft['motion']) => ({
+    mode: 'accelerate',
+    speed: TAKEOFF_SPEED,
+    acceleration: q.perf.takeoffAccel,
+    climbAbove: q.perf.rotation,
+    climb: q.perf.climb,
+  });
   const groundDepartures = new Map(
-    source.flatMap(([id, runway]) => {
-      const stand = fleet[id].departureStand;
-      if (fleet[id].arrival) return [];
-      const paths = groundDeparture(stand, runway);
-      if (!paths) return [];
-      const r = lane(runway);
+    [...mission.groundRoutes].map(([id, paths]) => {
+      const r = lane(mission.assignments.get(id));
       const start = paths.pushback[0] ?? paths.taxi[0];
       const parkedAt = worldToLocal(r, start);
       const reverse = paths.pushback.slice(1).map((p) => worldToLocal(r, p));
@@ -73,8 +79,16 @@ export function createTower(mission: Mission) {
         last = crossing.to;
       }
       legs.push({ points: taxi.slice(last + 1) });
-      return [[id, { start, parkedAt, reverse, legs }] as const];
+      return [id, { start, parkedAt, reverse, legs }] as const;
     }),
+  );
+  const monitoredRunways = new Map(
+    [
+      ...active,
+      ...[...mission.groundRoutes.values()].flatMap((route) =>
+        route.crossings.map((crossing) => crossing.runway),
+      ),
+    ].map((runway) => [directions[runway].pavement, lane(runway)]),
   );
   const usedExit = (p: Aircraft) =>
     tracedExits[p.rwy].find((route) => route.name === p.exitName);
@@ -293,6 +307,7 @@ export function createTower(mission: Mission) {
     if (!leg.runway) p.motion.route = [...leg.points];
     return true;
   }
+  const crossingTarget = (p: Aircraft) => p.holdShortRunway ?? cross(p.rwy);
   const info = (s: Shift, text: string, id?: string, kind = 'info') =>
     s.events.push({ kind, text, t: s.t, id });
   function radioCue(
@@ -313,22 +328,24 @@ export function createTower(mission: Mission) {
       if (p.controller === 'tower')
         radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
   }
-  const available = (p) =>
-    !p || p.controller === 'ground' || p.groundHandoff
-      ? []
-      : {
-          final:
-            p.clear === 'land' ? ['around'] : ['land', 'continue', 'around'],
-          holding: ['lineup', 'takeoff', 'hold'],
-          lined: ['takeoff'],
-          vacated:
-            cross(p.rwy) && !p.crossedRunway
-              ? ['handoffGround', 'cross']
-              : ['handoffGround'],
-          holdingCross: ['cross', 'handoffGround'],
-          airborne: p.arrival ? [] : ['handoff'],
-          goaround: p.arrival && p.motion.y >= 17 ? ['handoff'] : [],
-        }[p.phase] || [];
+  function available(p) {
+    if (!p || p.controller === 'ground' || p.groundHandoff) return [];
+    if (p.holdShortRunway) return ['cross', 'hold'];
+    return (
+      {
+        final: p.clear === 'land' ? ['around'] : ['land', 'continue', 'around'],
+        holding: ['lineup', 'takeoff', 'hold'],
+        lined: ['takeoff'],
+        vacated:
+          cross(p.rwy) && !p.crossedRunway
+            ? ['handoffGround', 'cross']
+            : ['handoffGround'],
+        holdingCross: ['cross', 'handoffGround'],
+        airborne: p.arrival ? [] : ['handoff'],
+        goaround: p.arrival && p.motion.y >= 17 ? ['handoff'] : [],
+      }[p.phase] || []
+    );
+  }
   // Cross-direction traffic shares only the physical intersections. Keep
   // airborne traffic in the contact check until it has climbed clear.
   function intersects(p: Aircraft, rwy: string) {
@@ -362,86 +379,6 @@ export function createTower(mission: Mission) {
             p.phase === 'runwaystop');
   const occupied = (s: Shift, rwy: string) =>
     Object.values(s.planes).some((p) => reservation(p, rwy));
-  // Treat the departure entry and each crossing as separate runway segments.
-  // This clearance buffer is game geometry, not a real separation minimum.
-  const GAME_ENTRY_GAP = 125;
-  const lineupOnly = (p) =>
-    !p.arrival &&
-    ['lined', 'turning'].includes(p.phase) &&
-    p.clear === 'lineup';
-  const rollingDeparture = (p) =>
-    !p.arrival && p.phase === 'rolling' && p.motion.spd > 0;
-  const runwayEntry = (r: ReturnType<typeof lane>) =>
-    r.routes?.entry.line.at(-1)[0] ?? r.entry + entryOffset;
-  const clearOfEntry = (p, r) => p.motion.x < runwayEntry(r) - GAME_ENTRY_GAP;
-  const landedAhead = (p, r) =>
-    p.arrival &&
-    p.motion.y <= 0.05 &&
-    ['rolling', 'exiting'].includes(p.phase) &&
-    p.motion.x < r.threshold &&
-    clearOfEntry(p, r);
-  const canFollowForLineup = (p, r) => rollingDeparture(p) || landedAhead(p, r);
-  const onShortFinal = (p, rwy, distance) =>
-    p.rwy === rwy &&
-    p.phase === 'final' &&
-    p.clear === 'land' &&
-    p.motion.x < lane(rwy).threshold + distance;
-  function blocksIntersectingTakeoff(p: Aircraft, r: ReturnType<typeof lane>) {
-    if (p.arrival && p.phase === 'rolling') {
-      // Check the remaining rollout in the departure runway's frame.
-      // Physical occupancy is checked separately, including the far edge.
-      const [x, z] = worldToLocal(r, [p.x, p.z]);
-      const [endX, endZ] = worldToLocal(r, localToWorld(lane(p.rwy), [0, 0]));
-      if (z * endZ > 0 || endZ === z) return false;
-      const intersection = x + ((endX - x) * z) / (z - endZ);
-      return intersection >= 0 && intersection <= r.len;
-    }
-    return (
-      ['rolling', 'turning', 'crossing'].includes(p.phase) ||
-      onShortFinal(p, p.rwy, APPROACH * 45)
-    );
-  }
-  function lineupCanEnter(p, others, r) {
-    return !others.some(
-      (o) =>
-        o !== p &&
-        reservation(o, p.rwy) &&
-        !(
-          o.id === p.lineupBehind &&
-          canFollowForLineup(o, r) &&
-          clearOfEntry(o, r)
-        ),
-    );
-  }
-  function crossingBlocked(s: Shift, p, target, a: Point, b: Point) {
-    const from = lane(p.rwy),
-      to = lane(target);
-    if (
-      Object.values(s.planes).some(
-        (o) =>
-          transverse(o.rwy, target) && ['rolling', 'turning'].includes(o.phase),
-      )
-    )
-      return true;
-    const ax = worldToLocal(to, localToWorld(from, a))[0],
-      bx = worldToLocal(to, localToWorld(from, b))[0];
-    const low = Math.min(ax, bx) - GAME_ENTRY_GAP,
-      high = Math.max(ax, bx) + GAME_ENTRY_GAP;
-    return Object.values(s.planes).some(
-      (o) =>
-        o !== p &&
-        (onShortFinal(o, target, 2350) ||
-          (reservation(o, target) &&
-            !(
-              lineupOnly(o) &&
-              o.rwy === target &&
-              (Math.min(o.motion.x, runwayEntry(to)) > high ||
-                Math.max(o.motion.x, to.routes?.entry.line[0][0] ?? to.entry) <
-                  low)
-            ))),
-    );
-  }
-
   const aliases = new Map(
     active.flatMap((id) =>
       runwayAliases(id).map((a) => [a.toLowerCase(), id] as const),
@@ -529,7 +466,9 @@ export function createTower(mission: Mission) {
       return { error: 'Unable in our current position.' };
     if (groundDepartures.has(p.id) && p.controller === 'ground')
       return { error: 'Aircraft is still with Ground.' };
-    const crossingLink = p.arrival && cross(p.rwy) && !p.crossedRunway;
+    const crossingLink =
+      p.holdShortRunway ??
+      (p.arrival && !p.crossedRunway ? cross(p.rwy) : null);
     let node = p.groundHandoff
       ? 'ground'
       : p.phase === 'holding'
@@ -553,7 +492,7 @@ export function createTower(mission: Mission) {
           return unable('Unable to exit from our current position.');
         node = crossingLink ? 'nearCrossing' : 'clear';
       } else if (a.action === 'cross') {
-        if (node !== 'nearCrossing' || a.runway !== cross(p.rwy))
+        if (node !== 'nearCrossing' || a.runway !== crossingLink)
           return unable(
             'Unable, no modeled crossing from our position to runway ' +
               a.runway +
@@ -565,7 +504,7 @@ export function createTower(mission: Mission) {
           node === 'departureHold'
             ? p.rwy
             : node === 'nearCrossing'
-              ? cross(p.rwy)
+              ? crossingLink
               : null;
         if (!next || a.runway !== next)
           return unable(
@@ -575,7 +514,7 @@ export function createTower(mission: Mission) {
           );
         stop = next;
       } else if (a.action === 'handoffGround') {
-        if (!['nearCrossing', 'clear'].includes(node))
+        if (!p.arrival || !['nearCrossing', 'clear'].includes(node))
           return unable('Wait until the arrival is clear of the runway.');
         node = 'ground';
       } else return unable('Unable, instruction not supported.');
@@ -669,100 +608,45 @@ export function createTower(mission: Mission) {
     }
     if (
       a === 'hold' &&
-      p.arrival &&
-      cross(p.rwy) &&
-      !p.crossedRunway &&
-      ['vacated', 'holdingCross'].includes(p.phase)
+      (p.holdShortRunway ||
+        (p.arrival &&
+          cross(p.rwy) &&
+          !p.crossedRunway &&
+          ['vacated', 'holdingCross'].includes(p.phase)))
     ) {
-      if (destination !== cross(p.rwy))
+      const target = crossingTarget(p);
+      if ((destination ?? p.holdShortRunway) !== target)
         return {
-          error: 'Unable, our next hold is runway ' + cross(p.rwy) + '.',
+          error: 'Unable, our next hold is runway ' + target + '.',
         };
-      const m = radioCue(s, p, 'hold', 'clearance', undefined, destination);
+      const m = radioCue(s, p, 'hold', 'clearance', undefined, target);
       return {
-        text: m?.text || 'Holding short of runway ' + cross(p.rwy) + '.',
+        text: m?.text || 'Holding short of runway ' + target + '.',
       };
     }
     if (!available(p).includes(a))
       return { error: 'Unable in our current position.' };
     const r = lane(p.rwy),
       q = p.motion;
-    const others = Object.values(s.planes).filter((o) => o !== p);
-    const occupying = others.filter((o) => reservation(o, p.rwy));
-    const predecessor =
-      occupying.length === 1 && canFollowForLineup(occupying[0], r)
-        ? occupying[0]
-        : null;
-    if (['lineup', 'takeoff'].includes(a)) {
-      // Reserve time to pass the intersecting pair, without locking the
-      // parallel departure runway. This is a game buffer in metres.
-      if (
-        a === 'takeoff' &&
-        others.some(
-          (o) => transverse(o.rwy, p.rwy) && blocksIntersectingTakeoff(o, r),
-        )
-      )
-        return { error: 'Unable takeoff, intersecting runway traffic.' };
-      const bypassingHold = others.find(
-        (o) =>
-          o.rwy === p.rwy &&
-          ['holding', 'lineupwait'].includes(o.phase) &&
-          (r.routes
-            ? o.departureSlot < p.departureSlot
-            : Math.abs(o.motion.z) < Math.abs(q.z) - 12),
-      );
-      if (bypassingHold)
-        return {
-          error:
-            'Unable, entry to runway ' +
-            p.rwy +
-            ' is blocked by ' +
-            (bypassingHold.callsign ?? bypassingHold.id) +
-            '.',
-        };
-      if (
-        a === 'takeoff' &&
-        others.some((o) => onShortFinal(o, p.rwy, mission.shortFinal))
-      )
-        return {
-          error:
-            'Unable takeoff, a cleared arrival is on short final for ' +
-            p.rwy +
-            '.',
-        };
-      if (occupying.length && (a !== 'lineup' || !predecessor))
-        return {
-          error:
-            'Unable, ' +
-            occupying.map((o) => o.callsign ?? o.id).join(' and ') +
-            ' still blocking runway ' +
-            p.rwy +
-            '.',
-        };
-      // A player can issue a bad line-up on an open entry. The approaching crew
-      // still goes around if the runway remains occupied; that is a scored conflict.
-    }
     if (a === 'cross') {
-      const target = destination ?? cross(p.rwy);
-      if (!target || target !== cross(p.rwy))
+      const target = crossingTarget(p);
+      if (!target || (destination && destination !== target))
         return {
           error:
             'Unable, no modeled crossing from our position to runway ' +
-            target +
+            destination +
             '.',
         };
       const traced = usedExit(p);
+      const departureLeg = p.holdShortRunway
+        ? groundDepartures.get(p.id)?.legs[p.groundLeg]
+        : undefined;
       const route =
-        traced?.cross ?? crossingRoute(p.rwy, p.skipped ? r.lateExit : r.exit);
-      const hold = traced?.exit.at(-1) ?? route[1];
-      if (crossingBlocked(s, p, target, hold, route.at(-1)))
-        return {
-          error:
-            'Unable, runway ' +
-            target +
-            ' crossing blocked or arrival on final.',
-        };
-      if (traced) q.route.push(...route);
+        departureLeg?.points ??
+        traced?.cross ??
+        crossingRoute(p.rwy, p.skipped ? r.lateExit : r.exit);
+      if (departureLeg) q.route = [...route];
+      else if (traced) q.route.push(...route);
       else {
         // Join the existing path ahead without returning to the merge or hold line.
         while (route.length > 1 && route[0][1] <= q.z + 0.04) route.shift();
@@ -770,6 +654,7 @@ export function createTower(mission: Mission) {
       }
       p.phase = 'crossing';
       p.crossingRunway = target;
+      delete p.holdShortRunway;
       const m = quiet
         ? null
         : radioCue(s, p, 'cross', 'clearance', undefined, target);
@@ -794,14 +679,8 @@ export function createTower(mission: Mission) {
         p.phase = 'rolling';
         q.spd = q.groundSpeed = 0;
       } else {
-        if (a === 'lineup' && predecessor) p.lineupBehind = predecessor.id;
-        else delete p.lineupBehind;
-        if (a === 'lineup' && !lineupCanEnter(p, others, r))
-          p.phase = 'lineupwait';
-        else {
-          p.phase = 'turning';
-          q.route = lineEntry(r, p.departureSlot);
-        }
+        p.phase = 'turning';
+        q.route = lineEntry(r, p.departureSlot);
       }
     }
     if (a === 'handoff') {
@@ -904,7 +783,7 @@ export function createTower(mission: Mission) {
   }
   const onGround = (p: Aircraft) =>
     p.motion.y <= 4 && !['final', 'parked', 'departed'].includes(p.phase);
-  function stepPlane(s, p, dt, busy, distance, planes: Aircraft[]) {
+  function stepPlane(s, p, dt, distance, planes: Aircraft[]) {
     const r = lane(p.rwy),
       q = p.motion;
     let out;
@@ -922,10 +801,7 @@ export function createTower(mission: Mission) {
         speed: push ? PUSHBACK_SPEED : q.perf.taxi,
         push,
         trafficDistance: distance,
-        stopDistance:
-          p.controller === 'ground'
-            ? surfaceStopDistance(planes, p, r, onGround)
-            : Infinity,
+        stopDistance: surfaceStopDistance(planes, p, r, onGround),
       });
     switch (p.phase) {
       case 'final':
@@ -940,23 +816,8 @@ export function createTower(mission: Mission) {
           p.checked = true;
           radioCue(s, p, 'confirmLand');
         }
-        if (q.x <= r.threshold + 330 && (busy || p.clear !== 'land')) {
-          startGoAround(
-            s,
-            p,
-            busy ? 'occupied-runway' : 'no-landing-clearance',
-          );
-          if (busy) {
-            s.conflicts++;
-            s.score -= 100;
-            s.activeConflict = true;
-            info(
-              s,
-              'Runway ' + p.rwy + ' still occupied on short final.',
-              p.id,
-              'alert',
-            );
-          }
+        if (q.x <= r.threshold + SHORT_FINAL_CHECK && p.clear !== 'land') {
+          startGoAround(s, p, 'no-landing-clearance');
         } else if (q.x <= r.threshold) {
           p.phase = 'rolling';
           info(s, 'Touchdown runway ' + p.rwy + '.', p.id);
@@ -981,40 +842,27 @@ export function createTower(mission: Mission) {
         if (taxiDeparture(true).routeDone) continueGroundTaxi(p, 0);
         break;
       case 'taxiIn':
-        if (
-          taxiDeparture(false).routeDone &&
-          !continueGroundTaxi(p, (p.groundLeg ?? -1) + 1)
-        ) {
+        if (!taxiDeparture(false).routeDone) break;
+        if (!continueGroundTaxi(p, (p.groundLeg ?? -1) + 1)) {
           p.phase = 'holding';
           p.controller = 'tower';
           delete p.groundLeg;
           radioCue(s, p, 'departureCheckIn');
+        } else {
+          const target = groundDepartures.get(p.id)?.legs[p.groundLeg].runway;
+          if (target) {
+            p.controller = 'tower';
+            p.holdShortRunway = target;
+            radioCue(s, p, 'departureCheckIn', 'request', undefined, target);
+          }
         }
         break;
-      case 'holdingCross': {
-        const leg = groundDepartures.get(p.id)?.legs[p.groundLeg];
-        if (
-          !leg?.runway ||
-          crossingBlocked(s, p, leg.runway, [q.x, q.z], leg.points.at(-1))
-        )
-          break;
-        const [x, z] = localToWorld(r, leg.points.at(-1));
-        if (
-          planes.some(
-            (o) =>
-              o !== p &&
-              onGround(o) &&
-              Math.hypot(o.x - x, o.z - z) < SURFACE_SPACING,
-          )
-        )
-          break;
-        p.phase = 'crossing';
-        p.crossingRunway = leg.runway;
-        q.route = [...leg.points];
-        break;
-      }
       case 'turning':
-        out = advance({ mode: 'ground', speed: 9, trafficDistance: distance });
+        out = advance({
+          mode: 'ground',
+          speed: LINEUP_SPEED,
+          trafficDistance: distance,
+        });
         if (out.routeDone) {
           p.phase = p.clear === 'takeoff' ? 'rolling' : 'lined';
           q.heading = Math.PI;
@@ -1023,14 +871,8 @@ export function createTower(mission: Mission) {
         break;
       case 'rolling':
         if (!p.arrival) {
-          advance({
-            mode: 'accelerate',
-            speed: 92,
-            acceleration: q.perf.takeoffAccel,
-            climbAbove: q.perf.rotation,
-            climb: q.perf.climb,
-          });
-          if (q.y > 17) p.phase = 'airborne';
+          advance(takeoffControl(q));
+          if (q.y > RUNWAY_CLEAR_HEIGHT) p.phase = 'airborne';
         } else {
           const route = chooseExit(p, planes, r);
           if (!route) {
@@ -1083,13 +925,18 @@ export function createTower(mission: Mission) {
         }
         break;
       case 'crossing':
-        out =
-          p.controller === 'ground' && !p.arrival
-            ? taxiDeparture(false)
-            : taxiArrival();
+        out = p.groundLeg === undefined ? taxiArrival() : taxiDeparture(false);
         if (out.routeDone) {
-          if (p.controller === 'ground' && !p.arrival) {
+          if (p.groundLeg !== undefined) {
+            if (p.controller === 'tower')
+              info(
+                s,
+                'Runway ' + p.crossingRunway + ' crossed and clear.',
+                p.id,
+              );
             delete p.crossingRunway;
+            delete p.surfacePlan;
+            p.controller = 'ground';
             continueGroundTaxi(p, p.groundLeg + 1);
             break;
           }
@@ -1154,30 +1001,75 @@ export function createTower(mission: Mission) {
     resolveMotionTransitions(q);
     sync(p);
   }
-  // Terminal outcome only for modeled low-altitude contact, not for a shared
-  // runway reservation. Approximate each airframe's near-fuselage footprint.
-  function runwayContact(planes, rwy) {
-    const r = lane(rwy),
-      near = planes.filter((p) => reservation(p, rwy) && p.motion.y < 14);
-    for (let i = 0; i < near.length; i++)
-      for (let j = i + 1; j < near.length; j++) {
-        const a = near[i],
-          b = near[j];
-        if (Math.abs(a.y - b.y) >= 8) continue;
-        const [ax, az] = worldToLocal(r, [a.x, a.z]),
-          [bx, bz] = worldToLocal(r, [b.x, b.z]);
-        const along = Math.abs(ax - bx),
-          across = Math.abs(az - bz);
-        const length =
-          (a.airframe === 'widebody' ? 26 : 17) +
-          (b.airframe === 'widebody' ? 26 : 17);
-        if (
-          ((along / length) * along) / length + ((across / 10) * across) / 10 <
-          1
-        )
-          return [a.id, b.id];
+  const pairKey = (a: Aircraft, b: Aircraft) =>
+    JSON.stringify([a.id, b.id].sort());
+  const pairNames = (a: Aircraft, b: Aircraft) =>
+    (a.callsign ?? a.id) + ' and ' + (b.callsign ?? b.id);
+  function checkRunwayConflicts(s: Shift, planes: Aircraft[]) {
+    const previous = new Set(s.runwayConflicts);
+    const current = new Set<string>();
+    const lowTraffic = planes.filter(
+      (p) =>
+        p.y <= RUNWAY_CLEAR_HEIGHT && !['final', 'goaround'].includes(p.phase),
+    );
+    for (const [pavement, r] of monitoredRunways) {
+      const usesRunway = (p: Aircraft) =>
+        directions[p.crossingRunway ?? p.rwy].pavement === pavement;
+      const occupants = lowTraffic.filter((p) => {
+        const [x, z] = worldToLocal(r, [p.x, p.z]);
+        return x >= 0 && x <= r.len && Math.abs(z) < CLEAR;
+      });
+      for (let i = 0; i < occupants.length; i++) {
+        const a = occupants[i];
+        for (const b of occupants.slice(i + 1)) {
+          if (!usesRunway(a) && !usesRunway(b)) continue;
+          const pair = pairKey(a, b);
+          if (!previous.has(pair) && !current.has(pair)) {
+            s.conflicts++;
+            s.score -= 100;
+            info(
+              s,
+              'Runway ' +
+                r.rwy +
+                ' conflict: ' +
+                pairNames(a, b) +
+                ' occupying the runway together.',
+              a.id,
+              'alert',
+            );
+          }
+          current.add(pair);
+        }
       }
-    return null;
+    }
+    s.activeConflict = current.size > 0;
+    s.runwayConflicts = [...current];
+  }
+  function checkSeparation(s: Shift, planes: Aircraft[]) {
+    for (let i = 0; i < planes.length; i++) {
+      const a = planes[i];
+      for (let j = i + 1; j < planes.length; j++) {
+        const b = planes[j];
+        const squared = (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+        if (squared >= MIN_SEPARATION ** 2) continue;
+        const distance = Math.sqrt(squared);
+        s.separationFailure = { airplanes: [a.id, b.id], distance };
+        if (!s.runwayConflicts.includes(pairKey(a, b))) s.conflicts++;
+        s.score = 0;
+        s.activeConflict = true;
+        s.finished = true;
+        info(
+          s,
+          pairNames(a, b) +
+            ' came within ' +
+            Math.round(distance) +
+            ' m. Shift failed.',
+          a.id,
+          'alert',
+        );
+        return;
+      }
+    }
   }
   function step(s: Shift, dt: number) {
     if (s.finished) return;
@@ -1228,49 +1120,28 @@ export function createTower(mission: Mission) {
           sync(p);
         }
       }
+      if (
+        !p.arrival &&
+        Object.values(s.planes).some(
+          (o) =>
+            onGround(o) && Math.hypot(o.x - p.x, o.z - p.z) < MIN_SEPARATION,
+        )
+      )
+        return true;
       s.planes[p.id] = p;
       if (p.phase !== 'taxiIn')
         radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
       return false;
     });
     const ps = Object.values(s.planes).filter(
-      (p) =>
-        !p.operation ||
-        (p.phase !== 'parked' && (p.phase !== 'departed' || p.y < 1500)),
+      (p) => p.phase !== 'parked' && (p.phase !== 'departed' || p.y < 1500),
     );
-    for (const p of ps)
-      if (p.phase === 'lineupwait' && lineupCanEnter(p, ps, lane(p.rwy))) {
-        p.phase = 'turning';
-        p.motion.route = lineEntry(lane(p.rwy), p.departureSlot);
-      }
-    const context = ps.map((p): [Aircraft, boolean, number] => [
-      p,
-      ps.some((o) => o !== p && reservation(o, p.rwy)),
-      trafficAhead(ps, p),
-    ]);
-    for (const [p, busy, distance] of context)
-      stepPlane(s, p, Math.min(dt, s.t - p.due), busy, distance, ps);
-    for (const rwy of active) {
-      const airplanes = runwayContact(ps, rwy);
-      if (airplanes) {
-        s.collision = { rwy, airplanes };
-        s.conflicts++;
-        s.score = 0;
-        s.activeConflict = true;
-        s.finished = true;
-        info(
-          s,
-          'Runway collision on ' +
-            rwy +
-            ': ' +
-            airplanes.join(' and ') +
-            '. Shift failed.',
-          airplanes[0],
-          'alert',
-        );
-        return;
-      }
-    }
+    const context = ps.map((p): [Aircraft, number] => [p, trafficAhead(ps, p)]);
+    for (const [p, distance] of context)
+      stepPlane(s, p, Math.min(dt, s.t - p.due), distance, ps);
+    checkRunwayConflicts(s, ps);
+    checkSeparation(s, ps);
+    if (s.finished) return;
     if (
       s.t >= s.shiftDuration - 1e-8 ||
       (!mission.fullDuration &&

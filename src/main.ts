@@ -476,7 +476,9 @@ function update() {
     const root = $('summary');
     root.replaceChildren();
     $<HTMLDialogElement>('debrief').querySelector('h2').textContent =
-      s.collision ? 'Shift failed: runway collision' : 'Frequency closed';
+      s.separationFailure
+        ? 'Shift failed: loss of separation'
+        : 'Frequency closed';
     if (tower.mission.summary) append(root, 'p', '', tower.mission.summary);
     append(
       root,

@@ -1,6 +1,10 @@
 import { radioPerformance, sayCall } from './radio-performance.ts';
 import { missions } from '../game/missions.ts';
-import { resolveScenario, type Mission } from '../game/scenario.ts';
+import {
+  isDepartureCrossing,
+  resolveScenario,
+  type Mission,
+} from '../game/scenario.ts';
 import { spokenRunway } from '../game/runways.ts';
 
 const files = {
@@ -176,7 +180,7 @@ export const pilotPhrases = Object.freeze({
       anc,
       'Anchorage PDF page 5, A10 crossing readback; reuse intact crossing clause',
     ),
-    ['AIRPORT 4', ...localArrivals],
+    ['AIRPORT 4', ...localArrivals, ...localDepartures],
   ),
   crossGround: line(
     (c, runway) => 'Cross ' + runway + ' and over to ground, ' + c + '.',
@@ -258,14 +262,20 @@ export function pilotMessage(
     const assigned = mission.assignments.get(id);
     if (!assigned || !rwy) return null;
     const arrival = !!mission.fleet[id].arrival;
-    const crossing =
-      ['cross', 'crossGround'].includes(key) || (arrival && key === 'hold');
-    if (
-      crossing
-        ? !arrival || mission.airport.directions[assigned].cross !== rwy
-        : assigned !== rwy
-    )
-      return null;
+    if (arrival) {
+      const crossing = ['cross', 'crossGround', 'hold'].includes(key);
+      if (
+        (crossing ? mission.airport.directions[assigned].cross : assigned) !==
+        rwy
+      )
+        return null;
+    } else if (key === 'cross' || assigned !== rwy) {
+      if (
+        !['cross', 'hold', 'departureCheckIn'].includes(key) ||
+        !isDepartureCrossing(mission, id, rwy)
+      )
+        return null;
+    }
     const allowed = arrival
       ? [
           'visual',
@@ -280,7 +290,15 @@ export function pilotMessage(
           'hold',
           'again',
         ]
-      : ['departureCheckIn', 'hold', 'lineup', 'takeoff', 'departure', 'again'];
+      : [
+          'departureCheckIn',
+          'hold',
+          'cross',
+          'lineup',
+          'takeoff',
+          'departure',
+          'again',
+        ];
     if (!allowed.includes(key)) return null;
   } else if (
     rwy !== undefined ||

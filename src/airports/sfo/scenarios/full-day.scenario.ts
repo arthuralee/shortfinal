@@ -9,6 +9,9 @@ import day from './sfo-day.json' with { type: 'json' };
 
 const CHECK_IN = 6.5 * 1852;
 const APPROACH_SPEED = 64;
+// Allow time for the modeled rollout, exit, and the following short-final check.
+const ARRIVAL_SPACING = 60;
+const lastArrival = new Map<string, number>();
 const equipmentByType = new Map(
   Object.entries(equipment).map(([id, model]) => [model.type, id]),
 );
@@ -47,6 +50,14 @@ const schedule: RecordedSchedule = {
     const modelType = standIn[type] ?? type;
     const model = equipmentByType.get(modelType);
     if (!model) throw new Error('Missing aircraft model for ' + type);
+    let simulatedTime = second;
+    if (arrival) {
+      simulatedTime = Math.max(
+        second,
+        (lastArrival.get(runway) ?? -Infinity) + ARRIVAL_SPACING,
+      );
+      lastArrival.set(runway, simulatedTime);
+    }
     return {
       id: 'SFO-' + operation,
       callsign: carrier + ' ' + flight.slice(carrier.length),
@@ -55,7 +66,7 @@ const schedule: RecordedSchedule = {
       second,
       arrival,
       rwy: runway,
-      due: second - (arrival ? CHECK_IN / APPROACH_SPEED : 90),
+      due: simulatedTime - (arrival ? CHECK_IN / APPROACH_SPEED : 90),
       type,
       airframe: airframeFor(modelType),
       appearance: recordedAppearance(flight, carrier, type) ?? {
@@ -79,18 +90,17 @@ export default buildScheduleWindow(
     title: 'SFO · Full Day',
     brief: '',
     guide:
-      'The shift opens four minutes before the selected window and stays open four minutes after it. Arrivals check in at 6.5 NM. Departures begin staging 90 seconds before their recorded runway time. Use the assigned runway shown on the strip.',
+      'The shift opens four minutes before the selected window and stays open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures begin staging 90 seconds before their recorded runway time. Departures for 28R call from Charlie for clearance to cross 28L.',
     intro: 'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s.',
     active: ['01L', '01R', '28L', '28R'],
     date: day.date,
     scheduleNote:
-      'Recorded runway movements from September 30, 2026. Strip times are local.',
+      'Strip times show the recorded local times from September 30, 2026. Simulated arrivals on the same runway are spaced at least 60 seconds apart.',
     boardDate: 'SEP 30 · PDT',
     fullDuration: true,
     rollingBoard: true,
     approach: APPROACH_SPEED,
     checkIn: CHECK_IN,
-    shortFinal: APPROACH_SPEED * 45,
     bounds: { ...sfoBounds, xMax: 12700, zMax: 6900 },
     recordedSchedule: schedule,
   },

@@ -1,4 +1,5 @@
 import { missions } from '../game/missions.ts';
+import { isDepartureCrossing } from '../game/scenario.ts';
 import type { Airport } from '../airports/types.ts';
 import { spokenRunway as controllerRunway } from '../game/runways.ts';
 import { sayCall } from './radio-performance.ts';
@@ -25,14 +26,15 @@ export const instruction = {
     'taxi to North Parking via Alpha, cross runway two seven at Charlie',
 };
 export function towerInstruction(p, a, airport: Airport) {
-  const target = airport.directions[p.rwy].cross;
+  const target = p.holdShortRunway ?? airport.directions[p.rwy].cross;
   return {
     land: 'runway ' + controllerRunway(p.rwy) + ', cleared to land',
     continue: 'continue approach, runway ' + controllerRunway(p.rwy),
     around: 'go around',
     lineup: 'runway ' + controllerRunway(p.rwy) + ', line up and wait',
     takeoff: 'runway ' + controllerRunway(p.rwy) + ', cleared for takeoff',
-    hold: 'hold short of runway ' + controllerRunway(p.rwy),
+    hold:
+      'hold short of runway ' + controllerRunway(p.holdShortRunway ?? p.rwy),
     cross: target ? 'cross runway ' + controllerRunway(target) : undefined,
     handoff: 'contact ' + airport.departure,
     handoffGround: 'contact ground',
@@ -77,8 +79,12 @@ export function controllerCue(payload, registry = missions) {
   if (mission) {
     const arrival = !!mission.fleet[id].arrival;
     const assigned = mission.assignments.get(id);
+    const departureCrossing =
+      !arrival &&
+      ['cross', 'hold'].includes(action) &&
+      isDepartureCrossing(mission, id, rwy);
     if (
-      assigned !== rwy ||
+      (!departureCrossing && assigned !== rwy) ||
       !towerActions.includes(action) ||
       lead !== undefined ||
       taxiTo !== undefined
@@ -87,7 +93,8 @@ export function controllerCue(payload, registry = missions) {
     if (
       arrival
         ? ['lineup', 'takeoff'].includes(action)
-        : !['lineup', 'takeoff', 'hold', 'handoff'].includes(action)
+        : !departureCrossing &&
+          !['lineup', 'takeoff', 'hold', 'handoff'].includes(action)
     )
       return null;
     if (
@@ -96,7 +103,11 @@ export function controllerCue(payload, registry = missions) {
       !mission.airport.directions[rwy].cross
     )
       return null;
-    line = towerInstruction({ rwy }, action, mission.airport);
+    line = towerInstruction(
+      { rwy: assigned, holdShortRunway: departureCrossing ? rwy : undefined },
+      action,
+      mission.airport,
+    );
   } else {
     if (rwy !== undefined || (action !== 'taxi' && taxiTo !== undefined))
       return null;
@@ -139,7 +150,13 @@ export function controllerTransmission(p, action, lead, scenario?: string) {
     ...(scenario ? { scenario } : {}),
     id: p.id,
     action,
-    ...(scoped ? { rwy: p.rwy } : {}),
+    ...(scoped
+      ? {
+          rwy: ['cross', 'hold'].includes(action)
+            ? (p.holdShortRunway ?? p.rwy)
+            : p.rwy,
+        }
+      : {}),
     ...(lead !== undefined ? { lead } : {}),
     ...(action === 'taxi'
       ? {

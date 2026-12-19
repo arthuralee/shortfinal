@@ -52,7 +52,6 @@ const sampleDefinition = {
   duration: 300,
   approach: 60,
   checkIn: 5000,
-  shortFinal: 1800,
   bounds: { xMin: -5500, xMax: 3400, zMin: -900, zMax: 900 },
   traffic: [
     {

@@ -91,6 +91,7 @@ assert.ok(
       if (p.phase === 'final' && !p.clear)
         assert(sfoCommand(game, p.id, 'land').text);
       if (p.phase === 'holding') sfoCommand(game, p.id, 'takeoff');
+      if (p.holdShortRunway) assert(sfoCommand(game, p.id, 'cross').text);
       if (p.phase === 'vacated') {
         assert(p.motion.z >= 58);
         assert.equal(p.exitName, 'T');
@@ -159,23 +160,7 @@ function simulateSfoCrossing(utterance, then) {
   assert(tx('Singapore 32 cross runway 28L then frequency change').error);
   assert.equal(p.phase, 'holdingCross');
   assert(!p.groundHandoff);
-  const departure = game.planes['UNITED 234'];
-  stepToPhase(game, departure.id, 'holding');
-  assert(sfoCommand(game, departure.id, 'lineup').text);
-  // An aircraft accepting takeoff blocks the crossing even before rolling.
-  departure.clear = 'takeoff';
-  assert(
-    tx(utterance).error,
-    'takeoff clearance reserves the crossing corridor',
-  );
-  departure.clear = 'lineup';
-  if (then)
-    for (let i = 0; i < 700 && departure.phase !== 'lined'; i++)
-      sfoStep(game, 0.05);
-  assert(
-    tx(utterance).text,
-    'threshold lineup is geometrically separate from the crossing',
-  );
+  assert(tx(utterance).text);
   const readback = game.events.at(-1);
   assert.match(
     readback.text,
@@ -200,7 +185,6 @@ function simulateSfoCrossing(utterance, then) {
     flightBoard(game).arrival.includes(p),
     'retain strip while crossing, prior to actual ground handoff',
   );
-  assert(sfoCommand(game, departure.id, 'takeoff').error);
   assert(sfoCommand(game, id, 'handoffGround').error);
   const {
     start: [x, z],
@@ -229,9 +213,6 @@ function simulateSfoCrossing(utterance, then) {
   assert(sawRunway);
   assert(distance() > 58);
   assert(!p.crossingRunway);
-  for (let i = 0; i < 700 && departure.phase !== 'lined'; i++)
-    sfoStep(game, 0.05);
-  assert(sfoCommand(game, departure.id, 'takeoff').text);
   const clearIndex = game.events.findIndex(
     (e) => e.id === id && e.text === 'Runway 28L crossed and clear.',
   );
@@ -261,7 +242,7 @@ function simulateSfoCrossing(utterance, then) {
 simulateSfoCrossing('Singapore 32 cross runway 28L contact ground', true);
 simulateSfoCrossing('Singapore three two cross runway two eight left', false);
 console.log(
-  'PASS: crossing alone and in an ordered clearance, busy runway rejection, continuous crossing, and a handoff only beyond the runway.',
+  'PASS: Crossing alone and in an ordered clearance, continuous taxi, and a handoff only beyond the runway.',
 );
 
 simulateSfoCrossing(
@@ -402,16 +383,38 @@ assert(
 stepToPhase(depSeq, 'JETBLUE 2634', 'gate');
 const back = depSeq.planes['JETBLUE 2634'];
 assert.equal(back.controller, 'ground');
+for (const runway of ['01L', '01R']) {
+  stepToPhase(depSeq, back.id, 'holdingCross');
+  assert.equal(back.holdShortRunway, runway);
+  assert.equal(back.controller, 'tower');
+  const position = [back.x, back.z];
+  const end = depSeq.t + 5;
+  while (depSeq.t < end) sfoStep(depSeq, 0.05);
+  assert.deepEqual([back.x, back.z], position);
+  assert.equal(back.phase, 'holdingCross');
+  assert(!sfoOccupied(depSeq, runway));
+  assert(sfoCommand(depSeq, back.id, 'cross', '28L').error);
+  assert(voice('JetBlue 2634 cross runway ' + runway, depSeq).text);
+  assert(sfoOccupied(depSeq, runway));
+  assert.equal(back.controller, 'tower');
+  assert(authorizeCue({ id: back.id, radio: 'cross', rwy: runway }));
+  stepToPhase(depSeq, back.id, 'taxiIn');
+}
 stepToPhase(depSeq, front.id, 'holding');
 assert.equal(front.controller, 'tower');
 assert.equal(front.groundSpeed, 0);
 const distance = () => Math.hypot(front.x - back.x, front.z - back.z);
-while (distance() > 80.01 && !depSeq.finished) sfoStep(depSeq, 0.05);
-assert(!depSeq.finished);
+while (distance() > 80.1 && !depSeq.finished) sfoStep(depSeq, 0.05);
+assert(
+  !depSeq.finished,
+  `departure queue should approach the 80 m hold, got ${distance()} m`,
+);
 assert(distance() >= 79.99, 'the trailing jet leaves space at the hold');
 assert.equal(back.phase, 'taxiIn');
 assert.deepEqual(
-  depSeq.events.filter((e) => e.radio === 'departureCheckIn').map((e) => e.id),
+  depSeq.events
+    .filter((e) => e.radio === 'departureCheckIn' && e.rwy === '28L')
+    .map((e) => e.id),
   [front.id],
 );
 assert(
@@ -423,43 +426,18 @@ stepToPhase(depSeq, front.id, 'lined');
 stepToPhase(depSeq, back.id, 'holding');
 assert.equal(back.controller, 'tower');
 assert.deepEqual(
-  depSeq.events.filter((e) => e.radio === 'departureCheckIn').map((e) => e.id),
+  depSeq.events
+    .filter((e) => e.radio === 'departureCheckIn' && e.rwy === '28L')
+    .map((e) => e.id),
   [front.id, back.id],
 );
-assert(sfoCommand(depSeq, back.id, 'lineup').error);
 assert(sfoCommand(depSeq, front.id, 'takeoff').text);
-sfoStep(depSeq, 0.05);
-assert(front.spd > 0);
+stepToPhase(depSeq, front.id, 'airborne');
 assert(sfoCommand(depSeq, back.id, 'lineup').text);
-assert.equal(back.phase, 'lineupwait');
-while (back.phase === 'lineupwait') sfoStep(depSeq, 0.05);
-assert(
-  front.phase === 'rolling',
-  'following entry opens before the leader is airborne',
-);
-while (back.phase === 'turning') sfoStep(depSeq, 0.05);
-assert.equal(back.phase, 'lined');
+stepToPhase(depSeq, back.id, 'lined');
 assert.equal(back.spd, 0);
 assert.equal(depSeq.conflicts, 0);
-
-const conflictCross = sfoFresh('sfoPacific'),
-  sqp = conflictCross.planes['SINGAPORE 32'];
-assert(sfoCommand(conflictCross, sqp.id, 'land').text);
-while (sqp.phase !== 'holdingCross') sfoStep(conflictCross, 0.05);
-const obstacle = conflictCross.planes['UNITED 234'];
-Object.assign(obstacle, { phase: 'lined', clear: 'lineup' });
-// Different from the threshold: put the lined-up aircraft across the taxi crossing.
-const {
-  start: [crossX, crossZ],
-  end: [endX, endZ],
-} = sfo.pavements['28L'];
-obstacle.motion.x =
-  ((sqp.x - crossX) * (endX - crossX) + (sqp.z - crossZ) * (endZ - crossZ)) /
-  Math.hypot(endX - crossX, endZ - crossZ);
-assert(sfoCommand(conflictCross, sqp.id, 'cross', '28L').error);
-console.log(
-  'PASS: SFO runway segments permit trailing line-up and a separated crossing, not conflicting takeoff or crossing.',
-);
+console.log('PASS: Both Practice taxi crossings require Tower authorization.');
 
 const correction = sfoFresh('sfoPacific');
 const singapore = 'SINGAPORE 32',
@@ -675,8 +653,9 @@ function sameRunway() {
   const game = sfoFresh(recordedScope);
   game.queue = game.queue
     .filter(([id]) => [firstArrival, secondArrival, departureId].includes(id))
-    .map(([id, rwy]) => [id, rwy, 0]);
-  sfoStep(game, 0.05);
+    .map(([id, rwy]) => [id, rwy, id === secondArrival ? 1 : 0])
+    .sort(([, , a], [, , b]) => Number(a) - Number(b));
+  while (game.t < 1) sfoStep(game, 0.05);
   game.planes[firstArrival].motion.x -= 12038 - 3900;
   game.planes[secondArrival].motion.x -= 12038 - 3900 - 64 * 64;
   return game;
@@ -696,10 +675,28 @@ assert.match(
 assert.equal(
   rollout.planes[departureId].phase,
   'turning',
-  'entry is open despite the arrival farther down',
+  'Tower can issue an unsafe line-up',
 );
-assert(sfoCommand(rollout, departureId, 'takeoff').error);
-assert.equal(rollout.conflicts, 0);
+stepToPhase(rollout, departureId, 'lined');
+assert.match(
+  rollout.events.find((e) => e.kind === 'alert').text,
+  /Runway 28L conflict/,
+);
+
+const overlap = sameRunway();
+const overlapLead = overlap.planes[firstArrival];
+const overlapDeparture = overlap.planes[departureId];
+overlapLead.phase = 'rolling';
+overlapDeparture.phase = 'lined';
+Object.assign(overlapLead.motion, { x: 1200, y: 0, z: 0, spd: 30 });
+Object.assign(overlapDeparture.motion, { x: 2900, y: 0, z: 0 });
+sfoStep(overlap, 0.05);
+assert.equal(overlap.conflicts, 1);
+assert(overlap.activeConflict);
+assert(!overlap.separationFailure);
+assert.match(overlap.events.at(-1).text, /Runway 28L conflict/);
+sfoStep(overlap, 0.05);
+assert.equal(overlap.conflicts, 1, 'a continuing overlap counts once');
 
 const risk = sameRunway();
 risk.planes[firstArrival].phase = 'departed';
@@ -710,10 +707,10 @@ assert(
   sfoCommand(risk, departureId, 'lineup').text,
   'bad short-final lineup is accepted as a player decision',
 );
-while (dl.phase === 'final') sfoStep(risk, 0.05);
+assert(sfoCommand(risk, secondArrival, 'around').text);
 assert.equal(dl.phase, 'goaround');
-assert.equal(risk.conflicts, 1);
-assert(!risk.finished, 'a successful go-around is not a crash');
+assert.equal(risk.conflicts, 0);
+assert(!risk.finished);
 while (dl.motion.y < 17) sfoStep(risk, 0.05);
 assert.match(
   voice('SkyWest four six three two contact departure.', risk).text,
@@ -746,18 +743,20 @@ assert(dl.y > alt, 'visual aircraft continues on climb after manual handoff');
 const impact = sameRunway();
 const first = impact.planes[firstArrival],
   other = impact.planes[departureId];
-first.phase = 'rolling';
-other.phase = 'lined';
-first.motion.x = other.motion.x;
-first.motion.y = other.motion.y = 0;
-first.motion.z = other.motion.z = 0;
+first.phase = 'runwaystop';
+other.phase = 'holding';
+Object.assign(first.motion, { x: 1000, y: 0, z: 200 });
+Object.assign(other.motion, { x: 1046, y: 0, z: 200 });
+sfoStep(impact, 0.05);
+assert(!impact.finished, '45 m threshold also applies off the runway');
+other.motion.x = 1044;
 sfoStep(impact, 0.05);
 assert(impact.finished);
-assert(impact.collision);
+assert(Math.abs(impact.separationFailure.distance - 44) < 1e-7);
 assert.equal(impact.score, 0);
-assert.match(impact.events.at(-1).text, /collision.*Shift failed/i);
+assert.match(impact.events.at(-1).text, /within 44 m.*Shift failed/i);
 console.log(
-  'PASS: Same-runway rollout lineup, player-caused go-around, manual missed approach handoff, and terminal collision.',
+  'PASS: Unsafe line-up, scored runway occupancy, manual go-around and handoff, and a failed shift under 45 m.',
 );
 
 assert.throws(() => sfoFresh('sfoBay'), /Unknown scenario/);

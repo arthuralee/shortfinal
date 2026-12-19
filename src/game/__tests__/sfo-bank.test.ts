@@ -27,7 +27,7 @@ function until(s, t, dt = 0.25) {
   while (s.t < t && !s.finished) sfoStep(s, Math.min(dt, t - s.t));
 }
 
-test('recorded traffic keeps its timing and full taxi queues defer departures without automatic takeoffs', () => {
+test('recorded traffic keeps its strip times and full taxi queues defer departures', () => {
   const s = sfoFresh();
   assert.equal(s.clockStart, 16 * 3600 + 56 * 60);
   assert.equal(s.clockStart + s.shiftDuration, 18 * 3600 + 240);
@@ -46,10 +46,8 @@ test('recorded traffic keeps its timing and full taxi queues defer departures wi
       ],
       [f.runway, f.type, f.flight, f.arrival, f.second, f.remote],
     );
-    assert.equal(
-      s.clockStart + row.due,
-      f.second - (f.arrival ? 12038 / 64 : 90),
-    );
+    if (f.arrival) assert(s.clockStart + row.due >= f.second - 12038 / 64);
+    else assert.equal(s.clockStart + row.due, f.second - 90);
     until(s, row.due);
     const p = s.planes[row.id];
     if (!p) {
@@ -89,11 +87,10 @@ test('recorded traffic keeps its timing and full taxi queues defer departures wi
       (p) => p.rwy === runway && !p.arrival,
     );
     if (sfo.ground.staging[runway]) {
-      assert.equal(stopped.filter((p) => p.phase === 'holding').length, 1);
+      const hold = runway === '28R' ? 'holdingCross' : 'holding';
+      assert.equal(stopped.filter((p) => p.phase === hold).length, 1);
       assert(
-        stopped.every(
-          (p) => p.phase === 'holding' || p.controller === 'ground',
-        ),
+        stopped.every((p) => p.phase === hold || p.controller === 'ground'),
       );
       assert.equal(
         new Set(stopped.map((p) => [p.x.toFixed(1), p.z.toFixed(1)].join(',')))
@@ -147,15 +144,14 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
         }),
         null,
       );
-      assert.equal(
-        authorizeCue({
-          scenario: scope,
-          id,
-          radio: row.arrival ? 'visual' : 'departureCheckIn',
-          rwy: wrong,
-        }),
-        null,
-      );
+      const checkIn = authorizeCue({
+        scenario: scope,
+        id,
+        radio: row.arrival ? 'visual' : 'departureCheckIn',
+        rwy: wrong,
+      });
+      if (!row.arrival && rwy === '28R' && wrong === '28L') assert(checkIn);
+      else assert.equal(checkIn, null);
     }
     assert.deepEqual(
       sfoParse(
@@ -254,28 +250,21 @@ test('all 76 assignments resolve to independently verified geometry and paint', 
     assert.throws(() => requireAppearance('B738', invalid));
 });
 
-test('an 01 departure and a crossing of 28L cannot take conflicting clearances', () => {
+test('Tower can issue both a crossing and a takeoff clearance even with traffic present', () => {
   const s = sfoFresh();
   const arrival = idFor('ACA 743'),
-    departure = idFor('SAS 936');
-  s.queue = s.queue.filter(([id]) => id === arrival || id === departure);
+    takeoff = idFor('SAS 936');
+  s.queue = s.queue.filter(([id]) => id === arrival || id === takeoff);
   until(s, 160);
   assert(sfoCommand(s, arrival, 'land').text);
-  until(s, 294);
-  assert.match(sfoCommand(s, departure, 'takeoff').error, /intersecting/);
   until(s, 445);
   assert.equal(s.planes[arrival].phase, 'holdingCross');
-  const alternate = structuredClone(s);
-  assert(sfoCommand(s, departure, 'takeoff').text);
-  assert(sfoCommand(s, arrival, 'cross', '28L').error);
-  assert(sfoCommand(alternate, arrival, 'cross', '28L').text);
-  assert(sfoCommand(alternate, departure, 'takeoff').error);
-  until(alternate, 470);
-  assert.equal(alternate.planes[arrival].crossedRunway, '28L');
-  assert(sfoCommand(alternate, departure, 'takeoff').text);
+  assert(sfoCommand(s, takeoff, 'takeoff').text);
+  assert(sfoCommand(s, arrival, 'cross', '28L').text);
+  assert(sfoOccupied(s, '28L'));
 });
 
-test('a departure for 28R holds south of 28L, then crosses on C before checking in', () => {
+test('a departure for 28R checks in at Charlie and crosses only on a tower clearance', () => {
   const s = sfoFresh();
   const departure = idFor('UAL 1749');
   const arrival = s.schedule.find((row) => row.arrival && row.rwy === '28L').id;
@@ -291,25 +280,35 @@ test('a departure for 28R holds south of 28L, then crosses on C before checking 
   assert(sfoCommand(s, arrival, 'land').text);
   until(s, 24, 0.05);
   assert.equal(p.phase, 'holdingCross');
-  assert.equal(p.controller, 'ground');
+  assert.equal(p.controller, 'tower');
+  assert.equal(p.holdShortRunway, '28L');
   assert(worldToLocal(runway, [p.x, p.z])[1] >= sfo.layout.clear);
   assert(!sfoOccupied(s, '28L'));
-  assert(!s.events.some((event) => event.id === departure && event.radio));
+  const concurrent = structuredClone(s);
+  assert(sfoCommand(concurrent, departure, 'cross').text);
 
   assert(sfoCommand(s, arrival, 'around').text);
-  sfoStep(s, 0.05);
+  const position = [p.x, p.z];
+  until(s, 35, 0.05);
+  assert.deepEqual([p.x, p.z], position);
+  assert.equal(p.phase, 'holdingCross');
+  assert(sfoCommand(s, departure, 'takeoff').error);
+  assert(sfoCommand(s, departure, 'cross', '28R').error);
+  assert(sfoCommand(s, departure, 'cross').text);
   assert.equal(p.crossingRunway, '28L');
   assert(sfoOccupied(s, '28L'));
-  until(s, 65, 0.05);
+  until(s, 80, 0.05);
   assert.equal(p.phase, 'holding');
   assert.equal(p.controller, 'tower');
   assert(worldToLocal(runway, [p.x, p.z])[1] <= -sfo.layout.clear);
   assert(!sfoOccupied(s, '28L'));
-  assert.equal(
-    s.events.filter(
-      (event) => event.id === departure && event.radio === 'departureCheckIn',
-    ).length,
-    1,
+  assert.deepEqual(
+    s.events
+      .filter(
+        (event) => event.id === departure && event.radio === 'departureCheckIn',
+      )
+      .map((event) => event.rwy),
+    ['28L', '28R'],
   );
 });
 
@@ -331,12 +330,10 @@ for (const [rwy, departure] of [
       until(s, 330);
       assert.equal(s.planes[arrival].phase, 'rolling');
       assert(!sfoOccupied(s, rwy));
-      assert(sfoCommand(s, departure, 'takeoff').error);
 
       for (let i = 0; i < 800 && !sfoOccupied(s, rwy); i++) sfoStep(s, 0.05);
       assert(sfoOccupied(s, rwy));
       for (let i = 0; i < 150 && sfoOccupied(s, rwy); i++) {
-        assert(sfoCommand(s, departure, 'takeoff').error);
         sfoStep(s, 0.05);
       }
       assert(!sfoOccupied(s, rwy));
@@ -345,16 +342,17 @@ for (const [rwy, departure] of [
       assert(sfoCommand(s, departure, 'takeoff').text);
       until(s, 415);
       assert.equal(s.planes[departure].phase, 'airborne');
-      assert(!s.collision);
+      assert(!s.separationFailure);
     },
   );
 }
 
 function spaceArrivals(s, id) {
+  const { second } = s.schedule.find((row) => row.id === id);
   s.queue = s.queue.map(([flight, runway, due]) => [
     flight,
     runway,
-    due + (id === flight ? 40 : 0),
+    id === flight ? second - s.clockStart - 12038 / 64 + 40 : due,
   ]);
 }
 
@@ -371,7 +369,7 @@ test('arrivals pick another exit when the first exit is in use', () => {
   assert.equal(s.planes[second].phase, 'holdingCross');
   assert.equal(s.planes[first].exitName, 'T');
   assert.equal(s.planes[second].exitName, 'D');
-  assert(!s.collision);
+  assert(!s.separationFailure);
 });
 
 test('arrivals on the two 28s prefer different exits while both are taxiing out', () => {
@@ -390,7 +388,7 @@ test('arrivals on the two 28s prefer different exits while both are taxiing out'
   assert.equal(right.phase, 'holdingCross');
   assert.equal(left.exitName, 'T');
   assert.equal(right.exitName, 'D');
-  assert(!s.collision);
+  assert(!s.separationFailure);
 });
 
 test('shared exits keep arrivals separated with a named clearance or when both exits are in use', () => {
@@ -424,7 +422,7 @@ test('shared exits keep arrivals separated with a named clearance or when both e
       trail = s.planes[follower];
     assert.equal(lead.phase, 'holdingCross');
     const separated = () => {
-      assert(!s.collision);
+      assert(!s.separationFailure);
       if (lead.phase !== 'parked')
         assert(Math.hypot(lead.x - trail.x, lead.z - trail.z) >= 79.9);
     };
@@ -446,26 +444,51 @@ test('shared exits keep arrivals separated with a named clearance or when both e
   }
 });
 
-test('full shift with prompt clearances services all departures and keeps late arrivals playable', () => {
+test('a full shift can complete with player-sequenced runway clearances', () => {
   const s = sfoFresh();
+  const { lane } = createAirportGeometry(sfo);
+  const transverse = (a, b) =>
+    sfo.directions[a].axis !== sfo.directions[b].axis;
+  function waitForTraffic(p, planes) {
+    const rwy = p.holdShortRunway ?? p.rwy;
+    if (sfoOccupied(s, rwy)) return true;
+    return planes.some((o) => {
+      if (o === p) return false;
+      const intersects = transverse(o.rwy, rwy);
+      if (o.phase === 'final') {
+        const untilTouchdown =
+          (o.motion.x - lane(o.rwy).threshold) / o.motion.spd;
+        const time =
+          o.rwy === rwy ? (p.holdShortRunway ? 28 : 55) : intersects ? 35 : 0;
+        return untilTouchdown < time;
+      }
+      return (
+        intersects &&
+        ['turning', 'rolling', 'crossing', 'exiting'].includes(o.phase)
+      );
+    });
+  }
   while (!s.finished) {
-    for (const p of Object.values(s.planes)) {
+    const planes = Object.values(s.planes);
+    for (const p of planes) {
       const action = {
         final: 'land',
         holding: 'takeoff',
+        holdingCross: p.arrival ? undefined : 'cross',
         vacated: 'handoffGround',
         airborne: 'handoff',
         goaround: 'handoff',
       }[p.phase];
+      if (['takeoff', 'cross'].includes(action) && waitForTraffic(p, planes))
+        continue;
       if (action && !(p.phase === 'final' && p.clear))
         sfoCommand(s, p.id, action);
     }
     for (let i = 0; i < 10; i++) sfoStep(s, 0.05);
   }
-  assert(!s.collision);
-  // The traced exits take longer to clear than the schematic turnoffs,
-  // so tightly spaced recorded arrivals can need a go-around.
-  assert(s.moved >= 73);
+  assert(!s.separationFailure);
+  assert.equal(s.conflicts, 0);
+  assert.equal(s.moved, s.total);
   assert(
     Object.values(s.planes).every((p) => p.arrival || p.phase === 'departed'),
   );
