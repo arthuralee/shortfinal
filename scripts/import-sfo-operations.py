@@ -15,7 +15,7 @@ ENDPOINT = f'https://data.sf.gov/resource/{SOURCE}.json'
 FIELDS = ('operation_no', 'flight_date_time', 'operation_type', 'runway_name',
           'aircraft_type', 'aircraft_category', 'airline', 'other_port', 'flight_no')
 LIMIT = 5000
-DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / 'src/game/data/sfo-historical-operations.json'
+DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / 'src/airports/sfo/scenarios/sfo-historical-operations.json'
 
 
 def source_url(day):

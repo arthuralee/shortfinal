@@ -1,0 +1,17 @@
+{
+  "type": "B753",
+  "airframe": "narrow",
+  "equipment": {
+    "b753": {
+      "uv": "b753-v1",
+      "shape": "B753"
+    }
+  },
+  "liveries": {
+    "ual-b753": {
+      "scheme": "UAL",
+      "uv": "b753-v1",
+      "recipe": "UAL"
+    }
+  }
+}

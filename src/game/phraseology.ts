@@ -1,5 +1,5 @@
 import type { FlightStrip, ParsedClearance } from './types.ts';
-import { OPS } from './airport.ts';
+import { OPS } from '../airports/brookhaven/layout.ts';
 import { radioCallPattern } from '../radio/radio-performance.ts';
 export { sayCall } from '../radio/radio-performance.ts';
 const N = [

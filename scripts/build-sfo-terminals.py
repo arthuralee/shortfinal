@@ -30,5 +30,5 @@ for item in snapshot['features']:
                               boarding=oid not in (714,965),
                               footprint=project(rings[0]), holes=[project(k) for k in rings[1:]]))
 assert set(heights)=={b['sourceId'] for b in buildings}
-out=base.parent/'src/render/terrain/sfo-faa-footprints.ts'
-out.write_text("import type {TerminalFootprint} from '../types.ts';\n"+'// FAA AM_Building projected from pinned GeoJSON by scripts/build-sfo-terminals.py. Heights are illustrative.\nexport const SFO_FAA_TERMINALS: TerminalFootprint[]='+json.dumps(buildings,separators=(',',':'))+';\n')
+out=base.parent/'src/airports/sfo/scenery/terrain/sfo-faa-footprints.ts'
+out.write_text("import type {TerminalFootprint} from '../../../../render/types.ts';\n"+'// FAA AM_Building projected from pinned GeoJSON by scripts/build-sfo-terminals.py. Heights are illustrative.\nexport const SFO_FAA_TERMINALS: TerminalFootprint[]='+json.dumps(buildings,separators=(',',':'))+';\n')

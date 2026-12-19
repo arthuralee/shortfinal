@@ -1,8 +1,10 @@
-import { byId } from '../ui/dom.ts';
+import { byId } from '../../ui/dom.ts';
 // A fixed test packet. Run only on an explicit click in the signed-in game.
-import { createTowerRadio } from './realtime.ts';
-import { session } from '../game/session.ts';
-const tower = session('sfoPacific');
+import { createTowerRadio } from '../../radio/realtime.ts';
+import { session } from '../../game/session.ts';
+import { practice } from './scenarios/practice.scenario.ts';
+
+const tower = session(practice.id);
 const run = byId<HTMLButtonElement>('run'),
   status = document.getElementById('status'),
   rows = byId<HTMLTableSectionElement>('results');

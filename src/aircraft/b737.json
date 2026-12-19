@@ -1,0 +1,25 @@
+{
+  "type": "B737",
+  "airframe": "narrow",
+  "equipment": {
+    "b737-scimitar": {
+      "uv": "b737-v1",
+      "variant": "scimitar",
+      "shape": "B737"
+    }
+  },
+  "liveries": {
+    "swa-b737": {
+      "scheme": "SWA",
+      "uv": "b737-v1",
+      "recipe": "SWA"
+    }
+  },
+  "legacyModels": {
+    "united-b737": {
+      "name": "Boeing 737",
+      "operator": "UNITED",
+      "carrier": "United Airlines"
+    }
+  }
+}

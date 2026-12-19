@@ -7,7 +7,9 @@ import type {
   SurfaceAction,
 } from './types.ts';
 
-import type { Mission, TaxiExit } from './scenario.ts';
+import type { Mission } from './scenario.ts';
+import { createAirportGeometry } from '../airports/geometry.ts';
+import { airframeFor } from './fleet.ts';
 import { runwayAliases } from './runways.ts';
 import { parseSurface } from './surface-clearance.ts';
 import {
@@ -25,79 +27,26 @@ import {
 export function createTower(mission: Mission) {
   const { airport, active, fleet, seeds: source, approach: APPROACH } = mission;
   const { layout, directions, taxi } = airport;
-  const [exitOffset, mergeDistance] = taxi.turnoff.at(-1);
-  const entryOffset = taxi.entry.at(-1)[0];
-  const exitRoute = (x: number): Point[] =>
-    taxi.turnoff.map(([dx, z]) => [x + dx, z]);
+  const {
+    lane,
+    localToWorld,
+    worldToLocal,
+    tracedExits,
+    tracedFeed,
+    lineEntry,
+    cross,
+    crossingRoute,
+    taxiPaths,
+    exitRoute,
+    exitOffset,
+    entryOffset,
+  } = createAirportGeometry(airport);
   const CLEAR = layout.clear,
     TURN = 14,
     HEIGHT = 0.052;
   const EXIT_SPACING = 80;
-  const cross = (rwy: string) => directions[rwy].cross;
   const transverse = (a: string, b: string) =>
     directions[a].axis !== directions[b].axis;
-  function lane(rwy: string) {
-    const { reverse, pavement: id, side = 1, routes } = directions[rwy];
-    const pavement = airport.pavements[id];
-    const [[x, z], [ex, ez]] = reverse
-        ? [pavement.end, pavement.start]
-        : [pavement.start, pavement.end],
-      dx = ex - x,
-      dz = ez - z,
-      len = Math.hypot(dx, dz);
-    return {
-      side,
-      rwy,
-      routes,
-      x,
-      z,
-      ux: dx / len,
-      uz: dz / len,
-      len,
-      threshold: len - layout.threshold,
-      entry: len - layout.entry,
-      exit: len - layout.exit,
-      lateExit: len - layout.lateExit,
-    };
-  }
-  const localToWorld = (r, [x, z]: Point): Point => [
-    r.x + r.ux * x - r.uz * z,
-    r.z + r.uz * x + r.ux * z,
-  ];
-  const worldToLocal = (r, [x, z]: Point): Point => [
-    (x - r.x) * r.ux + (z - r.z) * r.uz,
-    -(x - r.x) * r.uz + (z - r.z) * r.ux,
-  ];
-  const tracedExits = Object.fromEntries(
-    Object.entries(directions).map(([id, direction]) => [
-      id,
-      Object.entries(direction.routes?.exits ?? {}).map(
-        ([name, route]): TaxiExit & { name: string } => {
-          if (!route.cross) return { name, ...route };
-          // Split the same connector at the simulator's hold limit.
-          const from = lane(id),
-            to = lane(direction.cross);
-          const distance = (p: Point) =>
-            worldToLocal(to, localToWorld(from, p))[1];
-          const points = [...route.exit, ...route.cross];
-          const i = points.findIndex((p) => distance(p) >= -CLEAR);
-          const a = points[i - 1],
-            b = points[i];
-          const fraction = (-CLEAR - distance(a)) / (distance(b) - distance(a));
-          const hold: Point = [
-            a[0] + fraction * (b[0] - a[0]),
-            a[1] + fraction * (b[1] - a[1]),
-          ];
-          return {
-            name,
-            exit: [...points.slice(0, i), hold],
-            cross: points.slice(i),
-            ground: route.ground,
-          };
-        },
-      ),
-    ]),
-  );
   const usedExit = (p: Aircraft) =>
     tracedExits[p.rwy].find((route) => route.name === p.exitName);
   const exitAhead = (p: Aircraft, name?: string) =>
@@ -175,59 +124,6 @@ export function createTower(mission: Mission) {
       }) ?? ahead[0]
     );
   }
-  function crossingRoute(id: string, exit: number): Point[] {
-    // The exit corridor continues across the configured parallel pavement.
-    const from = lane(id),
-      to = lane(cross(id)),
-      merge: Point = [exit + exitOffset, mergeDistance];
-    const [, z] = worldToLocal(
-      to,
-      localToWorld(from, [exit + exitOffset, 200]),
-    );
-    const delta = from.ux * to.ux + from.uz * to.uz;
-    const localZ = 200 - z / delta;
-    return [
-      merge,
-      [exit + exitOffset, localZ - CLEAR],
-      [exit + exitOffset, localZ + CLEAR + 6],
-    ];
-  }
-  function taxiPaths() {
-    return Object.keys(directions).flatMap((id) => {
-      const r = lane(id),
-        world = (point) => localToWorld(r, point);
-      if (r.routes) {
-        const { queue, feed, line } = r.routes.entry;
-        return [
-          [...queue.slice().reverse(), ...feed, ...line],
-          ...tracedExits[id].map(({ exit, cross, ground }) => [
-            ...exit,
-            ...(cross ?? []),
-            ...ground,
-          ]),
-        ].map((path) => path.map(world));
-      }
-      if (directions[id].taxiIn)
-        return [
-          [
-            ...lineEntry(r).reverse(),
-            [r.entry, taxi.queue * r.side] as Point,
-          ].map(world),
-        ];
-      const paths: Point[][] = [
-        [...lineEntry(r).reverse(), [r.entry, (taxi.hold + 16) * r.side]],
-        ...[r.exit, r.lateExit].map((e): Point[] => [
-          [e, 0],
-          ...exitRoute(e),
-          ...taxi.apron.map(([dx, z]): Point => [e + dx, z]),
-        ]),
-        ...(cross(id)
-          ? [r.exit, r.lateExit].map((exit) => crossingRoute(id, exit))
-          : []),
-      ];
-      return paths.map((path) => path.map(world));
-    });
-  }
   function sync(p: Aircraft) {
     const r = lane(p.rwy),
       q = p.motion;
@@ -245,7 +141,9 @@ export function createTower(mission: Mission) {
       id,
       rwy,
       due,
-      strip: f.type + ' · ' + (f.arrival ? f.from : f.to) + ' · ' + rwy,
+      strip: [f.type, f.arrival ? f.from : f.to, rwy]
+        .filter(Boolean)
+        .join(' · '),
     };
   };
   function plane(id: string, rwy: string, due: number, slot = -1): Aircraft {
@@ -253,6 +151,7 @@ export function createTower(mission: Mission) {
       r = lane(rwy),
       distance = mission.checkIn,
       departure = r.routes?.entry;
+    const airframe = f.airframe ?? airframeFor(f.type);
     const [x, z] = f.arrival
       ? [r.threshold + distance, 0]
       : (departure?.queue[slot] ??
@@ -263,7 +162,7 @@ export function createTower(mission: Mission) {
         : departure?.line[0];
     const perf = {
       approach: APPROACH,
-      rotation: f.airframe === 'narrow' ? 71 : 77,
+      rotation: airframe === 'narrow' ? 71 : 77,
       takeoffAccel: 3.3,
       brake: 1.9,
       taxi: 12,
@@ -281,6 +180,7 @@ export function createTower(mission: Mission) {
       kind: f.arrival ? 'landing' : 'departure',
       phase: f.arrival ? 'final' : 'holding',
       ...strip(id, rwy, due),
+      airframe,
       clear: null,
       departureSlot: departure && !f.arrival ? slot : undefined,
       motion: {
@@ -432,22 +332,6 @@ export function createTower(mission: Mission) {
       onShortFinal(p, p.rwy, APPROACH * 45)
     );
   }
-  const tracedFeed = (r: ReturnType<typeof lane>, slot: number): Point[] => {
-    const { queue, feed } = r.routes.entry;
-    return [...queue.slice(0, slot).reverse(), ...feed];
-  };
-  const lineEntry = (r: ReturnType<typeof lane>, p?: Aircraft): Point[] => {
-    if (!r.routes)
-      return taxi.entry.map(([dx, z]) => [
-        r.entry + dx,
-        z === 0 ? 0 : z * r.side,
-      ]);
-    const feed =
-      p?.departureSlot >= 0 && !directions[r.rwy].taxiIn
-        ? tracedFeed(r, p.departureSlot)
-        : [];
-    return [...feed, ...r.routes.entry.line];
-  };
   function lineupCanEnter(p, others, r) {
     return !others.some(
       (o) =>
@@ -843,7 +727,7 @@ export function createTower(mission: Mission) {
           p.phase = 'lineupwait';
         else {
           p.phase = 'turning';
-          q.route = lineEntry(r, p);
+          q.route = lineEntry(r, p.departureSlot);
         }
       }
     }
@@ -1222,7 +1106,7 @@ export function createTower(mission: Mission) {
     for (const p of ps)
       if (p.phase === 'lineupwait' && lineupCanEnter(p, ps, lane(p.rwy))) {
         p.phase = 'turning';
-        p.motion.route = lineEntry(lane(p.rwy), p);
+        p.motion.route = lineEntry(lane(p.rwy), p.departureSlot);
       }
     const context = ps.map((p): [Aircraft, boolean, number] => [
       p,

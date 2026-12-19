@@ -1,0 +1,17 @@
+{
+  "type": "B788",
+  "airframe": "widebody",
+  "equipment": {
+    "b788": {
+      "uv": "b788-v1",
+      "shape": "B788"
+    }
+  },
+  "liveries": {
+    "ual-b788": {
+      "scheme": "UAL",
+      "uv": "b788-v1",
+      "recipe": "UAL"
+    }
+  }
+}

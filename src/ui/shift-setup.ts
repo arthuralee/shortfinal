@@ -11,11 +11,26 @@ export function bindShiftSetup({
   onChoose: (shift: Shift) => void;
 }) {
   const group = document.querySelector('.mission-selector');
+  const airportSelect = byId<HTMLSelectElement>('shift-airport');
   const start = byId<HTMLButtonElement>('start');
   const buttons = new Map<string, HTMLButtonElement>();
   const loading = new Map<string, Promise<boolean>>();
   let selected = defaultMission;
   const createShift = () => session(selected.id).fresh();
+
+  const airports = new Map(
+    [...missions.values()].map(({ airport }) => [airport.code, airport]),
+  );
+  airportSelect.replaceChildren(
+    ...[...airports.values()].map(({ code, name }) => new Option(name, code)),
+  );
+  airportSelect.closest('label').hidden = airports.size < 2;
+  airportSelect.addEventListener('change', () => {
+    const mission = [...missions.values()].find(
+      (entry) => entry.airport.code === airportSelect.value,
+    );
+    if (mission) choose(mission.id);
+  });
 
   function choose(id = selected.id) {
     const mission = missions.get(id);
@@ -36,8 +51,11 @@ export function bindShiftSetup({
     byId('shift-guide').textContent = guide;
     byId('missiontitle').textContent = title;
     byId('shiftlabel').textContent = title.toUpperCase();
-    for (const [key, button] of buttons)
+    airportSelect.value = airport.code;
+    for (const [key, button] of buttons) {
+      button.hidden = missions.get(key).airport !== airport;
       button.setAttribute('aria-pressed', String(id === key));
+    }
     const assets = Object.values(fleet).flatMap((f) =>
       f.appearance ? [f.appearance] : [],
     );

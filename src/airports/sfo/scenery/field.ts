@@ -1,19 +1,24 @@
-import { SFO_RUNWAYS } from '../game/sfo.ts';
+import { sfo } from '../airport.ts';
+import { runwayDiagram } from '../../../render/runway-diagram.ts';
 import {
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
   SFO_TAXI_LABELS,
 } from './terrain/sfo-pavement.ts';
-import { practice } from '../game/sfo-config.ts';
-export const SFO_MAP = practice.bounds;
-export const SFO_SCENERY_RUNWAYS = Object.entries(SFO_RUNWAYS).map(
-  ([right, { start: a, end: b }]) => ({
-    a,
-    b,
-    right,
-    left: { '28R': '10L', '28L': '10R', '19L': '01R', '19R': '01L' }[right],
-  }),
-);
+export const sfoTowerArt: {
+  camera: { x: number; y: number; z: number };
+  exhibits: [string, number, number, number][];
+} = {
+  camera: { x: -1064.5, z: 269.4, y: 67 },
+  exhibits: [
+    ['jetblue-a320', -956, -194, 2.24],
+    ['united-b787', -577, 168, -2.54],
+    ['singapore-a350', -1570, 265, -0.62],
+    ['united-b737', -1441, -242, 0.7],
+  ],
+};
+
+const runways = runwayDiagram(sfo);
 const shore = [
   [-3100, -1630],
   [-1970, -1550],
@@ -206,12 +211,12 @@ export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
     const v = p(x, 0.5, z);
     if (i % 4 === 0) dot(g, v, 0.75, '#f1b67bc2');
   }
-  for (const r of SFO_SCENERY_RUNWAYS) {
+  for (const r of runways) {
     const { n, v, quad } = rwy(r);
     G(quad(0, n, -39, 39, 0.25), '#586467');
     G(quad(0, n, -30.5, 30.5, 0.28), '#343d45');
   }
-  for (const r of SFO_SCENERY_RUNWAYS) {
+  for (const r of runways) {
     const { n, v, quad } = rwy(r);
     for (const e of [-27, 27]) {
       G(quad(0, n, e - 0.35, e + 0.35, 0.3), '#c3c9c8');
@@ -293,7 +298,7 @@ export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }) {
   const project = (ring) => ring.map(point);
   pavement(g, SFO_APRON_PAVEMENT, project, '#101a20');
   pavement(g, SFO_TAXI_PAVEMENT, project, '#25251e', secondary);
-  for (const r of SFO_SCENERY_RUNWAYS) {
+  for (const r of runways) {
     const { n, quad } = rwy(r);
     const pts = quad(0, n, -30.5, 30.5).map(([x, , z]) => point([x, z]));
     line(g, [...pts, pts[0]], edge, 1);
@@ -301,7 +306,7 @@ export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }) {
   // Keep labels clear of the pavement centerlines.
   g.font = '600 9px monospace';
   g.fillStyle = edge;
-  for (const r of SFO_SCENERY_RUNWAYS) {
+  for (const r of runways) {
     const [ax, ay] = point(r.a),
       [bx, by] = point(r.b),
       span = Math.hypot(bx - ax, by - ay) || 1;

@@ -1,8 +1,8 @@
 # Aircraft geometry and liveries
 
-[The catalogue](../../src/game/data/fleet.json) lists 23 equipment meshes and 35 WebP
-atlases. A shape selects a physical recipe. Each livery targets a UV layout. The
-[flight assignments](../../src/game/data/sfo-bank-assets.json) select both independently.
+[The aircraft definitions](../../src/aircraft) list 23 equipment meshes and 35 WebP
+atlases. A `shape` selects a mesh recipe, and a livery's `recipe` selects generated paint for its UV layout. Omit those fields when supplying your own GLB or WebP. The
+[flight assignments](../../src/airports/sfo/scenarios/sfo-bank-assets.json) select both independently.
 UAL1243 and ASA1407 share a scimitar 737-800. UAL507 and UAL948 share United paint
 on distinct 777-200 engine variants. SKW4632 uses the SkyWest callsign and United
 Express artwork. The renderer caches geometry and textures separately and clones
@@ -12,7 +12,7 @@ referenced resource to load. The four original static and Practice GLBs remain s
 
 ## SFO evening bank
 
-The [DataSF fixture](../../src/game/data/SFO-BUSY-HOUR.md) records all 76 airline and regional operations during 17:00–18:00 PDT. Three minutes of warm-up and recovery bracket the hour. Strip times are observed references. Arrivals check in 6.5 NM from simulated touchdown, and departures enter the queue 90 seconds before their reference. Player decisions determine results. The routes and buffers are game assumptions.
+The [DataSF fixture](../../src/airports/sfo/scenarios/SFO-BUSY-HOUR.md) records all 76 airline and regional operations during 17:00–18:00 PDT. Three minutes of warm-up and recovery bracket the hour. Strip times are observed references. Arrivals check in 6.5 NM from simulated touchdown, and departures enter the queue 90 seconds before their reference. Player decisions determine results. The routes and buffers are game assumptions.
 
 ## Rebuild aircraft
 

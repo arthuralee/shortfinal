@@ -10,14 +10,14 @@ import {
   CROSSING,
   AIRLINE_ARRIVAL,
   insideRunwayEnvelope,
-} from './airport.ts';
+} from '../airports/brookhaven/layout.ts';
 import { pilotMessage, pilotPhrases } from '../radio/pilot-radio.ts';
 import { clearance, plan, observe } from './pilot.ts';
 import {
   advanceAircraft,
   resolveMotionTransitions,
 } from './aircraft-dynamics.ts';
-export { ARR, DEP, OPS, AIRCRAFT, airport } from './airport.ts';
+export { ARR, DEP, OPS, AIRCRAFT, airport } from '../airports/brookhaven/layout.ts';
 export { parse, sayCall } from './phraseology.ts';
 export { available, instruction, labels, options } from './pilot.ts';
 const P = (

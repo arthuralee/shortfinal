@@ -1,21 +1,13 @@
 import type { Point } from '../game/types.ts';
-import { SFO_SCENERY_RUNWAYS } from '../render/sfo-scenery.ts';
-import { SFO_DETAIL } from '../render/terrain/sfo-detail.ts';
-import { SFO_TAXI_PAVEMENT } from '../render/terrain/sfo-pavement.ts';
-import { renderTerminals, SFO_ROOF } from '../render/terrain/sfo-roofs.ts';
-import { SFO_ORTHO } from '../render/terrain/sfo-terrain.ts';
+import { createAirportGeometry } from '../airports/geometry.ts';
+import { airports } from '../airports/catalog.ts';
+import { defaultMission } from '../game/missions.ts';
+import { runwayDiagram } from '../render/runway-diagram.ts';
 import { bindSurfaceGestures } from '../ui/surface-gestures.ts';
 import { $, element } from './dom.ts';
-import { drawTaxiOverlay, type WorldBounds } from './taxi-overlay.ts';
+import { drawTaxiOverlay } from './taxi-overlay.ts';
+import { airportArt, type MapTile, type WorldBounds } from './airport-art.ts';
 
-const world = extent(SFO_ORTHO);
-const field = extent(
-  [
-    ...SFO_TAXI_PAVEMENT.flat(2),
-    ...SFO_SCENERY_RUNWAYS.flatMap(({ a, b }) => [a, b]),
-  ].map(([x, z]) => ({ xMin: x, xMax: x, zMin: z, zMax: z })),
-  150,
-);
 const maxScale = 3.5;
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -28,32 +20,6 @@ function extent(areas: WorldBounds[], padding = 0): WorldBounds {
     zMax: Math.max(...areas.map((area) => area.zMax)) + padding,
   };
 }
-
-interface MapTile extends WorldBounds {
-  url: string;
-  label: string;
-  layer: 'aerial' | 'detail' | 'roofs';
-  image?: HTMLImageElement;
-}
-const tiles: MapTile[] = [
-  { ...SFO_ORTHO[0], label: 'Northwest aerial tile', layer: 'aerial' },
-  { ...SFO_ORTHO[1], label: 'Airfield aerial tile', layer: 'aerial' },
-  { ...SFO_DETAIL[0], label: 'Terminal apron', layer: 'detail' },
-  { ...SFO_DETAIL[1], label: 'Runway 28 thresholds', layer: 'detail' },
-  { ...SFO_DETAIL[2], label: 'Runway intersection', layer: 'detail' },
-  { ...SFO_ROOF, label: 'Terminal roofs', layer: 'roofs' },
-];
-const places = new Map([
-  ['field', { label: 'Full airport', bounds: field }],
-  ['all', { label: 'Full imagery extent', bounds: world }],
-  ...tiles.map(
-    (tile) =>
-      [
-        tile.url.slice('/terrain/'.length, -'.webp'.length),
-        { label: tile.label, bounds: tile },
-      ] as const,
-  ),
-]);
 
 const layerKeys = ['aerial', 'detail', 'roofs', 'taxi'] as const;
 const layerParameters = {
@@ -70,17 +36,12 @@ export function createAirportPlan(onChange: () => void) {
   const canvas = $<HTMLCanvasElement>('plan-canvas');
   const g = canvas.getContext('2d')!;
   const focus = $<HTMLSelectElement>('plan-focus');
-  focus.append(
-    ...[...places].map(([key, place]) => new Option(place.label, key)),
-  );
+  const airportSelect = $<HTMLSelectElement>('plan-airport');
   const sources = $('plan-sources');
-  for (const { label, url } of tiles) {
-    const link = element('a', label);
-    link.href = url;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    sources.append(link);
-  }
+  airportSelect.replaceChildren(
+    ...[...airports.values()].map(({ code, name }) => new Option(name, code)),
+  );
+  airportSelect.closest('label').hidden = airports.size < 2;
 
   const layers: Layers = {
     aerial: true,
@@ -88,13 +49,19 @@ export function createAirportPlan(onChange: () => void) {
     roofs: true,
     taxi: true,
   };
+  let airport = defaultMission.airport;
+  let runways: ReturnType<typeof runwayDiagram>;
+  let routes: Point[][];
+  let art = airportArt.get(airport.code);
+  let tiles: (MapTile & { image?: HTMLImageElement })[];
+  let places: Map<string, { label: string; bounds: WorldBounds }>;
+  let world: WorldBounds;
   let pendingFocus = 'field';
   let centerX = 0,
     centerZ = 0,
     scale = 1;
   let width = 0,
     height = 0;
-  let loading: Promise<void> | undefined;
   let frame = 0;
 
   const fitScale = (bounds: WorldBounds, padding: number) =>
@@ -103,6 +70,94 @@ export function createAirportPlan(onChange: () => void) {
       Math.max(1, height - padding * 2) / (bounds.zMax - bounds.zMin),
     );
   const minScale = () => fitScale(world, 16) * 0.75;
+
+  function loadAirport(code: string) {
+    airport = airports.get(code) ?? defaultMission.airport;
+    airportSelect.value = airport.code;
+    $('plan-airport-label').textContent = airport.city + ' · ' + airport.code;
+    canvas.setAttribute('aria-label', airport.code + ' airport plan');
+    $('plan-status').textContent = '';
+    art = airportArt.get(airport.code);
+    runways = runwayDiagram(airport);
+    routes = createAirportGeometry(airport).taxiPaths();
+    const field = extent(
+      [
+        ...(art?.pavement.flat(2) ?? []),
+        ...runways.flatMap(({ outline }) => outline),
+        ...routes.flat(),
+      ].map(([x, z]) => ({ xMin: x, xMax: x, zMin: z, zMax: z })),
+      150,
+    );
+    tiles = art?.tiles.map((tile) => ({ ...tile })) ?? [];
+    const aerial = tiles.filter(({ layer }) => layer === 'aerial');
+    world = aerial.length ? extent(aerial) : field;
+    places = new Map([['field', { label: 'Full airport', bounds: field }]]);
+    if (aerial.length)
+      places.set('all', { label: 'Full imagery extent', bounds: world });
+    for (const tile of tiles)
+      places.set(
+        tile.url
+          .split('/')
+          .at(-1)
+          .replace(/\.[^.]+$/, ''),
+        {
+          label: tile.label,
+          bounds: tile,
+        },
+      );
+    focus.replaceChildren(
+      new Option('Custom view', ''),
+      ...[...places].map(([key, place]) => new Option(place.label, key)),
+    );
+    focus.options[0].disabled = true;
+    sources.replaceChildren(
+      ...tiles.map(({ label, url }) => {
+        const link = element('a', label);
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        return link;
+      }),
+    );
+    for (const layer of layerKeys)
+      $('plan-' + layer).hidden =
+        layer !== 'taxi' && !tiles.some((tile) => tile.layer === layer);
+    $('plan-pavement-legend').hidden = !art?.pavement.length;
+    fit('field');
+  }
+
+  const tileImages = new Map<string, Promise<HTMLImageElement>>();
+  function loadTiles() {
+    const visibleTiles = tiles;
+    void Promise.allSettled(
+      visibleTiles.map(async (tile) => {
+        if (!tileImages.has(tile.url)) {
+          const image = new Image();
+          image.src = tile.url;
+          tileImages.set(
+            tile.url,
+            image.decode().then(() => image),
+          );
+        }
+        tile.image = await tileImages.get(tile.url);
+        if (visibleTiles === tiles) requestDraw();
+      }),
+    ).then((results) => {
+      if (visibleTiles !== tiles) return;
+      const missing = results.filter(
+        ({ status }) => status === 'rejected',
+      ).length;
+      $('plan-status').textContent = missing
+        ? `${missing} texture image${missing === 1 ? '' : 's'} could not load.`
+        : '';
+    });
+  }
+
+  airportSelect.addEventListener('change', () => {
+    loadAirport(airportSelect.value);
+    loadTiles();
+    onChange();
+  });
 
   function requestDraw() {
     if (frame) return;
@@ -190,26 +245,31 @@ export function createAirportPlan(onChange: () => void) {
       const w = sx(tile.xMax) - left,
         h = sz(tile.zMax) - top;
       if (left + w < 0 || top + h < 0 || left > width || top > height) continue;
-      if (tile.layer === 'roofs') {
+      if (tile.mask) {
         g.save();
         g.beginPath();
-        for (const terminal of renderTerminals) {
-          for (const [[x, z], ...ring] of [
-            terminal.footprint,
-            ...(('holes' in terminal && terminal.holes) || []),
-          ]) {
-            g.moveTo(sx(x), sz(z));
-            for (const [px, pz] of ring) g.lineTo(sx(px), sz(pz));
-            g.closePath();
-          }
+        for (const [[x, z], ...ring] of tile.mask) {
+          g.moveTo(sx(x), sz(z));
+          for (const [px, pz] of ring) g.lineTo(sx(px), sz(pz));
+          g.closePath();
         }
         g.clip('evenodd');
       }
       g.drawImage(tile.image, left, top, w, h);
-      if (tile.layer === 'roofs') g.restore();
+      if (tile.mask) g.restore();
     }
-    drawRunways(g, sx, sz, !layers.aerial && !layers.detail);
-    if (layers.taxi) drawTaxiOverlay(g, { sx, sz }, scale > 0.38);
+    const hasImagery = tiles.some(
+      (tile) => tile.image && tile.layer !== 'roofs' && layers[tile.layer],
+    );
+    drawRunways(g, sx, sz, runways, !hasImagery);
+    if (layers.taxi)
+      drawTaxiOverlay(
+        g,
+        { sx, sz },
+        routes,
+        art?.pavement ?? [],
+        scale > 0.38 ? (art?.taxiLabels ?? []) : [],
+      );
     updateScale();
   }
 
@@ -284,25 +344,12 @@ export function createAirportPlan(onChange: () => void) {
 
   return {
     show() {
+      if (!tiles) loadAirport(airport.code);
       requestDraw();
-      loading ??= Promise.allSettled(
-        tiles.map(async (tile) => {
-          const image = new Image();
-          image.src = tile.url;
-          await image.decode();
-          tile.image = image;
-          requestDraw();
-        }),
-      ).then((results) => {
-        const missing = results.filter(
-          ({ status }) => status === 'rejected',
-        ).length;
-        if (missing)
-          $('plan-status').textContent =
-            `${missing} texture image${missing === 1 ? '' : 's'} could not load.`;
-      });
+      loadTiles();
     },
     readParams(params: URLSearchParams) {
+      loadAirport(params.get('airport'));
       const key = params.get('view');
       fit(places.has(key) ? key : 'field');
       for (const layer of layerKeys)
@@ -310,6 +357,8 @@ export function createAirportPlan(onChange: () => void) {
       syncLayers();
     },
     writeParams(params: URLSearchParams) {
+      if (airport !== defaultMission.airport)
+        params.set('airport', airport.code);
       if (focus.value && focus.value !== 'field')
         params.set('view', focus.value);
       for (const layer of layerKeys)
@@ -322,6 +371,7 @@ function drawRunways(
   g: CanvasRenderingContext2D,
   sx: (x: number) => number,
   sz: (z: number) => number,
+  runways: ReturnType<typeof runwayDiagram>,
   diagram: boolean,
 ) {
   const label = (name: string, x: number, z: number) => {
@@ -334,19 +384,16 @@ function drawRunways(
   g.font = '650 11px system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  for (const { a, b, left, right } of SFO_SCENERY_RUNWAYS) {
+  for (const { a, b, left, right, outline } of runways) {
     const [x, z] = a;
     const [endX, endZ] = b;
     const length = Math.hypot(endX - x, endZ - z);
     const ux = (endX - x) / length;
     const uz = (endZ - z) / length;
-    const dx = -uz * 30.5;
-    const dz = ux * 30.5;
+    const [[firstX, firstZ], ...corners] = outline;
     g.beginPath();
-    g.moveTo(sx(x + dx), sz(z + dz));
-    g.lineTo(sx(endX + dx), sz(endZ + dz));
-    g.lineTo(sx(endX - dx), sz(endZ - dz));
-    g.lineTo(sx(x - dx), sz(z - dz));
+    g.moveTo(sx(firstX), sz(firstZ));
+    for (const [px, pz] of corners) g.lineTo(sx(px), sz(pz));
     g.closePath();
     g.lineWidth = 1.2;
     g.fillStyle = diagram ? '#41586a' : '#2336433d';

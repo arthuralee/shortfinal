@@ -25,7 +25,9 @@ Open [the local debug workbench](http://localhost:4173/debug/) for SFO pavement 
 
 - `src/main.ts` starts the browser game. `src/ui/` handles DOM controls and shift setup.
 - `src/game/` contains the simulation, aircraft motion, and clearance rules.
-- `src/render/` contains Canvas and Three.js views and terrain data.
+- `src/airports/` contains airport packages, each with its own scenarios and optional scenery.
+- `src/aircraft/` contains aircraft definitions and their equipment and livery entries.
+- `src/render/` contains shared Canvas and Three.js views.
 - `src/debug/` contains the workbench, served from `/debug/`.
 - `src/radio/` contains the phrase catalog, recording, and playback.
 - `src/server/` contains the radio API and the Sites and Cloudflare Worker entry points.
@@ -54,18 +56,19 @@ requires static routes for `/models/equipment/`, `/models/liveries/`, and
 Cloudflare uses `src/server/cloudflare.ts` and its existing static asset binding
 after Access verification. The fleet binaries stay outside both Worker bundles.
 
-## Adding a shift
+## Adding airports, scenarios, and aircraft
 
-Define the airport and mission with [the shared scenario types](src/game/scenario.ts).
-Runway directions reference physical pavement, including reciprocal directions.
-The controller, parser, radio and picker use the same registered traffic and runway assignments.
-Register the mission in [missions.ts](src/game/missions.ts). A basic diagram works
-without a custom terrain renderer. Register optional art in [scenery.ts](src/render/scenery.ts).
-See the [single-runway test airport](src/game/__tests__/new-airport.test.ts) for a small example.
+| To add | File to create |
+| --- | --- |
+| An airport | `src/airports/<airport>/airport.ts` |
+| A scenario | `src/airports/<airport>/scenarios/<name>.scenario.ts` |
+| An aircraft type | `src/aircraft/<type>.json` |
 
-Flights choose equipment and livery separately from [the fleet catalogue](src/game/data/fleet.json).
-The operator and flight number determine the radio callsign. The equipment supplies
-the physical variant and UV layout. Only compatible paint can be applied.
+The next build discovers these files automatically. A new airport appears in the debug plan as soon as it has a definition. Add its first scenario to make it playable.
+
+- Default-export an [Airport](src/airports/types.ts) from `airport.ts`. Define each physical runway once and point both directions at that pavement, using `reverse` for the opposite end. The shared renderer uses the airport geometry for the tower, radar, and debug plan. Add `scenery/index.ts` for custom tower and radar rendering or `scenery/plan.ts` for workbench imagery. The [SFO package](src/airports/sfo/) shows both options.
+- Default-export the result of [defineScenario](src/game/scenario.ts) from each `.scenario.ts` file. Import the airport from its package and supply the traffic list. Each flight has a callsign (`id`), runway (`rwy`), and spawn time in seconds (`due`). See [SFO Practice](src/airports/sfo/scenarios/practice.scenario.ts).
+- In the aircraft JSON, give the type its airframe class and list equipment and optional liveries by ID. Put the GLB in `public/models/equipment/<id>.glb` and the WebP in `public/models/liveries/<id>.webp`. Matching `uv` values allow a livery to be used with an equipment variant. Use those IDs in a flight's `appearance`. See [Boeing 737-800](src/aircraft/b738.json) and the [asset generator](scripts/fleet/README.md).
 
 ## Credits and limits
 

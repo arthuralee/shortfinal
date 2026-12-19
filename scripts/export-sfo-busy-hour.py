@@ -51,7 +51,7 @@ def main():
     import urllib.request
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path)
-    parser.add_argument('--output', type=Path, default=ROOT / 'src/game/data/sfo-busy-hour.json')
+    parser.add_argument('--output', type=Path, default=ROOT / 'src/airports/sfo/scenarios/sfo-busy-hour.json')
     args = parser.parse_args()
     if args.input:
         raw = args.input.read_bytes()

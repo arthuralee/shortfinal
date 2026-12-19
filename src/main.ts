@@ -40,20 +40,31 @@ const cam = {
 const scopeView = { zoom: 1, dx: 0, dy: 0 };
 type GraphicsModule = typeof import('./render/tower-3d.ts');
 let glModule: Promise<GraphicsModule | null> | null = null;
-let world3d: ReturnType<GraphicsModule['createTower3D']> | null = null;
+type TowerWorld = ReturnType<GraphicsModule['createTower3D']>;
+const airportWorlds = new Map<string, TowerWorld>();
+let world3d: TowerWorld | null = null;
 let model3d: ReturnType<GraphicsModule['createAircraftInspector']> | null =
   null;
 const get3d = () =>
   (glModule ??= import('./render/tower-3d.ts').catch(() => null));
 const getTowerWorld = async () => {
   const api = await get3d();
-  if (api && !world3d) {
-    $<HTMLCanvasElement>('cab3d').hidden = false;
-    world3d = api.createTower3D(
-      $<HTMLCanvasElement>('cab3d'),
-      tower.mission.airport,
-    );
+  if (!api) return;
+  const canvas = $<HTMLCanvasElement>('cab3d');
+  const { airport, fleet } = tower.mission;
+  if (
+    !Object.values(fleet).every(
+      (flight) => flight.appearance || flight.legacyModel,
+    )
+  ) {
+    world3d = null;
+    canvas.hidden = true;
+    return;
   }
+  if (!airportWorlds.has(airport.code))
+    airportWorlds.set(airport.code, api.createTower3D(canvas, airport));
+  world3d = airportWorlds.get(airport.code);
+  canvas.hidden = !world3d.ready;
 };
 const tagNodes = new Map();
 const frameSvg = $('window-frame'),
@@ -95,7 +106,9 @@ function renderScene(now) {
   $<HTMLCanvasElement>('cab3d').classList.toggle('ready', use);
   $('tags3d').hidden = !use;
   if (!use || !world3d?.ready) {
-    renderPanes(cab($<HTMLCanvasElement>('cab'), s, selected, cam));
+    renderPanes(
+      cab($<HTMLCanvasElement>('cab'), s, selected, cam, tower.mission),
+    );
     return;
   }
   renderPanes(world3d.paneCamera());
@@ -486,7 +499,7 @@ const renderFlightPanel = createFlightPanel(
 const shiftSetup = bindShiftSetup({
   canChoose: () => !started,
   onChoose(shift) {
-    if (s.airport !== shift.airport) world3d = null;
+    world3d = null;
     tower = session(shift.mode);
     s = shift;
     lastHUD = -1;
@@ -950,7 +963,7 @@ function frame(now) {
   }
   update();
   renderScene(now);
-  radar($<HTMLCanvasElement>('radar'), s, selected, scopeView);
+  radar($<HTMLCanvasElement>('radar'), s, selected, scopeView, tower.mission);
   requestAnimationFrame(frame);
 }
 shiftSetup.choose();

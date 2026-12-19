@@ -15,7 +15,7 @@ import {
   RUNWAY_END,
   CROSSING,
   insideRunwayEnvelope,
-} from './airport.ts';
+} from '../airports/brookhaven/layout.ts';
 import { pilotMessage } from '../radio/pilot-radio.ts';
 import { sayCall } from './phraseology.ts';
 export const labels = {

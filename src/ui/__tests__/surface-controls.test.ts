@@ -9,7 +9,7 @@ import {
   BROOKHAVEN_RADAR_BOUNDS,
   cabMullions,
 } from '../../render/view-math.ts';
-import { SFO_MAP } from '../../render/sfo-scenery.ts';
+import { sfoBounds } from '../../airports/sfo/airport.ts';
 
 const listen = new Map(),
   captured = [];
@@ -98,7 +98,7 @@ for (const [x, y] of [
   else if (q2) assert.notDeepEqual(q2, q); // An exact corner can only fit one label.
 }
 
-for (const bounds of [SFO_MAP, BROOKHAVEN_RADAR_BOUNDS]) {
+for (const bounds of [sfoBounds, BROOKHAVEN_RADAR_BOUNDS]) {
   for (const [width, height] of [
     [660, 130],
     [140, 220],

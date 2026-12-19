@@ -1,0 +1,17 @@
+{
+  "type": "CRJ2",
+  "airframe": "narrow",
+  "equipment": {
+    "crj2": {
+      "uv": "crj2-v1",
+      "shape": "CRJ2"
+    }
+  },
+  "liveries": {
+    "unitedexpress-crj2": {
+      "scheme": "UnitedExpress",
+      "uv": "crj2-v1",
+      "recipe": "SKW"
+    }
+  }
+}

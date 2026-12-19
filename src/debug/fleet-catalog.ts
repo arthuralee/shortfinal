@@ -1,6 +1,13 @@
-import { equipment, liveries } from '../game/fleet.ts';
+import {
+  airframeFor,
+  equipment,
+  equipmentUrl,
+  legacyModels,
+  legacyModelUrl,
+  liveries,
+  liveryUrl,
+} from '../game/fleet.ts';
 import type { Aircraft } from '../game/types.ts';
-import { bank } from '../game/sfo-config.ts';
 
 export interface WorkbenchAircraft extends Aircraft {
   carrier: string;
@@ -11,83 +18,66 @@ export interface WorkbenchAircraft extends Aircraft {
   textureUrl?: string;
 }
 
-const legacy = [
-  [
-    'UNITED 234',
-    'United Airlines',
-    'Boeing 787-9',
-    'B789',
-    'widebody',
-    'united-b787',
-  ],
-  [
-    'UNITED 413',
-    'United Airlines',
-    'Boeing 737',
-    'B737',
-    'narrow',
-    'united-b737',
-  ],
-  [
-    'SINGAPORE 32',
-    'Singapore Airlines',
-    'Airbus A350-900',
-    'A359',
-    'widebody',
-    'singapore-a350',
-  ],
-  ['JETBLUE 2634', 'JetBlue', 'Airbus A320', 'A320', 'narrow', 'jetblue-a320'],
-].map(([id, carrier, name, code, airframe, legacyModel]) => ({
-  id,
-  carrier,
-  name,
-  code,
-  airframe,
+const pose = {
+  x: 0,
+  y: 0,
+  z: 0,
+  heading: 0,
+  spd: 0,
+  groundSpeed: 0,
+  phase: 'gate',
+  color: '#76a5f7',
+};
+
+const originals = Object.entries(legacyModels).map(([legacyModel, model]) => ({
+  ...pose,
+  id: model.operator,
+  carrier: model.carrier,
+  name: model.name,
+  type: model.type,
+  code: model.type,
+  airframe: airframeFor(model.type),
   legacyModel,
   key: legacyModel,
-  url: `/models/${legacyModel}.glb`,
+  url: legacyModelUrl(legacyModel),
 }));
 
-const assigned = new Map<string, WorkbenchAircraft>();
-for (const [id, flight] of Object.entries(bank.fleet)) {
-  const { appearance } = flight;
-  if (!appearance?.livery) continue;
-  const { equipment: model, livery } = appearance;
-  const key = `${model}--${livery}`;
-  if (assigned.has(key)) continue;
-  const { type, variant } = equipment[model];
-  assigned.set(key, {
-    ...flight,
-    id,
-    key,
-    name: `${type} · ${liveries[livery].scheme}`,
-    carrier: id.split(' ')[0],
-    code: variant ? `${type} · ${variant}` : type,
-    url: `/models/equipment/${model}.glb`,
-    textureUrl: `/models/liveries/${livery}.webp`,
-    x: 0,
-    y: 0,
-    z: 0,
-    heading: 0,
-    spd: 0,
-    groundSpeed: 0,
-    phase: 'gate',
-  });
-}
+const modular = Object.entries(equipment).flatMap(
+  ([model, { type, variant, uv }]) => {
+    const base = {
+      ...pose,
+      code: variant ? `${type} · ${variant}` : type,
+      type,
+      airframe: airframeFor(type),
+      url: equipmentUrl(model),
+    };
+    return [
+      {
+        ...base,
+        id: 'NEUTRAL',
+        key: model,
+        name: `${type} · Unpainted`,
+        carrier: 'Unpainted',
+        appearance: { equipment: model },
+      },
+      ...Object.entries(liveries)
+        .filter(([, paint]) => paint.uv === uv)
+        .map(([livery, { scheme }]) => ({
+          ...base,
+          id: scheme,
+          key: `${model}--${livery}`,
+          name: `${type} · ${scheme}`,
+          carrier: scheme,
+          appearance: { equipment: model, livery },
+          textureUrl: liveryUrl(livery),
+        })),
+    ];
+  },
+);
 
 export const fleet: WorkbenchAircraft[] = [
-  ...legacy.map((plane) => ({
-    ...plane,
-    x: 0,
-    y: 0,
-    z: 0,
-    heading: 0,
-    spd: 0,
-    groundSpeed: 0,
-    phase: 'gate',
-    color: '#76a5f7',
-  })),
-  ...[...assigned.values()].sort(
+  ...originals,
+  ...modular.sort(
     (a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code),
   ),
 ];

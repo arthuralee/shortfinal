@@ -8,7 +8,7 @@ interface TowerCamera {
   tags?: boolean;
 }
 import { sceneryFor } from './scenery.ts';
-import { missions } from '../game/missions.ts';
+import type { Mission } from '../game/scenario.ts';
 import { drawAircraft } from './aircraft-art.ts';
 import { radarProjection, BROOKHAVEN_RADAR_BOUNDS } from './view-math.ts';
 import { scopeInk, trackMetrics, drawScopeGrid } from './radar-style.ts';
@@ -87,11 +87,12 @@ export function cab(
   s: Shift,
   selected: string | null,
   cam: TowerCamera,
+  mission?: Mission,
 ) {
   const [g, w, h] = size(canvas);
   if (!w || !h) return;
-  const sf = sceneryFor(missions.get(s.mode)?.airport),
-    view = missions.get(s.mode)?.airport.view,
+  const sf = sceneryFor(mission?.airport),
+    view = mission?.airport.view,
     hx = sf ? cam.pan : Math.max(-0.73, Math.min(0.73, cam.pan)),
     co = Math.cos(hx),
     si = Math.sin(hx),
@@ -421,14 +422,15 @@ export function radar(
   s: Shift,
   selected: string | null,
   view = { zoom: 1, dx: 0, dy: 0 },
+  mission?: Mission,
 ) {
   const [g, w, h] = size(canvas);
   if (!w || !h) return;
   const ink = scopeInk;
   g.fillStyle = ink.back;
   g.fillRect(0, 0, w, h);
-  const sf = sceneryFor(missions.get(s.mode)?.airport);
-  const bounds = missions.get(s.mode)?.bounds ?? BROOKHAVEN_RADAR_BOUNDS;
+  const sf = sceneryFor(mission?.airport);
+  const bounds = mission?.bounds ?? BROOKHAVEN_RADAR_BOUNDS;
   const { sx, sz } = radarProjection(w, h, bounds, view);
   const compact = w < 220 || h < 105,
     legend = drawScopeGrid(g, w, h, { sx, sz }, compact);

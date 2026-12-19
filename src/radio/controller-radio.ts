@@ -1,5 +1,5 @@
 import { missions } from '../game/missions.ts';
-import type { Airport } from '../game/scenario.ts';
+import type { Airport } from '../airports/types.ts';
 import { spokenRunway as controllerRunway } from '../game/runways.ts';
 import { sayCall } from './radio-performance.ts';
 import { legacyRadio, radioMission } from './pilot-radio.ts';

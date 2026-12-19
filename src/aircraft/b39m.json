@@ -1,0 +1,27 @@
+{
+  "type": "B39M",
+  "airframe": "narrow",
+  "equipment": {
+    "b39m": {
+      "uv": "b39m-v1",
+      "shape": "B39M"
+    }
+  },
+  "liveries": {
+    "ual-b39m": {
+      "scheme": "UAL",
+      "uv": "b39m-v1",
+      "recipe": "UAL"
+    },
+    "asa-b39m": {
+      "scheme": "ASA",
+      "uv": "b39m-v1",
+      "recipe": "ASA"
+    },
+    "cmp-b39m": {
+      "scheme": "CMP",
+      "uv": "b39m-v1",
+      "recipe": "CMP"
+    }
+  }
+}

@@ -10,7 +10,7 @@ import {
   followChoices,
   blocksRunway,
 } from '../sim.ts';
-import { CROSSING } from '../airport.ts';
+import { CROSSING } from '../../airports/brookhaven/layout.ts';
 import { authorizeCue } from '../../server/voice.ts';
 const follower = 'AMERICAN 305',
   delta = 'DELTA 639';

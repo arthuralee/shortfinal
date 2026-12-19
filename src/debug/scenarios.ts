@@ -1,3 +1,4 @@
+import { airports } from '../airports/catalog.ts';
 import { defaultMission, missions } from '../game/missions.ts';
 import { session } from '../game/session.ts';
 import type { FlightStrip, Shift } from '../game/types.ts';
@@ -33,7 +34,11 @@ export function createScenarioInspector(onChange: () => void) {
   let requestedRunway: string | null;
   scenario.replaceChildren(
     ...[...missions.values()].map(
-      (mission) => new Option(mission.title, mission.id),
+      ({ title, id, airport }) =>
+        new Option(
+          airports.size > 1 ? `${title} (${airport.code})` : title,
+          id,
+        ),
     ),
   );
 
@@ -146,12 +151,14 @@ export function createScenarioInspector(onChange: () => void) {
       ['Departures', String(flights.length - arrivals)],
       ['Active at start', String(Object.keys(state.planes).length)],
     ]);
+    $('scenario-airport').textContent =
+      mission.airport.city + ' · ' + mission.airport.code;
     const end = state.clockStart + state.shiftDuration;
     $('scenario-period').textContent =
-      `${clock(state.clockStart)}–${clock(end)} SFO local${end >= day ? ' (ends next day)' : ''}`;
-    $('scenario-note').textContent = mission.rollingBoard
-      ? `Reference times are recorded runway operations from ${mission.date}. Aircraft check in earlier in the simulation.`
-      : `Reference times are from the ${mission.date} timetable. The practice shift compresses spawn timing.`;
+      `${clock(state.clockStart)}–${clock(end)} ${mission.airport.code} local${end >= day ? ' (ends next day)' : ''}`;
+    const note = $('scenario-note');
+    note.textContent = mission.scheduleNote ?? '';
+    note.hidden = !mission.scheduleNote;
     $('scenario-visible').textContent =
       `${matching.length} of ${flights.length} flights · in spawn order`;
     detail.textContent = matching.length

@@ -181,6 +181,43 @@ async function sfo(browser, url) {
   }
 }
 
+async function workbench(browser, url) {
+  const { page, errors } = await openGame(browser, url + '/debug/', {
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    assert.equal(
+      await page.locator('#plan-canvas').getAttribute('aria-label'),
+      'SFO airport plan',
+    );
+    assert.equal(await page.locator('#plan-sources a').count(), 6);
+    await page.locator('#plan-aerial').click();
+    assert.equal(
+      await page.locator('#plan-aerial').getAttribute('aria-pressed'),
+      'false',
+    );
+    await page.locator('#tab-scenarios').click();
+    await page.locator('#scenario-mode').selectOption('sfoPacific');
+    assert.equal(await page.locator('#scenario-flights tr').count(), 4);
+    assert.match(
+      await page.locator('#scenario-period').textContent(),
+      /SFO local/,
+    );
+    await page.goto(
+      url + '/debug/?tab=aircraft&aircraft=b738-scimitar&view=fallback',
+    );
+    await page.locator('#fallback-view').waitFor({ state: 'visible' });
+    assert.equal(
+      await page.locator('#aircraft-title').textContent(),
+      'B738 · Unpainted',
+    );
+    assert.equal(await page.locator('#show-atlas').isVisible(), false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 async function radio(browser, url) {
   const { page, errors } = await openGame(browser, url, {
     viewport: { width: 1280, height: 800 },
@@ -336,6 +373,10 @@ async function main() {
       await sfo(browser, url);
       console.log(
         'PASS SFO default picker, 23 meshes and 35 paints, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.',
+      );
+      await workbench(browser, url);
+      console.log(
+        'PASS workbench airport layers, scenario schedule, and catalogue-derived aircraft.',
       );
     }
   } finally {

@@ -35,7 +35,7 @@
     <div class="talk"><button id="ptt" disabled><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M12 14a3 3 0 0 1-3-3V6a3 3 0 0 1 6 0v5a3 3 0 0 1-3 3Zm6-3a6 6 0 0 1-12 0m6 6v4m-4 0h8"/></svg><span>Enable mic</span><kbd hidden>Space</kbd></button><span id="micstatus" role="status">Desktop Chrome recommended</span></div>
    </div>
   </section>
- <div class="statusbar"><span>SHORT FINAL <em>·</em> <span id="shiftlabel">EVENING RUSH</span></span><span class="totals"><strong id="moves">00</strong> MOVED <em>·</em> <strong id="alerts">00</strong> CONFLICTS</span></div>
+ <div class="statusbar"><span>SHORT FINAL <em>·</em> <span id="shiftlabel"></span></span><span class="totals"><strong id="moves">00</strong> MOVED <em>·</em> <strong id="alerts">00</strong> CONFLICTS</span></div>
  <section id="communications" class="comms-drawer" hidden aria-label="Radio log"><div class="hardware-title"><span><i></i> RADIO LOG</span><button id="log-close" type="button" aria-label="Close radio log">×</button></div><p id="radio-timing" class="radio-timing">Readback timing appears here after a spoken clearance.</p><div id="log" aria-live="off"></div></section>
  <div id="caption" class="caption" hidden aria-live="polite" aria-atomic="true"><span id="caption-source"></span><strong id="caption-line"></strong></div>
  <section id="startscreen" class="overlay">
@@ -43,6 +43,7 @@
    <div class="eyebrow"><i></i> <span id="brief-airport">Airport</span> <b>·</b> TOWER SIM</div>
    <h1>SHORT<br>FINAL<span>.</span></h1><div class="brief-rule"></div>
    <h2 id="missiontitle">Choose a shift</h2><p id="missionbrief">Loading aircraft…</p>
+   <label class="airport-selector" hidden>Airport <select id="shift-airport"></select></label>
    <div class="mission-selector" role="group" aria-label="Choose a shift">
    </div>
    <button class="primary" id="start">Take the tower <span aria-hidden="true">▸</span></button>

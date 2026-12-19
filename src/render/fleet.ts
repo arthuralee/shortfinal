@@ -1,6 +1,12 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { resolveAppearance, type Appearance } from '../game/fleet.ts';
+import {
+  equipmentUrl,
+  legacyModelUrl,
+  liveryUrl,
+  resolveAppearance,
+  type Appearance,
+} from '../game/fleet.ts';
 import type { FlightStrip } from '../game/types.ts';
 
 function cached<T>(load: (id: string) => Promise<T>) {
@@ -28,9 +34,8 @@ async function geometry(url: string) {
   return scene;
 }
 export function createFleetLoader(
-  loadMesh = (id: string) => geometry('/models/equipment/' + id + '.glb'),
-  loadPaint = (id: string) =>
-    images.loadAsync('/models/liveries/' + id + '.webp'),
+  loadMesh = (id: string) => geometry(equipmentUrl(id)),
+  loadPaint = (id: string) => images.loadAsync(liveryUrl(id)),
 ) {
   const mesh = cached(loadMesh);
   const paint = cached(async (id) => {
@@ -73,7 +78,7 @@ export function createFleetLoader(
 }
 const resolve = createFleetLoader();
 const legacy = cached((id: string) =>
-  geometry('/models/' + id + '.glb').catch(() => null),
+  geometry(legacyModelUrl(id)).catch(() => null),
 );
 export function loadAircraft(
   p: Pick<FlightStrip, 'appearance' | 'legacyModel'>,

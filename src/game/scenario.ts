@@ -1,63 +1,17 @@
-import type { Point, TrafficSeed, FlightStrip } from './types.ts';
-export interface TaxiExit {
-  exit: Point[];
-  cross?: Point[];
-  ground: Point[];
-}
+import type { Airport } from '../airports/types.ts';
+import type { TrafficSeed, FlightStrip } from './types.ts';
 
-export interface TaxiRoutes {
-  entry: { queue: Point[]; feed: Point[]; line: Point[] };
-  exits?: Record<string, TaxiExit>;
-}
+export type ScenarioFlight = FlightStrip & {
+  rwy: string;
+  due: number;
+  type: string;
+  color: string;
+  airframe?: string;
+};
 
-export interface Airport {
-  code: string;
-  name: string;
-  city: string;
-  frequency: string;
-  departure: string;
-  departureAliases?: string[];
-  groundFrequency?: string;
-  pavements: Record<string, { start: Point; end: Point }>;
-  directions: Record<
-    string,
-    {
-      pavement: string;
-      reverse?: boolean;
-      side?: 1 | -1;
-      taxiIn?: boolean;
-      cross?: string;
-      axis: string;
-      routes?: TaxiRoutes;
-    }
-  >;
-  taxi: {
-    hold: number;
-    queue: number;
-    entry: Point[];
-    turnoff: Point[];
-    apron: Point[];
-  };
-  layout: {
-    threshold: number;
-    entry: number;
-    exit: number;
-    lateExit: number;
-    clear: number;
-  };
-  view: {
-    x: number;
-    z: number;
-    height: number;
-    pan: number;
-    mobilePan: number;
-    zoom: number;
-  };
-  camera: { x: number; y: number; z: number };
-  exhibits: [string, number, number, number][];
-}
 export interface Scenario {
   id: string;
+  default?: true;
   airport: Airport;
   title: string;
   brief: string;
@@ -67,6 +21,7 @@ export interface Scenario {
   active: string[];
   boardDate: string;
   date: string;
+  scheduleNote?: string;
   start: number;
   duration: number;
   fullDuration?: boolean;
@@ -75,15 +30,12 @@ export interface Scenario {
   shortFinal: number;
   rollingBoard?: boolean;
   bounds: { xMin: number; xMax: number; zMin: number; zMax: number };
-  seeds: TrafficSeed[];
-  fleet: Record<
-    string,
-    Omit<FlightStrip, 'id'> & { color: string; airframe: string }
-  >;
+  traffic: ScenarioFlight[];
   allowUnscopedRadio?: boolean;
 }
-export function defineScenario(config: Scenario) {
-  const { airport, active, seeds, fleet } = config;
+export function defineScenario({ traffic, ...config }: Scenario) {
+  const { airport, active } = config;
+  const seeds: TrafficSeed[] = [];
   const assignments = new Map<string, string>();
   if (
     !airport.taxi.turnoff.length ||
@@ -91,37 +43,61 @@ export function defineScenario(config: Scenario) {
     !active.length
   )
     throw new Error('Incomplete airport geometry ' + airport.code);
+  for (const [id, { start, end, width }] of Object.entries(airport.pavements)) {
+    if (
+      ![...start, ...end].every(Number.isFinite) ||
+      (start[0] === end[0] && start[1] === end[1]) ||
+      (width !== undefined && (!Number.isFinite(width) || width <= 0))
+    )
+      throw new Error(`Invalid runway pavement ${airport.code} ${id}`);
+  }
+  for (const [rwy, lane] of Object.entries(airport.directions)) {
+    if (
+      !/^(?:0[1-9]|[12]\d|3[0-6])[LRC]?$/.test(rwy) ||
+      !Object.hasOwn(airport.pavements, lane.pavement) ||
+      (lane.cross && !Object.hasOwn(airport.directions, lane.cross)) ||
+      (Object.values(lane.routes?.exits ?? {}).some((route) => route.cross) &&
+        !lane.cross)
+    )
+      throw new Error(`Invalid runway layout ${airport.code} ${rwy}`);
+  }
+  const activeRunways = new Set(active);
+  if (activeRunways.size !== active.length)
+    throw new Error('Duplicate active runway in ' + config.id);
   for (const rwy of active) {
     const lane = airport.directions[rwy];
     if (
-      !/^(?:0[1-9]|[12]\d|3[0-6])[LRC]?$/.test(rwy) ||
-      !lane ||
-      !airport.pavements[lane.pavement] ||
-      (lane.cross && !active.includes(lane.cross))
+      !Object.hasOwn(airport.directions, rwy) ||
+      (lane.cross && !activeRunways.has(lane.cross))
     )
-      throw new Error('Invalid runway layout ' + rwy);
+      throw new Error(`Invalid active runway ${rwy} in ${config.id}`);
   }
-  for (const [id, rwy, due] of seeds) {
+  const flights = traffic.map(({ id, rwy, due, ...flight }) => {
     if (
-      !Object.hasOwn(fleet, id) ||
-      !active.includes(rwy) ||
+      !id.trim() ||
+      !activeRunways.has(rwy) ||
       assignments.has(id) ||
       !Number.isFinite(due) ||
       due < 0 ||
       due >= config.duration
     )
-      throw new Error('Invalid traffic assignment ' + id);
+      throw new Error(`Invalid traffic assignment ${id} in ${config.id}`);
     assignments.set(id, rwy);
-  }
-  if (assignments.size !== Object.keys(fleet).length)
-    throw new Error('Unscheduled aircraft in ' + config.id);
-  return { ...config, assignments };
+    seeds.push([id, rwy, due]);
+    return [id, flight] as const;
+  });
+  return { ...config, seeds, fleet: Object.fromEntries(flights), assignments };
 }
 export type Mission = ReturnType<typeof defineScenario>;
 export function register(missions: Mission[]) {
   const registry = new Map<string, Mission>();
+  const airports = new Map<string, Airport>();
   for (const m of missions) {
     if (registry.has(m.id)) throw new Error('Duplicate scenario ' + m.id);
+    const airport = airports.get(m.airport.code);
+    if (airport && airport !== m.airport)
+      throw new Error('Conflicting airport definitions for ' + m.airport.code);
+    airports.set(m.airport.code, m.airport);
     registry.set(m.id, m);
   }
   return registry;

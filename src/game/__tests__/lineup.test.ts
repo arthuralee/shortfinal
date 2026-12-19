@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { ARR, DEP, OPS, blocksRunway, command, fresh, step } from '../sim.ts';
-import { FINAL_X } from '../airport.ts';
+import { FINAL_X } from '../../airports/brookhaven/layout.ts';
 const advanceUntil = (s, condition, max = 3000) => {
   for (let i = 0; i < max && !condition(); i++) step(s, 0.05);
   assert(condition(), 'expected phase never reached');

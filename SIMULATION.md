@@ -5,7 +5,7 @@ The browser advances one shared clock with 50 ms steps. Each tick adds scheduled
 - `src/game/sim.ts` owns the world and commit: scenario seeding, runway reservations, neighboring traffic, time, score, and event history. Same-tick runway contenders are resolved from the shared snapshot, with the closer arrival first.
 - `src/game/pilot.ts` owns decisions: accept or decline a typed clearance, produce a readback, and translate phase and current observations into motion targets. It can choose a route or a go-around, but it does not write position, heading, or speed.
 - `src/game/aircraft-dynamics.ts` owns motion: consume a target, advance the private draft, report motion outcomes, and apply motion transitions (for example, entering ground-motion mode at an exit). It does not read command names or choose which runway/exit to use.
-- `src/game/airport.ts` and `src/game/phraseology.ts` are supporting data and input normalization, not extra tick stages. Typed and voice-derived commands enter the same world command boundary.
+- `src/airports/brookhaven/layout.ts` and `src/game/phraseology.ts` are supporting data and input normalization, not extra tick stages. Typed and voice-derived commands enter the same world command boundary.
 
 There are no separate timers for the three layers. This is still a simplified procedural motion model. The separation supports better flight and taxi dynamics without changing clearance or radio behavior.
 

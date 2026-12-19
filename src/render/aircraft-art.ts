@@ -1,4 +1,8 @@
-import { liveries, resolveAppearance } from '../game/fleet.ts';
+import {
+  drawingProfileFor,
+  liveries,
+  resolveAppearance,
+} from '../game/fleet.ts';
 import type { WorldPoint } from './types.ts';
 // Original facet meshes in aircraft-local coordinates: forward, starboard, up.
 // Carrier markings are painted onto mesh geometry rather than screen sprites.
@@ -142,18 +146,7 @@ function lighting([a, b, c]) {
   );
 }
 export function aircraftMesh(carrier, type = marks[carrier] ?? 'narrow') {
-  type =
-    {
-      A359: 'widebody',
-      A35K: 'heavy',
-      B77W: 'heavy',
-      B789: 'widebody',
-      B738: 'narrow',
-      B739: 'stretch',
-      A321: 'stretch',
-      A320: 'narrow',
-      E75L: 'regional',
-    }[type] ?? type;
+  type = drawingProfileFor(type) ?? type;
   const key = carrier + '|' + type;
   if (cache.has(key)) return cache.get(key);
   const l = palette[carrier] ?? defaults,

@@ -1,5 +1,5 @@
 import type { Aircraft, Point, Shift } from '../game/types.ts';
-import type { Airport } from '../game/scenario.ts';
+import type { Airport } from '../airports/types.ts';
 import * as T from 'three';
 import { loadAircraft } from './fleet.ts';
 import { sceneryFor } from './scenery.ts';
@@ -126,7 +126,7 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   const shadows = softShadow(),
     lights = lampTexture();
   // Static apron detail uses the same correctly scaled art, but is not interactive traffic.
-  for (const [legacyModel, x, z, heading] of airport.exhibits) {
+  for (const [legacyModel, x, z, heading] of scene.exhibits ?? []) {
     loadAircraft({ legacyModel }).then((asset) => {
       if (!asset) return;
       const a = asset.clone(true),
@@ -149,7 +149,11 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   }
 
   const labelProjector = new T.Vector3();
-  const cameraBase = airport.camera;
+  const cameraBase = scene.camera ?? {
+    x: airport.view.x,
+    y: airport.view.height,
+    z: airport.view.z,
+  };
   function make(p: Aircraft) {
     const frame = new T.Group(),
       moving = new T.Group(),

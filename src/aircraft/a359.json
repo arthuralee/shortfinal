@@ -1,0 +1,30 @@
+{
+  "type": "A359",
+  "airframe": "widebody",
+  "profile": "widebody",
+  "equipment": {
+    "a359": {
+      "uv": "a359-v1",
+      "shape": "A359"
+    }
+  },
+  "liveries": {
+    "sas-a359": {
+      "scheme": "SAS",
+      "uv": "a359-v1",
+      "recipe": "SAS"
+    },
+    "hvn-a359": {
+      "scheme": "HVN",
+      "uv": "a359-v1",
+      "recipe": "HVN"
+    }
+  },
+  "legacyModels": {
+    "singapore-a350": {
+      "name": "Airbus A350-900",
+      "operator": "SINGAPORE",
+      "carrier": "Singapore Airlines"
+    }
+  }
+}

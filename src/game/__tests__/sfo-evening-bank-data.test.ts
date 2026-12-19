@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import hour from '../data/sfo-busy-hour.json' with { type: 'json' };
+import hour from '../../airports/sfo/scenarios/sfo-busy-hour.json' with { type: 'json' };
 
 test('evening bank fixture preserves the complete recorded airline-traffic scope', () => {
   const a = hour.operations;

@@ -1,0 +1,17 @@
+{
+  "type": "B748",
+  "airframe": "widebody",
+  "equipment": {
+    "b748": {
+      "uv": "b748-v1",
+      "shape": "B748"
+    }
+  },
+  "liveries": {
+    "dlh-b748": {
+      "scheme": "DLH",
+      "uv": "b748-v1",
+      "recipe": "DLH"
+    }
+  }
+}

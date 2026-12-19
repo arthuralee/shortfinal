@@ -1,0 +1,23 @@
+{
+  "type": "B772",
+  "airframe": "widebody",
+  "equipment": {
+    "b772-ge90": {
+      "uv": "b772-v1",
+      "variant": "GE90",
+      "shape": "B772_GE90"
+    },
+    "b772-pw4000": {
+      "uv": "b772-v1",
+      "variant": "PW4000",
+      "shape": "B772_PW4000"
+    }
+  },
+  "liveries": {
+    "ual-b772": {
+      "scheme": "UAL",
+      "uv": "b772-v1",
+      "recipe": "UAL"
+    }
+  }
+}

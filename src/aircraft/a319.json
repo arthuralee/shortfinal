@@ -1,0 +1,17 @@
+{
+  "type": "A319",
+  "airframe": "narrow",
+  "equipment": {
+    "a319": {
+      "uv": "a319-v1",
+      "shape": "A319"
+    }
+  },
+  "liveries": {
+    "ual-a319": {
+      "scheme": "UAL",
+      "uv": "a319-v1",
+      "recipe": "UAL"
+    }
+  }
+}

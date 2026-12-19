@@ -1,5 +1,5 @@
-import type { Point } from '../game/types.ts';
-import type { SFO_RUNWAYS } from '../game/sfo.ts';
+import type { Point } from '../../../game/types.ts';
+import type { Airport } from '../../types.ts';
 import * as T from 'three';
 import { makeSfoSurfaceMaps } from './terrain/sfo-surface.ts';
 import { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
@@ -288,7 +288,7 @@ function pave(scene, renderer, polygons, type) {
 function runwayDetail(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
-  runways: typeof SFO_RUNWAYS,
+  runways: Airport['pavements'],
 ) {
   const surface = makeSfoSurfaceMaps(T);
   const mark = new T.MeshBasicMaterial({
@@ -753,7 +753,7 @@ function buildings(scene, renderer) {
 export function buildSfoWorld(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
-  { runways }: { runways: typeof SFO_RUNWAYS },
+  { runways }: { runways: Airport['pavements'] },
 ) {
   sky(scene);
   const ready = ground(scene, renderer);

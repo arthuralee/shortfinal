@@ -1,0 +1,17 @@
+{
+  "type": "B763",
+  "airframe": "widebody",
+  "equipment": {
+    "b763": {
+      "uv": "b763-v1",
+      "shape": "B763"
+    }
+  },
+  "liveries": {
+    "dal-b763": {
+      "scheme": "DAL",
+      "uv": "b763-v1",
+      "recipe": "DAL"
+    }
+  }
+}

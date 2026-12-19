@@ -1,8 +1,10 @@
 import { resolve } from 'node:path';
 import type { UserConfig } from 'vite';
+import { discoverContent } from './vite.content.ts';
 
 export const clientConfig = {
   appType: 'mpa',
+  plugins: [discoverContent()],
   build: {
     rolldownOptions: {
       input: {

@@ -4,7 +4,7 @@ import { clientConfig } from './vite.client.ts';
 
 export default defineConfig({
   appType: clientConfig.appType,
-  plugins: [cloudflare()],
+  plugins: [...clientConfig.plugins, cloudflare()],
   build: { outDir: 'dist-cloudflare' },
   environments: { client: { build: clientConfig.build } },
 });

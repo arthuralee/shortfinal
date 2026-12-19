@@ -1,6 +1,6 @@
 // Centerlines traced within the FAA pavement and checked against the NAIP imagery.
 // Coordinates are [along, across] in the assigned runway's simulation frame.
-import type { TaxiRoutes } from './scenario.ts';
+import type { TaxiRoutes } from '../types.ts';
 // For a 28R arrival, "cross" joins the exit to the south side of 28L.
 export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
   '01L': {

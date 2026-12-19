@@ -1,0 +1,17 @@
+{
+  "type": "A20N",
+  "airframe": "narrow",
+  "equipment": {
+    "a20n": {
+      "uv": "a20n-v1",
+      "shape": "A20N"
+    }
+  },
+  "liveries": {
+    "fft-a20n": {
+      "scheme": "FFT",
+      "uv": "a20n-v1",
+      "recipe": "FFT"
+    }
+  }
+}

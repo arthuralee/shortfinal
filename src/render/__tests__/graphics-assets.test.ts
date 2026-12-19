@@ -1,12 +1,19 @@
-import { SFO_DETAIL } from '../terrain/sfo-detail.ts';
+import { SFO_DETAIL } from '../../airports/sfo/scenery/terrain/sfo-detail.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import worker from '../../../dist/server/index.js';
-import { SFO_ORTHO, elevationAt } from '../terrain/sfo-terrain.ts';
-import { SFO_RUNWAYS, sfoTaxiPaths } from '../../game/sfo.ts';
-import { SFO_TAXI_PAVEMENT } from '../terrain/sfo-pavement.ts';
+import {
+  SFO_ORTHO,
+  elevationAt,
+} from '../../airports/sfo/scenery/terrain/sfo-terrain.ts';
+import { sfo } from '../../airports/sfo/airport.ts';
+import { defaultMission } from '../../game/missions.ts';
+import { session } from '../../game/session.ts';
+import { SFO_TAXI_PAVEMENT } from '../../airports/sfo/scenery/terrain/sfo-pavement.ts';
 import { fleet } from '../../debug/fleet-catalog.ts';
+const SFO_RUNWAYS = sfo.pavements;
+const sfoTaxiPaths = session(defaultMission.id).taxiPaths;
 const req = (path, method = 'GET') =>
   worker.fetch(
     new Request('https://short-final.example' + path, { method }),
@@ -21,14 +28,15 @@ for (const path of ['/debug', '/debug/']) {
   assert(script);
   assert.equal((await req(script)).status, 200);
 }
-for (const { key } of fleet) {
-  const file = await readFile(
-    new URL(
-      `../../../dist/client/models/previews/${key}.webp`,
-      import.meta.url,
-    ),
-  );
-  assert.equal(file.toString('ascii', 8, 12), 'WEBP', key);
+const previews = (await readdir('public/models/previews')).filter((name) =>
+  name.endsWith('.webp'),
+);
+assert(previews.length > 0);
+const models = new Set(fleet.map(({ key }) => key + '.webp'));
+for (const preview of previews) {
+  assert(models.has(preview), `No aircraft library entry for ${preview}`);
+  const file = await readFile('dist/client/models/previews/' + preview);
+  assert.equal(file.toString('ascii', 8, 12), 'WEBP', preview);
 }
 for (const [name, length] of [
   ['singapore-a350', 66.8],
@@ -123,7 +131,7 @@ console.log(
 );
 
 const { SFO_ROOF, roofUv, renderTerminals } =
-  await import('../sfo-world-3d.ts');
+  await import('../../airports/sfo/scenery/world.ts');
 assert.deepEqual(roofUv(SFO_ROOF.xMin, SFO_ROOF.zMax), [0, 0]);
 assert.deepEqual(roofUv(SFO_ROOF.xMax, SFO_ROOF.zMin), [1, 1]);
 for (const { footprint } of renderTerminals)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { SFO_RUNWAYS } from '../sfo.ts';
+import { sfo } from '../../airports/sfo/airport.ts';
 import { session } from '../session.ts';
-import { practice } from '../sfo-config.ts';
+import { practice } from '../../airports/sfo/scenarios/practice.scenario.ts';
 import { flightBoard } from '../flight-board.ts';
 import { fresh } from '../sim.ts';
 import { authorizeCue } from '../../server/voice.ts';
@@ -21,7 +21,7 @@ const voice = (line, game = s) => {
       ? sfoClearance(game, k.id, k.actions)
       : sfoCommand(game, k.id, k.action);
 };
-assert.equal(Object.keys(SFO_RUNWAYS).length, 4);
+assert.equal(Object.keys(sfo.pavements).length, 4);
 sfoActivate(s);
 assert(
   voice('Singapore three two runway two eight left cleared to land').error,
@@ -198,7 +198,7 @@ function simulateSfoCrossing(utterance, then) {
   const {
     start: [x, z],
     end: [ex, ez],
-  } = SFO_RUNWAYS['28L'];
+  } = sfo.pavements['28L'];
   const distance = () =>
     ((p.z - z) * (ex - x) - (p.x - x) * (ez - z)) / Math.hypot(ex - x, ez - z);
   assert(
@@ -414,7 +414,7 @@ Object.assign(obstacle, { phase: 'lined', clear: 'lineup' });
 const {
   start: [crossX, crossZ],
   end: [endX, endZ],
-} = SFO_RUNWAYS['28L'];
+} = sfo.pavements['28L'];
 obstacle.motion.x =
   ((sqp.x - crossX) * (endX - crossX) + (sqp.z - crossZ) * (endZ - crossZ)) /
   Math.hypot(endX - crossX, endZ - crossZ);

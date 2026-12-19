@@ -1,0 +1,17 @@
+{
+  "type": "A333",
+  "airframe": "widebody",
+  "equipment": {
+    "a333": {
+      "uv": "a333-v1",
+      "shape": "A333"
+    }
+  },
+  "liveries": {
+    "ein-a333": {
+      "scheme": "EIN",
+      "uv": "a333-v1",
+      "recipe": "EIN"
+    }
+  }
+}

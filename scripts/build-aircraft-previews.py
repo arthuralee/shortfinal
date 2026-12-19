@@ -1,4 +1,4 @@
-"""Render workbench previews for the bundled SFO aircraft.
+"""Render workbench previews for the bundled aircraft.
 
 Run npm ci first. Requires Python Playwright, Pillow, and Chromium
 (`CHROMIUM_PATH` defaults to /usr/bin/chromium).
@@ -18,7 +18,8 @@ WIDTH, HEIGHT = 640, 360
 STATIC = ROOT / "public/models/previews"
 SERVER = """
 import { createServer } from 'vite';
-const server = await createServer({configFile:false, server:{host:'127.0.0.1',port:0}});
+import { discoverContent } from './vite.content.ts';
+const server = await createServer({configFile:false, plugins:[discoverContent()], server:{host:'127.0.0.1',port:0}});
 await server.listen();
 console.log(server.resolvedUrls.local[0]);
 """

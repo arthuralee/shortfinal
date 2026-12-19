@@ -1,0 +1,17 @@
+{
+  "type": "A339",
+  "airframe": "widebody",
+  "equipment": {
+    "a339": {
+      "uv": "a339-v1",
+      "shape": "A339"
+    }
+  },
+  "liveries": {
+    "cfg-a339": {
+      "scheme": "CFG",
+      "uv": "a339-v1",
+      "recipe": "CFG"
+    }
+  }
+}

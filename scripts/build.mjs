@@ -3,6 +3,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { clientConfig } from '../vite.client.ts';
+import { discoverContent } from '../vite.content.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root, 'dist');
@@ -61,7 +62,7 @@ try {
     root,
     configFile: false,
     publicDir: false,
-    plugins: [{
+    plugins: [discoverContent(), {
       name: 'short-final-embedded-assets',
       resolveId(id) {
         if (id === assetModule) return '\0' + id;

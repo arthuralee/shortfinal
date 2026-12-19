@@ -28,7 +28,7 @@
 
     <section id="airports" class="panel viewer" role="tabpanel" aria-labelledby="tab-airports">
       <header class="panel-head">
-        <div><p class="eyebrow">San Francisco · SFO</p><h2>Airport plan</h2></div>
+        <div><p id="plan-airport-label" class="eyebrow"></p><h2>Airport plan</h2></div>
         <div class="controls" role="group" aria-label="Visible layers">
           <button id="plan-aerial" type="button" aria-pressed="true">Aerial imagery</button>
           <button id="plan-detail" type="button" aria-pressed="true">Detail textures</button>
@@ -38,6 +38,7 @@
       </header>
       <div class="viewer-toolbar">
         <div class="controls" role="group" aria-label="Map navigation">
+          <label class="map-focus" hidden>Airport <select id="plan-airport"></select></label>
           <button id="plan-zoom-out" type="button" aria-label="Zoom out of airport plan">−</button>
           <button id="plan-zoom-in" type="button" aria-label="Zoom into airport plan">+</button>
           <button id="plan-reset" type="button">Fit airport</button>
@@ -48,12 +49,12 @@
         <span class="subtle" id="plan-hint">Drag to pan · scroll or pinch to zoom</span>
       </div>
       <div id="airport-stage" class="stage">
-        <canvas id="plan-canvas" aria-label="SFO airport plan" aria-describedby="plan-hint" tabindex="0"></canvas>
+        <canvas id="plan-canvas" aria-label="Airport plan" aria-describedby="plan-hint" tabindex="0"></canvas>
         <span class="plan-compass" aria-label="North is up">↑ N</span>
         <span class="plan-scale" id="plan-scale"></span>
       </div>
       <div class="panel-foot">
-        <div id="taxi-legend" class="controls taxi-legend"><span>FAA taxiway pavement</span><span>Simulated taxi routes</span></div>
+        <div id="taxi-legend" class="controls taxi-legend"><span id="plan-pavement-legend">Taxiway pavement</span><span>Simulated taxi routes</span></div>
         <p id="plan-status" role="status"></p>
         <details class="plan-textures"><summary>Source textures</summary>
           <div class="controls" id="plan-sources"></div>
@@ -115,7 +116,7 @@
 
     <section id="scenarios" class="panel" role="tabpanel" aria-labelledby="tab-scenarios" hidden>
       <header class="panel-head">
-        <div><p class="eyebrow">San Francisco · SFO</p><h2>Scenario schedule</h2></div>
+        <div><p id="scenario-airport" class="eyebrow"></p><h2>Scenario schedule</h2></div>
         <div class="scenario-controls">
           <label>Scenario <select id="scenario-mode"></select></label>
         </div>
@@ -146,7 +147,7 @@
           <table class="schedule-table" aria-label="Flights in spawn order">
             <thead><tr>
               <th scope="col">Flight</th><th scope="col">Movement</th><th scope="col">Route</th><th scope="col">Type</th>
-              <th scope="col">Runway</th><th scope="col">Elapsed</th><th scope="col">Spawn (SFO local)</th>
+              <th scope="col">Runway</th><th scope="col">Elapsed</th><th scope="col">Spawn (local)</th>
               <th id="scenario-timetable" scope="col">Reference time</th>
               <th scope="col" title="Time since the previous scheduled spawn on this runway, including flights hidden by filters">Runway gap</th>
             </tr></thead>

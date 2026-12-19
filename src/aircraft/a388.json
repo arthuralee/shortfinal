@@ -1,0 +1,17 @@
+{
+  "type": "A388",
+  "airframe": "widebody",
+  "equipment": {
+    "a388": {
+      "uv": "a388-v1",
+      "shape": "A388"
+    }
+  },
+  "liveries": {
+    "uae-a388": {
+      "scheme": "UAE",
+      "uv": "a388-v1",
+      "recipe": "UAE"
+    }
+  }
+}

@@ -1,7 +1,5 @@
-import { SFO_ORTHO } from '../render/terrain/sfo-terrain.ts';
-import { SFO_DETAIL } from '../render/terrain/sfo-detail.ts';
+import { airportArt } from './airport-art.ts';
 import { inspectAircraft } from '../render/views.ts';
-import { SFO_ROOF } from '../render/terrain/sfo-roofs.ts';
 import { createScenarioInspector } from './scenarios.ts';
 import {
   defaultMagnification,
@@ -32,9 +30,7 @@ const formatSize = (bytes) =>
 const imageDimensions = (width, height) => `${width} × ${height} px`;
 
 const sceneTextures: TextureMetadata[] = [
-  ...SFO_ORTHO,
-  ...SFO_DETAIL,
-  SFO_ROOF,
+  ...[...airportArt.values()].flatMap(({ tiles }) => tiles),
   { url: '/terrain/qwantani-dusk.webp' },
   { url: '/terrain/hangar-light.webp' },
 ];
@@ -189,13 +185,14 @@ async function showRenderedPreview(
     aircraftSheet = sheet;
     showAircraftStage('preview');
     $('aircraft-status').textContent =
-      `${reason} This preview uses rendered views of the bundled model and livery.`;
+      `${reason} Showing a saved render of the aircraft.`;
   } catch {
     if (request !== modelRequest) return;
-    showAircraftStage(null);
-    setNotice('aircraft-notice', 'The rendered preview could not be loaded.');
+    showAircraftStage('fallback');
+    setNotice('aircraft-notice', '');
     $('aircraft-status').textContent =
-      `${reason} You can still open the texture atlas or procedural drawing.`;
+      `${reason} Showing the procedural drawing.`;
+    renderAircraft();
     return;
   }
   setNotice('aircraft-notice', '');
@@ -243,13 +240,17 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
     magnification = defaultMagnification;
   }
   currentPlane = plane;
-  aircraftMode = mode;
+  const hasAtlas = Boolean(plane.legacyModel || plane.textureUrl);
+  aircraftMode = mode === 'atlas' && !hasAtlas ? 'model' : mode;
+  $('show-atlas').hidden = !hasAtlas;
   releaseAtlas();
   $('carrier').textContent = plane.carrier;
   $('aircraft-title').textContent = plane.name;
   $<HTMLAnchorElement>('aircraft-file').href = plane.url;
-  const facts = [['Example callsign', plane.id]];
-  facts.push(['Model file', plane.url.split('/').pop()]);
+  const facts = [
+    ['Aircraft type', plane.type],
+    ['Model file', plane.url.split('/').pop()],
+  ];
   if (plane.textureUrl)
     facts.push(['Livery file', plane.textureUrl.split('/').pop()]);
   setFacts('aircraft-facts', facts);
@@ -456,7 +457,7 @@ function renderAircraftLibrary() {
   );
   for (const [label, legacy] of [
     ['Original models', true],
-    ['Evening Bank fleet', false],
+    ['Equipment & liveries', false],
   ] as const) {
     const items = matching.filter((plane) => !!plane.legacyModel === legacy);
     if (!items.length) continue;

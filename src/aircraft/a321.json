@@ -1,0 +1,23 @@
+{
+  "type": "A321",
+  "airframe": "narrow",
+  "profile": "stretch",
+  "equipment": {
+    "a321": {
+      "uv": "a321-v1",
+      "shape": "A321"
+    }
+  },
+  "liveries": {
+    "aca-a321": {
+      "scheme": "ACA",
+      "uv": "a321-v1",
+      "recipe": "ACA"
+    },
+    "aal-a321": {
+      "scheme": "AAL",
+      "uv": "a321-v1",
+      "recipe": "AAL"
+    }
+  }
+}

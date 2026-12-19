@@ -68,7 +68,7 @@ alpha=np.clip((threshold[:,None]-x[None,:])/400,0,1); alpha=alpha**2*(3-2*alpha)
 sample=np.maximum(0,sample-3)*alpha
 payload=np.round(sample*10).astype('<u2').tobytes()
 info=dict(xMin=-3700,xMax=2300,zMin=-2400,zMax=1800,columns=len(x),rows=len(z),scale=.1,peakMeters=float(np.max(sample)),encoding='uint16le-base64')
-(root/'src/render/terrain/sfo-terrain.ts').write_text('// Generated with scripts/build-sfo-terrain.py; see SFO-TERRAIN.md.\n'+
+(root/'src/airports/sfo/scenery/terrain/sfo-terrain.ts').write_text('// Generated with scripts/build-sfo-terrain.py; see SFO-TERRAIN.md.\n'+
  'export const SFO_ORTHO='+json.dumps(metadata,indent=2)+';\n'+
  'export const SFO_DEM='+json.dumps(info,indent=2)+';\n'+
  'const heights="'+base64.b64encode(payload).decode()+'";\n'+

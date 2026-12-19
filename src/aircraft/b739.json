@@ -1,0 +1,29 @@
+{
+  "type": "B739",
+  "airframe": "narrow",
+  "profile": "stretch",
+  "equipment": {
+    "b739-scimitar": {
+      "uv": "b739-v1",
+      "variant": "scimitar",
+      "shape": "B739"
+    }
+  },
+  "liveries": {
+    "asa-b739": {
+      "scheme": "ASA",
+      "uv": "b739-v1",
+      "recipe": "ASA"
+    },
+    "dal-b739": {
+      "scheme": "DAL",
+      "uv": "b739-v1",
+      "recipe": "DAL"
+    },
+    "ual-b739": {
+      "scheme": "UAL",
+      "uv": "b739-v1",
+      "recipe": "UAL"
+    }
+  }
+}

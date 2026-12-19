@@ -1,0 +1,34 @@
+{
+  "type": "B738",
+  "airframe": "narrow",
+  "profile": "narrow",
+  "equipment": {
+    "b738-scimitar": {
+      "uv": "b738-v1",
+      "variant": "scimitar",
+      "shape": "B738"
+    }
+  },
+  "liveries": {
+    "ual-b738": {
+      "scheme": "UAL",
+      "uv": "b738-v1",
+      "recipe": "UAL"
+    },
+    "swa-b738": {
+      "scheme": "SWA",
+      "uv": "b738-v1",
+      "recipe": "SWA"
+    },
+    "aal-b738": {
+      "scheme": "AAL",
+      "uv": "b738-v1",
+      "recipe": "AAL"
+    },
+    "asa-b738": {
+      "scheme": "ASA",
+      "uv": "b738-v1",
+      "recipe": "ASA"
+    }
+  }
+}

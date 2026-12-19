@@ -1,0 +1,30 @@
+{
+  "type": "A320",
+  "airframe": "narrow",
+  "profile": "narrow",
+  "equipment": {
+    "a320": {
+      "uv": "a320-v1",
+      "shape": "A320"
+    }
+  },
+  "liveries": {
+    "ual-a320": {
+      "scheme": "UAL",
+      "uv": "a320-v1",
+      "recipe": "UAL"
+    },
+    "dal-a320": {
+      "scheme": "DAL",
+      "uv": "a320-v1",
+      "recipe": "DAL"
+    }
+  },
+  "legacyModels": {
+    "jetblue-a320": {
+      "name": "Airbus A320",
+      "operator": "JETBLUE",
+      "carrier": "JetBlue"
+    }
+  }
+}

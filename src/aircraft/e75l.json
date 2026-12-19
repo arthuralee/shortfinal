@@ -1,0 +1,18 @@
+{
+  "type": "E75L",
+  "airframe": "narrow",
+  "profile": "regional",
+  "equipment": {
+    "e75l": {
+      "uv": "e75l-v1",
+      "shape": "E75L"
+    }
+  },
+  "liveries": {
+    "unitedexpress-e75l": {
+      "scheme": "UnitedExpress",
+      "uv": "e75l-v1",
+      "recipe": "SKW"
+    }
+  }
+}

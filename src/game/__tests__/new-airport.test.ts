@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defineScenario, register } from '../scenario.ts';
+import { defineScenario, register, type Scenario } from '../scenario.ts';
 import { createSessions } from '../session.ts';
 import { controllerCue } from '../../radio/controller-radio.ts';
 import { pilotCue } from '../../radio/pilot-radio.ts';
@@ -8,7 +8,7 @@ import { missions } from '../missions.ts';
 
 // No entry in the public catalogue. Use a different station, single runway,
 // orientation, length, departure sector and assignment for a familiar callsign.
-const sample = defineScenario({
+const sampleDefinition = {
   id: 'lake',
   title: 'Lake',
   brief: '',
@@ -45,9 +45,7 @@ const sample = defineScenario({
       lateExit: 1800,
       clear: 55,
     },
-    camera: { x: 20, y: 45, z: 250 },
     view: { x: 20, height: 45, z: 250, pan: 0, mobilePan: 0, zoom: 1 },
-    exhibits: [],
   },
   active: ['09'],
   start: 0,
@@ -56,26 +54,28 @@ const sample = defineScenario({
   checkIn: 5000,
   shortFinal: 1800,
   bounds: { xMin: -5500, xMax: 3400, zMin: -900, zMax: 900 },
-  seeds: [
-    ['UAL 1243', '09', 0],
-    ['UAL 77', '09', 0],
-  ],
-  fleet: {
-    'UAL 1243': {
+  traffic: [
+    {
+      id: 'UAL 1243',
+      rwy: '09',
+      due: 0,
       arrival: true,
-      airframe: 'narrow',
       type: 'B738',
       color: '#fff',
       appearance: { equipment: 'b738-scimitar', livery: 'ual-b738' },
     },
-    'UAL 77': {
-      airframe: 'narrow',
-      type: 'B738',
+    {
+      id: 'UAL 77',
+      rwy: '09',
+      due: 0,
+      type: 'A359',
       color: '#fff',
-      appearance: { equipment: 'b738-scimitar' },
+      appearance: { equipment: 'a359' },
     },
-  },
-});
+  ],
+} satisfies Scenario;
+const sample = defineScenario(sampleDefinition);
+
 test('a second airport uses the same mission loader, engine, parser and radio contracts', () => {
   const registry = register([...missions.values(), sample]);
   const tower = createSessions(registry)('lake'),
@@ -85,6 +85,8 @@ test('a second airport uses the same mission loader, engine, parser and radio co
   assert.equal(tower.taxiPaths().length, 3);
   tower.activate(s);
   const p = s.planes['UAL 1243'];
+  assert.equal(p.airframe, 'narrow');
+  assert.equal(s.planes['UAL 77'].airframe, 'widebody');
   assert.deepEqual([p.x, p.z], [-4800, 80]);
   assert.match(s.events.find((e) => e.id === p.id).text, /zero nine/);
   assert(
@@ -119,7 +121,11 @@ test('a second airport uses the same mission loader, engine, parser and radio co
   assert.equal(p.phase, 'rolling');
   assert(tower.occupied(s, '09'));
   assert.throws(
-    () => defineScenario({ ...sample, seeds: [[p.id, '28L', 0]] }),
+    () =>
+      defineScenario({
+        ...sampleDefinition,
+        traffic: [{ ...sampleDefinition.traffic[0], rwy: '28L' }],
+      }),
     /Invalid traffic/,
   );
 });

@@ -3,16 +3,19 @@ import { readFileSync } from 'node:fs';
 import hashes from '../../../scripts/fleet/sha256.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SFO_RUNWAYS } from '../sfo.ts';
+import { sfo } from '../../airports/sfo/airport.ts';
 import { session } from '../session.ts';
-import { bank } from '../sfo-config.ts';
-import { BANK_MODE, bankFlights, bankAssets } from '../sfo-bank.ts';
+import { bank } from '../../airports/sfo/scenarios/evening-bank.scenario.ts';
+import {
+  BANK_MODE,
+  bankFlights,
+  bankAssets,
+} from '../../airports/sfo/scenarios/evening-bank-traffic.ts';
 import { authorizeCue } from '../../server/voice.ts';
 import { sayCall } from '../../radio/radio-performance.ts';
-import { sfo } from '../sfo-config.ts';
 import { requireAppearance } from '../fleet.ts';
 import { towerInstruction } from '../../radio/controller-radio.ts';
-import hour from '../data/sfo-busy-hour.json' with { type: 'json' };
+import hour from '../../airports/sfo/scenarios/sfo-busy-hour.json' with { type: 'json' };
 const sfoFresh = (id) => session(id).fresh();
 const sfoParse = session(bank.id).parse;
 const sfoStep = (s, dt) => session(s.mode).step(s, dt);
@@ -60,7 +63,7 @@ test('recorded traffic keeps its timing and full taxi queues defer departures wi
       const {
         start: [x, z],
         end: [a, b],
-      } = SFO_RUNWAYS[p.rwy];
+      } = sfo.pavements[p.rwy];
       assert(
         Math.abs(p.motion.x - (Math.hypot(a - x, b - z) - 340) - 12038) < 1e-7,
       );
@@ -203,7 +206,7 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
 test('all 76 assignments resolve to independently verified geometry and paint', () => {
   assert.equal(Object.keys(bankAssets).length, 76);
   const files = new Set();
-  for (const { strip } of bankFlights) {
+  for (const strip of bankFlights) {
     const asset = bankAssets[strip.flight];
     assert.deepEqual(requireAppearance(strip.type, asset), strip.appearance);
     files.add('equipment/' + asset.equipment + '.glb');

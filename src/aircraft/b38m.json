@@ -1,0 +1,32 @@
+{
+  "type": "B38M",
+  "airframe": "narrow",
+  "equipment": {
+    "b38m": {
+      "uv": "b38m-v1",
+      "shape": "B38M"
+    }
+  },
+  "liveries": {
+    "ual-b38m": {
+      "scheme": "UAL",
+      "uv": "b38m-v1",
+      "recipe": "UAL"
+    },
+    "swa-b38m": {
+      "scheme": "SWA",
+      "uv": "b38m-v1",
+      "recipe": "SWA"
+    },
+    "fle-b38m": {
+      "scheme": "FLE",
+      "uv": "b38m-v1",
+      "recipe": "FLE"
+    },
+    "asa-b38m": {
+      "scheme": "ASA",
+      "uv": "b38m-v1",
+      "recipe": "ASA"
+    }
+  }
+}
