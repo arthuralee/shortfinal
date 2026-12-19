@@ -76,6 +76,37 @@ async function advanceShift(page, milliseconds: number) {
   }
 }
 
+async function presetCheckIns(browser, url) {
+  const pcm = new Uint8Array(4800);
+  const body = Buffer.from(wav([pcm], pcm.byteLength));
+  for (const label of ['Easy', 'Medium', 'Hard']) {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+    });
+    try {
+      await page.clock.install();
+      await page.route('**/api/radio/status', (route) =>
+        route.fulfill({ json: { enabled: true } }),
+      );
+      const calls = [];
+      await page.route('**/api/radio/readback', (route) => {
+        calls.push(route.request().postDataJSON());
+        return route.fulfill({ contentType: 'audio/wav', body });
+      });
+      await page.goto(url);
+      await page.getByRole('button', { name: new RegExp('^' + label) }).click();
+      await page.locator('#start').click();
+      await advanceShift(page, 4000);
+      assert.equal(calls[0]?.radio, 'visual', `${label} first check-in`);
+    } finally {
+      await page.close();
+    }
+  }
+  console.log(
+    'PASS Easy, Medium, and Hard send the first check-in within five seconds.',
+  );
+}
+
 async function departureCrossing(browser, url) {
   const { page, errors } = await openGame(
     browser,
@@ -549,6 +580,7 @@ async function main() {
         { viewport: { width: 1440, height: 900 } },
         { checkPause: true },
       );
+      await presetCheckIns(browser, url);
       await clickRadio(browser, url);
       await departureCrossing(browser, url);
       await unsafeLanding(browser, url);

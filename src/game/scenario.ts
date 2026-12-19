@@ -164,10 +164,22 @@ export function buildScheduleWindow(
 ) {
   if (!config.recordedSchedule || !isScheduleWindow(start, minutes))
     throw new Error('Invalid recorded schedule window');
-  const clockStart = start * 60 - WINDOW_PADDING;
-  const traffic = scheduleFlights(config.recordedSchedule, start, minutes)
-    .map((f) => ({ ...f, due: f.due - clockStart }))
-    .sort((a, b) => a.due - b.due);
+  const schedule = config.recordedSchedule;
+  const flights = scheduleFlights(schedule, start, minutes).sort(
+    (a, b) => a.due - b.due,
+  );
+  const preset = schedule.presets.some(
+    (p) => p.start === start && p.minutes === minutes,
+  );
+  const earliestStart = start * 60 - WINDOW_PADDING;
+  const opening = flights[0];
+  // Trim idle time before the first arrival without skipping departure staging.
+  const clockStart =
+    preset && opening?.arrival
+      ? Math.max(earliestStart, Math.floor(opening.due))
+      : earliestStart;
+  const clockEnd = (start + minutes) * 60 + WINDOW_PADDING;
+  const traffic = flights.map((f) => ({ ...f, due: f.due - clockStart }));
   const window = `${scheduleTime(start)}–${scheduleTime(start + minutes)} ${config.recordedSchedule.timeZoneLabel}`;
   const count = `${traffic.length} recorded ${traffic.length === 1 ? 'movement' : 'movements'}`;
   return defineScenario({
@@ -176,7 +188,7 @@ export function buildScheduleWindow(
     brief: `${window} · ${count}`,
     summary: `${config.date} · ${window}`,
     start: clockStart,
-    duration: minutes * 60 + 2 * WINDOW_PADDING,
+    duration: clockEnd - clockStart,
     scheduleWindow: { start, minutes },
     traffic,
   });

@@ -90,7 +90,7 @@ export default buildScheduleWindow(
     title: 'SFO · Full Day',
     brief: '',
     guide:
-      'The shift opens four minutes before the selected window and stays open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures begin staging 90 seconds before their recorded runway time. Departures for 28R call from Charlie for clearance to cross 28L.',
+      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures begin staging 90 seconds before their recorded runway time. Departures for 28R call from Charlie for clearance to cross 28L.',
     intro: 'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s.',
     active: ['01L', '01R', '28L', '28R'],
     date: day.date,

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { session } from '../session.ts';
 import { defaultMission, missions } from '../missions.ts';
-import { resolveScenario, scheduleFlights } from '../scenario.ts';
+import {
+  resolveScenario,
+  scheduleFlights,
+  scheduleWindowId,
+} from '../scenario.ts';
 import { authorizeCue } from '../../server/voice.ts';
 import { resolveAppearance } from '../fleet.ts';
 import { controllerTransmission } from '../../radio/controller-radio.ts';
@@ -14,6 +18,35 @@ function runUntil(tower, shift, time) {
   while (shift.t < time && !shift.finished)
     tower.step(shift, Math.min(0.05, time - shift.t));
 }
+
+test('preset radio check-ins start within five seconds of opening', () => {
+  const schedule = base.recordedSchedule;
+  for (const { label, start, minutes } of schedule.presets) {
+    const tower = session(scheduleWindowId(base.id, start, minutes));
+    const shift = tower.fresh();
+    tower.activate(shift);
+    runUntil(tower, shift, 5);
+    const firstCall = shift.events.find((event) => event.radio);
+    assert.equal(firstCall?.radio, 'visual', label);
+    assert(shift.planes[firstCall.id], label);
+    assert.equal(
+      shift.clockStart + shift.shiftDuration,
+      (start + minutes) * 60 + 240,
+    );
+    const recorded = new Map(
+      scheduleFlights(schedule, start, minutes).map((flight) => [
+        flight.id,
+        flight,
+      ]),
+    );
+    assert.equal(shift.schedule.length, recorded.size, label);
+    for (const flight of shift.schedule) {
+      const original = recorded.get(flight.id);
+      assert.equal(flight.second, original.second, label);
+      assert.equal(shift.clockStart + flight.due, original.due, label);
+    }
+  }
+});
 
 test('all recorded same-runway arrivals have room for the modeled rollout', () => {
   const arrivals = base.recordedSchedule.flights.filter((f) => f.arrival);
