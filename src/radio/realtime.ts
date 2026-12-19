@@ -39,7 +39,11 @@ interface TowerRadioCallbacks {
   onStatus(state: string, detail?: string): void;
   onTranscript(text: string): void;
   predictReadback?(text: string): RadioCue | null;
-  onAvailability?(enabled: boolean, capable: boolean): void;
+  onAvailability?(
+    enabled: boolean,
+    capable: boolean,
+    reason?: 'missing_key' | 'status_unavailable',
+  ): void;
   onVoiceSource?(source: string, reason?: string): void;
   onMicState?(state: 'off' | 'arming' | 'armed'): void;
   onTiming?(timing: ReadbackTiming): void;
@@ -47,7 +51,7 @@ interface TowerRadioCallbacks {
 import { createVhfRadio } from './vhf.ts';
 import {
   DEFAULT_RADIO_TEMPO,
-  RADIO_TEMPOS,
+  pilotRadioTempo,
   withRadioTempo,
 } from './radio-tempo.ts';
 
@@ -145,27 +149,26 @@ export function createTowerRadio({
     audioWaitTimer: Timer = 0,
     audioNotice = false;
   const maxQueueAge = 20_000;
-  let speechTempo = DEFAULT_RADIO_TEMPO;
-  function setTempo(n) {
-    if (RADIO_TEMPOS.includes(n)) speechTempo = n;
-  }
   const Recorder = window.MediaRecorder;
   const mime = ['audio/webm;codecs=opus', 'audio/mp4'].find((x) =>
     Recorder?.isTypeSupported?.(x),
   );
   const capable = !!(mime && navigator.mediaDevices?.getUserMedia);
   fetch('./api/radio/status', { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null))
+    .then((r) => {
+      if (!r.ok) throw new Error('Radio status unavailable');
+      return r.json();
+    })
     .then((v) => {
       enabled = !!v?.enabled;
-      onAvailability?.(enabled, capable);
+      onAvailability?.(enabled, capable, enabled ? undefined : 'missing_key');
       if (enabled) playNext();
       else speechQueue = [];
     })
     .catch(() => {
       enabled = false;
       speechQueue = [];
-      onAvailability?.(false, capable);
+      onAvailability?.(false, capable, 'status_unavailable');
     });
   let mic: MediaStream | null = null,
     micEpoch = 0,
@@ -536,6 +539,7 @@ export function createTowerRadio({
         return;
       }
       const filtered = q.cue?.station !== 'tower';
+      const tempo = filtered ? pilotRadioTempo(q.cue.id) : DEFAULT_RADIO_TEMPO;
       const onAir = () => {
         if (q.timing) {
           const at = performance.now(),
@@ -552,7 +556,7 @@ export function createTowerRadio({
         q.onAir?.();
       };
       const playback = (playing = vhf.play(
-        withRadioTempo(context, buf, filtered ? speechTempo : 1),
+        withRadioTempo(context, buf, tempo),
         onAir,
         { filtered },
       ));
@@ -617,7 +621,6 @@ export function createTowerRadio({
     say,
     silence,
     unlock,
-    setTempo,
     get supported() {
       return !!enabled && capable;
     },

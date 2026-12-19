@@ -6,8 +6,7 @@ export const practice = defineScenario({
   id: 'sfoPacific',
   airport: sfo,
   title: 'Practice',
-  brief:
-    'Four flights · Dec 16 timetable. Singapore and Haneda arrivals use 28R. Departures to Sapporo and Boston use 28L. Traffic spacing is compressed.',
+  brief: '4 flights · Compressed timing',
   guide:
     'Try “Singapore three two, runway two eight right, cleared to land” or select SIA32 and Clear to land. Departures enter 28L via Foxtrot Two. On rollout, try “exit at Tango” or “exit at Delta”.',
   intro:

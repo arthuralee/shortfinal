@@ -1,7 +1,6 @@
 import type { Aircraft, ShiftEvent } from './game/types.ts';
 import { session } from './game/session.ts';
 import { defaultMission } from './game/missions.ts';
-import { RADIO_TEMPOS as tempos } from './radio/radio-tempo.ts';
 import { event } from './game/sim.ts';
 import { cab, radar, inspectAircraft } from './render/views.ts';
 import { append, byId as $ } from './ui/dom.ts';
@@ -145,13 +144,18 @@ function audioButton(retry = false) {
 }
 function showRadioTiming(t) {
   const val = (ms) => (ms / 1000).toFixed(2) + ' s';
-  $('radio-timing').textContent =
+  const timing = $('radio-timing');
+  timing.textContent =
     'Last readback ' +
     val(t.totalMs) +
     ' · transcription ' +
     val(t.transcribeMs) +
     ' · after final ' +
     val(t.postFinalMs);
+  timing.hidden = false;
+}
+function logRadioError(text: string) {
+  displayRadio({ kind: 'radio-error', text, t: s.t });
 }
 const radio = createTowerRadio({
   onTiming: showRadioTiming,
@@ -159,52 +163,32 @@ const radio = createTowerRadio({
     if (reason === 'audio_needs_tap') {
       if (sound) {
         audioButton(true);
-        $('pilotVoice').textContent = 'Tap Resume audio to hear the radio.';
+        logRadioError('Tap Resume audio to hear the radio.');
       }
       return;
     }
     audioButton();
-    if (reason === 'refresh_tower') {
-      $('pilotVoice').textContent = 'Refresh the tower to restore radio audio.';
-      return;
-    }
-    $('pilotVoice').textContent =
-      source === 'openai'
-        ? 'Radio voices: OpenAI'
-        : 'OpenAI radio unavailable (' + reason + ')';
+    if (source === 'unavailable' && reason !== 'missing_key')
+      logRadioError('OpenAI radio unavailable (' + reason + ').');
   },
-  onAvailability(available, capable) {
-    $('pilotVoice').textContent = available
-      ? 'Radio voices: OpenAI ready'
-      : 'OpenAI radio unavailable';
+  onAvailability(available, capable, reason) {
+    const status = $('radio-availability');
+    status.hidden = available && capable;
+    status.textContent = !available
+      ? 'OpenAI radio unavailable (' + reason + '). Click controls still work.'
+      : capable
+        ? ''
+        : 'This browser does not support microphone recording.';
     if (started && !paused && !s.finished)
       $<HTMLButtonElement>('ptt').disabled = !(available && capable);
   },
   onMicState(state) {
     micMode = state;
-    micLabel('idle');
-    $('micstatus').textContent =
-      state === 'armed'
-        ? 'Hold Space and speak.'
-        : state === 'arming'
-          ? 'Waiting for microphone access…'
-          : 'Enable the mic to use voice.';
+    updateMicControl('idle');
   },
   onStatus(state, detail) {
-    const p = $<HTMLButtonElement>('ptt');
-    p.dataset.live = String(['ready', 'listening'].includes(state));
-    $('radioSignal').classList.toggle('tx', state === 'listening');
-    $('radioSignal').lastChild.textContent =
-      state === 'listening' ? ' TX' : ' RX';
-    micLabel(state);
-    $('micstatus').textContent =
-      detail ||
-      {
-        listening: 'Release to send your clearance.',
-        processing: 'Checking your transmission…',
-        idle: 'Speak the full callsign, then your instructions.',
-      }[state] ||
-      '';
+    updateMicControl(state);
+    if (state === 'error' && detail) logRadioError(detail);
   },
   predictReadback: previewVoiceCue,
   onTranscript(tx) {
@@ -213,18 +197,22 @@ const radio = createTowerRadio({
     transmit(tx);
   },
 });
-function micLabel(state) {
+function updateMicControl(state) {
   const p = $<HTMLButtonElement>('ptt');
-  p.querySelector('span').textContent =
-    state === 'listening'
-      ? 'Transmitting'
-      : state === 'processing'
-        ? 'Receiving'
-        : micMode === 'armed'
-          ? 'Hold to transmit'
-          : micMode === 'arming'
-            ? 'Enabling mic…'
-            : 'Enable mic';
+  const transmitting = state === 'listening';
+  p.dataset.live = String(transmitting);
+  const signal = $('radioSignal');
+  signal.classList.toggle('tx', transmitting);
+  signal.lastChild.textContent = transmitting ? ' TX' : ' RX';
+  p.querySelector('span').textContent = transmitting
+    ? 'Transmitting'
+    : state === 'processing'
+      ? 'Receiving'
+      : micMode === 'armed'
+        ? 'Hold to transmit'
+        : micMode === 'arming'
+          ? 'Enabling mic…'
+          : 'Enable mic';
   p.querySelector('kbd').hidden = micMode !== 'armed';
 }
 function showCaption(e) {
@@ -251,7 +239,7 @@ function toggleLog(force?: boolean) {
   const l = $('communications'),
     open = force ?? l.hidden;
   l.hidden = !open;
-  $('log-toggle').setAttribute('aria-pressed', String(open));
+  $('log-toggle').setAttribute('aria-expanded', String(open));
   if (open) $('log').scrollTop = $('log').scrollHeight;
 }
 function toggleDesk() {
@@ -292,8 +280,9 @@ const clock = (t) =>
     .toString()
     .padStart(2, '0');
 function displayRadio(e: ShiftEvent) {
-  const l = $('log'),
-    row = append(l, 'div', 'logrow ' + e.kind);
+  const l = $('log');
+  const atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 2;
+  const row = append(l, 'div', 'logrow ' + e.kind);
   append(row, 'time', '', clock(e.t));
   const msg = append(row, 'span', 'log-message');
   const keyed = e.kind === 'tx' && /^(YOU|TOWER) · /.exec(e.text);
@@ -303,7 +292,9 @@ function displayRadio(e: ShiftEvent) {
       ? keyed[1] === 'YOU'
         ? 'You'
         : 'Tower'
-      : 'Sim';
+      : e.kind === 'radio-error'
+        ? 'Radio'
+        : 'Sim';
   append(msg, 'strong', 'log-speaker', speaker);
   msg.append(
     document.createTextNode(
@@ -312,7 +303,7 @@ function displayRadio(e: ShiftEvent) {
   );
   showCaption(e);
   if (l.children.length > 65) l.firstChild.remove();
-  l.scrollTop = l.scrollHeight;
+  if (atEnd) l.scrollTop = l.scrollHeight;
 }
 function voicePayload(e: ShiftEvent) {
   return {
@@ -524,8 +515,7 @@ function activate() {
   accumulator = 0;
   txAllowed = false;
   $('log').replaceChildren();
-  $('radio-timing').textContent =
-    'Readback timing appears here after a spoken clearance.';
+  $('radio-timing').hidden = true;
   $('startscreen').hidden = true;
   document.body.classList.remove('preflight', 'desk-off');
   document.querySelector<HTMLElement>('.desk').inert = false;
@@ -536,9 +526,6 @@ function activate() {
   $<HTMLButtonElement>('pause').disabled = false;
   $<HTMLButtonElement>('pause').textContent = 'Pause';
   $<HTMLButtonElement>('ptt').disabled = !radio.supported;
-  $('micstatus').textContent = radio.supported
-    ? 'Enable the mic to use voice.'
-    : 'OpenAI mic unavailable. Click controls still work.';
   tower.activate(s);
   update();
   $<HTMLButtonElement>('start').blur();
@@ -589,8 +576,10 @@ function pause(v) {
 }
 $<HTMLButtonElement>('pause').onclick = () => pause(!paused);
 $('resume').onclick = () => pause(false);
-$('log-toggle').onclick = () => toggleLog();
-$('log-close').onclick = () => toggleLog(false);
+$('log-toggle').onclick = (e) => {
+  toggleLog();
+  if (e.detail) $('log-toggle').blur();
+};
 $('fullscreen').onclick = fullscreen;
 document.addEventListener('fullscreenchange', () => {
   $('fullscreen').setAttribute(
@@ -697,32 +686,6 @@ $<HTMLDialogElement>('guide').addEventListener('close', () => {
 $<HTMLDialogElement>('debrief').addEventListener('cancel', (e) =>
   e.preventDefault(),
 );
-let tempoIndex = 0;
-try {
-  const saved = Number(localStorage.getItem('short-final-radio-tempo-v2'));
-  if (tempos.includes(saved)) tempoIndex = tempos.indexOf(saved);
-} catch {}
-function updateTempo() {
-  const n = tempos[tempoIndex],
-    button = $('tempo');
-  radio.setTempo(n);
-  button.textContent = n + '×';
-  button.setAttribute(
-    'aria-label',
-    'Pilot speech speed: ' + n + '×. Tap to change.',
-  );
-}
-$('tempo').onclick = () => {
-  tempoIndex = (tempoIndex + 1) % tempos.length;
-  updateTempo();
-  try {
-    localStorage.setItem(
-      'short-final-radio-tempo-v2',
-      String(tempos[tempoIndex]),
-    );
-  } catch {}
-};
-updateTempo();
 $('audio').onclick = () => {
   if (sound && $('audio').dataset.resume === 'true') {
     radio.unlock();
@@ -731,10 +694,7 @@ $('audio').onclick = () => {
   sound = !sound;
   audioButton();
   if (sound) radio.unlock();
-  else {
-    radio.silence();
-    $('pilotVoice').textContent = 'Radio muted.';
-  }
+  else radio.silence();
 };
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && started && !paused && sound) radio.unlock();
@@ -778,7 +738,13 @@ window.addEventListener('keydown', (e) => {
     )
   )
     return;
-  if (e.code === 'Space' && started && !paused) {
+  if (
+    e.code === 'Space' &&
+    started &&
+    !paused &&
+    e.target !== $('log-toggle') &&
+    e.target !== $('log')
+  ) {
     e.preventDefault();
     if (!e.repeat) start();
   } else if (!e.repeat && e.code === 'KeyF') {

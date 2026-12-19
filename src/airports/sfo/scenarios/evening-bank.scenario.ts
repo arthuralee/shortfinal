@@ -15,10 +15,9 @@ export const bank = defineScenario({
   default: true,
   airport: sfo,
   title: 'SFO · Evening Bank',
-  brief:
-    'Sep 30, 2026 · 17:00–18:00 PDT · 76 flights · Strip times are recorded operations. Play 16:57–18:03 with warm-up and recovery. Arrivals call at 6.5 NM. Departures queue 90 seconds early on the 01s and 28s.',
+  brief: 'Sep 30, 2026 · 17:00–18:00 PDT · 76 flights',
   guide:
-    'Use the assigned runway, for example “runway zero one right”. Wait for departures to reach the hold. Check intersecting traffic before takeoff or crossing. Enter the 01s via Mike, 28R via Charlie Two, and 28L via Foxtrot Two. Arrivals can use Tango or Delta on either 28, or Echo on 28L. Strip times show recorded movements in PDT.',
+    'The shift runs 16:57–18:03 PDT. Arrivals call at 6.5 NM. Departures queue 90 seconds early. Use the assigned runway, for example “runway zero one right”. Wait for departures to reach the hold. Check intersecting traffic before takeoff or crossing. Enter the 01s via Mike, 28R via Charlie Two, and 28L via Foxtrot Two. Arrivals can use Tango or Delta on either 28, or Echo on 28L. Strip times show recorded movements in PDT.',
   intro:
     'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s. Strip times are references.',
   summary: 'Sep 30 · 17:00–18:00 PDT · 76 recorded operations',

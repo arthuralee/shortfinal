@@ -36,20 +36,14 @@ export function bindShiftSetup({
     const mission = missions.get(id);
     if (!mission || !canChoose()) return;
     selected = mission;
-    const { airport, active, title, guide, brief, fleet } = mission;
-    const placard = document.querySelector('.placard');
-    placard.setAttribute('aria-label', airport.city + ' Tower');
-    placard.querySelector('strong').textContent = airport.city.toUpperCase();
-    const axes = [...new Set(active.map((r) => airport.directions[r].axis))];
-    placard.querySelector('span').textContent =
-      'TOWER / RWY ' + (axes.length > 1 ? axes : active).join(' · ');
-    byId('brief-airport').textContent = airport.name.toUpperCase();
+    const { airport, title, guide, brief, fleet } = mission;
+    document.querySelector('.placard strong').textContent =
+      airport.city.toUpperCase();
     byId('guide-station').textContent =
       airport.city.toUpperCase() + ' TOWER · ' + airport.frequency;
     document.querySelector('.frequency-box strong').textContent =
       airport.frequency;
     byId('shift-guide').textContent = guide;
-    byId('missiontitle').textContent = title;
     byId('shiftlabel').textContent = title.toUpperCase();
     airportSelect.value = airport.code;
     for (const [key, button] of buttons) {

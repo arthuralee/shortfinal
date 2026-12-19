@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_RADIO_TEMPO,
   compressSpeech,
+  pilotRadioTempo,
   tightenRadioPauses,
   withRadioTempo,
 } from '../radio-tempo.ts';
@@ -15,7 +16,7 @@ for (const hz of [24000, 48000]) {
   const inverted = mono.map((a) => -a);
   const inBuf = [mono, inverted];
   assert.equal(compressSpeech(inBuf, hz, 1), inBuf);
-  for (const tempo of [1.25, 1.5, 2]) {
+  for (const tempo of [1.2, 1.25, 1.3, 1.5, 2]) {
     const [fast, other] = compressSpeech(inBuf, hz, tempo);
     assert.equal(fast.length, Math.round(mono.length / tempo));
     let rising = 0;
@@ -59,6 +60,11 @@ for (const hz of [24000, 48000]) {
   }
 }
 assert.equal(DEFAULT_RADIO_TEMPO, 1.25);
+assert.equal(pilotRadioTempo(), DEFAULT_RADIO_TEMPO);
+const pilots = ['SINGAPORE 32', 'UNITED 234', 'UNITED 876', 'JETBLUE 2634'];
+const speeds = pilots.map(pilotRadioTempo);
+assert.ok(speeds.every((speed) => speed >= 1.2 && speed <= 1.3));
+assert.ok(new Set(speeds).size > 1);
 for (const hz of [24000, 48000]) {
   const samples = (ms) => Math.round((hz * ms) / 1000);
   const track = new Float32Array(samples(1200));

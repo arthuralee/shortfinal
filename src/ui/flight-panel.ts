@@ -206,9 +206,7 @@ export function createFlightPanel(
     }
 
     commands.replaceChildren();
-    selectedLabel.textContent = aircraft
-      ? selected + ' · click controls'
-      : 'Select a strip for click controls';
+    selectedLabel.textContent = aircraft ? selected + ' · click controls' : '';
     const actions = aircraft
       ? controls(aircraft).filter(
           (action) => action !== 'land' || aircraft.clear !== 'land',

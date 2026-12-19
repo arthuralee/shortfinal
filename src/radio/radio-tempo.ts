@@ -1,7 +1,15 @@
 // Time-compress as overlapping chunks of the original PCM at the original
 // sample rate. Match each seam to a nearby waveform before cross-fading.
-export const RADIO_TEMPOS = Object.freeze([1.25, 1.5, 2, 1]);
-export const DEFAULT_RADIO_TEMPO = RADIO_TEMPOS[0];
+export const DEFAULT_RADIO_TEMPO = 1.25;
+
+export function pilotRadioTempo(id?: string) {
+  if (!id) return DEFAULT_RADIO_TEMPO;
+  // Keep the pace stable for each callsign, within 0.05× of the baseline.
+  let bucket = 0;
+  for (const character of id)
+    bucket = (31 * bucket + character.charCodeAt(0)) % 11;
+  return (DEFAULT_RADIO_TEMPO * 100 + bucket - 5) / 100;
+}
 
 // Strip near-silent padding around the speech and shorten interior gaps.
 // Keep a small amount on both sides of audible consonants and vowels.
@@ -63,7 +71,7 @@ export function tightenRadioPauses(channels, hz) {
 }
 
 export function compressSpeech(channels, hz, tempo) {
-  if (tempo === 1 || !channels.length || !RADIO_TEMPOS.includes(tempo))
+  if (!Number.isFinite(tempo) || tempo <= 1 || !channels.length)
     return channels;
   const count = channels[0].length,
     frames = Math.round(count / tempo);

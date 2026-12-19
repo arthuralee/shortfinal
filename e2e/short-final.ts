@@ -63,6 +63,7 @@ async function practice(
   try {
     await page.locator('[data-mission="sfoPacific"]').click();
     await page.locator('#start').click();
+    assert.equal(await page.locator('#selectedlabel').textContent(), '');
     const arrival = strip(page, 'SIA32');
     const clearance = namedButton(page, 'Clear to land');
     if (mobile) {
@@ -74,8 +75,19 @@ async function practice(
     }
     await arrival.getByText('LAND', { exact: true }).waitFor();
     if (checkPause) {
-      await page.locator('#log-toggle').click();
+      const logToggle = page.locator('#log-toggle');
+      const logPanel = page.locator('.radio #communications');
+      await logPanel.waitFor({ state: 'hidden' });
+      await logToggle.click();
+      await logPanel.waitFor();
+      assert.equal(await logToggle.getAttribute('aria-expanded'), 'true');
+      await logPanel
+        .getByText(/OpenAI radio unavailable \(missing_key\)/)
+        .waitFor();
       assert.match(await page.locator('#log').innerText(), /cleared to land/i);
+      await logToggle.press('Space');
+      assert.equal(await logToggle.getAttribute('aria-expanded'), 'false');
+      await logPanel.waitFor({ state: 'hidden' });
       await page.locator('#pause').click();
       await page.locator('#paused-banner').waitFor();
       const clock = await page.locator('#viewclock').innerText();
@@ -228,9 +240,6 @@ async function radio(browser, url) {
       uploads.push(request);
   });
   try {
-    await page
-      .getByText('Radio voices: OpenAI ready', { exact: true })
-      .waitFor({ state: 'attached' });
     await page.locator('[data-mission="sfoPacific"]').click();
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
@@ -241,7 +250,7 @@ async function radio(browser, url) {
       )
       .waitFor({ timeout: 15_000 });
     await page.locator('#ptt').click();
-    await page.getByText('Hold Space and speak.', { exact: true }).waitFor();
+    await page.getByText('Hold to transmit', { exact: true }).waitFor();
 
     await page.keyboard.down('Space');
     await page.getByText('Transmitting', { exact: true }).waitFor();
@@ -275,11 +284,11 @@ async function radio(browser, url) {
     console.error({
       requests: errors,
       mic: await page
-        .locator('#micstatus')
+        .locator('#ptt')
         .textContent({ timeout: 1000 })
         .catch(() => ''),
-      voice: await page
-        .locator('#pilotVoice')
+      log: await page
+        .locator('#communications')
         .textContent({ timeout: 1000 })
         .catch(() => ''),
     });
