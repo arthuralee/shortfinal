@@ -56,6 +56,9 @@ const operators: Record<string, string> = {
   VIR: 'Virgin',
   WJA: 'WestJet',
 };
+const operatorCodes = new Map(
+  Object.entries(operators).map(([code, name]) => [name.toUpperCase(), code]),
+);
 const phonetic = Object.fromEntries(
   [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter, i) => [
     letter,
@@ -162,7 +165,7 @@ export function taxiwayId(words: string) {
 export function spokenTaxiway(id: string) {
   return [...id].map((ch) => phonetic[ch] ?? RADIO_DIGITS[ch]).join(' ');
 }
-const radioPair = (s) => {
+export const radioPair = (s: string) => {
   const n = Number(s);
   if (n < 10) return radioDigitWords(s); // Keep leading zero(es), e.g. "three zero five".
   if (n < 20) return RADIO_TEENS[n - 10];
@@ -173,6 +176,16 @@ const radioPair = (s) => {
 export function radioCarrierName(carrier: string) {
   if (carrier === 'JETBLUE') return 'JetBlue';
   return operators[carrier] ?? carrier[0] + carrier.slice(1).toLowerCase();
+}
+export function radioCarrierAliases(carrier: string) {
+  const name = radioCarrierName(carrier);
+  return [
+    carrier,
+    name,
+    operatorCodes.get(name.toUpperCase()),
+    name === 'Singapore' ? 'Singapore Airlines' : undefined,
+    name === 'Airport' ? 'Ops' : undefined,
+  ].filter((alias) => alias !== undefined);
 }
 export function sayCall(id) {
   const [carrier, number] = id.split(' ');

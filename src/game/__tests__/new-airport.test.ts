@@ -5,6 +5,8 @@ import { createSessions } from '../session.ts';
 import { controllerCue } from '../../radio/controller-radio.ts';
 import { pilotCue } from '../../radio/pilot-radio.ts';
 import { missions } from '../missions.ts';
+import { compileReadbackValidation } from '../../server/readback-validation.ts';
+import { authorizeCue } from '../../server/voice.ts';
 
 // No entry in the public catalogue. Use a different station, single runway,
 // orientation, length, departure sector and assignment for a familiar callsign.
@@ -74,6 +76,31 @@ const sampleDefinition = {
   ],
 } satisfies Scenario;
 const sample = defineScenario(sampleDefinition);
+
+test('readback verification uses the new airport’s approved runway and callsign', () => {
+  const flight = { ...sampleDefinition.traffic[0], callsign: 'SWA 109JX' };
+  const mission = defineScenario({ ...sampleDefinition, traffic: [flight] });
+  const registry = register([mission]);
+  const cue = { scenario: mission.id, id: flight.id, rwy: '09' };
+  for (const [request, text] of [
+    [{ ...cue, radio: 'visual' }, 'Tower, SWA109JX, visual for 09.'],
+    [
+      { ...cue, station: 'tower', action: 'land' },
+      'Southwest 109 Juliet Xray, runway 9, cleared to land.',
+    ],
+  ] as const) {
+    const approved = authorizeCue(request, registry);
+    assert.ok(approved);
+    const matches = compileReadbackValidation(
+      approved.text,
+      approved.readbackContext,
+    );
+    assert.ok(matches(text));
+    assert.ok(!matches(text.replace(/\b(?:09|9)\b/, '27')));
+    assert.ok(!matches(text.replace('109', '110')));
+    assert.equal(authorizeCue({ ...request, rwy: '27' }, registry), null);
+  }
+});
 
 test('a second airport uses the same mission loader, engine, parser and radio contracts', () => {
   const registry = register([...missions.values(), sample]);

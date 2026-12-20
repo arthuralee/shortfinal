@@ -21,6 +21,18 @@ The key stays on the local server. The game never sends it to the browser. Voice
 
 The simulator parses standard clearances locally. For questions and calls that need a conversational reply, the radio sends the transcript and the addressed pilot's simulated aircraft state to OpenAI.
 
+### Radio modes and limits
+
+**Full** plays tower instructions and pilots. **Pilot voices only** skips speech for clicked instructions. Both let you enable the mic. Muting silences output and still permits paid mic calls. **Text only** disables the mic and all paid requests. The Log shows recent messages, and the debrief includes the complete shift transcript and local radio diagnostics. Leaving the shift clears that transcript. Repeated, approved phrases can reuse audio held in the current page's memory. Conversational replies are never cached.
+
+Each provider attempt consumes one unit, including an unsuccessful attempt. A spoken conversational reply can use three units for transcription, dialogue and synthesis. The default limits are 1,500 per player per UTC day, 15,000 across the application per UTC day and three concurrent operations per player. A busy radio skips the affected audio. Exhausting a daily allowance switches the rest of the shift to text. These limits control request counts. Actual cost depends on usage and provider rates.
+
+Set the optional `RADIO_*` values listed in [the example environment](.env.example) in the local server environment or at Cloudflare build time. Set a daily limit to zero to disable paid operations. Cloudflare uses one SQLite Durable Object to reserve the shared allowance across Workers, retaining daily counts by hashed player and short-lived concurrency leases. A missing or unavailable binding blocks paid requests. Local development and standalone Sites use in-memory limits per process or isolate, which reset on restart.
+
+Partial transcripts use cached audio by default. `RADIO_SPECULATIVE=true` permits one paid prediction per transmission. Only the final transcript can apply a command. Compare prediction use and discarded work against key-up latency in the debrief before enabling this.
+
+The server emits `radio_provider_usage` counts by operation without radio text, recordings or user identifiers. Configure `RADIO_PRICE_USD` with model-specific rates to estimate costs. The debrief uses usage reports received by the browser and unpaused wall time. Missing rates or incomplete usage can make estimates unavailable, and interrupted requests may be absent. Reconcile against provider billing for actual spend.
+
 Open [the local debug workbench](http://localhost:4173/debug/) for SFO pavement and route overlays, fleet and livery previews, scenario schedules, and browser asset checks.
 
 ## Testing

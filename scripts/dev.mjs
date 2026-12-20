@@ -7,7 +7,14 @@ const {default:worker}=await import('../dist/server/index.js');
 const argv=process.argv.slice(2);const pin=argv.indexOf('--port'), hin=argv.indexOf('--host');
 const port=Number(pin>=0?argv[pin+1]:process.env.PORT||4173);
 const host=hin>=0?argv[hin+1]:'127.0.0.1';
-const env={OPENAI_API_KEY:process.env.OPENAI_API_KEY};
+const env = {
+ OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+ RADIO_PLAYER_DAILY_LIMIT: process.env.RADIO_PLAYER_DAILY_LIMIT,
+ RADIO_GLOBAL_DAILY_LIMIT: process.env.RADIO_GLOBAL_DAILY_LIMIT,
+ RADIO_PLAYER_CONCURRENCY: process.env.RADIO_PLAYER_CONCURRENCY,
+ RADIO_SPECULATIVE: process.env.RADIO_SPECULATIVE,
+ RADIO_PRICE_USD: process.env.RADIO_PRICE_USD,
+};
 const local=new Set(['localhost','127.0.0.1','[::1]','::1']);
 if(env.OPENAI_API_KEY&&!local.has(host))throw new Error('Voice-enabled local development must bind to localhost.');
 const server=http.createServer(async(req,res)=>{
@@ -29,7 +36,21 @@ const server=http.createServer(async(req,res)=>{
    if(typeof req.headers[name]==='string')headers.set(name,req.headers[name]);
   }
   headers.set('oai-authenticated-user-id','local-preview');
-  const r=await worker.fetch(new Request(url,{method,headers,...(isPost?{body:Readable.toWeb(req),duplex:'half'}:{})}),env);
+  const abort = new AbortController();
+  res.once('close', () => {
+   if (!res.writableFinished) abort.abort();
+  });
+  const init = {
+   method,
+   headers,
+   signal: abort.signal,
+   ...(isPost ? { body: Readable.toWeb(req), duplex: 'half' } : {}),
+  };
+  const r = await worker.fetch(new Request(url, init), env);
+  if (res.destroyed) {
+   await r.body?.cancel();
+   return;
+  }
   res.writeHead(r.status,Object.fromEntries(r.headers));
   if(!r.body||method==='HEAD')res.end();
   else{const out=Readable.fromWeb(r.body);res.once('close',()=>out.destroy());out.on('error',()=>res.destroy());out.pipe(res);}

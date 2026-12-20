@@ -211,10 +211,12 @@ export function controllerCue(payload, registry = missions) {
       }
     }
   }
+  const callsign = mission?.fleet[id]?.callsign ?? id;
   return {
     station,
     id,
-    text: sayCall(mission?.fleet[id]?.callsign ?? id) + ', ' + line + '.',
+    text: sayCall(callsign) + ', ' + line + '.',
+    readbackContext: { callsign, ...(lead === undefined ? {} : { lead }) },
     direction:
       'Clear, clipped controller cadence. Keep the callsign attached to the clearance. Separate the clauses lightly without inserting dead air.',
   };

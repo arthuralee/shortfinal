@@ -80,6 +80,10 @@ assert(track.enabled);
 assert(captureOpts.audio.autoGainControl);
 assert.equal(recorderStarts, 0);
 assert.equal(requests.length, 0);
+const interruptions = [];
+radio.say({ id: 'UNITED 2083', radio: 'takeoff' }, undefined, {
+  onState: (...state) => interruptions.push(state),
+});
 async function transmit() {
   assert(radio.start());
   await delay(10);
@@ -92,6 +96,10 @@ async function transmit() {
   assert.equal(states.at(-1), 'processing');
 }
 await transmit();
+assert.deepEqual(interruptions, [
+  ['generating'],
+  ['interrupted', 'push_to_talk'],
+]);
 assert.equal(requests.length, 1);
 assert.equal(recorderStarts, 1);
 reply();
@@ -112,6 +120,13 @@ console.log(
 
 // The partial can begin generation while the final transcript is still in flight.
 // A changed final clearance discards the speculative cue, even if it was valid.
+window.AudioContext = class {
+  state = 'running';
+  decodeAudioData() {
+    this.decodes = (this.decodes ?? 0) + 1;
+    return new Promise(() => {});
+  }
+};
 const exact = { id: 'SINGAPORE 32', rwy: '28L', radio: 'crossGround' };
 const different = { ...exact, radio: 'cross' };
 const sent = [],
@@ -121,7 +136,8 @@ const enc = new TextEncoder();
 const frame = (type, fields) =>
   enc.encode('data: ' + JSON.stringify({ type, ...fields }) + '\r\n\r\n');
 globalThis.fetch = async (path, opts) => {
-  if (path.endsWith('/status')) return Response.json({ enabled: true });
+  if (path.endsWith('/status'))
+    return Response.json({ enabled: true, speculative: true });
   if (path.endsWith('/transcribe')) {
     assert.match(opts.headers.Accept, /text\/event-stream/);
     return new Response(
@@ -156,6 +172,7 @@ const fast = createTowerRadio({
   },
 });
 await speedReadyPromise;
+fast.unlock();
 await fast.arm();
 async function beginFast() {
   assert(fast.start());
@@ -197,6 +214,7 @@ const change = createTowerRadio({
   },
 });
 await changeReadyPromise;
+change.unlock();
 await change.arm();
 assert(change.start());
 await delay(166);
@@ -218,6 +236,125 @@ assert.equal(applied.at(-1), 'Singapore 32 cross 28L');
 assert(sent[1].signal.aborted);
 fast.disarm();
 change.disarm();
+change.silence();
 console.log(
   'PASS: split OpenAI deltas start speculative audio before final; a revised final cancels the speculative audio.',
 );
+
+function setupPrediction(speculative, respond) {
+  const metrics = [],
+    events = [];
+  let available,
+    predicts = 0;
+  const ready = new Promise((resolve) => (available = resolve));
+  const original = globalThis.fetch;
+  globalThis.fetch = async (path, opts) => {
+    if (path.endsWith('/status'))
+      return Response.json({ enabled: true, speculative });
+    if (path.endsWith('/readback')) return respond(opts);
+    return new Response(
+      new ReadableStream({ start: (ctrl) => (streamController = ctrl) }),
+      {
+        headers: {
+          'content-type': 'text/event-stream',
+          'X-Radio-Usage': '{"transcription":1,"unpricedAttempts":1}',
+        },
+      },
+    );
+  };
+  const radio = createTowerRadio({
+    api: './api/radio',
+    onAvailability: available,
+    onStatus() {},
+    onVoiceSource: (...state) => events.push(state),
+    onMetric: (...metric) => metrics.push(metric),
+    onTranscript: (text) => events.push(['transcript', text]),
+    predictReadback: () => {
+      predicts++;
+      return exact;
+    },
+  });
+  return {
+    radio,
+    metrics,
+    events,
+    ready,
+    predicts: () => predicts,
+    restore: () => (globalThis.fetch = original),
+  };
+}
+async function partialTransmission(radio) {
+  assert(
+    radio.checkRecording(new Blob(['clip'], { type: 'audio/webm' }), {
+      cold: false,
+    }),
+  );
+  await delay(5);
+  streamController.enqueue(
+    frame('transcript.text.delta', {
+      delta: 'Singapore 32 cross 28L contact ground',
+    }),
+  );
+  await delay(5);
+}
+let cacheRequests = 0;
+const cached = setupPrediction(undefined, () => {
+  cacheRequests++;
+  return new Response(new Uint8Array(46));
+});
+await cached.ready;
+cached.radio.unlock();
+await partialTransmission(cached.radio);
+assert.equal(cacheRequests, 0);
+assert.equal(
+  cached.predicts(),
+  0,
+  'cold cache-only prediction avoids previewing',
+);
+streamController.enqueue(
+  frame('transcript.text.done', {
+    text: 'final',
+    radioUsage: { estimatedUsd: 0.01, micSeconds: 1.25 },
+  }),
+);
+await delay(5);
+assert.deepEqual(cached.metrics, [
+  ['radio_request'],
+  ['radio_response'],
+  ['transcription', 1],
+  ['estimatedUsd', 0.01],
+  ['micSeconds', 1.25],
+]);
+cached.radio.say(exact);
+await delay(5);
+assert.equal(cacheRequests, 1);
+cached.radio.silence();
+await partialTransmission(cached.radio);
+assert.equal(cacheRequests, 1, 'warm predictions prepare only cached audio');
+assert.equal(cached.predicts(), 1);
+assert(cached.metrics.some(([name]) => name === 'prediction_attempt'));
+assert(cached.metrics.some(([name]) => name === 'readback_cache_hit'));
+cached.radio.resetShift();
+cached.restore();
+
+const exhausted = setupPrediction(true, () =>
+  Response.json({ code: 'radio_budget_exhausted' }, { status: 429 }),
+);
+await exhausted.ready;
+exhausted.radio.unlock();
+await partialTransmission(exhausted.radio);
+assert.equal(exhausted.radio.supported, false);
+assert.deepEqual(exhausted.events, []);
+streamController.enqueue(
+  frame('transcript.text.done', { text: 'clear to land' }),
+);
+await delay(5);
+assert.deepEqual(exhausted.events, [
+  ['transcript', 'clear to land'],
+  ['unavailable', 'radio_budget_exhausted'],
+]);
+assert(exhausted.metrics.some(([name]) => name === 'prediction_paid'));
+assert(exhausted.metrics.some(([name]) => name === 'prediction_discarded'));
+exhausted.radio.resetShift();
+assert(exhausted.radio.supported);
+exhausted.restore();

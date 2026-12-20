@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { chromium, devices } from 'playwright';
+import { chromium, devices, type Browser, type Page } from 'playwright';
 import { wav } from '../src/server/voice.ts';
 import { session } from '../src/game/session.ts';
 import { practice } from '../src/airports/sfo/scenarios/practice.scenario.ts';
@@ -387,6 +387,166 @@ async function clickRadio(browser, url) {
     startTower();
     startPilot();
     await page.close();
+  }
+}
+
+async function finishPracticeWithClicks(page: Page) {
+  await namedButton(page, '8×').click();
+  for (const [seconds, callsign, clearance] of [
+    [62, 'SIA32', 'Exit at Tango, cross runway 28L, contact ground'],
+    [10, 'UAL876', 'Clear to land'],
+    [60, 'UAL876', 'Exit at Delta, cross runway 28L, contact ground'],
+    [78, 'JBU2634', 'Cross runway 01L'],
+    [35, 'JBU2634', 'Cross runway 01R'],
+    [140, 'UAL234', 'Clear for takeoff'],
+    [65, 'UAL234', 'Contact departure'],
+    [0, 'JBU2634', 'Clear for takeoff'],
+    [55, 'JBU2634', 'Contact departure'],
+  ] as const) {
+    if (seconds) await advanceShift(page, (seconds * 1000) / 8);
+    await strip(page, callsign).click();
+    if (clearance.startsWith('Exit at'))
+      await page.locator('#commands summary').click();
+    const command = namedButton(page, clearance);
+    assert(await command.isVisible(), `${callsign} can ${clearance}`);
+    await command.click();
+  }
+  await advanceShift(page, 500);
+  const debrief = page.locator('#debrief[open]');
+  await debrief.getByText('Frequency closed', { exact: true }).waitFor();
+  await debrief.getByText(/4 movements completed · 0 conflicts/).waitFor();
+  const stats = debrief.locator('#radio-stats');
+  await stats.locator('summary').click();
+  await stats.getByText('Accepted commands', { exact: true }).waitFor();
+  const history = debrief.locator('#radio-history');
+  await history.locator('summary').click();
+  await history
+    .locator('.tx')
+    .getByText(/cleared to land.*Singapore|Singapore.*cleared to land/i)
+    .waitFor();
+  await history
+    .locator('.clearance')
+    .getByText(/cleared to land, Singapore/i)
+    .waitFor();
+}
+
+async function practiceRadioFallbacks(browser: Browser, url: string) {
+  const pcm = new Uint8Array(4_800);
+  const audio = Buffer.from(wav([pcm], pcm.byteLength));
+  for (const fixture of [
+    'unavailable',
+    'provider failure',
+    'muted',
+    'text',
+    'pilot',
+    'budget exhausted',
+  ] as const) {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+    });
+    const requests: { path: string; station?: string; radio?: string }[] = [];
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.setDefaultTimeout(8_000);
+    try {
+      const complete =
+        fixture === 'unavailable' || fixture === 'provider failure';
+      if (complete) {
+        await page.clock.install();
+        await page.clock.pauseAt(new Date(Date.now() + 1_000));
+      }
+      await page.route('**/api/radio/*', (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/api/radio/status')
+          return route.fulfill({
+            json: { enabled: fixture !== 'unavailable' },
+          });
+        const cue =
+          path === '/api/radio/readback' && route.request().postDataJSON();
+        requests.push({ path, station: cue?.station, radio: cue?.radio });
+        if (fixture === 'provider failure')
+          return route.fulfill({
+            status: 502,
+            json: { code: 'provider_connection_failed' },
+          });
+        if (fixture === 'budget exhausted')
+          return route.fulfill({
+            status: 429,
+            json: { code: 'radio_budget_exhausted' },
+          });
+        return route.fulfill({ contentType: 'audio/wav', body: audio });
+      });
+      await page.goto(url);
+      if (complete) {
+        // Each frame still advances the simulation, even at a lower render rate.
+        await page.evaluate(() => {
+          window.requestAnimationFrame = (callback) =>
+            window.setTimeout(() => callback(performance.now()), 100);
+          window.cancelAnimationFrame = window.clearTimeout;
+        });
+      }
+      await namedButton(page, 'Practice').click();
+      if (fixture === 'pilot' || fixture === 'text')
+        await page.locator('#radio-mode').selectOption(fixture);
+      await page.locator('#start').click();
+      await page.locator('#log-toggle').click();
+      const log = page.locator('#log');
+      const tx = (line: RegExp) => log.locator('.tx').getByText(line);
+      const readback = (line: RegExp) =>
+        log.locator('.clearance').getByText(line);
+      await log
+        .getByText(/Tower, Singapore thirty two, visual for two eight right\./)
+        .waitFor();
+      if (fixture === 'muted') await page.locator('#audio').click();
+      const beforeClearance = requests.length;
+      const arrival = strip(page, 'SIA32');
+      await arrival.click();
+      await namedButton(page, 'Clear to land').click();
+      await arrival.getByText('LAND', { exact: true }).waitFor();
+      await tx(/cleared to land/i).waitFor();
+      await readback(/cleared to land/i).waitFor();
+
+      if (complete) await finishPracticeWithClicks(page);
+      if (fixture === 'unavailable' || fixture === 'text')
+        assert.deepEqual(requests, []);
+      if (fixture === 'text') assert(await page.locator('#ptt').isDisabled());
+      if (fixture === 'provider failure') assert(requests.length > 0);
+      if (fixture === 'muted') {
+        assert.equal(
+          await page.locator('#audio').getAttribute('aria-pressed'),
+          'false',
+        );
+        assert(beforeClearance > 0, 'The initial check-in requested audio');
+        assert.equal(requests.length, beforeClearance);
+      }
+      if (fixture === 'pilot') {
+        assert(requests.some(({ radio }) => radio === 'land'));
+        assert(
+          requests.every(
+            ({ path, station }) =>
+              path === '/api/radio/readback' && station !== 'tower',
+          ),
+        );
+      }
+      if (fixture === 'budget exhausted') {
+        const deniedRequests = requests.length;
+        assert(deniedRequests > 0);
+        await page
+          .locator('#radio-availability')
+          .getByText(/Daily radio limit reached/)
+          .waitFor();
+        assert(await page.locator('#ptt').isDisabled());
+        await namedButton(page, 'Go around').click();
+        await arrival.getByText('G/A', { exact: true }).waitFor();
+        await tx(/go around/i).waitFor();
+        await readback(/going around/i).waitFor();
+        assert.equal(requests.length, deniedRequests);
+      }
+      assert.deepEqual(errors, []);
+      console.log(`PASS Practice radio with ${fixture}.`);
+    } finally {
+      await page.close();
+    }
   }
 }
 
@@ -898,6 +1058,7 @@ async function main() {
       );
       await presetCheckIns(browser, url);
       await clickRadio(browser, url);
+      await practiceRadioFallbacks(browser, url);
       await practiceCrossing(browser, url);
       await lateGoAround(browser, url);
       await departureCrossing(browser, url);

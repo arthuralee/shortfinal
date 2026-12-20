@@ -1,0 +1,485 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createTowerRadio } from '../realtime.ts';
+
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+const cue = (id: string, station = 'tower') => ({
+  id,
+  station,
+  action: 'land',
+});
+const dialogue = { id: 'PILOT', dialogue: { textOnly: true } };
+const wav = (marker = 1, headers?: HeadersInit) =>
+  new Response(new Uint8Array(46).fill(marker), { headers });
+const param = () => ({
+  setValueAtTime() {},
+  linearRampToValueAtTime() {},
+  exponentialRampToValueAtTime() {},
+});
+
+class Audio extends EventTarget {
+  static context: Audio;
+  state = 'running';
+  destination = {};
+  currentTime = 0;
+  sampleRate = 24000;
+  voices = [];
+  constructor() {
+    super();
+    Audio.context = this;
+  }
+  change(state: string) {
+    this.state = state;
+    this.dispatchEvent(new Event('statechange'));
+  }
+  async decodeAudioData(audio: ArrayBuffer) {
+    return { duration: 1, marker: new Uint8Array(audio)[0] };
+  }
+  createBuffer(_, length: number) {
+    return { getChannelData: () => new Float32Array(length) };
+  }
+  createBufferSource() {
+    const context = this;
+    return {
+      ...this.node(),
+      start() {
+        if (this.buffer.marker) context.voices.push(this);
+      },
+      stop() {
+        this.stopped = true;
+        this.onended?.();
+      },
+    };
+  }
+  node() {
+    return {
+      connect(out) {
+        return out;
+      },
+      disconnect() {},
+      frequency: param(),
+      Q: param(),
+      gain: param(),
+      threshold: param(),
+      knee: param(),
+      ratio: param(),
+      attack: param(),
+      release: param(),
+    };
+  }
+  createBiquadFilter = this.node;
+  createGain = this.node;
+  createDynamicsCompressor = this.node;
+  createWaveShaper = this.node;
+}
+
+function makeRadio(
+  request: (path: string, options: RequestInit) => Promise<Response>,
+  status = Promise.resolve(Response.json({ enabled: true })),
+) {
+  globalThis.window = { AudioContext: Audio };
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { mediaDevices: {} },
+  });
+  globalThis.fetch = (path, options) =>
+    path.endsWith('/status') ? status : request(path, options);
+  let available;
+  const ready = new Promise<boolean>((resolve) => (available = resolve));
+  const terminal = [],
+    source = [],
+    metrics = [];
+  const radio = createTowerRadio({
+    onStatus() {},
+    onTranscript() {},
+    onAvailability: available,
+    onVoiceSource: (...args) => source.push(args),
+    onMetric: (...args) => metrics.push(args),
+  });
+  return {
+    radio,
+    ready,
+    terminal,
+    source,
+    metrics,
+    state: (id: string) => (state: string, reason?: string) => {
+      if (state !== 'generating') terminal.push([id, state, reason]);
+    },
+  };
+}
+const deferred = <T>() => {
+  let resolve, reject;
+  const promise = new Promise<T>((accept, deny) => {
+    resolve = accept;
+    reject = deny;
+  });
+  return { promise, resolve, reject };
+};
+
+test('reports every disabled or failed status admission once without a readback', async () => {
+  for (const [response, reason] of [
+    [Response.json({ enabled: false }), 'missing_key'],
+    [new Response(null, { status: 503 }), 'status_unavailable'],
+  ]) {
+    const status = deferred<Response>();
+    const { radio, ready, terminal, state } = makeRadio(
+      () => assert.fail('No provider request expected'),
+      status.promise,
+    );
+    assert(radio.say(cue('waiting'), undefined, { onState: state('waiting') }));
+    status.resolve(response);
+    assert.equal(await ready, false);
+    assert.equal(
+      radio.say(cue('disabled'), undefined, { onState: state('disabled') }),
+      false,
+    );
+    radio.silence();
+    assert.deepEqual(terminal, [
+      ['waiting', 'unavailable', reason],
+      ['disabled', 'unavailable', reason],
+    ]);
+  }
+});
+
+test('times out a stalled radio status and ignores a late enable response', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const status = deferred<Response>();
+  const { radio, ready, terminal, state } = makeRadio(
+    () => assert.fail('No provider request expected'),
+    status.promise,
+  );
+  radio.say(cue('waiting'), undefined, { onState: state('waiting') });
+  t.mock.timers.tick(5000);
+  assert.equal(await ready, false);
+  status.resolve(Response.json({ enabled: true }));
+  await flush();
+  assert.equal(
+    radio.say(cue('after timeout'), undefined, {
+      onState: state('after timeout'),
+    }),
+    false,
+  );
+  assert.deepEqual(terminal, [
+    ['waiting', 'unavailable', 'status_unavailable'],
+    ['after timeout', 'unavailable', 'status_unavailable'],
+  ]);
+});
+
+test('keeps priority FIFO, pairs controller and pilot, and bounds a locked queue', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const requested = [];
+  const { radio, ready, terminal, state } = makeRadio(async (_, options) => {
+    const { id, station } = JSON.parse(options.body);
+    requested.push(station === 'pilot' ? id + '-pilot' : id);
+    return wav(requested.length);
+  });
+  await ready;
+  for (const [id, priority, station] of [
+    ['routine-1', 'routine'],
+    ['normal-1', 'normal'],
+    ['pair', 'normal'],
+    ['urgent-1', 'urgent'],
+    ['pair', 'urgent', 'pilot'],
+    ['urgent-2', 'urgent'],
+    ['normal-2', 'normal'],
+    ['routine-2', 'routine'],
+    ['routine-3', 'routine'],
+    ['normal-3', 'normal'],
+  ] as const) {
+    const label = station ? id + '-pilot' : id;
+    radio.say(cue(id, station), undefined, { priority, onState: state(label) });
+  }
+  assert.deepEqual(requested, []);
+  assert.deepEqual(terminal, [
+    ['routine-3', 'dropped', 'queue_full'],
+    ['routine-2', 'dropped', 'queue_full'],
+  ]);
+  radio.unlock();
+  for (let i = 0; i < 8; i++) {
+    await flush();
+    const voice = Audio.context.voices[i];
+    assert(voice, 'next readback should be scheduled');
+    voice.onended();
+    await flush();
+    t.mock.timers.tick(120);
+  }
+  assert.deepEqual(requested, [
+    'urgent-1',
+    'pair',
+    'pair-pilot',
+    'urgent-2',
+    'normal-1',
+    'normal-2',
+    'normal-3',
+    'routine-1',
+  ]);
+  assert.deepEqual(
+    terminal.slice(2).map(([id, delivery]) => [id, delivery]),
+    requested.map((id) => [id, 'completed']),
+  );
+});
+
+test('expires routine calls during acceleration and other pending calls even without audio', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { radio, ready, terminal, state } = makeRadio(() =>
+    assert.fail('No provider request expected'),
+  );
+  await ready;
+  radio.say(cue('routine'), undefined, {
+    priority: 'routine',
+    onState: state('routine'),
+  });
+  radio.say(cue('normal'), undefined, { onState: state('normal') });
+  t.mock.timers.tick(5100);
+  radio.setSpeed(4);
+  assert.deepEqual(terminal, [['routine', 'expired', 'queue_timeout']]);
+  t.mock.timers.tick(14900);
+  assert.deepEqual(terminal, [
+    ['routine', 'expired', 'queue_timeout'],
+    ['normal', 'expired', 'queue_timeout'],
+  ]);
+  radio.unlock();
+  assert.equal(terminal.length, 2);
+});
+
+test('drops superseded landing clearances before a go-around is read', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const requests = [];
+  const { radio, ready, terminal, state } = makeRadio(async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    return wav();
+  });
+  await ready;
+  radio.say(cue('same flight'), undefined, {
+    onState: state('cleared to land'),
+  });
+  radio.say({ id: 'same flight', radio: 'land' }, undefined, {
+    onState: state('landing readback'),
+  });
+  radio.say({ ...cue('same flight'), action: 'around' }, undefined, {
+    priority: 'urgent',
+    onState: state('go around'),
+  });
+  radio.say({ id: 'same flight', radio: 'goAround' }, undefined, {
+    priority: 'urgent',
+    onState: state('going around'),
+  });
+  radio.unlock();
+  await flush();
+  assert.deepEqual(
+    requests.map(({ action, radio }) => action ?? radio),
+    ['around', 'goAround'],
+  );
+  assert.deepEqual(terminal, [
+    ['cleared to land', 'dropped', 'superseded_by_go_around'],
+    ['landing readback', 'dropped', 'superseded_by_go_around'],
+  ]);
+  radio.silence();
+});
+
+test('deduplicates in-flight approved WAVs with independent terminals and never shares dialogue', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const pending = deferred<Response>();
+  const requests = [];
+  const { radio, ready, terminal, state, metrics } = makeRadio(
+    (path, options) => {
+      requests.push({ path, signal: options.signal });
+      if (path.endsWith('/reply'))
+        return Promise.resolve(Response.json({ text: 'Affirm, pilot.' }));
+      return pending.promise;
+    },
+  );
+  await ready;
+  radio.unlock();
+  radio.say(cue('identical'), undefined, { onState: state('first') });
+  radio.say(cue('identical'), undefined, { onState: state('second') });
+  assert.equal(requests.length, 1);
+  pending.resolve(wav());
+  await flush();
+  Audio.context.voices[0].onended();
+  await flush();
+  t.mock.timers.tick(45);
+  await flush();
+  assert.equal(Audio.context.voices.length, 2);
+  radio.silence('muted');
+  const replies = [];
+  const onSpeech = (...args) => replies.push(args);
+  radio.say(dialogue, onSpeech, { onState: state('dialogue 1') });
+  radio.say(dialogue, onSpeech, { onState: state('dialogue 2') });
+  await flush();
+  assert.equal(
+    requests.filter(({ path }) => path.endsWith('/reply')).length,
+    2,
+  );
+  assert.deepEqual(replies, [
+    [false, 'Affirm, pilot.'],
+    [false, 'Affirm, pilot.'],
+  ]);
+  assert.deepEqual(terminal, [
+    ['first', 'completed', undefined],
+    ['second', 'interrupted', 'muted'],
+    ['dialogue 1', 'completed', undefined],
+    ['dialogue 2', 'completed', undefined],
+  ]);
+  assert(metrics.some(([key]) => key === 'readback_inflight_hit'));
+});
+
+test('settles a provider failure while audio is paused, and ignores a stale result after shift reset', async () => {
+  const replies = [];
+  const { radio, ready, terminal, state, metrics, source } = makeRadio(
+    (_, options) => {
+      const pending = deferred<Response>();
+      replies.push({ ...pending, signal: options.signal });
+      return pending.promise;
+    },
+  );
+  await ready;
+  radio.unlock();
+  radio.say(cue('during suspend'), undefined, { onState: state('failure') });
+  Audio.context.change('suspended');
+  replies[0].resolve(
+    Response.json(
+      { code: 'radio_busy' },
+      {
+        status: 429,
+        headers: {
+          'X-Radio-Usage':
+            '{"synthesis":1,"estimatedUsd":0.001,"malformed":"x"}',
+        },
+      },
+    ),
+  );
+  await flush();
+  assert.deepEqual(terminal, [['failure', 'unavailable', 'radio_busy']]);
+  assert.deepEqual(source.at(-1), ['unavailable', 'radio_busy']);
+  assert.deepEqual(metrics, [
+    ['radio_request'],
+    ['radio_response'],
+    ['synthesis', 1],
+    ['estimatedUsd', 0.001],
+  ]);
+  Audio.context.change('running');
+  radio.say(cue('same flight'), undefined, { onState: state('old') });
+  radio.resetShift();
+  assert(replies[1].signal.aborted);
+  radio.say(cue('same flight'), undefined, { onState: state('new') });
+  replies[1].resolve(wav(7, { 'X-Radio-Usage': '{"synthesis":10}' }));
+  replies[2].resolve(wav(8));
+  await flush();
+  assert.deepEqual(
+    Audio.context.voices.map(({ buffer }) => buffer.marker),
+    [8],
+  );
+  assert.deepEqual(metrics, [
+    ['radio_request'],
+    ['radio_response'],
+    ['synthesis', 1],
+    ['estimatedUsd', 0.001],
+    ['radio_request'],
+    ['radio_interrupted'],
+    ['radio_request'],
+    ['radio_response'],
+  ]);
+  radio.silence('paused');
+  assert.deepEqual(terminal, [
+    ['failure', 'unavailable', 'radio_busy'],
+    ['old', 'interrupted', 'shift_reset'],
+    ['new', 'interrupted', 'paused'],
+  ]);
+});
+
+test('retries decoding buffered WAV after a temporary audio interruption', async () => {
+  const firstDecode = deferred<AudioBuffer>();
+  let requests = 0,
+    decodes = 0;
+  const { radio, ready, terminal, state } = makeRadio(async () => {
+    requests++;
+    return wav(3);
+  });
+  await ready;
+  radio.unlock();
+  const context = Audio.context;
+  const decode = context.decodeAudioData.bind(context);
+  context.decodeAudioData = (buffer) =>
+    ++decodes === 1 ? firstDecode.promise : decode(buffer);
+  radio.say(cue('buffered call'), undefined, {
+    onState: state('buffered call'),
+  });
+  await flush();
+  assert.equal(decodes, 1);
+  context.change('interrupted');
+  firstDecode.reject(new Error('Audio changed while decoding.'));
+  await flush();
+  assert.deepEqual(terminal, []);
+  context.change('running');
+  await flush();
+  assert.equal(requests, 1);
+  assert.equal(decodes, 2);
+  assert.deepEqual(
+    context.voices.map(({ buffer }) => buffer.marker),
+    [3],
+  );
+  radio.silence();
+});
+
+test('times out a stuck readback and leaves the next queued call playable', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const pending = deferred<Response>();
+  const requests = [];
+  const { radio, ready, terminal, state } = makeRadio((_, options) => {
+    requests.push(options.signal);
+    return requests.length === 1 ? pending.promise : Promise.resolve(wav(2));
+  });
+  await ready;
+  radio.unlock();
+  radio.say(cue('timeout'), undefined, { onState: state('timeout') });
+  radio.say(cue('next'), undefined, { onState: state('next') });
+  await flush();
+  assert.deepEqual(Audio.context.voices, []);
+  t.mock.timers.tick(9500);
+  await flush();
+  assert(requests[0].aborted);
+  assert.deepEqual(terminal, [['timeout', 'unavailable', 'provider_timeout']]);
+  assert.deepEqual(
+    Audio.context.voices.map(({ buffer }) => buffer.marker),
+    [2],
+  );
+  radio.silence();
+});
+
+test('budget exhaustion delivers generated dialogue text and cancels all other paid work', async () => {
+  const pending = [];
+  const { radio, ready, terminal, state, source } = makeRadio((_, options) => {
+    const response = deferred<Response>();
+    pending.push({ ...response, signal: options.signal });
+    return response.promise;
+  });
+  const text = [];
+  await ready;
+  radio.unlock();
+  radio.say(dialogue, (...args) => text.push(args), {
+    onState: state('dialogue'),
+  });
+  radio.say(cue('prefetch'), undefined, { onState: state('prefetch') });
+  radio.say(cue('pending'), undefined, { onState: state('pending') });
+  pending[0].resolve(
+    Response.json({ text: 'Affirm.', code: 'radio_budget_exhausted' }),
+  );
+  await flush();
+  assert.deepEqual(text, [[false, 'Affirm.']]);
+  assert(pending[1].signal.aborted);
+  assert.equal(
+    radio.say(cue('blocked'), undefined, { onState: state('blocked') }),
+    false,
+  );
+  assert.equal(pending.length, 2);
+  assert.deepEqual(
+    terminal,
+    ['dialogue', 'prefetch', 'pending', 'blocked'].map((id) => [
+      id,
+      'unavailable',
+      'radio_budget_exhausted',
+    ]),
+  );
+  assert.deepEqual(source, [['unavailable', 'radio_budget_exhausted']]);
+});

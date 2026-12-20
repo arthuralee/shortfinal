@@ -28,6 +28,12 @@ Keep scenario IDs independent of airport codes. Reserve `@start+minutes` for rec
 
 Read other aircraft from the tick snapshot when choosing movement or resolving contention. Use a stable tie-break for simultaneous requests. Verify changes against reversed aircraft order and replay. Route player actions through `tower.execute` once. Deferred actions and automated Ground movement must not add a second player command. A transfer changes responsibility, while an outstanding runway crossing still requires Tower clearance.
 
+## Radio
+
+Reserve each call in the shift transcript before scheduling audio. Show a line once at speech onset or on fallback. A partial transcript may prepare audio but only the final transcript may change the live simulation. Keep generated audio in browser memory and exclude dialogue from reuse. Check both click-only Practice and playback timing when changing delivery.
+
+Derive pronunciation variants from the authorized cue's callsign, lead and wording. Include a wrong-number case and a second airport when changing verification. Reserve quota before each paid provider operation, including follow-up synthesis. Keep provider logs numeric and exclude transcripts, identifiers and recordings.
+
 ## Aircraft
 
 Add performance and dimensions by actual aircraft type in `src/game/aircraft-performance.ts`. Keep mesh and paint substitutions in the visual catalog. Use the same type profile for schedule timing, motion and reachable exits. Check the Practice replay, the SFO evening bank and the short-field fixture when changing these values. Wake categories are metadata only.

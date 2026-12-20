@@ -2,6 +2,8 @@ import type { CloudflareEnv } from './env.ts';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { voiceAPI } from './voice.ts';
 
+export { RadioBudget } from './radio-budget-object.ts';
+
 const keySets = new Map();
 
 export function accessIdentity(env: CloudflareEnv) {
@@ -21,7 +23,11 @@ export function accessIdentity(env: CloudflareEnv) {
 
 export function makeWorker(resolveIdentity = accessIdentity) {
   return {
-    async fetch(request: Request, env: CloudflareEnv) {
+    async fetch(
+      request: Request,
+      env: CloudflareEnv,
+      ctx?: { waitUntil(promise: Promise<void>): void },
+    ) {
       const reject = (body, status) =>
         new Response(body, {
           status,
@@ -53,7 +59,17 @@ export function makeWorker(resolveIdentity = accessIdentity) {
       }
 
       const path = new URL(request.url).pathname;
-      if (path.startsWith('/api/radio/')) return voiceAPI(request, env, user);
+      if (path.startsWith('/api/radio/')) {
+        return voiceAPI(
+          request,
+          {
+            ...env,
+            radioBudgetRequired: true,
+            waitForRadioRelease: ctx && ((release) => ctx.waitUntil(release)),
+          },
+          user,
+        );
+      }
       if (path.startsWith('/api/')) return reject('Not found.', 404);
       if (request.method !== 'GET' && request.method !== 'HEAD')
         return reject('Method not allowed.', 405);

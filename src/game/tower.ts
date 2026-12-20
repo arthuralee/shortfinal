@@ -531,6 +531,28 @@ export function createTower(mission: Mission) {
       cause,
     );
   }
+  function previewReadback(s: Shift, text: string) {
+    const parsed = parse(text, s.planes);
+    const { id } = parsed;
+    if (parsed.error || !s.planes[id]) return;
+    // Commands affect only the addressed aircraft and shift counters. Keep the
+    // rest of the fleet, flight schedule and replay out of speculative work.
+    const preview: Shift = {
+      mode: s.mode,
+      t: s.t,
+      moved: s.moved,
+      score: s.score,
+      conflicts: s.conflicts,
+      activeConflict: s.activeConflict,
+      finished: s.finished,
+      planes: { [id]: structuredClone(s.planes[id]) },
+      events: [],
+    };
+    if (!transmit(preview, text, parsed).error)
+      return preview.events.find(
+        (e) => e.radio && e.id === id && e.kind === 'clearance',
+      );
+  }
   function transmit(
     s: Shift,
     text: string,
@@ -1444,6 +1466,7 @@ export function createTower(mission: Mission) {
     radioCue,
     activate,
     parse,
+    previewReadback,
     transmit,
     addressedPilot,
     pilotSituation,

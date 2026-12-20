@@ -67,6 +67,7 @@ export function radioMission(
 export const legacyRadio = (id: string, scenario?: string) =>
   scenario === undefined && (brookAir.includes(id) || id === 'AIRPORT 4');
 const fleet = pilotFleet;
+const voiceIndexes = new Map(fleet.map((callsign, index) => [callsign, index]));
 const observed = (url, locator, transcription = 'human') =>
   Object.freeze({ url, locator, transcription });
 const line = (template, source, voices = fleet) =>
@@ -402,12 +403,11 @@ export function pilotCue(payload, registry = missions) {
       again: 'say again',
       unableExit: 'unable',
     }[event.radio] || 'readback';
+  const callsign = mission?.fleet[event.id]?.callsign ?? event.id;
   return {
     ...event,
     ...radioPerformance(event.text, style),
-    voiceIndex: Math.max(
-      0,
-      fleet.indexOf(mission?.fleet[event.id]?.callsign ?? event.id),
-    ),
+    readbackContext: { callsign },
+    voiceIndex: voiceIndexes.get(callsign) ?? 0,
   };
 }

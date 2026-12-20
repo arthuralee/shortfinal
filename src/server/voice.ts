@@ -1,7 +1,10 @@
-import { resolveScenario } from '../game/scenario.ts';
+import { resolveScenario, type Mission } from '../game/scenario.ts';
 import { defaultMission, missions } from '../game/missions.ts';
-import { spokenRunway } from '../game/runways.ts';
 import type { RadioEnv } from './env.ts';
+import { reserveRadio, type RadioKind } from './radio-budget.ts';
+import { meterTranscription, RadioUsage } from './radio-usage.ts';
+import type { RadioAttempt } from './radio-usage.ts';
+import { compileReadbackValidation } from './readback-validation.ts';
 import { controllerCue } from '../radio/controller-radio.ts';
 import {
   radioCallPattern,
@@ -11,14 +14,12 @@ import {
   spokenTaxiway,
 } from '../radio/radio-performance.ts';
 import { parse, mostlyNonLatin } from '../game/phraseology.ts';
-import { pilotCue, pilotFleet } from '../radio/pilot-radio.ts';
+import { pilotCue } from '../radio/pilot-radio.ts';
 const endpoint = 'https://api.openai.com/v1';
 const transcribeModel = 'gpt-4o-transcribe';
 // Bias uncommon spellings, not the actual aircraft or runway numbers.
 // Supplying expected digits could turn an unclear or wrong call into a clearance.
-function towerVocabulary(scenario: string | null) {
-  const { airport, fleet } =
-    (scenario && resolveScenario(missions, scenario)) || defaultMission;
+function towerVocabulary({ airport, fleet }: Mission) {
   const vocabulary = new Set([
     airport.city + ' Tower',
     airport.code + ' Tower',
@@ -47,8 +48,8 @@ const headers = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
 };
-function json(x, status = 200) {
-  return Response.json(x, { status, headers });
+function json(x, status = 200, extraHeaders = {}) {
+  return Response.json(x, { status, headers: { ...headers, ...extraHeaders } });
 }
 class VoiceError extends Error {
   readonly code: string;
@@ -143,46 +144,13 @@ async function openai(path: string, init: RequestInit) {
   );
 }
 
-const voiceCallsigns = pilotFleet;
-const normalize = (s) =>
-  s
-    .toLowerCase()
-    .replace(/\bniner\b/g, 'nine')
-    .replace(/jet[ -]+blue/g, 'jetblue')
-    .replace(/\bnor[ -]+cal\b/g, 'norcal')
-    .replace(/[^a-z0-9 ]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-function authorizeCue(payload) {
+function authorizeCue(payload, registry = missions) {
   if (payload?.station === 'tower') {
-    const line = controllerCue(payload);
+    const line = controllerCue(payload, registry);
     return line ? { ...line, voice: 'alloy' } : null;
   }
-  const cue = pilotCue(payload);
+  const cue = pilotCue(payload, registry);
   return cue ? { ...cue, voice: pilots[cue.voiceIndex % pilots.length] } : null;
-}
-function normalizeReadback(text) {
-  const numbers = text
-    .replace(
-      /\b(0?[1-9]|[12]\d|3[0-6])\s*(left|right|center|l|r|c)\b/gi,
-      (_, number, side) =>
-        spokenRunway(number.padStart(2, '0') + side[0].toUpperCase()),
-    )
-    .replace(
-      /\brunway (0?[1-9]|[12]\d|3[0-6])\b/gi,
-      (_, number) => 'runway ' + spokenRunway(number.padStart(2, '0')),
-    )
-    .replace(/\bwind 260 at 8\b/gi, 'wind two six zero at eight')
-    .replace(/\b(?:124|121)\.70{0,2}\b/g, (m) =>
-      m.startsWith('124')
-        ? 'one two four point seven'
-        : 'one two one point seven',
-    )
-    .replace(/\b27\b/g, 'two seven');
-  return voiceCallsigns.reduce(
-    (line, id) => line.replace(radioCallPattern(id), id.toLowerCase()),
-    normalize(numbers),
-  );
 }
 function wav(parts: Uint8Array[], total: number) {
   const b = new Uint8Array(44 + total),
@@ -211,7 +179,7 @@ function wav(parts: Uint8Array[], total: number) {
   return b;
 }
 // OpenAI may return streaming WAV length placeholders even for buffered audio.
-function canonicalWav(bytes: Uint8Array) {
+function wavPcm(bytes: Uint8Array) {
   const is = (i, s) => [...s].every((c, j) => bytes[i + j] === c.charCodeAt(0));
   if (
     bytes.length < 46 ||
@@ -229,7 +197,7 @@ function canonicalWav(bytes: Uint8Array) {
       const count = size === 0xffffffff ? bytes.length - start : size;
       if (!format || !count || count % 2 || count > bytes.length - start)
         throw new Error('Invalid PCM');
-      return wav([bytes.subarray(start, start + count)], count);
+      return bytes.subarray(start, start + count);
     }
     if (size > bytes.length - start) break;
     if (is(i, 'fmt ') && size >= 16) {
@@ -243,7 +211,13 @@ function canonicalWav(bytes: Uint8Array) {
   }
   throw new Error('Missing PCM');
 }
-async function readback(line, key, sign) {
+async function readback(
+  line,
+  key,
+  sign,
+  signal: AbortSignal,
+  attempt: RadioAttempt,
+) {
   const r = await openai('/chat/completions', {
     method: 'POST',
     headers: {
@@ -252,7 +226,7 @@ async function readback(line, key, sign) {
       'OpenAI-Safety-Identifier': sign,
     },
     redirect: 'manual',
-    signal: AbortSignal.timeout(8500),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8500)]),
     body: JSON.stringify({
       model: speakModel,
       store: false,
@@ -271,27 +245,33 @@ async function readback(line, key, sign) {
       ],
     }),
   });
-  let choice;
+  let data;
   try {
-    choice = JSON.parse(await readLimited(r, 1_050_000)).choices?.[0];
+    data = JSON.parse(await readLimited(r, 1_050_000));
   } catch {
     throw new VoiceError('provider_invalid_audio_response');
   }
+  attempt.record(data?.usage);
+  const choice = data?.choices?.[0];
   const a = choice?.message?.audio;
+  let pcm: Uint8Array | undefined;
+  const hasAudio = typeof a?.data === 'string' && a.data.length <= 960000;
+  if (hasAudio) {
+    try {
+      pcm = wavPcm(Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0)));
+      attempt.quantities.speechSeconds = pcm.length / 48000;
+    } catch {}
+  }
   if (
     choice?.finish_reason !== 'stop' ||
     typeof a?.transcript !== 'string' ||
-    normalizeReadback(a.transcript) !== normalizeReadback(line.text)
+    !compileReadbackValidation(line.text, line.readbackContext)(a.transcript)
   ) {
     throw new VoiceError('provider_readback_mismatch');
   }
-  if (typeof a.data !== 'string' || a.data.length > 960000)
-    throw new VoiceError('provider_invalid_audio_response');
-  try {
-    return canonicalWav(Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0)));
-  } catch {
-    throw new VoiceError('provider_invalid_wav');
-  }
+  if (!hasAudio) throw new VoiceError('provider_invalid_audio_response');
+  if (!pcm) throw new VoiceError('provider_invalid_wav');
+  return wav([pcm], pcm.length);
 }
 function dialogueRequest(q) {
   if (typeof q?.id !== 'string' || typeof q?.scenario !== 'string') return null;
@@ -375,7 +355,13 @@ function dialogueRequest(q) {
     },
   };
 }
-async function generateReply(context, key, sign) {
+async function generateReply(
+  context,
+  key,
+  sign,
+  signal: AbortSignal,
+  attempt: RadioAttempt,
+) {
   const response = await openai('/chat/completions', {
     method: 'POST',
     headers: {
@@ -384,7 +370,7 @@ async function generateReply(context, key, sign) {
       'OpenAI-Safety-Identifier': sign,
     },
     redirect: 'manual',
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     body: JSON.stringify({
       model: dialogueModel,
       store: false,
@@ -406,14 +392,19 @@ async function generateReply(context, key, sign) {
       ],
     }),
   });
-  const output = JSON.parse(await readLimited(response, 8192)).choices?.[0];
-  const words = output?.message?.content?.trim();
-  return output?.finish_reason === 'stop' &&
-    typeof words === 'string' &&
-    /^[a-z0-9][a-z0-9 ,.?'’-]{0,159}$/i.test(words) &&
-    words.split(/ +/).length <= 24
-    ? words.replace(/[,.? ]+$/, '')
-    : 'Say again';
+  const data = JSON.parse(await readLimited(response, 8192));
+  attempt.record(data?.usage);
+  const output = data?.choices?.[0];
+  const words = output?.message?.content;
+  const line = typeof words === 'string' ? words.trim() : '';
+  if (
+    output?.finish_reason === 'stop' &&
+    /^[a-z0-9][a-z0-9 ,.?'’-]{0,159}$/i.test(line) &&
+    line.split(/ +/).length <= 24
+  )
+    return line.replace(/[,.? ]+$/, '');
+  attempt.failed = true;
+  return 'Say again';
 }
 async function readLimited(request: Request | Response, max: number) {
   const n = Number(request.headers.get('content-length'));
@@ -449,7 +440,12 @@ export async function voiceAPI(
   const enabled = key.length > 0;
   const keyFormatOK = /^[\x21-\x7e]+$/.test(key) && !/["'=]/.test(key);
   if (u.pathname === '/api/radio/status' && req.method === 'GET')
-    return json({ enabled, transcription: transcribeModel, voice: speakModel });
+    return json({
+      enabled,
+      transcription: transcribeModel,
+      voice: speakModel,
+      speculative: env.RADIO_SPECULATIVE === 'true',
+    });
   if (req.method !== 'POST') return json({ error: 'Unsupported request' }, 405);
   if (
     req.headers.get('origin') !== u.origin ||
@@ -479,6 +475,34 @@ export async function voiceAPI(
   ]
     .map((x) => x.toString(16).padStart(2, '0'))
     .join('');
+  const usage = new RadioUsage(env.RADIO_PRICE_USD);
+  const billedJson = (body, status = 200) =>
+    json(body, status, usage.headers());
+  async function reserve(operation: RadioKind) {
+    req.signal.throwIfAborted();
+    const reservation = await reserveRadio(env, sign, operation);
+    if ('code' in reservation) throw new VoiceError(reservation.code);
+    return { attempt: usage.start(operation), release: reservation.release };
+  }
+  async function run<T>(
+    operation: RadioKind,
+    send: (attempt: RadioAttempt) => Promise<T>,
+  ) {
+    const { attempt, release } = await reserve(operation);
+    try {
+      return await send(attempt);
+    } catch (e) {
+      attempt.failed = true;
+      throw e;
+    } finally {
+      await release();
+    }
+  }
+  const speak = (line) =>
+    run('synthesis', (attempt) =>
+      readback(line, key, sign, req.signal, attempt),
+    );
+  let streamOwnsUsage = false;
   try {
     if (u.pathname === '/api/radio/reply') {
       if (!req.headers.get('content-type')?.startsWith('application/json'))
@@ -490,30 +514,34 @@ export async function voiceAPI(
         return json({ code: 'invalid_dialogue' }, 422);
       }
       if (!request) return json({ code: 'invalid_dialogue' }, 422);
-      const words = (await generateReply(request.context, key, sign))
+      const reply = await run('dialogue', (attempt) =>
+        generateReply(request.context, key, sign, req.signal, attempt),
+      );
+      const words = reply
         .replace(radioCallPattern(request.callsign), '')
         .replace(/\s+/g, ' ')
         .replace(/^[,.? ]+|[,.? ]+$/g, '');
       const text =
         (words || 'Say again') + ', ' + sayCall(request.callsign) + '.';
       const delivery = radioPerformance(text, words.toLowerCase());
-      if (request.textOnly) return json({ text });
+      if (request.textOnly) return billedJson({ text });
       try {
-        const audio = await readback(
-          { ...delivery, voice: request.voice },
-          key,
-          sign,
-        );
+        const audio = await speak({
+          ...delivery,
+          voice: request.voice,
+          readbackContext: { callsign: request.callsign },
+        });
         return new Response(audio, {
           headers: {
             ...headers,
+            ...usage.headers(),
             'Content-Type': 'audio/wav',
             'X-Pilot-Reply': encodeURIComponent(text),
           },
         });
       } catch (e) {
         const code = e instanceof VoiceError ? e.code : transport(e).code;
-        return json({ text, code });
+        return billedJson({ text, code });
       }
     }
     if (u.pathname === '/api/radio/transcribe') {
@@ -559,46 +587,64 @@ export async function voiceAPI(
       );
       body.set('model', transcribeModel);
       body.set('language', 'en');
-      body.set(
-        'prompt',
-        towerVocabulary(req.headers.get('X-Short-Final-Scenario')),
-      );
+      const scenario = req.headers.get('X-Short-Final-Scenario');
+      const mission =
+        (scenario && resolveScenario(missions, scenario)) || defaultMission;
+      body.set('prompt', towerVocabulary(mission));
       const streaming = req.headers
         .get('accept')
         ?.split(',')
         .some((x) => x.trim() === 'text/event-stream');
       if (streaming) body.set('stream', 'true');
-      const r = await openai('/audio/transcriptions', {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + key,
-          'OpenAI-Safety-Identifier': sign,
-        },
-        body,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(8500),
-      });
-      if (
-        streaming &&
-        r.body &&
-        r.headers.get('content-type')?.includes('text/event-stream')
-      ) {
-        // Do not buffer upstream deltas; the client treats them as hints only.
-        return new Response(r.body, {
+      const { attempt, release } = await reserve('transcription');
+      let data;
+      try {
+        const r = await openai('/audio/transcriptions', {
+          method: 'POST',
           headers: {
-            ...headers,
-            'Content-Type': 'text/event-stream',
-            'X-Accel-Buffering': 'no',
+            Authorization: 'Bearer ' + key,
+            'OpenAI-Safety-Identifier': sign,
           },
+          body,
+          redirect: 'manual',
+          signal: AbortSignal.any([req.signal, AbortSignal.timeout(8500)]),
         });
+        if (
+          streaming &&
+          r.body &&
+          r.headers.get('content-type')?.includes('text/event-stream')
+        ) {
+          const stream = meterTranscription(r.body, usage, attempt, release);
+          const response = new Response(stream, {
+            headers: {
+              ...headers,
+              ...usage.headers(true),
+              'Content-Type': 'text/event-stream',
+              'X-Accel-Buffering': 'no',
+            },
+          });
+          streamOwnsUsage = true;
+          return response;
+        }
+        data = JSON.parse(await readLimited(r, 8192));
+        attempt.record(data?.usage, data?.duration);
+        if (typeof data?.text !== 'string' || data.text.length > 600) {
+          attempt.failed = true;
+          return billedJson({ code: 'invalid_transcript' }, 502);
+        }
+      } catch (e) {
+        attempt.failed = true;
+        throw e;
+      } finally {
+        if (!streamOwnsUsage) await release();
       }
-      const data = JSON.parse(await readLimited(r, 8192));
-      if (typeof data.text !== 'string' || data.text.length > 600)
-        return json({ code: 'invalid_transcript' }, 502);
       // Diagnostic classification only: no raw transcript, audio, IDs or user
       // details in logs. The client rechecks its actual active aircraft/phases.
       const sampleFleet = Object.fromEntries(
-        voiceCallsigns.map((id) => [id, { phase: 'active' }]),
+        Object.entries(mission.fleet).map(([id, { callsign }]) => [
+          id,
+          { callsign, phase: 'active' },
+        ]),
       );
       const probe = parse(data.text, sampleFleet);
       const category = !data.text.trim()
@@ -613,7 +659,7 @@ export async function voiceAPI(
                 ? 'callsign_conflict'
                 : 'unrecognized_instruction';
       console.info('Short Final mic result', category);
-      return json({ text: data.text });
+      return billedJson({ text: data.text });
     }
     if (u.pathname === '/api/radio/readback') {
       if (!req.headers.get('content-type')?.startsWith('application/json'))
@@ -640,15 +686,25 @@ export async function voiceAPI(
           422,
         );
       }
-      const audio = await readback(line, key, sign);
+      const audio = await speak(line);
       return new Response(audio, {
-        headers: { ...headers, 'Content-Type': 'audio/wav' },
+        headers: {
+          ...headers,
+          ...usage.headers(),
+          'Content-Type': 'audio/wav',
+        },
       });
     }
   } catch (e) {
     const code = e instanceof VoiceError ? e.code : transport(e).code;
+    if (code === 'radio_budget_exhausted' || code === 'radio_busy')
+      return billedJson({ error: 'Radio allowance unavailable.', code }, 429);
+    if (code === 'radio_budget_unavailable')
+      return billedJson({ error: 'Radio allowance unavailable.', code }, 503);
     console.warn('Short Final radio', u.pathname, code);
-    return json({ error: 'OpenAI radio failed.', code }, 502);
+    return billedJson({ error: 'OpenAI radio failed.', code }, 502);
+  } finally {
+    if (!streamOwnsUsage) usage.log();
   }
   return json({ error: 'Not found' }, 404);
 }
