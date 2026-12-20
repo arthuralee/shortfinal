@@ -101,9 +101,25 @@ function renderStrip(
   const type = aircraft.type || defaultType;
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;
   const runway = aircraft.rwy || '27';
+  const assignment = aircraft.departureGate;
+  const gateLabel = assignment?.gate
+    ? (assignment.match === 'carrier-time-inferred'
+        ? 'Inferred gate '
+        : 'Recorded gate ') + assignment.gate
+    : assignment
+      ? 'Simulated stand (no recorded gate)'
+      : undefined;
   strip.setAttribute(
     'aria-label',
-    [callsign, type, route, aircraft.scheduledLocal, 'runway ' + runway, label]
+    [
+      callsign,
+      type,
+      route,
+      aircraft.scheduledLocal,
+      'runway ' + runway,
+      gateLabel,
+      label,
+    ]
       .filter(Boolean)
       .join(', '),
   );
@@ -125,7 +141,19 @@ function renderStrip(
       ? 'Recorded operation, local time'
       : 'Scheduled local time';
   }
-  append(strip, 'span', 'strip-cell strip-runway', runway);
+  const runwayCell = append(strip, 'span', 'strip-cell strip-runway', runway);
+  if (assignment) {
+    const gate = append(
+      runwayCell,
+      'small',
+      '',
+      assignment.gate
+        ? (assignment.match === 'carrier-time-inferred' ? '≈' : '') +
+            assignment.gate
+        : 'SIM',
+    );
+    gate.title = gateLabel + ' · Representative simulated stand position';
+  }
   const status = append(strip, 'span', 'strip-cell strip-state', state);
   status.title = label;
   status.dataset.state = state;

@@ -10,7 +10,20 @@ The feed contains 1,209 operations. The 1,068 playable records are jet and regio
 | Medium | 13:30–14:00 | 22 |
 | Hard | 10:30–11:00 | 47 |
 
-Aircraft use matching liveries from the reviewed 17:00–18:00 records where available. Other aircraft use unpainted models, with a similar airframe where an exact model is unavailable. Full Day departures use two simulated stands, assigned by runway, and spawn with time for pushback and taxi. The next departure waits for its pushback path to clear. The player clears runway crossings and takeoffs. A departure whose gate time precedes the shift opens at its assigned stand. The recorded data provides the runway and movement time. The simulator assigns the stand and taxi route.
+Aircraft use matching liveries from the reviewed 17:00–18:00 records where available. Other aircraft use unpainted models, with a similar airframe where an exact model is unavailable. Full Day departure gate assignments are joined to the recorded operations by operation ID. The [DataSF gate feed](https://data.sf.gov/d/chfu-j7tc) reports 521 usable gate labels for the 533 departures. The strip displays the historic gate, an ≈ prefix for inferred assignments, or SIM when unmatched.
+
+| Gate match | Departures |
+| --- | ---: |
+| Unique normalized flight number, within 120 seconds | 498 (93.4%) |
+| Unique carrier/time match, within 60 seconds, no number candidate | 23 (4.3%) |
+| Unmatched | 12 (2.3%) |
+| Total | 533 |
+
+The flight-number pass translates ICAO operating callsigns to IATA identifiers (including explicitly allowed regional marketing-carrier aliases); both passes require uniqueness on each side. The gate timestamps closely track recorded movement times, not off-block times. Example: UAL1336 → F16; UAL1749 → F13. A date-effective normalized spot-name join to the [parking inventory](https://data.sf.gov/d/2ymc-znns) returns 302 unique records; no usable F-concourse inventory records were found. Inventory is optional corroborating metadata, not stand geometry. A separate parking reservation/tail-number comparison provided no reliable additional matches.
+
+The 102 matched gate labels span concourses A–G. Aircraft use nine **representative simulated apron stands**, one for each concourse except B and F, which have two each for traffic capacity. Unmatched flights retain the two prior runway-based stand fallbacks. Routes are traced from the existing FAA/NAIP pavement and the [July 2026 SFO terminal map](https://www.flysfo.com/maps); they are not gate-by-gate parking coordinates, headings, aircraft-size compatibility rules, or historical taxi trajectories. Pushback and taxi lead times reflect each stand/runway's simulated path plus a buffer, not historical off-block timestamps. Departures that would spawn before a shift open at their representative stands; new departures wait for their pushback path to clear. The player clears runway crossings and takeoffs.
+
+The offline runtime consumes the checked-in `sfo-departure-gates.json` with source query URLs, SHA-256 hashes, match method, and optional inventory per operation. Regenerate with `python3 scripts/export-sfo-gates.py` or supply `--gate-input` and `--parking-input` snapshots to reproduce the checked-in result. No paid flight-data APIs are used.
 
 Of the 535 recorded arrivals, 61 successive same-runway pairs are less than a minute apart. The shortest gap is zero seconds for UAL335 and UAL870 on 28R. The Hard window includes six such pairs, including SKW5831 and UAL1668 on 28L at 10:33:36 and 10:33:50 PDT. An unobstructed arrival generally takes 46–52 seconds to vacate in the game. A 60-second gap leaves about 8–14 seconds between the runway becoming clear and the next touchdown.
 

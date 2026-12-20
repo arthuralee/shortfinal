@@ -9,11 +9,37 @@ const apronMerge: Point = [-955, 795];
 const limaSouth: Point = [-507, 1285];
 const foxtrotBend: Point = [80, 314];
 
-const alpha = ['toSouthA', 'A', 'A-to-A1'];
+const alpha = ['toSouthA', 'A', 'A-south', 'A-to-A1'];
 const perimeter = [...alpha, 'L2', 'L', 'limaNorth'];
 const golf = ['gStart', 'gWest', 'g01L', 'gMid', 'g01R', 'gEast', 'limaNorth'];
-const foxtrot = ['gStart', 'fWest', 'f01L', 'fMid', 'f01R', 'fEast'];
+const foxtrotEast = ['fWestEnd', 'f01L', 'fMid', 'f01R', 'fEast'];
+const foxtrot = ['gStart', 'fWest', ...foxtrotEast];
 const charlie = ['F-south', 'F-to-C', 'C28L'];
+
+// Apron positions are representative (not surveyed individual gate centers).
+// Shared connectors preserve the same runway crossing and hold-short segments.
+const fJoin: Point = [-493, 48];
+const dJoin: Point = [-610, 135];
+const northToE = 'F-short-to-E';
+const northDepartures = (
+  toE: string[],
+): GroundNetwork['stands'][string]['departures'] => ({
+  '01L': [[...toE, 'E-to-D', 'D-to-C', 'gStart', 'G-to-M']],
+  '01R': [[...toE, 'E-to-D', 'D-to-C', 'jetBlueApron', ...alpha, 'A1']],
+  '28L': [[...toE, 'E-to-F', ...foxtrotEast, 'F']],
+  '28R': [[...toE, 'E-to-F', ...foxtrotEast, 'F', ...charlie]],
+});
+const southDepartures = (
+  toA: string[],
+  toM: string[],
+): GroundNetwork['stands'][string]['departures'] => ({
+  '01L': [[...toM]],
+  '01R': [[...toA, 'A-south', 'A-to-A1', 'A1']],
+  '28L': [[...toA, 'A-south', 'A-to-A1', 'L2', 'L', 'limaNorth', 'F']],
+  '28R': [
+    [...toA, 'A-south', 'A-to-A1', 'L2', 'L', 'limaNorth', 'F', ...charlie],
+  ],
+});
 
 export const SFO_GROUND: GroundNetwork = {
   segments: {
@@ -51,6 +77,9 @@ export const SFO_GROUND: GroundNetwork = {
     A: [
       [-1088, 1030],
       [-1090, 1087],
+      [-1080, 1150],
+    ],
+    'A-south': [
       [-1080, 1150],
       [-1062, 1212],
       [-1058, 1250],
@@ -182,12 +211,9 @@ export const SFO_GROUND: GroundNetwork = {
       [-505, 98],
       [-506, 71],
       [-503, 55],
-      [-493, 48],
-      [-473, 42],
-      [-443, 55],
-      [-409, 77],
-      [-383, 91],
+      fJoin,
     ],
+    fWestEnd: [fJoin, [-473, 42], [-443, 55], [-409, 77], [-383, 91]],
     f01L: [
       [-383, 91],
       [-356, 104],
@@ -218,6 +244,139 @@ export const SFO_GROUND: GroundNetwork = {
       [37, 315],
       [58, 310],
       [80, 314],
+    ],
+    // The northern apron spine was checked against the FAA pavement outline
+    // and the July 2026 terminal overview, with traced NAIP apron leads.
+    'G-to-F-long': [
+      [-1735, -185],
+      [-1660, -250],
+      [-1620, -335],
+      [-1550, -405],
+      [-1460, -405],
+    ],
+    'F-long-to-short': [
+      [-1460, -405],
+      [-1365, -415],
+      [-1285, -355],
+      [-1205, -300],
+      [-1200, -295],
+    ],
+    [northToE]: [
+      [-1200, -295],
+      [-1105, -265],
+      [-1015, -225],
+      [-930, -180],
+      [-875, -130],
+    ],
+    'E-to-D': [
+      [-875, -130],
+      [-785, -90],
+      [-695, -50],
+      [-625, 15],
+      [-605, 110],
+      dJoin,
+    ],
+    'D-to-C': [
+      dJoin,
+      [-605, 230],
+      [-665, 310],
+      [-710, 395],
+      [-740, 490],
+      [-810, 550],
+      jetBluePushback,
+    ],
+    'E-to-F': [
+      [-875, -130],
+      [-785, -95],
+      [-700, -50],
+      [-605, -25],
+      [-525, 25],
+      [-505, 45],
+      fJoin,
+    ],
+    'D-to-F': [
+      dJoin,
+      [-605, 110],
+      [-625, 15],
+      [-605, -25],
+      [-525, 25],
+      [-505, 45],
+      fJoin,
+    ],
+    'A-to-south': [
+      [-1335, 765],
+      [-1375, 850],
+      [-1390, 905],
+      [-1380, 935],
+      [-1300, 995],
+      [-1215, 1040],
+    ],
+    'A-west-to-A': [
+      [-1215, 1040],
+      [-1120, 1070],
+      [-1070, 1130],
+      [-1080, 1150],
+    ],
+    'A-west-to-M': [
+      [-1215, 1040],
+      [-1130, 1055],
+      [-1088, 1030],
+      [-995, 1015],
+      [-940, 1010],
+      [-899.4882259614437, 960.140558177309],
+    ],
+    'B-south-to-A': [
+      [-1020, 920],
+      [-1035, 975],
+      [-1057, 1040],
+      [-1070, 1100],
+      [-1080, 1150],
+    ],
+    'B-south-to-M': [
+      [-1020, 920],
+      [-980, 1010],
+      [-940, 1010],
+      [-899.4882259614437, 960.140558177309],
+    ],
+    'apron-to-M': [
+      apronMerge,
+      [-885, 865],
+      [-875, 875],
+      [-880, 930],
+      [-885, 935],
+      [-899.4882259614437, 960.140558177309],
+    ],
+    'A-pushback': [
+      [-1425, 700],
+      [-1385, 728],
+      [-1335, 765],
+    ],
+    'B-south-pushback': [
+      [-1060, 850],
+      [-1040, 885],
+      [-1020, 920],
+    ],
+    'D-pushback': [[-690, 130], [-650, 132], dJoin],
+    'E-pushback': [
+      [-950, -55],
+      [-920, -83],
+      [-875, -130],
+    ],
+    'F-long-pushback': [
+      [-1440, -305],
+      [-1448, -355],
+      [-1460, -405],
+    ],
+    'F-short-pushback': [
+      [-1205, -230],
+      [-1200, -270],
+      [-1200, -295],
+    ],
+    'G-pushback': [
+      [-1790, -35],
+      [-1770, -80],
+      [-1750, -130],
+      [-1735, -185],
     ],
     A1: [
       [-942, 1401],
@@ -268,6 +427,49 @@ export const SFO_GROUND: GroundNetwork = {
     '28R': ['F-to-C', 'C28L'],
   },
   stands: {
+    'concourse-a': {
+      pushback: 'A-pushback',
+      departures: southDepartures(
+        ['A-to-south', 'A-west-to-A'],
+        ['A-to-south', 'A-west-to-M'],
+      ),
+    },
+    'concourse-b-north': {
+      pushback: 'unitedPushback',
+      departures: {
+        '01L': [['unitedApron', 'apron-to-M']],
+        '01R': [['unitedApron', ...alpha, 'A1']],
+        '28L': [['unitedApron', ...perimeter, 'F']],
+        '28R': [['unitedApron', ...perimeter, 'F', ...charlie]],
+      },
+    },
+    'concourse-b-south': {
+      pushback: 'B-south-pushback',
+      departures: southDepartures(['B-south-to-A'], ['B-south-to-M']),
+    },
+    'concourse-d': {
+      pushback: 'D-pushback',
+      departures: {
+        '01L': [['D-to-C', 'gStart', 'G-to-M']],
+        '01R': [['D-to-C', 'jetBlueApron', ...alpha, 'A1']],
+        '28L': [['D-to-F', ...foxtrotEast, 'F']],
+        '28R': [['D-to-F', ...foxtrotEast, 'F', ...charlie]],
+      },
+    },
+    'concourse-e': { pushback: 'E-pushback', departures: northDepartures([]) },
+    'concourse-f-long': {
+      pushback: 'F-long-pushback',
+      departures: northDepartures(['F-long-to-short', northToE]),
+    },
+    'concourse-f-short': {
+      pushback: 'F-short-pushback',
+      departures: northDepartures([northToE]),
+    },
+    'concourse-g': {
+      pushback: 'G-pushback',
+      departures: northDepartures(['G-to-F-long', 'F-long-to-short', northToE]),
+    },
+
     // United's international Practice flight keeps the perimeter route.
     'united-stand': {
       pushback: 'unitedPushback',
@@ -296,3 +498,6 @@ export const SFO_GROUND: GroundNetwork = {
     },
   },
 };
+
+// The C apron stand shares the existing Practice geometry, not its airline name.
+SFO_GROUND.stands['concourse-c'] = SFO_GROUND.stands['jetblue-stand'];

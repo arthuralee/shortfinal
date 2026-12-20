@@ -183,11 +183,11 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
     assert.equal(p.phase, 'gate');
     until(s, due + 10);
     assert.equal(p.phase, 'pushing');
-    until(s, due + 40);
+    while (s.t < due + 100 && p.phase === 'pushing') sfoStep(s, 0.25);
     assert.equal(p.phase, 'taxiIn');
     assert(!s.events.some((e) => e.id === id && e.radio));
     assert(sfoCommand(s, id, 'takeoff').error);
-    until(s, due + 160);
+    while (s.t < due + 420 && p.phase !== 'holding') sfoStep(s, 0.25);
     assert.equal(p.phase, 'holding');
     assert(Math.hypot(p.x - start[0], p.z - start[1]) > 79);
     const initialCalls = s.events.filter((e) => e.id === id && e.radio);

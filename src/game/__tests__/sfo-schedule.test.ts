@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { session } from '../session.ts';
+import { createAirportGeometry } from '../../airports/geometry.ts';
+import { GATE_WAIT, PUSHBACK_SPEED, TAXI_SPEED } from '../aircraft-dynamics.ts';
 import { defaultMission, missions } from '../missions.ts';
 import {
   resolveScenario,
@@ -27,7 +29,7 @@ function isolate(shift, ids: string[]) {
 }
 
 function taxiToCharlie(tower, shift, id, deadline) {
-  for (const runway of ['01L', '01R', '28L']) {
+  for (const { runway } of tower.mission.groundRoutes.get(id).crossings) {
     const holding = () => shift.planes[id]?.holdShortRunway === runway;
     while (shift.t < deadline && !shift.finished && !holding())
       tower.step(shift, 0.05);
@@ -198,7 +200,7 @@ test('the game accepts a 28R takeoff and landing and scores the actual timing', 
   const departure = shift.schedule.find((f) => f.flight === 'SIA31');
   isolate(shift, [arrival.id, departure.id]);
   const touchdown = arrival.second - shift.clockStart;
-  taxiToCharlie(tower, shift, departure.id, departure.due + 325);
+  taxiToCharlie(tower, shift, departure.id, departure.due + 445);
   assert(tower.command(shift, departure.id, 'cross').text);
   runUntil(tower, shift, touchdown - 46);
   assert.equal(shift.planes[departure.id].phase, 'holding');
@@ -322,5 +324,66 @@ test('repeated and alphanumeric callsigns resolve to the current operation', () 
       [flight.id]: { ...flight, phase: flight.arrival ? 'final' : 'holding' },
     }).id,
     flight.id,
+  );
+});
+
+test('all 533 recorded departures retain the historical gate provenance and use representative routes', () => {
+  const departures = base.recordedSchedule.flights.filter((f) => !f.arrival);
+  assert.equal(departures.length, 533);
+  const count = {};
+  for (const f of departures) {
+    const { match, gate } = f.departureGate;
+    count[match] = (count[match] ?? 0) + 1;
+    assert(f.departureStand);
+    const route = createAirportGeometry(base.airport).groundDeparture(
+      f.departureStand,
+      f.rwy,
+    );
+    assert.equal(
+      f.due,
+      f.second -
+        GATE_WAIT -
+        Math.ceil(
+          route.pushbackLength / PUSHBACK_SPEED + route.length / TAXI_SPEED,
+        ) -
+        60,
+    );
+    if (match === 'unmatched') {
+      assert.equal(gate, undefined);
+      assert.equal(
+        f.departureStand,
+        ['01L', '28R'].includes(f.rwy) ? 'jetblue-stand' : 'united-stand',
+      );
+    } else {
+      assert(f.departureStand.startsWith('concourse-' + gate[0].toLowerCase()));
+    }
+  }
+  assert.deepEqual(count, {
+    'flight-number': 498,
+    'carrier-time-inferred': 23,
+    unmatched: 12,
+  });
+  assert.equal(
+    new Set(
+      departures
+        .filter((f) => f.departureGate.gate)
+        .map((f) => f.departureStand),
+    ).size,
+    9,
+  );
+  for (const [flight, gate, match] of [
+    ['UAL1336', 'F16', 'flight-number'],
+    ['UAL1749', 'F13', 'flight-number'],
+    ['UAL751J', 'F21', 'carrier-time-inferred'],
+  ]) {
+    assert.deepEqual(
+      departures.find((f) => f.flight === flight).departureGate,
+      { gate, match },
+    );
+  }
+  assert(
+    base.recordedSchedule.flights
+      .filter((f) => f.arrival)
+      .every((f) => !f.departureGate),
   );
 });

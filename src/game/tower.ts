@@ -296,20 +296,74 @@ export function createTower(mission: Mission) {
       total: source.length,
     };
   }
+  // Reserve a gate's pushback merge before spawning. Position-only checks let
+  // an approaching taxi aircraft and a newly pushing aircraft stop each other
+  // indefinitely where their paths meet. Test the actual remaining taxi leg,
+  // not the assigned runway or airport-specific stand names.
+  function pathNearPoints(path: Point[], points: Point[]) {
+    for (let i = 1; i < path.length; i++) {
+      const [ax, az] = path[i - 1];
+      const [bx, bz] = path[i];
+      const dx = bx - ax,
+        dz = bz - az;
+      const lengthSquared = dx * dx + dz * dz;
+      if (
+        points.some(([x, z]) => {
+          const t = lengthSquared
+            ? Math.max(
+                0,
+                Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSquared),
+              )
+            : 0;
+          return Math.hypot(x - ax - t * dx, z - az - t * dz) < SURFACE_SPACING;
+        })
+      )
+        return true;
+    }
+    return false;
+  }
+  function firstTaxiPath(id: string): Point[] {
+    const route = groundDepartures.get(id);
+    const r = lane(mission.assignments.get(id));
+    return [
+      route.spawnArea.at(-1),
+      ...route.legs[0].points.map((p) => localToWorld(r, p)),
+    ];
+  }
   function groundStartBlocked(planes: Shift['planes'], id: string) {
     const route = groundDepartures.get(id);
     if (!route) return false;
     const stand = fleet[id].departureStand;
-    return Object.values(planes).some(
-      (p) =>
-        onGround(p) &&
-        ((stand &&
-          fleet[p.id]?.departureStand === stand &&
-          (p.phase === 'gate' || p.phase === 'pushing')) ||
-          route.spawnArea.some(
-            ([x, z]) => Math.hypot(p.x - x, p.z - z) < SURFACE_SPACING,
-          )),
-    );
+    return Object.values(planes).some((p) => {
+      if (!onGround(p)) return false;
+      const pushing = p.phase === 'gate' || p.phase === 'pushing';
+      if (
+        (stand && fleet[p.id]?.departureStand === stand && pushing) ||
+        route.spawnArea.some(
+          ([x, z]) => Math.hypot(p.x - x, p.z - z) < SURFACE_SPACING,
+        )
+      )
+        return true;
+      if (!stand) return false;
+      // An aircraft already admitted to the apron has priority over new
+      // pushbacks that would obstruct its remaining taxi leg.
+      const r = lane(p.rwy);
+      const otherRoute = groundDepartures.get(p.id);
+      if (pushing && otherRoute)
+        return (
+          pathNearPoints(firstTaxiPath(p.id), route.spawnArea) ||
+          pathNearPoints(firstTaxiPath(id), otherRoute.spawnArea)
+        );
+      if (['taxiIn', 'crossing', 'taxi', 'exiting'].includes(p.phase))
+        return pathNearPoints(
+          [
+            [p.x, p.z],
+            ...p.motion.route.map((point) => localToWorld(r, point)),
+          ],
+          route.spawnArea,
+        );
+      return false;
+    });
   }
   function continueGroundTaxi(p: Aircraft, index: number) {
     const leg = groundDepartures.get(p.id)?.legs[index];
@@ -824,7 +878,80 @@ export function createTower(mission: Mission) {
   }
   const onGround = (p: Aircraft) =>
     p.motion.y <= 4 && !['final', 'parked', 'departed'].includes(p.phase);
-  function stepPlane(s, p, dt, distance, planes: Aircraft[]) {
+  // Look ahead at apron merges: yield before the common pavement, not
+  // nose-to-nose at the existing surface-spacing limit. The closer aircraft
+  // has priority (stable id breaks ties). Runway crossings are still handled
+  // exclusively by the runway clearance/occupancy rules.
+  const MERGE_LOOKAHEAD = 220;
+  function departureMergeLimits(planes: Aircraft[]) {
+    const taxiing = planes.filter(
+      (p) => p.phase === 'taxiIn' && groundDepartures.has(p.id),
+    );
+    const samples = taxiing.map((p) => {
+      const r = lane(p.rwy);
+      const points = [
+        [p.x, p.z] as Point,
+        ...p.motion.route.map((point) => localToWorld(r, point)),
+      ];
+      const path = [{ x: p.x, z: p.z, distance: 0 }];
+      let distance = 0,
+        next = 15;
+      for (let i = 1; i < points.length && next <= MERGE_LOOKAHEAD; i++) {
+        const [ax, az] = points[i - 1],
+          [bx, bz] = points[i];
+        const length = Math.hypot(bx - ax, bz - az);
+        if (!length) continue;
+        while (next <= distance + length && next <= MERGE_LOOKAHEAD) {
+          const f = (next - distance) / length;
+          path.push({
+            x: ax + f * (bx - ax),
+            z: az + f * (bz - az),
+            distance: next,
+          });
+          next += 15;
+        }
+        distance += length;
+      }
+      return { p, path };
+    });
+    const limits = new Map<string, number>();
+    for (let i = 0; i < samples.length; i++) {
+      const a = samples[i];
+      for (let j = i + 1; j < samples.length; j++) {
+        const b = samples[j];
+        if (Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) > MERGE_LOOKAHEAD * 2 + 30)
+          continue;
+        let merge: [number, number] | undefined;
+        for (const x of a.path)
+          for (const y of b.path) {
+            if (merge && x.distance + y.distance >= merge[0] + merge[1])
+              continue;
+            if (Math.hypot(x.x - y.x, x.z - y.z) < 25)
+              merge = [x.distance, y.distance];
+          }
+        if (!merge) continue;
+        const [aDistance, bDistance] = merge;
+        const aFirst =
+          aDistance < bDistance || (aDistance === bDistance && a.p.id < b.p.id);
+        const loser = aFirst ? b : a;
+        const distance = aFirst ? bDistance : aDistance;
+        const hold = Math.max(0, distance - SURFACE_SPACING - 25);
+        limits.set(
+          loser.p.id,
+          Math.min(limits.get(loser.p.id) ?? Infinity, hold),
+        );
+      }
+    }
+    return limits;
+  }
+  function stepPlane(
+    s,
+    p,
+    dt,
+    distance,
+    planes: Aircraft[],
+    mergeLimit = Infinity,
+  ) {
     const r = lane(p.rwy),
       q = p.motion;
     let out;
@@ -842,7 +969,10 @@ export function createTower(mission: Mission) {
         speed: push ? PUSHBACK_SPEED : q.perf.taxi,
         push,
         trafficDistance: distance,
-        stopDistance: surfaceStopDistance(planes, p, r, onGround),
+        stopDistance: Math.min(
+          surfaceStopDistance(planes, p, r, onGround),
+          mergeLimit,
+        ),
       });
     switch (p.phase) {
       case 'final':
@@ -1181,8 +1311,16 @@ export function createTower(mission: Mission) {
       (p) => p.phase !== 'parked' && (p.phase !== 'departed' || p.y < 1500),
     );
     const context = ps.map((p): [Aircraft, number] => [p, trafficAhead(ps, p)]);
+    const mergeLimits = departureMergeLimits(ps);
     for (const [p, distance] of context)
-      stepPlane(s, p, Math.min(dt, s.t - p.due), distance, ps);
+      stepPlane(
+        s,
+        p,
+        Math.min(dt, s.t - p.due),
+        distance,
+        ps,
+        mergeLimits.get(p.id),
+      );
     checkRunwayConflicts(s, ps);
     checkSeparation(s, ps);
     if (s.finished) return;

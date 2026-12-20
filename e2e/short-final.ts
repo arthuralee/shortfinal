@@ -76,6 +76,19 @@ async function advanceShift(page, milliseconds: number) {
   }
 }
 
+async function advanceToButton(page, name: string, seconds = 420) {
+  const button = namedButton(page, name);
+  for (
+    let elapsed = 0;
+    elapsed < seconds && !(await button.isVisible());
+    elapsed += 5
+  ) {
+    await advanceShift(page, 5000);
+  }
+  assert(await button.isVisible(), name + ' became available');
+  return button;
+}
+
 async function presetCheckIns(browser, url) {
   const pcm = new Uint8Array(4800);
   const body = Buffer.from(wav([pcm], pcm.byteLength));
@@ -119,18 +132,14 @@ async function departureCrossing(browser, url) {
     await page.locator('#start').click();
     const departure = strip(page, 'UAL573');
     await departure.getByText('GATE', { exact: true }).waitFor();
+    await departure.getByText('F11', { exact: true }).waitFor();
     await departure.click();
     await page.getByText('With Ground', { exact: true }).waitFor();
     await advanceShift(page, 10_000);
     await departure.getByText('PUSH', { exact: true }).waitFor();
-    await advanceShift(page, 50_000);
-    await departure.getByText('HOLD', { exact: true }).waitFor();
-    await namedButton(page, 'Cross runway 01L').click();
-    await advanceShift(page, 35_000);
-    await namedButton(page, 'Cross runway 01R').click();
-    await advanceShift(page, 185_000);
-    const cross = namedButton(page, 'Cross runway 28L');
-    await cross.waitFor();
+    await (await advanceToButton(page, 'Cross runway 01L')).click();
+    await (await advanceToButton(page, 'Cross runway 01R')).click();
+    const cross = await advanceToButton(page, 'Cross runway 28L');
     assert.equal(await namedButton(page, 'Clear for takeoff').count(), 0);
     await cross.click();
     await departure.getByText('XING', { exact: true }).waitFor();
@@ -154,23 +163,21 @@ async function unsafeLanding(browser, url) {
     true,
   );
   try {
-    await chooseWindow(page, '12:12', 4);
+    await chooseWindow(page, '12:09', 7);
     await page.locator('#start').click();
     await advanceShift(page, 60_000);
     const departure = strip(page, 'SIA31');
     await departure.click();
-    await namedButton(page, 'Cross runway 01L').click();
-    await advanceShift(page, 35_000);
-    await namedButton(page, 'Cross runway 01R').click();
-    await advanceShift(page, 185_000);
-    await namedButton(page, 'Cross runway 28L').click();
-    await advanceShift(page, 42_000);
-    await namedButton(page, 'Line up & wait').click();
+    await (await advanceToButton(page, 'Cross runway 28L')).click();
+    const lineup = await advanceToButton(page, 'Line up & wait');
+    // Let the earlier ACA741 missed approach pass before lining up for UAL3774.
+    await advanceShift(page, 60_000);
+    await lineup.click();
     const arrival = strip(page, 'UAL3774');
     await arrival.click();
-    await namedButton(page, 'Clear to land').click();
+    await (await advanceToButton(page, 'Clear to land')).click();
     await arrival.getByText('LAND', { exact: true }).waitFor();
-    await advanceShift(page, 145_000);
+    await advanceShift(page, 200_000);
     const debrief = page.locator('#debrief[open]');
     await debrief.getByText('Shift failed: loss of separation').waitFor();
     await debrief

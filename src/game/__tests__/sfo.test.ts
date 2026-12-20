@@ -694,8 +694,11 @@ const departureId = recordedId('UAL 1509'),
 function sameRunway() {
   const game = sfoFresh(recordedScope);
   game.queue = [[departureId, '28L', 0]];
-  while (game.t < 400 && game.planes[departureId]?.phase !== 'holding')
+  while (game.t < 600 && game.planes[departureId]?.phase !== 'holding') {
+    const runway = game.planes[departureId]?.holdShortRunway;
+    if (runway) assert(sfoCommand(game, departureId, 'cross', runway).text);
     sfoStep(game, 0.05);
+  }
   assert.equal(game.planes[departureId].phase, 'holding');
   game.t = 0;
   game.queue = [
