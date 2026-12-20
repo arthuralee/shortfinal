@@ -5,11 +5,22 @@ export const SURFACE_SPACING = 80;
 export const MIN_SEPARATION = 45;
 export const GATE_WAIT = 4;
 export const PUSHBACK_SPEED = 4;
-export const TAXI_SPEED = 12;
 const approach = (current, target, maxDelta) =>
   current + Math.max(-maxDelta, Math.min(maxDelta, target - current));
-export const stoppingSpeed = (brake, distance) =>
-  Math.sqrt(2 * brake * Math.max(0, distance));
+export const stoppingSpeed = (brake, distance, endSpeed = 0) =>
+  Math.sqrt(endSpeed ** 2 + 2 * brake * Math.max(0, distance));
+
+export function groundTurnSpeed(speed, dx, dz, nextX, nextZ) {
+  const length = Math.hypot(nextX, nextZ);
+  const angle = Math.atan2(
+    Math.abs(dx * nextZ - dz * nextX),
+    dx * nextX + dz * nextZ,
+  );
+  if (!length || !angle) return speed;
+  // Approximate a fillet at the traced corner, with a lateral limit of 0.25 g.
+  const radius = Math.min(28, length) / Math.tan(angle / 2);
+  return Math.min(speed, Math.sqrt(2.45 * radius));
+}
 function followGround(
   p,
   dt,
@@ -17,6 +28,7 @@ function followGround(
   {
     stopping = false,
     push = false,
+    cornering = false,
     trafficDistance = Infinity,
     stopDistance = Infinity,
   } = {},
@@ -32,9 +44,14 @@ function followGround(
     d = Math.hypot(dx, dz);
   const ahead = trafficDistance < 37 + p.groundSpeed ** 2 / (2 * p.perf.brake);
   const last = p.route.length === 1,
+    turnSpeed =
+      cornering && !last
+        ? groundTurnSpeed(v, dx, dz, p.route[1][0] - x, p.route[1][1] - z)
+        : v,
     limit = Math.min(
       v,
       stoppingSpeed(p.perf.brake, Math.min(last ? d : Infinity, stopDistance)),
+      stoppingSpeed(p.perf.brake, d, turnSpeed),
     );
   const next = approach(
     p.groundSpeed,
@@ -57,13 +74,46 @@ function followGround(
   }
   return !p.route.length;
 }
-export function advanceAircraft(p, control, dt) {
+
+function rollout(p, { speed, acceleration, waypoint, waypointSpeed }, dt) {
+  const oldSpeed = p.spd;
+  const rate = speed > oldSpeed ? acceleration : -p.perf.brake;
+  const timeToTarget = Math.abs((speed - oldSpeed) / rate);
+  const acceleratingFor = Math.min(dt, timeToTarget);
+  const next = timeToTarget <= dt ? speed : oldSpeed + rate * dt;
+  const changingDistance = ((oldSpeed + next) * acceleratingFor) / 2;
+  const distance = changingDistance + next * (dt - acceleratingFor);
+  p.y = 0;
+  if (waypoint != null && waypoint <= p.x && p.x - distance <= waypoint) {
+    const toWaypoint = p.x - waypoint;
+    const atWaypoint =
+      toWaypoint < changingDistance
+        ? Math.sqrt(Math.max(0, oldSpeed ** 2 + 2 * rate * toWaypoint))
+        : next;
+    if (atWaypoint <= waypointSpeed) {
+      p.x = waypoint;
+      p.spd = atWaypoint;
+      return { reachedWaypoint: true };
+    }
+  }
+  p.spd = Math.max(0, next);
+  p.x -= distance;
+  return {};
+}
+
+export function advanceAircraft(
+  p,
+  control,
+  dt,
+): { routeDone?: boolean; reachedWaypoint?: boolean; oldX?: number } {
   if (!control) return {};
   const oldX = p.x,
     oldSpeed = p.spd;
   switch (control.mode) {
     case 'ground':
       return { routeDone: followGround(p, dt, control.speed, control) };
+    case 'rollout':
+      return rollout(p, control, dt);
     case 'glideslope':
       if (control.speed != null)
         p.spd = approach(oldSpeed, control.speed, control.acceleration * dt);

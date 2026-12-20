@@ -10,6 +10,7 @@ import bankAssets from '../../airports/sfo/scenarios/sfo-bank-assets.json' with 
 import { authorizeCue } from '../../server/voice.ts';
 import { sayCall } from '../../radio/radio-performance.ts';
 import { requireAppearance } from '../fleet.ts';
+import { performanceFor } from '../aircraft-performance.ts';
 import { towerInstruction } from '../../radio/controller-radio.ts';
 import hour from '../../airports/sfo/scenarios/sfo-busy-hour.json' with { type: 'json' };
 const scope = 'sfoSchedule@1020+60';
@@ -22,6 +23,8 @@ const idFor = (callsign: string) =>
 const sfoStep = (s, dt) => session(s.mode).step(s, dt);
 const sfoCommand = (s, ...args) => session(s.mode).command(s, ...args);
 const sfoOccupied = (s, rwy) => session(s.mode).occupied(s, rwy);
+const approachTime = (type: string) =>
+  tower.mission.checkIn / performanceFor(type, tower.mission.approach).approach;
 
 function until(s, t, dt = 0.25) {
   while (s.t < t && !s.finished) sfoStep(s, Math.min(dt, t - s.t));
@@ -46,7 +49,8 @@ test('recorded traffic keeps its strip times and full taxi queues defer departur
       ],
       [f.runway, f.type, f.flight, f.arrival, f.second, f.remote],
     );
-    if (f.arrival) assert(s.clockStart + row.due >= f.second - 12038 / 64);
+    if (f.arrival)
+      assert(s.clockStart + row.due >= f.second - approachTime(f.type) - 1e-7);
     else {
       const planned = tower.mission.recordedSchedule.flights.find(
         (f) => f.id === row.id,
@@ -218,7 +222,8 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
     assert(sfoOccupied(s, p.rwy));
     const z = p.z;
     assert(sfoCommand(s, id, 'takeoff').text);
-    until(s, s.t + 31);
+    const { rotation, takeoffAccel } = p.motion.perf;
+    until(s, s.t + rotation / takeoffAccel + 10);
     assert.equal(p.phase, 'airborne');
     assert(p.z < z - 700);
     assert(sfoCommand(s, id, 'handoff').text);
@@ -361,20 +366,21 @@ for (const [rwy, departure] of [
 }
 
 function spaceArrivals(s, id) {
-  const { second } = s.schedule.find((row) => row.id === id);
+  const { second, type } = s.schedule.find((row) => row.id === id);
+  const checkIn = second - s.clockStart - approachTime(type) + 40;
   s.queue = s.queue.map(([flight, runway, due]) => [
     flight,
     runway,
-    id === flight ? second - s.clockStart - 12038 / 64 + 40 : due,
+    id === flight ? checkIn : due,
   ]);
+  return checkIn;
 }
 
 test('arrivals pick another exit when the first exit is in use', () => {
   const s = sfoFresh();
   const first = idFor('ACA 743'),
     second = idFor('UAL 1577');
-  spaceArrivals(s, second);
-  until(s, 240, 0.05);
+  until(s, spaceArrivals(s, second), 0.05);
   assert(sfoCommand(s, first, 'land').text);
   assert(sfoCommand(s, second, 'land').text);
   until(s, 485, 0.05);
@@ -412,8 +418,7 @@ test('shared exits keep arrivals separated with a named clearance or when both e
     const s = tower.fresh(),
       follower = named ? second : third;
     s.queue = s.queue.filter(([id]) => [first, second, follower].includes(id));
-    spaceArrivals(s, second);
-    until(s, 240, 0.05);
+    until(s, spaceArrivals(s, second), 0.05);
     assert(sfoCommand(s, first, 'land').text);
     assert(sfoCommand(s, second, 'land').text);
     if (named) {

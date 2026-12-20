@@ -396,9 +396,8 @@ function issue(id: string, intent: CommandIntent) {
   if (!started || paused || s.finished) return;
   const aircraft = s.planes[id];
   const tx = aircraft && controllerIntentTransmission(aircraft, intent, s.mode);
-  const o = tower.execute(s, id, intent);
-  if (o.error) event(s, 'advisory', o.error, id);
-  else if (tx) {
+  const o = tower.issue(s, id, intent);
+  if (!o.error && tx) {
     const e = { kind: 'tx', text: 'TOWER · ' + tx.text, id, t: s.t };
     if (sound) radio.unlock();
     if (!sound || !playRadio(tx.cue, e)) displayRadio(e);

@@ -68,6 +68,27 @@ export const equipmentUrl = (id: string) => `/models/equipment/${id}.glb`;
 export const legacyModelUrl = (id: string) => `/models/${id}.glb`;
 export const liveryUrl = (id: string) => `/models/liveries/${id}.webp`;
 
+export function representativeAppearance(
+  type: string,
+  scheme?: string,
+): Appearance | undefined {
+  const definition = types.get(type);
+  const meshIds = Object.keys(definition?.equipment ?? {}).sort();
+  if (!meshIds.length) return;
+  if (scheme) {
+    const paintIds = Object.keys(definition.liveries ?? {}).sort();
+    for (const id of meshIds) {
+      const livery = paintIds.find(
+        (paint) =>
+          liveries[paint].scheme === scheme &&
+          liveries[paint].uv === equipment[id].uv,
+      );
+      if (livery) return { equipment: id, livery };
+    }
+  }
+  return { equipment: meshIds[0] };
+}
+
 // A missing airframe is an error. Unknown, absent or incompatible paint
 // means an unpainted airframe, never the paint of another operator.
 export function resolveAppearance({

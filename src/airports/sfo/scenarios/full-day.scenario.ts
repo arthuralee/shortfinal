@@ -1,11 +1,7 @@
 import { sfo, sfoBounds } from '../airport.ts';
 import { createAirportGeometry } from '../../geometry.ts';
-import {
-  GATE_WAIT,
-  PUSHBACK_SPEED,
-  TAXI_SPEED,
-} from '../../../game/aircraft-dynamics.ts';
-import { airframeFor, equipment } from '../../../game/fleet.ts';
+import { GATE_WAIT, PUSHBACK_SPEED } from '../../../game/aircraft-dynamics.ts';
+import { performanceFor } from '../../../game/aircraft-performance.ts';
 import {
   buildScheduleWindow,
   type RecordedSchedule,
@@ -16,7 +12,7 @@ import gateData from './sfo-departure-gates.json' with { type: 'json' };
 import type { FlightStrip } from '../../../game/types.ts';
 
 const CHECK_IN = 6.5 * 1852;
-const APPROACH_SPEED = 64;
+const FALLBACK_APPROACH_SPEED = 64;
 // Allow time for the modeled rollout, exit, and the following short-final check.
 const ARRIVAL_SPACING = 60;
 const lastArrival = new Map<string, number>();
@@ -75,33 +71,17 @@ function departureStand(gate: string | undefined, runway: string) {
 
 const DEPARTURE_BUFFER = 60;
 const departureLeadTimes = new Map<string, number>();
-function departureLeadTime(stand: string, runway: string) {
-  const key = stand + '/' + runway;
+function departureLeadTime(stand: string, runway: string, taxiSpeed: number) {
+  const key = stand + '/' + runway + '/' + taxiSpeed;
   const cached = departureLeadTimes.get(key);
   if (cached !== undefined) return cached;
   const route = groundDeparture(stand, runway);
   const travelTime =
-    route.pushbackLength / PUSHBACK_SPEED + route.length / TAXI_SPEED;
+    route.pushbackLength / PUSHBACK_SPEED + route.length / taxiSpeed;
   const lead = GATE_WAIT + Math.ceil(travelTime) + DEPARTURE_BUFFER;
   departureLeadTimes.set(key, lead);
   return lead;
 }
-const equipmentByType = new Map(
-  Object.entries(equipment).map(([id, model]) => [model.type, id]),
-);
-// Keep the observed type on the strip. Use an unpainted stand-in when a mesh is unavailable.
-const standIn: Record<string, string> = {
-  A21N: 'A321',
-  A332: 'A333',
-  A35K: 'A359',
-  B744: 'B748',
-  B762: 'B763',
-  B77W: 'B772',
-  B78X: 'B789',
-  BCS3: 'A319',
-  CRJ9: 'CRJ2',
-  E295: 'E75L',
-};
 
 const schedule: RecordedSchedule = {
   timeZoneLabel: 'PDT',
@@ -121,9 +101,7 @@ const schedule: RecordedSchedule = {
       second,
       type,
     } = op;
-    const modelType = standIn[type] ?? type;
-    const model = equipmentByType.get(modelType);
-    if (!model) throw new Error('Missing aircraft model for ' + type);
+    const performance = performanceFor(type, FALLBACK_APPROACH_SPEED);
     let simulatedTime = second;
     if (arrival) {
       simulatedTime = Math.max(
@@ -147,16 +125,13 @@ const schedule: RecordedSchedule = {
       due:
         simulatedTime -
         (arrival
-          ? CHECK_IN / APPROACH_SPEED
-          : departureLeadTime(stand, runway)),
+          ? CHECK_IN / performance.approach
+          : departureLeadTime(stand, runway, performance.taxi)),
       ...(!arrival
         ? { departureStand: stand, departureGate: historicalGate }
         : {}),
       type,
-      airframe: airframeFor(modelType),
-      appearance: recordedAppearance(flight, carrier, type) ?? {
-        equipment: model,
-      },
+      appearance: recordedAppearance(operation, carrier, type),
       from: arrival ? remote : sfo.code,
       to: arrival ? sfo.code : remote,
       scheduledLocal: new Date(second * 1000).toISOString().slice(11, 16),
@@ -182,11 +157,11 @@ export default buildScheduleWindow(
     active: ['01L', '01R', '28L', '28R'],
     date: day.date,
     scheduleNote:
-      'Strip times show the recorded local times from September 30, 2026. Gate labels are historical (≈ inferred); in-game stand positions are approximate. Simulated arrivals on the same runway are spaced at least 60 seconds apart.',
+      'Strip times show the recorded local times from September 30, 2026. Gate labels are historical (≈ inferred), and stand positions are approximate. The simulator spaces touchdowns on each runway at least 60 seconds apart.',
     boardDate: 'SEP 30 · PDT',
     fullDuration: true,
     rollingBoard: true,
-    approach: APPROACH_SPEED,
+    approach: FALLBACK_APPROACH_SPEED,
     checkIn: CHECK_IN,
     bounds: { ...sfoBounds, xMax: 12700, zMax: 6900 },
     recordedSchedule: schedule,

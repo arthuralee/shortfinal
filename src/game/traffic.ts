@@ -1,14 +1,14 @@
 import type { createAirportGeometry } from '../airports/geometry.ts';
 import type { Mission } from './scenario.ts';
 import type { Aircraft, Motion, Point, Shift } from './types.ts';
-import { airframeFor } from './fleet.ts';
+import { airframeFor, equipment } from './fleet.ts';
+import { performanceFor } from './aircraft-performance.ts';
 import { newRecording } from './replay.ts';
 import {
   GATE_WAIT,
   GLIDESLOPE,
   MIN_SEPARATION,
   SURFACE_SPACING,
-  TAXI_SPEED,
 } from './aircraft-dynamics.ts';
 
 export const onGround = (p: { phase: string; motion?: Pick<Motion, 'y'> }) =>
@@ -64,7 +64,7 @@ export function createTraffic(
   mission: Mission,
   geometry: ReturnType<typeof createAirportGeometry>,
 ) {
-  const { airport, fleet, seeds: source, approach: APPROACH } = mission;
+  const { airport, fleet, seeds: source } = mission;
   const { directions, taxi } = airport;
   const { lane, localToWorld, worldToLocal, tracedFeed } = geometry;
   const groundDepartures = new Map(
@@ -124,7 +124,10 @@ export function createTraffic(
       distance = mission.checkIn,
       departure = r.routes?.entry,
       ground = groundDepartures.get(id);
-    const airframe = f.airframe ?? airframeFor(f.type);
+    const airframe =
+      f.airframe ??
+      airframeFor(equipment[f.appearance?.equipment]?.type ?? f.type);
+    const perf = performanceFor(f.type, mission.approach);
     const atGate = !!ground?.reverse.length;
     const [x, z] =
       ground?.parkedAt ??
@@ -138,14 +141,6 @@ export function createTraffic(
       (slot >= 0
         ? (departure?.queue[slot - 1] ?? departure?.feed[0])
         : departure?.line[0]);
-    const perf = {
-      approach: APPROACH,
-      rotation: airframe === 'narrow' ? 71 : 77,
-      takeoffAccel: 3.3,
-      brake: 1.9,
-      taxi: TAXI_SPEED,
-      climb: 9,
-    };
     const p: Aircraft = {
       id,
       rwy,
@@ -179,7 +174,7 @@ export function createTraffic(
             : directions[rwy].taxiIn
               ? (-r.side * Math.PI) / 2
               : Math.PI,
-        spd: f.arrival ? APPROACH : 0,
+        spd: f.arrival ? perf.approach : 0,
         groundSpeed: 0,
         route: [],
         perf,

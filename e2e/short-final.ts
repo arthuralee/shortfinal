@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, devices } from 'playwright';
 import { wav } from '../src/server/voice.ts';
+import { session } from '../src/game/session.ts';
+import { practice } from '../src/airports/sfo/scenarios/practice.scenario.ts';
+import { performanceFor } from '../src/game/aircraft-performance.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const smoke = process.argv.includes('--smoke');
@@ -84,6 +87,14 @@ async function advanceShift(page, milliseconds: number) {
   }
 }
 
+async function advanceToCheckIn(page, scenario: string, flight: string) {
+  const arrival = session(scenario)
+    .fresh()
+    .schedule.find((row) => row.flight === flight);
+  assert(arrival?.arrival);
+  await advanceShift(page, Math.ceil((arrival.due + 2) * 1000));
+}
+
 async function advanceToButton(page, name: string, seconds = 420) {
   const button = namedButton(page, name);
   for (
@@ -144,7 +155,11 @@ async function lateGoAround(browser, url) {
     const arrival = strip(page, 'SIA32');
     await arrival.tap();
     await namedButton(page, 'Clear to land').tap();
-    await advanceShift(page, 57_500);
+    const approach = performanceFor(
+      practice.fleet['SINGAPORE 32'].type,
+    ).approach;
+    const touchdown = practice.checkIn / approach;
+    await advanceShift(page, Math.floor((touchdown - 3) * 1000));
     await namedButton(page, 'Go around').tap();
     const departure = namedButton(page, 'Contact departure');
     assert.equal(await departure.count(), 0);
@@ -322,7 +337,7 @@ async function clickRadio(browser, url) {
     await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
-    await advanceShift(page, 60_000);
+    await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
     const caption = page.locator('#caption');
     const log = page.locator('#log');
     await log.getByText(singaporeCheckIn).waitFor();
@@ -424,7 +439,7 @@ async function fullDay(
       'SFO · FULL DAY',
     );
     const arrival = strip(page, 'UAL1243');
-    await advanceShift(page, 82_000);
+    await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243');
     await arrival.getByText('FIN', { exact: true }).waitFor();
     const clearance = namedButton(page, 'Clear to land');
     if (mobile) {
@@ -504,7 +519,7 @@ async function sfo(browser, url) {
     assert.notEqual(await page.locator('#bearing').innerText(), bearing);
     await page.keyboard.press('r');
     assert.equal(await page.locator('#bearing').innerText(), bearing);
-    await advanceShift(page, 82_000);
+    await advanceToCheckIn(page, 'sfoSchedule@1020+60', 'UAL1243');
     await page.clock.runFor(64);
     await tower.waitFor({ timeout: 30_000 });
     const arrival = strip(page, 'UAL1243');
@@ -600,7 +615,7 @@ async function radio(browser, url) {
     await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
-    await advanceShift(page, 60_000);
+    await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
     await page
       .locator('#log')
       .getByText(singaporeCheckIn)
@@ -690,7 +705,7 @@ async function pilotDialogue(browser, url) {
     await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
-    await advanceShift(page, 60_000);
+    await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
     await page.locator('#ptt').click();
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     const transmit = async () => {

@@ -102,7 +102,8 @@ const arrival = {
   rwy: '27',
   arrival: true,
   due: 0,
-  type: 'B738',
+  // A short-field test aircraft uses the fixture's 45 m/s approach.
+  type: 'TEST',
   color: '#fff',
 };
 
@@ -444,4 +445,21 @@ test('crossing requests account for the space between waypoints on apron routes'
       [400, 0],
     ]),
   );
+});
+
+test('a 737 on the short field rolls past both unreachable exits and stays on the runway', () => {
+  const tower = createTower(
+    scenario(airport(), [{ ...arrival, type: 'B738' }]),
+  );
+  const shift = tower.fresh();
+  const p = shift.planes[arrival.id];
+  assert(tower.command(shift, p.id, 'land').text);
+  while (!shift.finished && p.phase !== 'runwaystop') tower.step(shift, 0.05);
+  assert.equal(p.phase, 'runwaystop');
+  assert.equal(p.spd, 0);
+  assert(p.motion.x > 0 && p.motion.x < 530);
+  assert.equal(p.motion.z, 0);
+  assert(tower.occupied(shift, '09'));
+  assert(tower.occupied(shift, '27'));
+  assert.equal(shift.moved, 0);
 });

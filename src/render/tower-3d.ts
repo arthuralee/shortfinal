@@ -1,7 +1,7 @@
 import type { Aircraft, Point, Shift } from '../game/types.ts';
 import type { Airport } from '../airports/types.ts';
 import * as T from 'three';
-import { loadAircraft } from './fleet.ts';
+import { aircraftInstance, loadAircraft } from './fleet.ts';
 import { sceneryFor } from './scenery.ts';
 export { prepareFleet } from './fleet.ts';
 
@@ -188,10 +188,10 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
     objects.set(p.id, item);
     loadAircraft(p).then((asset) => {
       if (!asset || !objects.has(p.id) || objects.get(p.id) !== item) return;
-      item.mesh = asset.clone(true);
-      moving.add(item.mesh);
-      item.bounds = new T.Box3().setFromObject(item.mesh);
-      const b = item.bounds;
+      const { mesh, bounds: b } = aircraftInstance(asset, p.motion?.perf);
+      item.mesh = mesh;
+      item.bounds = b;
+      moving.add(mesh);
       nav[0].position.set(-3, 2, b.min.z + 0.2);
       nav[1].position.set(-3, 2, b.max.z - 0.2);
       nav[2].position.set(b.max.x * 0.83, 2.5, 0);
@@ -486,11 +486,17 @@ export function createAircraftInspector(
     ready: true as const,
     environment,
     async show(
-      p: Pick<Aircraft, 'id' | 'appearance' | 'legacyModel'>,
+      p: Pick<Aircraft, 'id' | 'appearance' | 'legacyModel' | 'motion'>,
       angle = 0.93,
     ) {
       theta = angle;
-      const identity = JSON.stringify([p.id, p.appearance, p.legacyModel]);
+      const identity = JSON.stringify([
+        p.id,
+        p.appearance,
+        p.legacyModel,
+        p.motion?.perf.length,
+        p.motion?.perf.wingspan,
+      ]);
       if (key === identity && current) return draw();
       key = identity;
       if (current) {
@@ -499,8 +505,9 @@ export function createAircraftInspector(
       }
       const template = await loadAircraft(p);
       if (!template || key !== identity) return false;
-      current = template.clone(true);
-      current.userData.bounds = new T.Box3().setFromObject(current);
+      const { mesh, bounds } = aircraftInstance(template, p.motion?.perf);
+      current = mesh;
+      current.userData.bounds = bounds;
       s.add(current);
       return draw();
     },

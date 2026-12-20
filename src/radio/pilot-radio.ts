@@ -243,6 +243,17 @@ export const pilotPhrases = Object.freeze({
     ),
     'missed-approach',
   ),
+  unableExit: unusual(
+    line(
+      () => 'Unable.',
+      observed(
+        'https://www.ntsb.gov/investigations/AccidentReports/Reports/AAR1003.pdf#page=192',
+        'US Airways 1549, appendix B, 15:28:35 RDO-1. Use only the intact refusal to an infeasible instruction, originally a return to the airport.',
+      ),
+      localArrivals,
+    ),
+    'exit-unreachable',
+  ),
   again: line(
     (c, runway) => c + ', say again.',
     observed(
@@ -313,6 +324,7 @@ export function pilotMessage(
           'confirmLand',
           'sight',
           'missedDeparture',
+          'unableExit',
           'cross',
           'crossGround',
           'crossHold',
@@ -388,6 +400,7 @@ export function pilotCue(payload, registry = missions) {
       requestCross: 'at charlie request',
       readyTaxi: 'push complete',
       again: 'say again',
+      unableExit: 'unable',
     }[event.radio] || 'readback';
   return {
     ...event,

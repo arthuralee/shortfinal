@@ -1,4 +1,5 @@
 import { sfo } from '../airport.ts';
+import { representativeAppearance } from '../../../game/fleet.ts';
 import type { ScenarioFlight } from '../../../game/scenario.ts';
 
 // Wed 2026-12-16 published SFO local timetable snapshot. Runways and
@@ -33,7 +34,7 @@ export const practiceFlights: ScenarioFlight[] = [
     id: 'UNITED 876',
     rwy: '28R',
     due: 68,
-    legacyModel: 'united-b787',
+    appearance: representativeAppearance('B772', 'UAL'),
     from: 'HND',
     to: sfo.code,
     type: 'B772',

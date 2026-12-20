@@ -91,7 +91,8 @@ assert.ok(
     for (const p of Object.values(game.planes)) {
       if (p.phase === 'final' && !p.clear)
         assert(sfoCommand(game, p.id, 'land').text);
-      if (p.phase === 'holding') sfoCommand(game, p.id, 'takeoff');
+      if (p.phase === 'holding' && !sfoOccupied(game, p.rwy))
+        assert(sfoCommand(game, p.id, 'takeoff').text);
       if (p.holdShortRunway) assert(sfoCommand(game, p.id, 'cross').text);
       if (p.phase === 'vacated') {
         assert(p.motion.z >= 58);
@@ -835,7 +836,8 @@ function sameRunway() {
   ];
   while (game.t < 1) sfoStep(game, 0.05);
   game.planes[firstArrival].motion.x -= 12038 - 3900;
-  game.planes[secondArrival].motion.x -= 12038 - 3900 - 64 * 64;
+  game.planes[secondArrival].motion.x -=
+    12038 - 3900 - game.planes[secondArrival].motion.perf.approach * 64;
   return game;
 }
 const rollout = sameRunway();

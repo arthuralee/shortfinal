@@ -20,7 +20,7 @@ export interface Motion {
   spd: number;
   groundSpeed: number;
   route: Point[];
-  perf: Performance;
+  perf: import('./aircraft-performance.ts').AircraftPerformance;
   alignRunway?: boolean;
   joinSpeed?: number;
   transferGroundSpeed?: boolean;
@@ -153,7 +153,13 @@ export interface ParsedClearance {
   dialogue?: boolean;
 }
 
+export interface ExitRefusal {
+  exit: string;
+  alternative?: string;
+}
+
 export interface CommandResult {
+  exitRefusal?: ExitRefusal;
   text?: string;
   error?: string;
 }

@@ -28,6 +28,10 @@ Keep scenario IDs independent of airport codes. Reserve `@start+minutes` for rec
 
 Read other aircraft from the tick snapshot when choosing movement or resolving contention. Use a stable tie-break for simultaneous requests. Verify changes against reversed aircraft order and replay. Route player actions through `tower.execute` once. Deferred actions and automated Ground movement must not add a second player command. A transfer changes responsibility, while an outstanding runway crossing still requires Tower clearance.
 
+## Aircraft
+
+Add performance and dimensions by actual aircraft type in `src/game/aircraft-performance.ts`. Keep mesh and paint substitutions in the visual catalog. Use the same type profile for schedule timing, motion and reachable exits. Check the Practice replay, the SFO evening bank and the short-field fixture when changing these values. Wake categories are metadata only.
+
 ## Scripts
 
 Use Node.js for all repository scripts, including temporary utilities, asset generators, and skill helpers. Use `.mjs` or Node-compatible `.ts` and document commands with `node` or an npm script.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { controllerIntentTransmission } from '../../radio/controller-radio.ts';
 import { authorizeCue } from '../../server/voice.ts';
+import { readbackCue } from '../../radio/realtime.ts';
 import { session } from '../session.ts';
 
 const tower = session('sfoPacific');
@@ -107,4 +108,33 @@ test('radio vocabulary preserves runway identity and accepts full taxiway design
       [{ action: 'exit', exit }],
     );
   }
+});
+
+test('an unreachable exit gets a scoped pilot refusal and a reachable alternative without accepting the instruction', () => {
+  const tower = session('sfoSchedule@1135+1');
+  const shift = tower.fresh();
+  const { id } = shift.schedule.find((flight) => flight.flight === 'DLH458');
+  while (!shift.finished && !shift.planes[id]) tower.step(shift, 0.25);
+  assert(tower.command(shift, id, 'land').text);
+  const arrival = shift.planes[id];
+  assert.equal(arrival.type, 'A388');
+  while (!shift.finished && arrival.phase !== 'rolling')
+    tower.step(shift, 0.05);
+  assert.equal(tower.pilotSituation(arrival).nextExit, 'D');
+  const before = structuredClone(shift);
+  const result = tower.transmit(shift, 'Lufthansa 458, exit at Tango');
+  assert.deepEqual(result.exitRefusal, { exit: 'T', alternative: 'D' });
+  const [reply, advisory] = shift.events.slice(before.events.length);
+  assert.equal(reply.radio, 'unableExit');
+  assert.match(advisory.text, /can make taxiway D/);
+  const cue = readbackCue(shift.mode, reply);
+  assert.equal(authorizeCue(cue).style, 'unable');
+  assert.equal(authorizeCue({ ...cue, cause: undefined }), null);
+  assert.equal(authorizeCue({ ...cue, rwy: '28L' }), null);
+  assert.equal(authorizeCue({ ...cue, scenario: 'sfoSchedule@120+1' }), null);
+  assert.equal(authorizeCue({ ...cue, text: 'arbitrary' }), null);
+  assert.deepEqual(shift.planes, before.planes);
+  assert.deepEqual(shift.recording, before.recording);
+  assert(tower.issue(before, id, { action: 'exit', destination: 'T' }).error);
+  assert.deepEqual(shift, before);
 });

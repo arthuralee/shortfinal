@@ -17,6 +17,7 @@ import { isSurfaceAction, parseSurface } from './surface-clearance.ts';
 import {
   advanceAircraft,
   GLIDESLOPE,
+  groundTurnSpeed,
   MIN_SEPARATION,
   PUSHBACK_SPEED,
   resolveMotionTransitions,
@@ -51,12 +52,13 @@ type AircraftSnapshot = Readonly<
   > & {
     motion: Readonly<
       Pick<Motion, 'x' | 'y' | 'spd'> & {
-        perf: Readonly<Pick<Motion['perf'], 'brake'>>;
+        perf: Readonly<Pick<Motion['perf'], 'brake' | 'exitSpeed'>>;
         route: readonly Point[];
       }
     >;
   }
 >;
+type ExitMotion = Pick<AircraftSnapshot['motion'], 'x' | 'spd' | 'perf'>;
 
 const aircraftOrder = (a: Pick<Aircraft, 'id'>, b: Pick<Aircraft, 'id'>) =>
   a.id < b.id ? -1 : Number(a.id > b.id);
@@ -83,14 +85,14 @@ function aircraftSnapshot(p: Aircraft): AircraftSnapshot {
       x: q.x,
       y: q.y,
       spd: q.spd,
-      perf: { brake: q.perf.brake },
+      perf: { brake: q.perf.brake, exitSpeed: q.perf.exitSpeed },
       route: [...q.route],
     },
   };
 }
 
 export function createTower(mission: Mission) {
-  const { airport, active, approach: APPROACH } = mission;
+  const { airport, active } = mission;
   const { directions } = airport;
   const geometry = createAirportGeometry(airport);
   const { fresh, admitTraffic, continueGroundTaxi, groundDepartures, sync } =
@@ -107,16 +109,21 @@ export function createTower(mission: Mission) {
     samePavement,
     taxiPaths,
   } = geometry;
-  const TURN = 14;
   const LINEUP_SPEED = 9;
-  const TAKEOFF_SPEED = 92;
   const RUNWAY_CLEAR_HEIGHT = 17;
   const SHORT_FINAL_CHECK = 330;
+  const EXIT_SPEED_TOLERANCE = 0.15;
   const takeoffControl = (q: Aircraft['motion']) => ({
     mode: 'accelerate',
-    speed: TAKEOFF_SPEED,
+    speed: q.perf.rotation + 12,
     acceleration: q.perf.takeoffAccel,
     climbAbove: q.perf.rotation,
+    climb: q.perf.climb,
+  });
+  const goAroundControl = (q: Aircraft['motion']) => ({
+    mode: 'straight',
+    speed: Math.max(q.perf.approach + 12, q.perf.rotation + 5),
+    acceleration: q.perf.takeoffAccel * 0.75,
     climb: q.perf.climb,
   });
   const monitoredRunways = new Map(
@@ -178,43 +185,62 @@ export function createTower(mission: Mission) {
       return pathsConflict(path, otherPath);
     });
   }
-  const exitAhead = (p: Aircraft, name?: string) =>
-    tracedExits[p.rwy].find(
-      (route) =>
-        (!name || route.name === name) && route.exit[0][0] <= p.motion.x,
-    );
+  const namedExit = (p: Aircraft, name: string) =>
+    tracedExits[p.rwy].find((route) => route.name === name);
   const onExitTaxiway = (p: Pick<Aircraft, 'arrival' | 'phase'>) =>
     p.arrival &&
     ['exiting', 'vacated', 'holdingCross', 'crossing', 'taxi'].includes(
       p.phase,
     );
-  function canMakeExit(
-    q: Pick<AircraftSnapshot['motion'], 'x' | 'spd' | 'perf'>,
-    x: number,
-  ) {
+  function exitSpeed(q: ExitMotion, route: Exit) {
+    const [x, z] = route.exit[0];
+    const next = route.exit.find(([u, v]) => u !== x || v !== z) ?? [x, z];
+    return groundTurnSpeed(q.perf.exitSpeed, -1, 0, next[0] - x, next[1] - z);
+  }
+  function canMakeExit(q: ExitMotion, route: Exit) {
+    const distance = q.x - route.exit[0][0];
     return (
-      x <= q.x &&
-      q.spd ** 2 <= (TURN + 0.15) ** 2 + 2 * q.perf.brake * (q.x - x)
+      distance >= 0 &&
+      q.spd <=
+        stoppingSpeed(
+          q.perf.brake,
+          distance,
+          exitSpeed(q, route) + EXIT_SPEED_TOLERANCE,
+        )
     );
+  }
+  const feasibleExits = (runway: string, motion: ExitMotion) =>
+    exits.get(runway).filter((route) => canMakeExit(motion, route));
+
+  function exitRefusal(p: Aircraft, name: string) {
+    if (
+      commandAuthorityError(p, 'exit') ||
+      !candidateActions(p).includes('exit')
+    )
+      return;
+    const route = namedExit(p, name);
+    if (!route || canMakeExit(p.motion, route)) return;
+    const alternative = feasibleExits(p.rwy, p.motion).find(
+      ({ name }) => name,
+    )?.name;
+    return { exit: name, ...(alternative ? { alternative } : {}) };
   }
   const exitResource = (route: Exit) => route.resource ?? route;
   function allocateExits(planes: readonly AircraftSnapshot[]) {
     const requests = planes.flatMap((p) => {
       if (!p.arrival || p.phase !== 'rolling') return [];
-      const ahead = exits
-        .get(p.rwy)
-        .filter(({ exit }) => exit[0][0] <= p.motion.x);
-      if (!ahead.length) return [];
-      const requested = ahead.find(
+      const feasible = feasibleExits(p.rwy, p.motion);
+      if (!feasible.length) return [];
+      const requested = feasible.find(
         ({ name }) => name && name === p.requestedExit,
       );
-      const preferred = requested ?? ahead[0];
+      const preferred = requested ?? feasible[0];
       return [
         {
           p,
           requested: !!requested,
           preferred,
-          options: requested ? [requested] : ahead,
+          options: requested ? [requested] : feasible,
           distance: p.motion.x - preferred.exit[0][0],
         },
       ];
@@ -252,10 +278,7 @@ export function createTower(mission: Mission) {
         );
       };
       const empty = options.find(
-        (route, index) =>
-          !occupied.has(exitResource(route)) &&
-          (index === 0 || canMakeExit(p.motion, route.exit[0][0])) &&
-          entranceClear(route),
+        (route) => !occupied.has(exitResource(route)) && entranceClear(route),
       );
       // An occupied resource can take a follower on the same traced route.
       // Distinct routes on a shared resource can meet downstream of the turnoff.
@@ -435,9 +458,7 @@ export function createTower(mission: Mission) {
       return null;
     const nextExit =
       p.phase === 'rolling' && p.arrival
-        ? tracedExits[p.rwy].find(
-            (route) => route.name && canMakeExit(p.motion, route.exit[0][0]),
-          )?.name
+        ? feasibleExits(p.rwy, p.motion).find((route) => route.name)?.name
         : null;
     return {
       phase: p.phase,
@@ -531,7 +552,7 @@ export function createTower(mission: Mission) {
       return { parsed, id, error: parsed.error };
     }
     const { id } = parsed;
-    const result = execute(
+    const result = issue(
       s,
       id,
       parsed.actions
@@ -542,8 +563,14 @@ export function createTower(mission: Mission) {
             runway: parsed.runway,
           },
     );
-    if (result.error) info(s, result.error, id, 'advisory');
     return { parsed, id, ...result };
+  }
+  function issue(s: Shift, id: string, intent: CommandIntent): CommandResult {
+    const result = execute(s, id, intent);
+    if (result.exitRefusal)
+      radioCue(s, s.planes[id], 'unableExit', 'reply', 'exit-unreachable');
+    if (result.error) info(s, result.error, id, 'advisory');
+    return result;
   }
   function execute(s: Shift, id: string, intent: CommandIntent): CommandResult {
     const p = s.planes[id];
@@ -587,9 +614,13 @@ export function createTower(mission: Mission) {
     if ('action' in intent)
       return applyCommand(s, p.id, intent.action, intent.destination);
     const error = surfacePlanError(p, intent.actions);
-    return error
-      ? { error }
-      : advanceSurfacePlan(s, p, structuredClone(intent.actions));
+    if (error) {
+      const first = intent.actions?.[0];
+      const refusal =
+        first?.action === 'exit' ? exitRefusal(p, first.exit) : undefined;
+      return refusal ? { error, exitRefusal: refusal } : { error };
+    }
+    return advanceSurfacePlan(s, p, structuredClone(intent.actions));
   }
   function clearance(
     s: Shift,
@@ -640,11 +671,9 @@ export function createTower(mission: Mission) {
         if (node !== 'rollout')
           return 'Unable to exit from our current position.';
         if (a.exit && a.exit !== 'when able') {
-          plannedCrossings = exitAhead(p, a.exit).crossings;
+          plannedCrossings = namedExit(p, a.exit).crossings;
         } else {
-          const options = exits
-            .get(p.rwy)
-            .filter(({ exit }) => exit[0][0] <= p.motion.x);
+          const options = feasibleExits(p.rwy, p.motion);
           plannedCrossings = options[0]?.crossings ?? [];
           const routeKey = (crossings: typeof plannedCrossings) =>
             crossings.map(({ runway }) => runway).join('/');
@@ -765,12 +794,21 @@ export function createTower(mission: Mission) {
     if (!candidateActions(p).includes(a))
       return 'Unable in our current position.';
     if (a === 'exit' && destination && destination !== 'when able') {
-      if (!tracedExits[p.rwy].some((route) => route.name === destination))
+      const route = namedExit(p, destination);
+      if (!route)
         return 'Unable, that exit is not modeled for runway ' + p.rwy + '.';
-      const exit = exitAhead(p, destination);
-      if (!exit) return 'Unable, we have passed taxiway ' + destination + '.';
-      if (!canMakeExit(p.motion, exit.exit[0][0]))
-        return 'Unable to make that exit from our current position.';
+      const refusal = exitRefusal(p, destination);
+      if (refusal) {
+        const reason =
+          route.exit[0][0] > p.motion.x
+            ? 'Unable, we have passed taxiway ' + destination + '.'
+            : 'Unable to make taxiway ' +
+              destination +
+              ' from our current position.';
+        return refusal.alternative
+          ? reason + ' We can make taxiway ' + refusal.alternative + '.'
+          : reason;
+      }
     }
     if (a === 'hold') {
       const target = crossingTarget(p) ?? p.rwy;
@@ -1050,6 +1088,7 @@ export function createTower(mission: Mission) {
       advance({
         mode: 'ground',
         speed: q.perf.taxi,
+        cornering: true,
         trafficDistance: distance,
         stopDistance: surfaceStopDistance(planes, p, r, onExitTaxiway),
       });
@@ -1058,6 +1097,7 @@ export function createTower(mission: Mission) {
         mode: 'ground',
         speed: push ? PUSHBACK_SPEED : q.perf.taxi,
         push,
+        cornering: true,
         trafficDistance: distance,
         stopDistance: Math.min(
           surfaceStopDistance(planes, p, r, onGround),
@@ -1070,7 +1110,7 @@ export function createTower(mission: Mission) {
           mode: 'glideslope',
           threshold: r.threshold,
           slope: GLIDESLOPE,
-          speed: APPROACH,
+          speed: q.perf.approach,
           acceleration: 1.2,
         });
         if (!p.checked && !p.clear && q.x < r.threshold + 2350) {
@@ -1085,7 +1125,7 @@ export function createTower(mission: Mission) {
         }
         break;
       case 'goaround':
-        advance({ mode: 'straight', speed: 78, acceleration: 2, climb: 9 });
+        advance(goAroundControl(q));
         if (q.x < -450) {
           p.phase = 'departed';
           p.controller = 'departure';
@@ -1118,7 +1158,8 @@ export function createTower(mission: Mission) {
       case 'turning':
         out = advance({
           mode: 'ground',
-          speed: LINEUP_SPEED,
+          speed: Math.min(LINEUP_SPEED, q.perf.taxi),
+          cornering: true,
           trafficDistance: distance,
         });
         if (out.routeDone) {
@@ -1132,14 +1173,34 @@ export function createTower(mission: Mission) {
           advance(takeoffControl(q));
           if (q.y > RUNWAY_CLEAR_HEIGHT) p.phase = 'airborne';
         } else {
+          if (p.requestedExit && p.requestedExit !== arrivalExit?.route.name) {
+            info(
+              s,
+              'Missed taxiway ' + p.requestedExit + '. Continuing rollout.',
+              p.id,
+              'advisory',
+            );
+            delete p.requestedExit;
+            delete p.surfacePlan;
+            delete p.surfacePlanAcknowledged;
+          }
           if (!arrivalExit) {
-            p.phase = 'runwaystop';
-            q.stopMotion = true;
-            info(s, 'Aircraft stopped on runway ' + p.rwy + '.', p.id, 'alert');
+            delete p.exitName;
+            delete p.runwayExit;
+            advance({ mode: 'rollout', speed: 0 });
+            if (q.spd === 0) {
+              p.phase = 'runwaystop';
+              const reason =
+                q.x < 0
+                  ? 'Aircraft overran runway '
+                  : 'Aircraft stopped on runway ';
+              info(s, reason + p.rwy + '.', p.id, 'alert');
+            }
             break;
           }
           const { route, open } = arrivalExit;
           const exit = route.exit[0][0];
+          const turnSpeed = exitSpeed(q, route);
           p.exitName = route.name;
           p.runwayExit = exit;
           const waypoint = open
@@ -1149,15 +1210,19 @@ export function createTower(mission: Mission) {
                 q.x -
                   surfaceStopDistance(planes, p, r, onExitTaxiway, [exit, 0]),
               );
-          const target = open
-            ? Math.hypot(TURN, stoppingSpeed(q.perf.brake, q.x - exit - 9))
-            : stoppingSpeed(q.perf.brake, q.x - waypoint);
+          // Check the braking limit at the end of a coasting step. Otherwise
+          // a long tick can carry the aircraft past the last braking point.
+          const target = stoppingSpeed(
+            q.perf.brake,
+            q.x - waypoint - q.spd * dt,
+            open ? turnSpeed : 0,
+          );
           out = advance({
-            mode: 'brake',
-            speed: Math.min(open ? Math.max(q.spd, TURN) : q.spd, target),
-            rate: q.perf.brake,
+            mode: 'rollout',
+            speed: Math.min(open ? Math.max(q.spd, turnSpeed) : q.spd, target),
+            acceleration: Math.min(1.65, q.perf.takeoffAccel * 0.65),
             waypoint,
-            waypointSpeed: open ? TURN + 0.15 : Infinity,
+            waypointSpeed: open ? turnSpeed + EXIT_SPEED_TOLERANCE : 0,
           });
           if (out.reachedWaypoint && open) {
             p.phase = 'exiting';
@@ -1165,20 +1230,6 @@ export function createTower(mission: Mission) {
             q.transferGroundSpeed = true;
             q.route = route.exit.slice(1);
             if (!route.name) p.skipped = exit === r.lateExit;
-          } else if (out.reachedWaypoint) {
-            q.stopMotion = true;
-          } else if (
-            q.x < exit &&
-            p.requestedExit === route.name &&
-            route.name
-          ) {
-            delete p.requestedExit;
-            info(
-              s,
-              'Missed taxiway ' + route.name + '. Continuing rollout.',
-              p.id,
-              'advisory',
-            );
           }
         }
         break;
@@ -1258,8 +1309,7 @@ export function createTower(mission: Mission) {
         break;
       case 'airborne':
       case 'departed':
-        if (p.missedApproach)
-          advance({ mode: 'straight', speed: 78, acceleration: 2, climb: 9 });
+        if (p.missedApproach) advance(goAroundControl(q));
         else if (!p.arrival)
           advance({
             mode: 'straight',
@@ -1400,6 +1450,7 @@ export function createTower(mission: Mission) {
     clearance,
     command,
     execute,
+    issue,
     step,
     occupied,
     taxiPaths,

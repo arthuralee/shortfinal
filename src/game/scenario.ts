@@ -48,6 +48,7 @@ export interface Scenario {
   start: number;
   duration: number;
   fullDuration?: boolean;
+  /** Approach speed in m/s for types missing from the performance catalog. */
   approach: number;
   checkIn: number;
   rollingBoard?: boolean;

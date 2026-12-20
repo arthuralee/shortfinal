@@ -86,6 +86,27 @@ export function loadAircraft(
   if (p.appearance) return resolve(p.appearance);
   return p.legacyModel ? legacy(p.legacyModel) : Promise.resolve(null);
 }
+// Resize the instance only. Different aircraft types can share a stand-in mesh.
+export function aircraftInstance(
+  template: T.Group,
+  performance?: Pick<
+    import('../game/aircraft-performance.ts').AircraftPerformance,
+    'length' | 'wingspan'
+  >,
+) {
+  const mesh = template.clone(true);
+  const bounds = new T.Box3().setFromObject(mesh);
+  if (performance && !bounds.isEmpty()) {
+    const { x, z } = bounds.getSize(new T.Vector3());
+    if (x && z) {
+      mesh.scale.x *= performance.length / x;
+      mesh.scale.z *= performance.wingspan / z;
+      bounds.setFromObject(mesh);
+    }
+  }
+  return { mesh, bounds };
+}
+
 export async function prepareFleet(assets: Appearance[]) {
   return (
     await Promise.all(

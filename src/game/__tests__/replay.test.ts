@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { session } from '../session.ts';
+import { createTower } from '../tower.ts';
 import { replayShift } from '../replay.ts';
 import type { SurfaceAction } from '../types.ts';
 
@@ -72,4 +73,31 @@ test('replay preserves same-tick command order and debug clock changes', () => {
   const edited = structuredClone(s.recording);
   edited.commands[0].id = 'unassigned';
   assert.throws(() => replayShift(tower, edited), /diverged/);
+});
+
+test('a substitute mesh, different paint and dormant wake metadata cannot change a replay', () => {
+  const tower = session('sfoPacific');
+  const s = tower.fresh();
+  const id = 'SINGAPORE 32';
+  const p = s.planes[id];
+  const perf = p.motion.perf;
+  assert.equal(perf.wake, 'H');
+  p.motion.perf = { ...perf, wake: 'L' };
+  assert(tower.command(s, id, 'land').text);
+  while (!s.finished && p.phase !== 'vacated') tower.step(s, 0.05);
+  assert.equal(p.phase, 'vacated');
+  const alternate = structuredClone(tower.mission);
+  Object.assign(alternate.fleet[id], {
+    airframe: 'narrow',
+    appearance: { equipment: 'b738-scimitar', livery: 'asa-b738' },
+    legacyModel: undefined,
+  });
+  const replay = replayShift(createTower(alternate), s.recording);
+  const other = replay.planes[id];
+  assert.notEqual(other.airframe, p.airframe);
+  assert.deepEqual(other.motion.perf, perf);
+  assert.deepEqual(other.motion, { ...p.motion, perf });
+  assert.deepEqual(replay.events, s.events);
+  assert.equal(replay.score, s.score);
+  assert.equal(replay.conflicts, s.conflicts);
 });

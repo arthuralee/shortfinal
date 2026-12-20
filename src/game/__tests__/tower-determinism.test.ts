@@ -85,7 +85,7 @@ test('simultaneous named turnoffs share one exit until the start of a later tick
   for (const { id } of arrivals) {
     const p = initial.planes[id];
     p.phase = 'rolling';
-    place(p, turnoff(p).exit[0][0] + 0.25, 0, 14);
+    place(p, turnoff(p).exit[0][0], 0);
   }
 
   compareInsertionOrders(initial, (shift) => {

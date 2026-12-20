@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createFleetLoader } from '../fleet.ts';
+import { aircraftInstance, createFleetLoader } from '../fleet.ts';
 import bankAssets from '../../airports/sfo/scenarios/sfo-bank-assets.json' with { type: 'json' };
 
 test('paint instances reuse the real aircraft buffers without sharing mutable materials', async () => {
@@ -53,4 +53,21 @@ test('paint instances reuse the real aircraft buffers without sharing mutable ma
   assert.notEqual(first(ge).geometry, first(pw).geometry);
   assert.equal(first(ge).material.map, first(pw).material.map);
   assert.equal(textures.filter((x) => x === 'ual-b772').length, 1);
+});
+
+test('two lengths of aircraft can share a mesh without resizing the cached model', () => {
+  const template = new T.Group();
+  template.add(new T.Mesh(new T.BoxGeometry(60, 12, 60)));
+  const a = aircraftInstance(template, { length: 68.28, wingspan: 60.12 });
+  const b = aircraftInstance(template, { length: 56.72, wingspan: 60.12 });
+  for (const [instance, length] of [
+    [a, 68.28],
+    [b, 56.72],
+  ] as const) {
+    const size = instance.bounds.getSize(new T.Vector3());
+    assert(Math.abs(size.x - length) < 1e-6);
+    assert(Math.abs(size.z - 60.12) < 1e-6);
+    assert.equal(size.y, 12);
+  }
+  assert.deepEqual(template.scale.toArray(), [1, 1, 1]);
 });

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { session } from '../session.ts';
 import { createAirportGeometry } from '../../airports/geometry.ts';
-import { GATE_WAIT, PUSHBACK_SPEED, TAXI_SPEED } from '../aircraft-dynamics.ts';
+import { GATE_WAIT, PUSHBACK_SPEED } from '../aircraft-dynamics.ts';
+import { performanceFor } from '../aircraft-performance.ts';
 import { defaultMission, missions } from '../missions.ts';
 import {
   resolveScenario,
@@ -10,11 +11,13 @@ import {
   scheduleWindowId,
 } from '../scenario.ts';
 import { authorizeCue } from '../../server/voice.ts';
-import { resolveAppearance } from '../fleet.ts';
+import { equipment, resolveAppearance } from '../fleet.ts';
 import { controllerTransmission } from '../../radio/controller-radio.ts';
 
 const base = session('sfoSchedule').mission;
 const hard = session('sfoSchedule@630+30');
+const approachTime = (type: string) =>
+  base.checkIn / performanceFor(type, base.approach).approach;
 
 function runUntil(tower, shift, time) {
   while (shift.t < time && !shift.finished)
@@ -131,21 +134,22 @@ test('preset radio check-ins start within five seconds of opening', () => {
 
 test('all recorded same-runway arrivals have room for the modeled rollout', () => {
   const arrivals = base.recordedSchedule.flights.filter((f) => f.arrival);
-  const previous = new Map<string, number>();
+  const previous = new Map<string, (typeof arrivals)[number]>();
   for (const flight of arrivals) {
-    const approachTime = base.checkIn / base.approach;
-    const simulatedTime = flight.due + approachTime;
-    assert(simulatedTime >= flight.second - 1e-7);
-    assert(
-      simulatedTime - (previous.get(flight.rwy) ?? -Infinity) >= 60 - 1e-7,
-    );
-    previous.set(flight.rwy, simulatedTime);
+    const touchdown = flight.due + approachTime(flight.type);
+    const preceding = previous.get(flight.rwy);
+    const earliest = preceding
+      ? preceding.due + approachTime(preceding.type) + 60
+      : -Infinity;
+    assert(Math.abs(touchdown - Math.max(flight.second, earliest)) < 1e-7);
+    if (preceding) assert(flight.due > preceding.due);
+    previous.set(flight.rwy, flight);
   }
   const lead = arrivals.find((f) => f.flight === 'SKW5831');
   const follower = arrivals.find((f) => f.flight === 'UAL1668');
   assert.equal(follower.rwy, lead.rwy);
   assert.equal(follower.second - lead.second, 14);
-  assert.equal(follower.due - lead.due, 60);
+  assert.notEqual(approachTime(lead.type), approachTime(follower.type));
 
   const shift = hard.fresh();
   isolate(shift, [lead.id, follower.id]);
@@ -157,11 +161,40 @@ test('all recorded same-runway arrivals have room for the modeled rollout', () =
     assert(hard.command(shift, checkIn.id, 'land').text);
   }
   runUntil(hard, shift, 540);
-  assert.equal(
-    shift.events.filter((e) => e.text === 'Touchdown runway 28L.').length,
-    2,
+  const touchdowns = shift.events.filter(
+    (e) => e.text === 'Touchdown runway 28L.',
   );
+  assert.deepEqual(
+    touchdowns.map((e) => e.id),
+    [lead.id, follower.id],
+  );
+  assert(touchdowns[1].t - touchdowns[0].t >= 60 - 0.1);
   assert.equal(shift.conflicts, 0);
+});
+
+test('recorded equipment and compatible paint use the fleet catalog across the full day', () => {
+  const flights = base.recordedSchedule.flights;
+  const appearance = (flight: string) =>
+    flights.find((row) => row.flight === flight).appearance;
+  assert.deepEqual(appearance('ASA620'), {
+    equipment: 'b738-scimitar',
+    livery: 'asa-b738',
+  });
+  assert.deepEqual(appearance('SKW6404'), { equipment: 'e75l' });
+  assert.deepEqual(appearance('UAL853'), {
+    equipment: 'b772-ge90',
+    livery: 'ual-b772',
+  });
+
+  const replacement = flights.find((row) => row.flight === 'CSN658');
+  assert.equal(replacement.type, 'B77W');
+  assert.deepEqual(replacement.appearance, { equipment: 'b772-ge90' });
+  assert.equal(equipment[replacement.appearance.equipment].type, 'B772');
+  const tower = session('sfoSchedule@36+1');
+  const { motion, type } = tower.fresh().planes[replacement.id];
+  assert.equal(type, 'B77W');
+  assert.equal(motion.perf.rotation, performanceFor(type).rotation);
+  assert.notEqual(motion.perf.rotation, performanceFor('B772').rotation);
 });
 
 test('the recorded UAL573 departure waits for Tower at Charlie', () => {
@@ -257,13 +290,19 @@ test('the game accepts a 28R takeoff and landing and scores the actual timing', 
   const touchdown = arrival.second - shift.clockStart;
   taxiToCharlie(tower, shift, departure.id, departure.due + 445);
   assert(tower.command(shift, departure.id, 'cross').text);
-  runUntil(tower, shift, touchdown - 46);
+  runUntil(tower, shift, touchdown - 55);
   assert.equal(shift.planes[departure.id].phase, 'holding');
   assert(tower.command(shift, arrival.id, 'land').text);
+  const late = structuredClone(shift);
   assert(tower.command(shift, departure.id, 'takeoff').text);
   runUntil(tower, shift, touchdown + 60);
   assert.equal(shift.planes[arrival.id].phase, 'vacated');
   assert.equal(shift.conflicts, 0);
+  runUntil(tower, late, touchdown - 46);
+  assert(tower.command(late, departure.id, 'takeoff').text);
+  runUntil(tower, late, touchdown + 60);
+  assert.equal(late.conflicts, 1);
+  assert(late.score < shift.score);
 });
 
 test('simultaneous parallel landings can pass separate intersections', () => {
@@ -399,7 +438,8 @@ test('all 533 recorded departures retain the historical gate provenance and use 
       f.second -
         GATE_WAIT -
         Math.ceil(
-          route.pushbackLength / PUSHBACK_SPEED + route.length / TAXI_SPEED,
+          route.pushbackLength / PUSHBACK_SPEED +
+            route.length / performanceFor(f.type, base.approach).taxi,
         ) -
         60,
     );

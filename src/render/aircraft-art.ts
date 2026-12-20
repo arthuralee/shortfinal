@@ -551,11 +551,18 @@ export function drawAircraft(g, plane, { project, depth, polygon, dot, time }) {
       : plane.y > 2 && ['rolling', 'airborne', 'departed'].includes(plane.phase)
         ? 0.082
         : 0;
-  const point = ([f, r, u]) => [
-    plane.x + f * c - r * s,
-    plane.y + u + f * lift + r * lean,
-    plane.z + f * s + r * c,
-  ];
+  const dimensions = plane.motion?.perf;
+  const longitudinal = dimensions ? dimensions.length / mesh.length : 1;
+  const lateral = dimensions ? dimensions.wingspan / mesh.span : 1;
+  const point = ([f, r, u]) => {
+    f *= longitudinal;
+    r *= lateral;
+    return [
+      plane.x + f * c - r * s,
+      plane.y + u + f * lift + r * lean,
+      plane.z + f * s + r * c,
+    ];
+  };
   const p = (v) => project(...point(v)),
     distance = (v) => depth(...point(v));
   const center = p([0, 0, 3]),
