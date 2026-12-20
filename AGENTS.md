@@ -1,5 +1,9 @@
 # Working on Short Final
 
+## Comments and documentation
+
+Omit comments and documentation that restate readable code, tests, or configuration. Use clear names and structure where they can make the intent evident. Keep comments and docs concise and focused on facts readers need, such as design rationale, non-obvious invariants, external constraints, source provenance, licensing, and setup or reproduction steps. Keep comments next to the relevant code. Remove stale notes when touching the affected area, and keep progress updates and speculative ideas in issues or pull requests.
+
 ## GitHub commit identity
 
 For commits made on Arthur Lee’s behalf, set `git config --local user.email 1904616+arthuralee@users.noreply.github.com` before committing. Check the effective identities with `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT`, since environment variables can override Git configuration. Before pushing, identify which commits are new to the destination branch and verify both email addresses on each. If an unpublished commit made on Arthur’s behalf uses his private address, correct its metadata with the verified GitHub noreply address before pushing. Keep GitHub email privacy protection enabled.

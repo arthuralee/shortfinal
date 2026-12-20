@@ -573,7 +573,6 @@ export function createTower(mission: Mission) {
           );
         if (p.arrival) node = 'clear';
         else {
-          // The crossing leg is followed by a taxi leg to the next hold point.
           departureHold =
             groundDepartures.get(p.id)?.legs[p.groundLeg + 2]?.runway ?? p.rwy;
           node = 'departureHold';

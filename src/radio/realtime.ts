@@ -568,7 +568,6 @@ export function createTowerRadio({
       onVoiceSource?.('openai');
       primeRadio();
       await playback.done;
-      // Leave room for the carrier tail before the next radio call.
       await new Promise((resolve) => setTimeout(resolve, filtered ? 112 : 45));
     } catch {
       if (token !== generation || active) return;
@@ -586,7 +585,6 @@ export function createTowerRadio({
       }
     }
   }
-  // Starts the very same completed-recording path for a controlled fixture.
   function checkRecording(blob, { cold = true } = {}) {
     if (
       !enabled ||

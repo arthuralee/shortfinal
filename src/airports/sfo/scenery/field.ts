@@ -50,7 +50,6 @@ const shore = [
   [-1430, 1870],
   [-3000, 2100],
 ];
-// Generalized peninsula shoreline outside the detailed airport scenery.
 const radarShore = [
   [-2900, -14000],
   [-1850, -8700],
@@ -318,7 +317,6 @@ export function drawSfoRadarTerrain({ g, sx, sz, h }: RadarView) {
   const top = Math.min(0, northY);
   const bottom = Math.max(h, southY);
 
-  // Close the land fill beyond the canvas and stroke only the shoreline.
   g.beginPath();
   g.moveTo(west, top);
   g.lineTo(northX, top);
@@ -341,7 +339,6 @@ export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }: RadarView) {
     const pts = quad(0, n, -30.5, 30.5).map(([x, , z]) => point([x, z]));
     line(g, [...pts, pts[0]], edge, 1);
   }
-  // Keep labels clear of the pavement centerlines.
   g.font = '600 9px monospace';
   g.fillStyle = edge;
   for (const r of runways) {

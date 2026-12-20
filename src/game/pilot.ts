@@ -222,7 +222,6 @@ export function clearance(
       p.goal = 'park';
       const x = p.perf.parking;
       const merge = p.route.at(-1) || [p.x, 135];
-      // Finish the exit turn rather than snapping onto the parking route.
       p.route = [
         ...p.route.slice(0, -1),
         ...rounded([p.route.at(-2) || [p.x, p.z], merge, [x, 135], [x, 302]]),

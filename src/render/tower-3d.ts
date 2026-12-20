@@ -125,7 +125,6 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   lighting(s, true);
   const shadows = softShadow(),
     lights = lampTexture();
-  // Static apron detail uses the same correctly scaled art, but is not interactive traffic.
   for (const [legacyModel, x, z, heading] of scene.exhibits ?? []) {
     loadAircraft({ legacyModel }).then((asset) => {
       if (!asset) return;

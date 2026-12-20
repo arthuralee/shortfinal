@@ -1,4 +1,3 @@
-// Playback-only VHF color. One shared AudioContext, no samples or dependencies.
 export function createVhfRadio(
   onContextState?: (state: AudioContextState) => void,
 ) {
@@ -189,7 +188,6 @@ export function createVhfRadio(
         .connect(speaker)
         .connect(gain)
         .connect(audio.destination);
-      // Receiver opens and closes squelch around pilot speech only.
       key('down', { at: now + 0.005, receive: true });
       squelch(0.041, now + 0.022, 0.23);
       key('up', { at: end + 0.007, receive: true });
@@ -212,7 +210,6 @@ export function createVhfRadio(
       hiss.gain.linearRampToValueAtTime(0, end);
       carrier.connect(hissBand).connect(hiss).connect(audio.destination);
     } else {
-      // Local tower voice is dry: no receiver processing or RX bookends.
       src.connect(audio.destination);
     }
     let stopped = false,

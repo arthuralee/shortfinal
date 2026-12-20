@@ -138,7 +138,6 @@ export function radioCallPattern(id) {
   const [name, number] = id.toLowerCase().split(' ');
   const operator = operators[name.toUpperCase()];
   const [n, letters] = splitNumber(number);
-  // Only try grouped aliases immediately following the matching airline.
   const grouped = sayCall(id.split(' ')[0] + ' ' + n)
     .split(' ')
     .slice(operator?.split(' ').length || 1)

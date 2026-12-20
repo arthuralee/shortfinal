@@ -112,7 +112,6 @@ export async function mesh(type,far){
    if(i<4)pod(x+c*.45,y-.024*c,s*z,.74*c,.018*ch,2)
   }
   if(tip==='split'){
-   // Blended radius, near-vertical extension, swept cap and ventral strake.
    const tipSection=(span,aft,up,chord)=>[f+span*(half-f),tx+aft*tc,ty+up,tc*chord]
    foil([tipSection(0,0,0,1),tipSection(.4,.12,.09,.92),tipSection(.68,.24,.35,.81),
     tipSection(.8,.35,.81,.70),tipSection(.91,.75,2.17,.41),tipSection(.96,.94,2.38,.27),tipSection(1,1.29,2.54,.052)],1)
@@ -130,7 +129,6 @@ export async function mesh(type,far){
    const len=D*(type.endsWith('PW4000')?1.63:crj?2.03:1.48)
    if(crj)foil([[.9,x+.57,y-.08,2.1],[E,x+.67,y,1.7]])
    else surface(2,far?4:8,(i,t)=>[x+len*(.32+.32*i+.34*cos(2*PI*t)),[y+D*.23,y+D*.48,rise+.09*Math.abs(z)][i],z+.097*D*sin(2*PI*t)],2)
-   // Distinct lip, inlet liner, fan case, reverser joints and core plug.
    // Profile columns are axial station, radius and paint on the following strip.
    const pw=type.endsWith('PW4000'),ge=type.endsWith('GE90')
    const shell=far?[[0,.438,3],[.035,.477,0],[.97,.417,4],[.97,.28,5],[.025,.39,3],[0,.438]]:
@@ -162,7 +160,6 @@ export async function mesh(type,far){
     },j%2?11:5)
     const cone=[[.069,.001],[.074,.034],[.094,.068],[.168,.091],[.19,.092]]
     surface(4,20,(i,t)=>[x+len*cone[i][0],y+D*cone[i][1]*cos(2*PI*t),z+D*cone[i][1]*sin(2*PI*t)],5,true)
-    // Light identification spiral follows the taper of the spinner.
     surface(21,1,(i,t)=>{
      const d=.008+i*.003+t*.010,a=i*.31
      return [x+len*(.061+.029*(d/.08)**2),y+D*d*cos(a),z+D*d*sin(a)]

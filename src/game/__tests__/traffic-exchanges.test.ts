@@ -60,7 +60,6 @@ assert.equal(command(s, follower, 'followLand', ARR).error, undefined);
 assert.equal(s.planes[follower].clear, 'land');
 assert(command(s, ARR, 'land').text);
 const initial = s.planes[follower].spd;
-// Bounded speed changes when the follower closes towards a slower lead.
 s.planes[ARR].x = s.planes[follower].x - 560;
 s.planes[ARR].spd = 47;
 tick(s, 1);
@@ -105,7 +104,6 @@ assert(
   !g.events.at(-1).radio,
   'unsourced compound readback is game status, not a pilot transmission',
 );
-// Put the vehicle aside, then hold the runway occupied through Delta's approach.
 g.planes[OPS].phase = 'crossed';
 g.planes[DEP].phase = 'runwaystop';
 g.planes[DEP].z = 0;

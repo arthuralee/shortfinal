@@ -304,7 +304,6 @@ export function cab(
         );
     }
   }
-  // Procedural aircraft meshes, animated by the simulator poses.
   for (const a of Object.values(s.planes).sort(
     (a, b) => depth(b.x, b.y, b.z) - depth(a.x, a.y, a.z),
   )) {
@@ -361,7 +360,6 @@ export function cab(
       }
     }
   }
-  // In-cab falloff, below the camera-projected mullions.
   const falloff = g.createLinearGradient(0, h * 0.63, 0, h);
   falloff.addColorStop(0, '#101e2100');
   falloff.addColorStop(1, '#101e2194');
@@ -566,8 +564,6 @@ export function radar(
         c,
       );
     if (metrics.speed >= 0.26 && Number.isFinite(a.heading)) {
-      // An actual 20-second estimated motion vector, legibility-limited at
-      // high magnification rather than drawing across the whole screen.
       const vx = sx(a.x + Math.cos(a.heading) * metrics.speed * 20) - x;
       const vy = sz(a.z + Math.sin(a.heading) * metrics.speed * 20) - y;
       const d = Math.hypot(vx, vy) || 1,

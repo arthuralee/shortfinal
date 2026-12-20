@@ -21,19 +21,6 @@ The key stays on the local server. The game never sends it to the browser. Voice
 
 Open [the local debug workbench](http://localhost:4173/debug/) for SFO pavement and route overlays, fleet and livery previews, scenario schedules, and browser asset checks.
 
-## Project layout
-
-- `src/main.ts` starts the browser game. `src/ui/` handles DOM controls and shift setup.
-- `src/game/` contains the simulation, aircraft motion, and clearance rules.
-- `src/airports/` contains airport packages, each with its own scenarios and optional scenery.
-- `src/aircraft/` contains aircraft definitions and their equipment and livery entries.
-- `src/render/` contains shared Canvas and Three.js views.
-- `src/debug/` contains the workbench, served from `/debug/`.
-- `src/radio/` contains the phrase catalog, recording, and playback.
-- `src/server/` contains the radio API and the Sites and Cloudflare Worker entry points.
-- Each area keeps its tests under `__tests__/`. Browser tests live in `e2e/`.
-- `public/` contains models, textures, recordings, and credits served at stable URLs. Both hosts use the same Vite configuration for the game, workbench, and radio timing check.
-
 ## Testing
 
 ```sh
@@ -48,13 +35,8 @@ inspector. To use an installed Chromium, set `CHROMIUM_PATH` to its executable.
 The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio
 verification and the checks required before pushing.
 
-`npm run build` bundles the Sites Worker from `src/server/sites.ts` into
-`dist/server/index.js`. The local dev server also serves fleet assets and workbench
-preview sheets from `dist/client/models/`. A standalone copy of the Sites Worker
-requires static routes for `/models/equipment/`, `/models/liveries/`, and
-`/models/previews/` under the same access protection.
-Cloudflare uses `src/server/cloudflare.ts` and its existing static asset binding
-after Access verification. The fleet binaries stay outside both Worker bundles.
+A standalone Sites Worker deployment requires static routes for `/models/equipment/`,
+`/models/liveries/`, and `/models/previews/` under the same access protection.
 
 ## Adding airports, scenarios, and aircraft
 
@@ -76,11 +58,8 @@ This is an unaffiliated simulation, not a training aid or navigation reference. 
 
 ## Cloudflare Worker hosting
 
-The Cloudflare deployment uses one Worker for both the game and its radio API.
-The production Worker has a per-Worker Cloudflare Access application for all
-traffic. Leave preview URLs disabled. The Worker checks the Access token
-signature, issuer, application audience, and expiration before serving assets
-or API requests. Cloudflare's Static Assets router does not pass `ctx.access`
+Configure a per-Worker Cloudflare Access application for all production traffic.
+Keep preview URLs disabled. Cloudflare's Static Assets router does not pass `ctx.access`
 to the Worker.
 
 Use Node 24 and `npm ci`. `cloudflare.config.ts` supplies the production team

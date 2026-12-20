@@ -273,7 +273,6 @@ function pave(scene, renderer, polygons, type) {
   const surface = makeSfoSurfaceMaps(T, { type });
   for (const map of [surface.map, surface.normalMap])
     map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  // The aligned orthophoto supplies markings, patches and color variation.
   scene.add(
     new T.Mesh(
       geometry,
@@ -391,7 +390,6 @@ function runwayDetail(
         stripe(d, threshold - 23, side, 27, 1.65);
       for (const side of [-12, 12]) stripe(d, threshold - 322, side, 40, 4.0);
     }
-    // Sparse runway cards on the painted asphalt stay readable from a close tower zoom.
     const stamp = canvasTexture(256, 96, (g, w, h) => {
       g.font = 'bold 62px Arial';
       g.textAlign = 'center';
@@ -593,7 +591,6 @@ function buildings(scene, renderer) {
     const shell = new T.Mesh(geo, [roof, facade]);
     roofMeshes.push(shell);
     scene.add(shell);
-    // Keep every corner of an equipment bank inside the traced silhouette.
     const contains = (x, z) =>
       outline.reduce((hit, [ax, az], j) => {
         const [bx, bz] = outline[(j + 1) % outline.length];

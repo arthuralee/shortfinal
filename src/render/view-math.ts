@@ -52,7 +52,6 @@ export function cabMullions({
   ];
   for (let i = 0; i < 10; i++) {
     const a = 0.035 + (i * Math.PI) / 5 - heading;
-    // A post is either fully on the near side or fully behind the viewer.
     if (Math.cos(a) < 0.16) continue;
     const project = (angle, { y, r }): ScreenPoint | null => {
       const x = r * Math.sin(angle),

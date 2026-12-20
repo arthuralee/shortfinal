@@ -191,7 +191,6 @@ console.log(
   'PASS: vehicle crossing and clear report, next exit, go-around and return, restrictive phraseology.',
 );
 
-// Same starting traffic plus different actual clearances must give different trajectories.
 const fly = (state, seconds) => {
   const prev = new Map();
   for (let i = 0; i < Math.round(seconds * 20); i++) {

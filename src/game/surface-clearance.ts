@@ -1,5 +1,4 @@
 import type { Aircraft, ParsedClearance, SurfaceAction } from './types.ts';
-// Simulator language and taxi intentions; never authorizes a real clearance.
 import { radioCallPattern } from '../radio/radio-performance.ts';
 
 const direction = {

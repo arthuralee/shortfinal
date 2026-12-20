@@ -149,7 +149,6 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 #inspect-webgl.ready{touch-action:none;cursor:grab}
 #inspect-webgl.ready:active{cursor:grabbing}
 
-/* A flat schedule board: quiet hierarchy, tabular times, and one selection accent. */
 .traffic{background:#17201e;border:1px solid #454f49;box-shadow:none;border-radius:5px;padding:0 8px 7px}
 .traffic>.hardware-title{min-height:26px;padding:0;color:#cad1c9}
 .board-date{color:#a0aaa1;font:600 9px var(--mono);letter-spacing:.09em;padding:0 0 4px}
@@ -181,7 +180,6 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 
 .log-speaker{font-weight:750;color:#e5eae0}.logrow.alert .log-speaker{color:inherit}.log-message{min-width:0;overflow-wrap:anywhere}
 
-/* Tower workstation: a compact floating COM unit and two progress-strip racks. */
 .desk{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-areas:'scope strips';gap:clamp(10px,2.2vw,34px);padding-inline:clamp(12px,5vw,82px)}
 .scope{align-self:stretch;min-height:0;margin:0}
 .scope-housing{height:100%;display:flex;flex-direction:column}
@@ -247,7 +245,6 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 #log-toggle[aria-expanded="true"]{color:#dff4d6;border-color:#9caf91}
 #log-toggle[aria-expanded="true"]::after{transform:rotate(225deg)}
 
-/* Recorded traffic selection in the briefing overlay. */
 #startscreen:has(#shift-window:not([hidden])){overflow:auto}
 .brief:has(#shift-window:not([hidden])) h1{font-size:clamp(54px,10vw,112px)}
 #shift-window{max-width:360px;color:#dbe5d3}

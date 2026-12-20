@@ -173,7 +173,6 @@ export function buildScheduleWindow(
   );
   const earliestStart = start * 60 - WINDOW_PADDING;
   const opening = flights.find((flight) => !flight.departureStand);
-  // A gate departure scheduled before the opening starts at its stand at time zero.
   const clockStart =
     preset && opening?.arrival
       ? Math.max(earliestStart, Math.floor(opening.due))

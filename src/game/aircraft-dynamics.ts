@@ -99,7 +99,6 @@ export function advanceAircraft(p, control, dt) {
   return { oldX };
 }
 function arcRoute(p, t, finalX) {
-  // Two continuous turns and a downwind leg. No position reset between legs.
   const a = p.rejoin,
     x0 = a.x,
     x1 = 2690,

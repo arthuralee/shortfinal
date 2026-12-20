@@ -5,7 +5,6 @@ import {
 } from '../game/fleet.ts';
 import type { WorldPoint } from './types.ts';
 // Original facet meshes in aircraft-local coordinates: forward, starboard, up.
-// Carrier markings are painted onto mesh geometry rather than screen sprites.
 const palette = {
   UNITED: {
     word: 'UNITED',
@@ -464,7 +463,6 @@ export function aircraftMesh(carrier, type = marks[carrier] ?? 'narrow') {
         2,
       );
     } else if (l.motif === 'bird') {
-      // Swept gold bird mark on the dark-blue tail.
       F(
         [
           [-17.85, a, 6.12],
@@ -581,7 +579,6 @@ export function drawAircraft(g, plane, { project, depth, polygon, dot, time }) {
     }))
     .sort((a, b) => b.d - a.d);
   for (const f of ordered) polygon(f.pts, f.color);
-  // Overlay the small titles on the visible side only, at projected fuselage scale.
   const port = distance([0, -2, 3]),
     starboard = distance([0, 2, 3]);
   const label = mesh.labels[port < starboard ? 0 : 1];

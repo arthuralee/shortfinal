@@ -99,7 +99,6 @@ export function createAirportGeometry(airport: Airport) {
         }
         taxiPath.push(...points);
       }
-      // A route can join a departure queue partway along the taxiway.
       const [x, z] = taxiPath.at(-1);
       const join = toHold.findIndex(
         ([px, pz]) => Math.hypot(px - x, pz - z) <= 0.1,
