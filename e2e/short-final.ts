@@ -13,6 +13,8 @@ import { wav } from '../src/server/voice.ts';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const smoke = process.argv.includes('--smoke');
 const liveRadio = process.argv.includes('--live-radio');
+const radioLeadInMs = 4_000;
+const radioHoldMs = 10_000;
 
 async function waitForServer(server) {
   const output = createInterface({ input: server.stdout });
@@ -497,8 +499,8 @@ async function radio(browser, url) {
 
     await page.keyboard.down('Space');
     await page.getByText('Transmitting', { exact: true }).waitFor();
-    // The virtual input begins with 1.6 seconds of silence and plays a four-second call.
-    await delay(6500);
+    // Keep recording through the lead-in and the complete four-second call.
+    await delay(radioHoldMs);
     assert.equal(uploads.length, 0, 'Push-to-talk must upload on release.');
     await page.keyboard.up('Space');
 
@@ -572,7 +574,8 @@ async function main() {
         '-i',
         join(root, 'e2e/fixtures/sfo-sia32-28l.webm'),
         '-af',
-        'adelay=1600,apad=pad_dur=3',
+        // Chromium starts the file when the microphone is armed, before Space.
+        `adelay=${radioLeadInMs},apad=pad_dur=6`,
         '-ac',
         '1',
         '-ar',
