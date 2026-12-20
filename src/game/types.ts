@@ -51,6 +51,11 @@ export interface FlightStrip {
   due?: number;
   scheduledLocal?: string;
   scheduledOrder?: number;
+  // Historical identity, independent of the simulation's modeled stand geometry.
+  departureGate?: {
+    gate?: string;
+    match: 'flight-number' | 'carrier-time-inferred' | 'unmatched';
+  };
 }
 
 export interface Aircraft
