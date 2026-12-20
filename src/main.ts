@@ -361,12 +361,22 @@ function playRadio(cue: RadioCue, e: ShiftEvent, measure = false) {
   let logged = false;
   return radio.say(
     cue,
-    (audible) => {
+    (audible, replyText) => {
+      if (s !== shift || !started || paused) return;
+      if (replyText) e.text = replyText;
       if (!audible) {
+        if (replyText && !logged) {
+          displayRadio(e);
+          logged = true;
+          if (captionOn && !spokenCaption) {
+            showCaption(tower.mission.fleet[e.id]?.callsign ?? e.id, e.text);
+            captionTimer = setTimeout(hideCaption, 3800);
+          }
+        }
         if (spokenCaption === e) hideCaption();
         return;
       }
-      if (s !== shift || !started || paused || !sound) return;
+      if (!sound) return;
       if (!logged) {
         displayRadio(e);
         logged = true;
@@ -385,9 +395,21 @@ function transmit(tx) {
   event(s, 'tx', 'YOU · ' + tx);
   const c = tower.parse(tx, s.planes);
   if (c.error) {
-    event(s, 'advisory', c.error, c.id);
-    if (c.id) {
-      tower.radioCue(s, s.planes[c.id], 'again');
+    const id = c.dialogue ? tower.addressedPilot(tx, s.planes) : c.id;
+    const situation = tower.pilotSituation(s.planes[id]);
+    if (c.dialogue && situation) {
+      playRadio(
+        {
+          scenario: s.mode,
+          id,
+          dialogue: { transmission: tx, situation, textOnly: !sound },
+        },
+        { kind: 'reply', radio: 'dialogue', id, t: s.t, text: '' },
+        sound,
+      );
+    } else {
+      event(s, 'advisory', c.error, id);
+      if (c.id && situation) tower.radioCue(s, s.planes[c.id], 'again');
     }
     update();
     return;

@@ -178,12 +178,60 @@ export function resolveRadioCorrection(
   if (!first || previous.some((x) => x.id !== first.id)) return { error };
   return { text: (planes[first.id].callsign ?? first.id) + ' ' + after };
 }
+
+export function radioAddress(
+  raw: string,
+  planes: Record<
+    string,
+    Pick<FlightStrip, 'callsign' | 'phase' | 'groundHandoff'>
+  >,
+) {
+  const words = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/ +/g, ' ')
+    .trim();
+  const ids = Object.entries(planes)
+    .filter(
+      ([, plane]) =>
+        !plane.groundHandoff &&
+        !['departed', 'resequence', 'parked'].includes(plane.phase),
+    )
+    .filter(([id, plane]) =>
+      [...words.matchAll(radioCallPattern(plane.callsign ?? id))].some(
+        (hit) => hit.index === 0 || hit.index + hit[0].length === words.length,
+      ),
+    );
+  return ids.length === 1 ? ids[0][0] : undefined;
+}
+
+const runwayQualifier =
+  '(?:runway|rwy) ?(?:[0-9]{1,2}|(?:twenty|thirty) [0-9])(?: ?(?:[lrc]|left|right|center))?';
+const windReport =
+  'wind (?:calm|(?:[0-9]{3}|variable) at [0-9]{1,2}(?: (?:gusts?|gusting) [0-9]{1,2})?(?: knots)?)';
+const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
+const qualifiedCommand = new RegExp(
+  '^(?:' + qualifier + ' )*(.+?)(?: ' + qualifier + ')*$',
+);
+const towerCommands: [RegExp, string][] = [
+  [/^go around(?: go around)?$/, 'around'],
+  [/^continue(?: approach)?$/, 'continue'],
+  [/^clear(?:ed)?(?: for| to)? take ?off$/, 'takeoff'],
+  [/^clear(?:ed)?(?: to| for)? land$/, 'land'],
+  [/^line up and wait$/, 'lineup'],
+  [
+    /^(?:contact|switch to) departure(?: (?:on )?[0-9]{3} (?:point|decimal) [0-9]{1,3})?$/,
+    'handoff',
+  ],
+];
+
 export function parse(
   raw: string,
   planes: Record<
     string,
     Pick<FlightStrip, 'phase' | 'callsign' | 'groundHandoff'>
   >,
+  scope?: 'tower',
 ): ParsedClearance {
   if (mostlyNonLatin(raw))
     return {
@@ -199,10 +247,11 @@ export function parse(
   let s = raw
     .toLowerCase()
     .replace(/(\d{3})\.(\d{1,3})\b/g, '$1 point $2')
-    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(scope === 'tower' ? /[^a-z0-9 ?？]/g : /[^a-z0-9 ]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (
+    scope !== 'tower' &&
     /\b(?:not|don t|no|negative|disregard|cancel|correction|except|unless|after|before)\b/.test(
       s,
     )
@@ -266,7 +315,7 @@ export function parse(
       ].map((hit) => ({ id: k, hit }));
     })
     .sort((a, b) => a.hit.index - b.hit.index);
-  if (/\bfollow\b/.test(s)) {
+  if (scope !== 'tower' && /\bfollow\b/.test(s)) {
     if (matches.length !== 2 || matches[0].id === matches[1].id)
       return { error: 'Say again both callsigns for the traffic sequence.' };
     const [follower, leader] = matches;
@@ -308,10 +357,38 @@ export function parse(
   if (new Set(matches.map((m) => m.id)).size > 1)
     return { error: 'Say again. More than one callsign was heard.' };
   const [{ id }] = matches;
+  if (
+    scope === 'tower' &&
+    matches.some(
+      ({ hit }) => hit.index !== 0 && hit.index + hit[0].length !== s.length,
+    )
+  )
+    return {
+      id,
+      error: 'Say again with the callsign at either end.',
+      dialogue: true,
+    };
   // A repeated identical ID (at both ends of a turn) is still one aircraft.
   for (const { hit } of matches.toReversed())
     s = s.slice(0, hit.index) + ' ' + s.slice(hit.index + hit[0].length);
   s = s.replace(/\s+/g, ' ').trim();
+  if (scope === 'tower') {
+    const body = s.match(qualifiedCommand)?.[1];
+    const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
+    if (!action)
+      return {
+        id,
+        error: 'Say again. That instruction or combination is not supported.',
+        dialogue: true,
+      };
+    if (
+      action === 'handoff' &&
+      /\b(?:point|decimal)\b/.test(body) &&
+      !/\b124 (?:point|decimal) 7(?:0{0,2})$/.test(body)
+    )
+      return { id, error: 'Say again departure frequency.' };
+    return { id, action };
+  }
   if (/\b(?:confirm|verify|say again|repeat)\b/.test(s))
     return { id, error: 'Say again. State the instruction directly.' };
   const runways = [
@@ -386,6 +463,7 @@ export function parse(
   if (found.length !== 1)
     return {
       error: 'Say again. That instruction or combination is not supported.',
+      dialogue: true,
     };
   const action = found[0][1];
   if (

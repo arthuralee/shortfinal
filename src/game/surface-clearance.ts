@@ -107,7 +107,7 @@ export function parseSurface(
     .toLowerCase()
     .replace(/(\d)\.(?=\d)/g, '$1 point ')
     .replace(/(?<!\d)\.(?=\d)/g, ' point ')
-    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/[^a-z0-9 ?？]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();
   if (!surfaceVerb.test(s)) return null;
@@ -188,9 +188,11 @@ export function parseSurface(
       }
     }
     if (!matched)
-      return fail(
-        'Say again the full clearance, including the runway and any restriction.',
-      );
+      return {
+        error:
+          'Say again the full clearance, including the runway and any restriction.',
+        dialogue: true,
+      };
     if (rest) rest = rest.replace(join, '');
   }
   if (!actions.length) return fail('Say again the instruction.');

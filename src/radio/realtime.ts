@@ -27,11 +27,12 @@ interface Readback {
   prepared?: Promise<void>;
   wav?: ArrayBuffer;
   failure?: string;
+  replyText?: string;
 }
 
 interface QueuedReadback extends Readback {
   queuedAt: number;
-  onSpeech?: (audible: boolean) => void;
+  onSpeech?: (audible: boolean, replyText?: string) => void;
   timing?: TransmissionTiming;
 }
 
@@ -432,7 +433,7 @@ export function createTowerRadio({
   }
   function say(
     cue: RadioCue,
-    onSpeech?: (audible: boolean) => void,
+    onSpeech?: (audible: boolean, replyText?: string) => void,
     { measure = false } = {},
   ) {
     if (enabled === false) {
@@ -440,7 +441,7 @@ export function createTowerRadio({
       return false;
     }
     const key = cueKey(cue),
-      spec = prepared?.key === key ? prepared : null;
+      spec = !cue.dialogue && prepared?.key === key ? prepared : null;
     if (spec) prepared = null;
     const timing = measure && completing ? completing : null;
     if (timing) completing = null;
@@ -457,25 +458,41 @@ export function createTowerRadio({
   }
   function prepareReadback(q: Readback) {
     if (q.prepared) return q.prepared;
-    if (voiceCache.has(q.key)) {
+    const dialogue = q.cue.dialogue;
+    if (!dialogue && voiceCache.has(q.key)) {
       q.wav = voiceCache.get(q.key);
       return Promise.resolve();
     }
     const ctrl = (q.ctrl = new AbortController());
     pendingReadbacks.add(ctrl);
-    const timer = setTimeout(() => ctrl.abort(), 9500);
+    const timer = setTimeout(() => ctrl.abort(), dialogue ? 14500 : 9500);
     q.prepared = (async () => {
       try {
-        const r = await fetch('./api/radio/readback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(q.cue),
-          signal: ctrl.signal,
-        });
+        const r = await fetch(
+          dialogue ? './api/radio/reply' : './api/radio/readback',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(q.cue),
+            signal: ctrl.signal,
+          },
+        );
         if (!r.ok) q.failure = await failure(r);
-        else {
+        else if (
+          dialogue &&
+          r.headers.get('content-type')?.includes('application/json')
+        ) {
+          const result = await r.json();
+          q.replyText = result.text;
+          q.failure = result.code;
+        } else {
+          if (dialogue)
+            q.replyText = decodeURIComponent(
+              r.headers.get('X-Pilot-Reply') ?? '',
+            );
           q.wav = await r.arrayBuffer();
           if (
+            !dialogue &&
             q.wav.byteLength > 44 &&
             q.wav.byteLength <= 720000 &&
             !ctrl.signal.aborted
@@ -508,7 +525,10 @@ export function createTowerRadio({
   async function playNext() {
     if (active || !speechQueue.length || !enabled) return;
     const context = vhf.context;
-    if (!context || context.state !== 'running') {
+    if (
+      !speechQueue[0].cue.dialogue?.textOnly &&
+      context?.state !== 'running'
+    ) {
       waitingForAudio();
       return;
     }
@@ -527,10 +547,12 @@ export function createTowerRadio({
     try {
       await prepareReadback(q);
       if (token !== generation || active) return;
+      if (!q.wav && q.replyText) q.onSpeech?.(false, q.replyText);
       if (q.failure) {
         onVoiceSource?.('unavailable', q.failure);
         return;
       }
+      if (!q.wav && q.cue.dialogue?.textOnly) return;
       if (vhf.context !== context || context.state !== 'running') {
         speechQueue.unshift(q);
         waitingForAudio();
@@ -559,7 +581,7 @@ export function createTowerRadio({
             postFinalMs: at - t.finalAt,
           });
         }
-        q.onSpeech?.(audible);
+        q.onSpeech?.(audible, audible ? q.replyText : undefined);
       };
       const playback = (playing = vhf.play(
         withRadioTempo(context, buf, tempo),

@@ -22,10 +22,12 @@ import {
   TAXI_SPEED,
 } from './aircraft-dynamics.ts';
 import { pilotMessage } from '../radio/pilot-radio.ts';
+import type { PilotSituation } from '../radio/types.ts';
 import {
   parse as sharedParse,
   resolveRadioCorrection,
   normalizeTowerAddress,
+  radioAddress,
 } from './phraseology.ts';
 
 export function createTower(mission: Mission) {
@@ -451,6 +453,37 @@ export function createTower(mission: Mission) {
             p.phase === 'runwaystop');
   const occupied = (s: Shift, rwy: string) =>
     Object.values(s.planes).some((p) => reservation(p, rwy));
+  function pilotSituation(p: Aircraft): PilotSituation | null {
+    if (
+      p?.controller !== 'tower' ||
+      p.groundHandoff ||
+      ['departed', 'resequence', 'parked'].includes(p.phase)
+    )
+      return null;
+    const nextExit =
+      p.phase === 'rolling' && p.arrival
+        ? tracedExits[p.rwy].find(
+            (route) => route.name && canMakeExit(p, route.exit[0][0]),
+          )?.name
+        : null;
+    return {
+      phase: p.phase,
+      clearance: p.clear,
+      altitudeAgl: Math.max(0, Math.round(p.y * 3.281)),
+      speedKnots: Math.max(0, Math.round(p.spd * 1.944)),
+      onRunway: p.crossingRunway ?? (reservation(p, p.rwy) ? p.rwy : null),
+      holdingShort: p.holdShortRunway ?? (p.phase === 'holding' ? p.rwy : null),
+      nextExit: nextExit ?? null,
+      exitTaxiway: onExitTaxiway(p) ? (p.exitName ?? null) : null,
+      destination: p.to ?? null,
+      distanceFinalNm:
+        p.phase === 'final'
+          ? Math.round(
+              (Math.max(0, p.motion.x - lane(p.rwy).threshold) / 1852) * 10,
+            ) / 10
+          : null,
+    };
+  }
   const aliases = new Map(
     active.flatMap((id) =>
       runwayAliases(id).map((a) => [a.toLowerCase(), id] as const),
@@ -471,6 +504,8 @@ export function createTower(mission: Mission) {
     '\\b(contact|switch to) +(?:' + departureNames.join('|') + ')\\b',
     'gi',
   );
+  const addressedPilot = (text: string, planes: Record<string, Aircraft>) =>
+    radioAddress(normalizeTowerAddress(text, planes, address), planes);
   function parse(
     text: string,
     planes: Record<string, Aircraft>,
@@ -490,24 +525,14 @@ export function createTower(mission: Mission) {
     const normalized = text
       .replace(runwayMention, 'runway 27')
       .replace(handoff, '$1 departure');
-    const c = sharedParse(normalized, planes);
-    if (c.error)
-      return mentions.length === 0 &&
-        /\b(?:runway|rwy)\b/i.test(text) &&
-        /active\./.test(c.error)
-        ? { error: runwayError }
-        : c;
+    const c = sharedParse(normalized, planes, 'tower');
+    if (c.error) return c;
+    if (addressedPilot(text, planes) !== c.id)
+      return { error: 'Say again, with the full callsign.' };
     if (/\b(?:runway|rwy)\b/i.test(text.replace(runwayMention, '')))
       return { error: runwayError };
     const p = planes[c.id];
     if (!p) return { error: 'Say again, with the full callsign.' };
-    if (
-      c.then ||
-      ['cross', 'handoffGround', 'hold', 'exitBravo', 'exitDelta'].includes(
-        c.action,
-      )
-    )
-      return { error: 'Say again the full surface clearance.' };
     if (mentions.some(([, r]) => aliases.get(r.toLowerCase()) !== p.rwy)) {
       return { error: p.id + ' is assigned runway ' + p.rwy + '.' };
     }
@@ -1340,6 +1365,8 @@ export function createTower(mission: Mission) {
     radioCue,
     activate,
     parse,
+    addressedPilot,
+    pilotSituation,
     clearance,
     command,
     step,

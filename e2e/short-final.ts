@@ -543,6 +543,76 @@ async function radio(browser, url) {
   }
 }
 
+async function pilotDialogue(browser, url) {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 800 },
+  });
+  const pcm = new Uint8Array(14400);
+  const audio = {
+    contentType: 'audio/wav',
+    body: Buffer.from(wav([pcm], pcm.length)),
+  };
+  const requests = [];
+  let transcript =
+    'Singapore 32 runway 28 left cleared to land or still waiting';
+  try {
+    await page.clock.install();
+    await page.route('**/api/radio/status', (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route('**/api/radio/transcribe', (route) =>
+      route.fulfill({ json: { text: transcript } }),
+    );
+    await page.route('**/api/radio/readback', (route) => route.fulfill(audio));
+    await page.route('**/api/radio/reply', (route) => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({
+        ...audio,
+        headers: {
+          'X-Pilot-Reply': encodeURIComponent(
+            'Negative, Singapore thirty two.',
+          ),
+        },
+      });
+    });
+    await page.goto(url);
+    await chooseWindow(page, '09:12', 1);
+    await page.locator('#start').click();
+    await page.locator('#log-toggle').click();
+    await advanceShift(page, 60_000);
+    await page.locator('#ptt').click();
+    await page.getByText('Hold to transmit', { exact: true }).waitFor();
+    const transmit = async () => {
+      await page.keyboard.down('Space');
+      await delay(500);
+      await page.keyboard.up('Space');
+    };
+    await transmit();
+    await page
+      .locator('#log')
+      .getByText('Negative, Singapore thirty two.')
+      .waitFor();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].dialogue.situation.clearance, null);
+    assert.equal(requests[0].dialogue.transmission, transcript);
+    const plane = strip(page, 'SIA32');
+    assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
+    transcript = 'Singapore 32 runway 28 left cleared to land';
+    await transmit();
+    await plane.getByText('LAND', { exact: true }).waitFor();
+    assert.equal(
+      requests.length,
+      1,
+      'A standard clearance bypasses the dialogue model.',
+    );
+    console.log(
+      'PASS pilot dialogue through push-to-talk and the deterministic clearance path.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const env = { ...process.env };
   if (liveRadio && !env.OPENAI_API_KEY?.trim())
@@ -562,7 +632,11 @@ async function main() {
   try {
     const url = await waitForServer(server);
     const args = smoke
-      ? ['--disable-webgl']
+      ? [
+          '--disable-webgl',
+          '--use-fake-device-for-media-stream',
+          '--use-fake-ui-for-media-stream',
+        ]
       : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
     if (liveRadio) {
       tempDir = await mkdtemp(join(root, 'node_modules/.shortfinal-radio-'));
@@ -608,6 +682,7 @@ async function main() {
       await clickRadio(browser, url);
       await departureCrossing(browser, url);
       await unsafeLanding(browser, url);
+      await pilotDialogue(browser, url);
     } else {
       for (const [width, height] of [
         [1280, 720],

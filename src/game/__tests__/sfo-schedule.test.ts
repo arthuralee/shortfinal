@@ -28,6 +28,61 @@ function isolate(shift, ids: string[]) {
   }
 }
 
+test('pilot dialogue addresses the actual flight and uses its tower-frequency state', () => {
+  const tower = session('sfoSchedule@810+20');
+  const shift = tower.fresh();
+  const { id, due } = shift.schedule.find(({ flight }) => flight === 'AAL1022');
+  isolate(shift, [id]);
+  const reception = 'American 1022, are you there?';
+  runUntil(tower, shift, due);
+  assert.equal(tower.addressedPilot(reception, shift.planes), id);
+  assert.equal(tower.pilotSituation(shift.planes[id]), null);
+  while (
+    shift.t < due + 180 &&
+    !shift.finished &&
+    shift.planes[id]?.controller !== 'tower'
+  )
+    tower.step(shift, 0.05);
+  const situation = tower.pilotSituation(shift.planes[id]);
+  assert(situation, 'American 1022 reached Tower frequency');
+  assert.equal(situation.holdingShort, '01L');
+  assert.equal(situation.onRunway, null);
+  assert.equal(
+    tower.addressedPilot(
+      'Can you hold there, American ten twenty-two?',
+      shift.planes,
+    ),
+    id,
+  );
+  for (const line of [
+    reception,
+    'American 1022, are you cleared for takeoff on runway 01L',
+    'American 1022, can you cross runway 01L',
+    'American 1022, report where you are holding',
+    'American 1022, taxi to the gate',
+    'American 1022, runway 01L cleared for takeoff or still holding',
+    'American 1022, runway 01L cleared for takeoff?',
+    'American 1022, hold short of runway 01L or proceed across it',
+    'American 1022, hold short of runway 01L?',
+  ])
+    assert(tower.parse(line, shift.planes).dialogue, line);
+  assert(
+    tower.parse('American 1022, runway 01L, cleared for takeoff', shift.planes)
+      .action,
+  );
+  assert.equal(
+    tower.parse(
+      'American 1022, runway 01L, wind zero one zero at eight, cleared for takeoff',
+      shift.planes,
+    ).action,
+    'takeoff',
+  );
+  assert.equal(
+    tower.addressedPilot('American 1023 are you there?', shift.planes),
+    undefined,
+  );
+});
+
 function taxiToCharlie(tower, shift, id, deadline) {
   for (const { runway } of tower.mission.groundRoutes.get(id).crossings) {
     const holding = () => shift.planes[id]?.holdShortRunway === runway;

@@ -462,3 +462,61 @@ try {
 console.log(
   'PASS: private radio access, bounded OpenAI mic uploads, exact neural readbacks, packaged game routes.',
 );
+
+{
+  const tower = session('sfoPacific');
+  const shift = tower.fresh();
+  const id = 'SINGAPORE 32';
+  const request = {
+    id,
+    scenario: shift.mode,
+    dialogue: {
+      transmission: 'Singapore 32, are you there?',
+      situation: tower.pilotSituation(shift.planes[id]),
+      textOnly: true,
+    },
+  };
+  const reply = (body) =>
+    voiceAPI(
+      req('/api/radio/reply', {
+        body: JSON.stringify(body),
+        headers: { origin, 'content-type': 'application/json' },
+      }),
+      fake,
+    );
+  let modelCalls = 0;
+  try {
+    globalThis.fetch = async (_url, init) => {
+      const input = JSON.parse(init.body);
+      modelCalls++;
+      assert.equal(input.store, false);
+      const context = JSON.parse(input.messages[1].content);
+      assert.equal(context.transmission, request.dialogue.transmission);
+      assert.equal(context.phase, 'final');
+      assert.equal(context.clearance, null);
+      return Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: 'Affirm.' } }],
+      });
+    };
+    assert.equal(
+      (await reply({ ...request, id: 'SINGAPORE 999' })).status,
+      422,
+    );
+    assert.equal(
+      (
+        await reply({
+          ...request,
+          dialogue: { ...request.dialogue, situation: null },
+        })
+      ).status,
+      422,
+    );
+    assert.equal(modelCalls, 0);
+    assert.deepEqual(await (await reply(request)).json(), {
+      text: 'Affirm, Singapore thirty two.',
+    });
+    assert.equal(modelCalls, 1, 'Muted dialogue only generates text.');
+  } finally {
+    globalThis.fetch = original;
+  }
+}

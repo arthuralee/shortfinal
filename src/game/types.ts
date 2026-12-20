@@ -142,6 +142,7 @@ export interface ParsedClearance {
   destination?: string;
   then?: string;
   error?: string;
+  dialogue?: boolean;
 }
 
 export interface CommandResult {

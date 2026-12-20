@@ -19,6 +19,8 @@ node --env-file=.env.local scripts/dev.mjs
 
 The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. The local server sends each completed recording to OpenAI for transcription. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
 
+The simulator parses standard clearances locally. For questions and calls that need a conversational reply, the radio sends the transcript and the addressed pilot's simulated aircraft state to OpenAI.
+
 Open [the local debug workbench](http://localhost:4173/debug/) for SFO pavement and route overlays, fleet and livery previews, scenario schedules, and browser asset checks.
 
 ## Testing
