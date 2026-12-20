@@ -12,4 +12,10 @@ Run the live radio end-to-end check for changes to radio, the shift controller, 
 
 Keep application code in `src/`, tests beside their modules in `__tests__/`, and static assets in `public/`. Browser tests live in `e2e/`.
 
+## Scripts
+
+Use Node.js for all repository scripts, including temporary utilities, asset generators, and skill helpers. Use `.mjs` or Node-compatible `.ts` and document commands with `node` or an npm script.
+
+Do not commit one-off scripts that nobody is expected to run again. Keep those scripts in scratch space and commit scripts only when they support a repeatable workflow.
+
 Cloudflare deploys from `main`.

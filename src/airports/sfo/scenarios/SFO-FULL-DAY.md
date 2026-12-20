@@ -23,7 +23,7 @@ The flight-number pass translates ICAO operating callsigns to IATA identifiers (
 
 The 102 matched gate labels span concourses A–G. Aircraft use nine **representative simulated apron stands**, one for each concourse except B and F, which have two each for traffic capacity. Unmatched flights retain the two prior runway-based stand fallbacks. Routes are traced from the existing FAA/NAIP pavement and the [July 2026 SFO terminal map](https://www.flysfo.com/maps); they are not gate-by-gate parking coordinates, headings, aircraft-size compatibility rules, or historical taxi trajectories. Pushback and taxi lead times reflect each stand/runway's simulated path plus a buffer, not historical off-block timestamps. Departures that would spawn before a shift open at their representative stands; new departures wait for their pushback path to clear. The player clears runway crossings and takeoffs.
 
-The offline runtime consumes the checked-in `sfo-departure-gates.json` with source query URLs, SHA-256 hashes, match method, and optional inventory per operation. Regenerate with `python3 scripts/export-sfo-gates.py` or supply `--gate-input` and `--parking-input` snapshots to reproduce the checked-in result. No paid flight-data APIs are used.
+The offline runtime consumes the checked-in `sfo-departure-gates.json` with source query URLs, SHA-256 hashes, match method, and optional inventory per operation. Regenerate with `node scripts/export-sfo-gates.mjs` or supply `--gate-input` and `--parking-input` snapshots to reproduce the checked-in result. No paid flight-data APIs are used.
 
 Of the 535 recorded arrivals, 61 successive same-runway pairs are less than a minute apart. The shortest gap is zero seconds for UAL335 and UAL870 on 28R. The Hard window includes six such pairs, including SKW5831 and UAL1668 on 28L at 10:33:36 and 10:33:50 PDT. An unobstructed arrival generally takes 46–52 seconds to vacate in the game. A 60-second gap leaves about 8–14 seconds between the runway becoming clear and the next touchdown.
 
@@ -31,4 +31,4 @@ The simulator spaces same-runway arrivals by at least 60 seconds. This delays 64
 
 DataSF defines `flight_date_time` as the date and time of the flight operation. The data dictionary leaves the method for determining the arrival timestamp unspecified. SKW5831 and UAL1668 passed the same Big Sur Two analysis gate at 10:17:53 and 10:19:16 PDT, 83 seconds apart. Those measurements are upstream of the airport. The public records contain neither touchdown tracks nor runway-vacated times for these two flights. [DataSF field definitions](https://data.sf.gov/api/views/43zc-xw3x)
 
-Regenerate the manifest with `python3 scripts/export-sfo-day.py`. Use `--input` to reproduce it from the original response.
+Regenerate the manifest with `node scripts/export-sfo-day.mjs`. Use `--input` to reproduce it from the original response.

@@ -4,7 +4,7 @@ dist/
 !.env.example
 node_modules/
 .DS_Store
-__pycache__/
+/raw/
 *.local
 *.pem
 *.key

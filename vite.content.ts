@@ -7,6 +7,8 @@ import {
 } from './src/content/discovery/files.ts';
 
 const prefix = '#content/';
+// Vite's dev server treats "#" in a resolved module ID as a URL fragment.
+const virtualPrefix = '\0short-final-content:';
 
 // Keep filesystem discovery in Vite and Node. Deployed browsers and Workers
 // receive ordinary static imports for the content available at build time.
@@ -16,11 +18,11 @@ export function discoverContent(root = repositoryRoot): Plugin {
     enforce: 'pre',
     resolveId(id) {
       if (id.startsWith(prefix) && isContentKind(id.slice(prefix.length)))
-        return '\0' + id;
+        return virtualPrefix + id.slice(prefix.length);
     },
     load(id) {
-      if (!id.startsWith('\0' + prefix)) return;
-      const kind = id.slice(prefix.length + 1);
+      if (!id.startsWith(virtualPrefix)) return;
+      const kind = id.slice(virtualPrefix.length);
       if (!isContentKind(kind)) return;
       const entries = contentFiles(kind, root).map((file, index) => {
         const path = normalizePath(resolve(root, file));
