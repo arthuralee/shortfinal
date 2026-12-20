@@ -1,6 +1,7 @@
 import { airportArt } from './airport-art.ts';
 import { inspectAircraft } from '../render/views.ts';
 import { createScenarioInspector } from './scenarios.ts';
+import { createRadioTests } from './radio-tests.ts';
 import {
   defaultMagnification,
   defaultOrbit,
@@ -35,7 +36,7 @@ const sceneTextures: TextureMetadata[] = [
   { url: '/terrain/hangar-light.webp' },
 ];
 
-const tabs = ['airports', 'aircraft', 'scenarios', 'checks'];
+const tabs = ['airports', 'aircraft', 'scenarios', 'radio', 'checks'];
 const modes = ['model', 'atlas', 'fallback'];
 let tab = 'airports';
 let currentPlane: WorkbenchAircraft | undefined;
@@ -55,6 +56,7 @@ const previewCache = new Map<string, Promise<HTMLImageElement>>();
 
 const airportPlan = createAirportPlan(() => writeLocation());
 const scenarioInspector = createScenarioInspector(() => writeLocation());
+const radioTests = createRadioTests();
 
 function addGroup<T extends AssetItem>(
   list: HTMLElement,
@@ -484,6 +486,7 @@ $('aircraft-search').addEventListener('input', renderAircraftLibrary);
 renderAircraftLibrary();
 
 function showTab(key) {
+  if (tab === 'radio' && key !== 'radio') radioTests.hide();
   tab = key;
   for (const id of tabs) {
     $('tab-' + id).setAttribute('aria-selected', String(id === tab));
@@ -494,6 +497,7 @@ function showTab(key) {
   if (tab === 'aircraft')
     void showPlane(currentPlane ?? aircraft[0], aircraftMode ?? 'model');
   if (tab === 'scenarios') scenarioInspector.render();
+  if (tab === 'radio') radioTests.show();
 }
 
 function writeLocation(push = false) {

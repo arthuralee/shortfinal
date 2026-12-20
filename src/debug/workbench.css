@@ -32,7 +32,7 @@ main { padding-bottom: 48px; }
 .intro { padding-block: 32px 21px; }
 h1 { font-size: clamp(2rem, 3.5vw, 3rem); letter-spacing: -.046em; line-height: 1.12; font-weight: 730; }
 .intro p { margin-top: 8px; color: var(--muted); }
-.tabs { display: flex; gap: 23px; border-bottom: 1px solid var(--line); margin-bottom: 23px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 23px; border-bottom: 1px solid var(--line); margin-bottom: 23px; }
 .tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; border-radius: 0; padding: 11px 3px 12px; margin-bottom: -1px; color: var(--muted); }
 .tabs button[aria-selected="true"] { background: transparent; color: var(--accent); border-bottom-color: var(--accent); }
 .tabs button:hover:enabled { color: #fff; background: transparent; }
@@ -135,6 +135,19 @@ tbody tr:last-child td { border-bottom: 0; }
 .check-result.pass { color: var(--accent); }
 .check-result.fail { color: #ffb5a4; }
 .report { width: calc(100% - 38px); margin: 12px 19px; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #101b25; color: inherit; font: .8rem var(--mono); }
+.radio-test-section { display: grid; gap: 10px; padding: 17px 19px; }
+.radio-test-section select, #radio-test-text { min-width: 0; width: 100%; }
+#radio-test-text { resize: vertical; padding: 10px; border: 1px solid #3a5062; border-radius: 6px; background: #101b25; color: inherit; font: .92rem/1.5 var(--mono); }
+.radio-test-submit { justify-content: space-between; gap: 10px; }
+.radio-test-submit label { display: inline-flex; align-items: center; gap: 6px; }
+.radio-test-submit input { accent-color: var(--accent); }
+.radio-test-result { border-top: 1px solid var(--line); }
+.radio-test-result h3 { font-size: 1rem; }
+.radio-test-result h3[data-result="accepted"] { color: var(--accent); }
+.radio-test-result h3[data-result="rejected"] { color: #ffb5a4; }
+.radio-test-result > button { justify-self: start; }
+.radio-test-reply { display: grid; gap: 6px; border-left: 2px solid #5e9c90; padding: 8px 12px; margin-block: 7px; background: #101b25; }
+.radio-test-reply audio { width: min(100%, 320px); }
 
 @media (max-width: 1050px) {
   .shell { width: calc(100% - 48px); }

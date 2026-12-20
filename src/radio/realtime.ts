@@ -1,3 +1,4 @@
+import type { ShiftEvent } from '../game/types.ts';
 import type { RadioCue, ReadbackTiming } from './types.ts';
 
 type Timer = ReturnType<typeof setTimeout> | number;
@@ -37,6 +38,7 @@ interface QueuedReadback extends Readback {
 }
 
 interface TowerRadioCallbacks {
+  api?: string;
   onStatus(state: string, detail?: string): void;
   onTranscript(text: string): void;
   predictReadback?(text: string): RadioCue | null;
@@ -117,7 +119,52 @@ const cueKey = (q: RadioCue) =>
     q.taxiTo ?? '',
   ]);
 
+async function failure(r: Response) {
+  const v = await r.json().catch(() => null);
+  const code = v?.code;
+  return typeof code === 'string' && /^[a-z0-9_]{1,60}$/.test(code)
+    ? code
+    : 'http_' + r.status;
+}
+export function readbackCue(scenario: string, e: ShiftEvent): RadioCue {
+  return {
+    scenario,
+    id: e.id,
+    radio: e.radio,
+    ...(e.rwy ? { rwy: e.rwy } : {}),
+    ...(e.holdRunway ? { holdRunway: e.holdRunway } : {}),
+    ...(e.cause ? { cause: e.cause } : {}),
+  };
+}
+export async function requestReadback(
+  cue: RadioCue,
+  signal: AbortSignal,
+  api = './api/radio',
+): Promise<Pick<Readback, 'wav' | 'replyText' | 'failure'>> {
+  const response = await fetch(api + (cue.dialogue ? '/reply' : '/readback'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(cue),
+    signal,
+  });
+  if (!response.ok) return { failure: await failure(response) };
+  if (
+    cue.dialogue &&
+    response.headers.get('content-type')?.includes('application/json')
+  ) {
+    const result = await response.json();
+    return { replyText: result.text, failure: result.code };
+  }
+  return {
+    wav: await response.arrayBuffer(),
+    replyText: cue.dialogue
+      ? decodeURIComponent(response.headers.get('X-Pilot-Reply') ?? '')
+      : undefined,
+  };
+}
+
 export function createTowerRadio({
+  api = './api/radio',
   onStatus,
   onTranscript,
   predictReadback,
@@ -156,7 +203,7 @@ export function createTowerRadio({
     Recorder?.isTypeSupported?.(x),
   );
   const capable = !!(mime && navigator.mediaDevices?.getUserMedia);
-  fetch('./api/radio/status', { cache: 'no-store' })
+  fetch(api + '/status', { cache: 'no-store' })
     .then((r) => {
       if (!r.ok) throw new Error('Radio status unavailable');
       return r.json();
@@ -253,13 +300,6 @@ export function createTowerRadio({
     onStatus('error', msg);
     playNext();
   }
-  async function failure(r) {
-    const v = await r.json().catch(() => null);
-    const code = v?.code;
-    return typeof code === 'string' && /^[a-z0-9_]{1,60}$/.test(code)
-      ? code
-      : 'http_' + r.status;
-  }
   function start(sound = false) {
     if (!enabled || !capable || active || !mic) return false;
     silence();
@@ -334,7 +374,7 @@ export function createTowerRadio({
         return error(t, 'No mic audio captured. Hold to try again.');
       const uploadAt = performance.now();
       let firstTextAt = null;
-      const r = await fetch('./api/radio/transcribe', {
+      const r = await fetch(api + '/transcribe', {
         method: 'POST',
         headers: {
           'Content-Type': blob.type,
@@ -468,39 +508,16 @@ export function createTowerRadio({
     const timer = setTimeout(() => ctrl.abort(), dialogue ? 14500 : 9500);
     q.prepared = (async () => {
       try {
-        const r = await fetch(
-          dialogue ? './api/radio/reply' : './api/radio/readback',
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(q.cue),
-            signal: ctrl.signal,
-          },
-        );
-        if (!r.ok) q.failure = await failure(r);
-        else if (
-          dialogue &&
-          r.headers.get('content-type')?.includes('application/json')
+        Object.assign(q, await requestReadback(q.cue, ctrl.signal, api));
+        if (
+          !dialogue &&
+          q.wav?.byteLength > 44 &&
+          q.wav.byteLength <= 720000 &&
+          !ctrl.signal.aborted
         ) {
-          const result = await r.json();
-          q.replyText = result.text;
-          q.failure = result.code;
-        } else {
-          if (dialogue)
-            q.replyText = decodeURIComponent(
-              r.headers.get('X-Pilot-Reply') ?? '',
-            );
-          q.wav = await r.arrayBuffer();
-          if (
-            !dialogue &&
-            q.wav.byteLength > 44 &&
-            q.wav.byteLength <= 720000 &&
-            !ctrl.signal.aborted
-          ) {
-            voiceCache.set(q.key, q.wav);
-            if (voiceCache.size > 24)
-              voiceCache.delete(voiceCache.keys().next().value);
-          }
+          voiceCache.set(q.key, q.wav);
+          if (voiceCache.size > 24)
+            voiceCache.delete(voiceCache.keys().next().value);
         }
       } catch {
         q.failure = ctrl.signal.aborted

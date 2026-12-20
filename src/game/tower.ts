@@ -22,7 +22,7 @@ import {
   TAXI_SPEED,
 } from './aircraft-dynamics.ts';
 import { pilotMessage } from '../radio/pilot-radio.ts';
-import type { PilotSituation } from '../radio/types.ts';
+import type { PilotDialogue, PilotSituation } from '../radio/types.ts';
 import {
   parse as sharedParse,
   resolveRadioCorrection,
@@ -550,6 +550,33 @@ export function createTower(mission: Mission) {
       cause === 'ordered' ? 'clearance' : 'request',
       cause,
     );
+  }
+  function transmit(
+    s: Shift,
+    text: string,
+    parsed = parse(text, s.planes),
+  ): CommandResult & {
+    parsed: ParsedClearance;
+    id?: string;
+    dialogue?: PilotDialogue;
+  } {
+    if (parsed.error) {
+      const id = parsed.dialogue
+        ? addressedPilot(text, s.planes)
+        : (parsed.id ?? addressedPilot(text, s.planes));
+      const situation = pilotSituation(s.planes[id]);
+      if (parsed.dialogue && situation)
+        return { parsed, id, dialogue: { transmission: text, situation } };
+      info(s, parsed.error, id, 'advisory');
+      if (parsed.id && situation) radioCue(s, s.planes[parsed.id], 'again');
+      return { parsed, id, error: parsed.error };
+    }
+    const { id } = parsed;
+    const result = parsed.actions
+      ? clearance(s, id, parsed.actions)
+      : command(s, id, parsed.action, parsed.destination);
+    if (result.error) info(s, result.error, id, 'advisory');
+    return { parsed, id, ...result };
   }
   // Each action projects its destination and operational limits before any
   // movement or readback. The ordered plan is not keyed on command combinations.
@@ -1365,6 +1392,7 @@ export function createTower(mission: Mission) {
     radioCue,
     activate,
     parse,
+    transmit,
     addressedPilot,
     pilotSituation,
     clearance,

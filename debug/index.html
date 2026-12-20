@@ -17,12 +17,13 @@
   <main class="shell">
     <div class="intro">
       <h1>Debug workbench</h1>
-      <p>Inspect scenery, aircraft, and scenario schedules.</p>
+      <p>Inspect scenery, aircraft, and schedules, or test tower transmissions.</p>
     </div>
     <div class="tabs" role="tablist" aria-label="Debug tools">
       <button id="tab-airports" role="tab" aria-controls="airports" aria-selected="true">Airports &amp; textures</button>
       <button id="tab-aircraft" role="tab" aria-controls="aircraft" aria-selected="false" tabindex="-1">Aircraft &amp; liveries</button>
       <button id="tab-scenarios" role="tab" aria-controls="scenarios" aria-selected="false" tabindex="-1">Scenarios</button>
+      <button id="tab-radio" role="tab" aria-controls="radio" aria-selected="false" tabindex="-1">Radio tests</button>
       <button id="tab-checks" role="tab" aria-controls="checks" aria-selected="false" tabindex="-1">Diagnostics</button>
     </div>
 
@@ -155,6 +156,51 @@
           </table>
         </div>
       </div>
+    </section>
+
+    <section id="radio" class="workspace" role="tabpanel" aria-labelledby="tab-radio" hidden>
+      <div class="panel">
+        <header class="panel-head">
+          <div><h2>Test a tower call</h2><p>Preview a clearance or pilot reply in the paused test shift.</p></div>
+        </header>
+        <form id="radio-test-form" class="radio-test-section">
+          <label for="radio-test-text">Transmission</label>
+          <textarea id="radio-test-text" rows="3" maxlength="600" required spellcheck="false"></textarea>
+          <div class="controls">
+            <button id="radio-test-record" type="button" disabled>Record voice</button>
+            <button id="radio-test-insert" type="button">Insert callsign</button>
+            <button id="radio-test-example" type="button">Example clearance</button>
+          </div>
+          <p id="radio-test-mic-status" class="subtle" role="status"></p>
+          <div class="controls radio-test-submit">
+            <button id="radio-test-preview" class="primary" type="submit">Preview transmission</button>
+            <label><input id="radio-test-audio" type="checkbox" disabled> Include reply audio</label>
+          </div>
+        </form>
+        <div id="radio-test-result" class="radio-test-section radio-test-result" hidden>
+          <h3 id="radio-test-verdict" role="status"></h3>
+          <p id="radio-test-detail"></p>
+          <dl id="radio-test-facts" class="facts"></dl>
+          <div id="radio-test-replies" aria-live="polite"></div>
+          <button id="radio-test-apply" type="button" hidden>Apply to test shift</button>
+        </div>
+      </div>
+      <aside class="panel">
+        <header class="panel-head"><h2>Test shift</h2></header>
+        <div class="radio-test-section">
+          <label for="radio-test-scenario">Scenario</label>
+          <select id="radio-test-scenario"></select>
+          <dl id="radio-test-clock" class="facts"></dl>
+          <div class="controls">
+            <button id="radio-test-advance" type="button">Advance 30 s</button>
+            <button id="radio-test-skip" type="button">Advance 2 min</button>
+            <button id="radio-test-reset" type="button">Reset</button>
+          </div>
+          <label for="radio-test-aircraft">Inspect aircraft</label>
+          <select id="radio-test-aircraft"></select>
+          <dl id="radio-test-aircraft-facts" class="facts"></dl>
+        </div>
+      </aside>
     </section>
 
     <section id="checks" class="workspace checks" role="tabpanel" aria-labelledby="tab-checks" hidden>

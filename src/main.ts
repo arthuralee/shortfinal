@@ -9,7 +9,7 @@ import { hasFlightStrip } from './game/flight-board.ts';
 import { aircraftDescription, createFlightPanel } from './ui/flight-panel.ts';
 import { bindShiftSetup } from './ui/shift-setup.ts';
 import { controllerTransmission } from './radio/controller-radio.ts';
-import { createTowerRadio } from './radio/realtime.ts';
+import { createTowerRadio, readbackCue } from './radio/realtime.ts';
 import { bindSurfaceGestures } from './ui/surface-gestures.ts';
 import {
   TOWER_ZOOM,
@@ -331,30 +331,18 @@ function displayRadio(e: ShiftEvent) {
   if (l.children.length > 65) l.firstChild.remove();
   if (atEnd) l.scrollTop = l.scrollHeight;
 }
-function voicePayload(e: ShiftEvent) {
-  return {
-    scenario: s.mode,
-    id: e.id,
-    radio: e.radio,
-    ...(e.rwy ? { rwy: e.rwy } : {}),
-    ...(e.holdRunway ? { holdRunway: e.holdRunway } : {}),
-    ...(e.cause ? { cause: e.cause } : {}),
-  };
-}
 function previewVoiceCue(tx) {
   if (!sound || !txAllowed || paused || !started || s.finished) return null;
   // Avoid launching on incidental whitespace/chopped keywords. Leave complex
   // unsupported partials alone. This simulation clone cannot touch live state.
-  const c = tower.parse(tx, s.planes);
-  if (c.error) return null;
+  const parsed = tower.parse(tx, s.planes);
+  if (parsed.error) return null;
   const copy = structuredClone({ ...s, events: [] });
-  const result = c.actions
-    ? tower.clearance(copy, c.id, c.actions)
-    : tower.command(copy, c.id, c.action, c.destination);
+  const result = tower.transmit(copy, tx, parsed);
   const e = copy.events.find(
-    (e) => e.radio && e.id === c.id && e.kind === 'clearance',
+    (e) => e.radio && e.id === result.id && e.kind === 'clearance',
   );
-  return !result.error && e ? voicePayload(e) : null;
+  return !result.error && e ? readbackCue(s.mode, e) : null;
 }
 function playRadio(cue: RadioCue, e: ShiftEvent, measure = false) {
   const shift = s;
@@ -393,46 +381,25 @@ function playRadio(cue: RadioCue, e: ShiftEvent, measure = false) {
 }
 function transmit(tx) {
   event(s, 'tx', 'YOU · ' + tx);
-  const c = tower.parse(tx, s.planes);
-  if (c.error) {
-    const id = c.dialogue ? tower.addressedPilot(tx, s.planes) : c.id;
-    const situation = tower.pilotSituation(s.planes[id]);
-    if (c.dialogue && situation) {
-      playRadio(
-        {
-          scenario: s.mode,
-          id,
-          dialogue: { transmission: tx, situation, textOnly: !sound },
-        },
-        { kind: 'reply', radio: 'dialogue', id, t: s.t, text: '' },
-        sound,
-      );
-    } else {
-      event(s, 'advisory', c.error, id);
-      if (c.id && situation) tower.radioCue(s, s.planes[c.id], 'again');
-    }
-    update();
-    return;
+  const { parsed, id, dialogue } = tower.transmit(s, tx);
+  if (dialogue) {
+    playRadio(
+      { scenario: s.mode, id, dialogue: { ...dialogue, textOnly: !sound } },
+      { kind: 'reply', radio: 'dialogue', id, t: s.t, text: '' },
+      sound,
+    );
   }
-  if (c.actions) {
-    const result = tower.clearance(s, c.id, c.actions);
-    if (result.error) event(s, 'advisory', result.error, c.id);
-    selected = c.id;
-    update();
-    return;
-  }
-  issue(c.id, c.action, false, c.destination);
+  if (!parsed.error) selected = id;
+  update();
 }
-function issue(id: string, a: string, log = true, destination?: string) {
+function issue(id: string, a: string, destination?: string) {
   if (!started || paused || s.finished) return;
-  if (log) {
-    const tx = controllerTransmission(s.planes[id], a, destination, s.mode);
-    if (tx) {
-      const e = { kind: 'tx', text: 'TOWER · ' + tx.text, id, t: s.t };
-      if (sound) radio.unlock();
-      // Queue the tower call before command() emits the pilot readback.
-      if (!sound || !playRadio(tx.cue, e)) displayRadio(e);
-    }
+  const tx = controllerTransmission(s.planes[id], a, destination, s.mode);
+  if (tx) {
+    const e = { kind: 'tx', text: 'TOWER · ' + tx.text, id, t: s.t };
+    if (sound) radio.unlock();
+    // Queue the tower call before command() emits the pilot readback.
+    if (!sound || !playRadio(tx.cue, e)) displayRadio(e);
   }
   const o = tower.command(s, id, a, destination);
   if (o.error) event(s, 'advisory', o.error, id);
@@ -445,7 +412,7 @@ function update() {
     if (e.radio) {
       if (sound)
         playRadio(
-          voicePayload(e),
+          readbackCue(s.mode, e),
           e,
           e.kind === 'clearance' || e.radio === 'again',
         );
@@ -544,7 +511,7 @@ const renderFlightPanel = createFlightPanel(
       update();
     },
     onIssue(id, action, lead) {
-      issue(id, action, true, lead);
+      issue(id, action, lead);
     },
     onInspect: openInspect,
   },
