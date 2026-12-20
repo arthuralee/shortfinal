@@ -6,8 +6,8 @@ import {
   legacyModelUrl,
   liveries,
   liveryUrl,
-} from '../game/fleet.ts';
-import type { Aircraft } from '../game/types.ts';
+} from '../aircraft/catalog.ts';
+import type { Aircraft } from '../simulation/types.ts';
 
 export interface WorkbenchAircraft extends Aircraft {
   carrier: string;

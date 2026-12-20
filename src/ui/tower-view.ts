@@ -1,0 +1,321 @@
+import { append, byId as $, requiredElement } from './dom.ts';
+import type { ShiftHost } from '../session/shift-host.ts';
+
+import { cab, radar } from '../render/views.ts';
+import { bindSurfaceGestures } from './surface-gestures.ts';
+import {
+  TOWER_ZOOM,
+  RADAR_ZOOM,
+  clampViewZoom,
+  cabMullions,
+  cabSill,
+} from '../render/view-math.ts';
+type GraphicsModule = typeof import('../render/tower-3d.ts');
+let glModule: Promise<GraphicsModule | null> | null = null;
+export const get3d = () =>
+  (glModule ??= import('../render/tower-3d.ts').catch(() => null));
+
+export function createTowerView(
+  host: () => ShiftHost,
+  selection: () => string | null,
+) {
+  const cam = {
+    pan: 0.22,
+    tilt: 0,
+    zoom: 1,
+    trackZoom: 1.55,
+    tags: false,
+    tracking: false,
+  };
+  const scopeView = { zoom: 1, dx: 0, dy: 0 };
+  type TowerWorld = ReturnType<GraphicsModule['createTower3D']>;
+  const airportWorlds = new Map<string, TowerWorld>();
+  let world3d: TowerWorld | null = null;
+  let generation = 0;
+  function fallback() {
+    generation++;
+    world3d = null;
+    $<HTMLCanvasElement>('cab3d').hidden = true;
+  }
+  async function prepare() {
+    fallback();
+    centerView();
+    resetScope();
+    const token = generation;
+    const api = await get3d();
+    if (!api || generation !== token) return;
+    const canvas = $<HTMLCanvasElement>('cab3d');
+    const { airport, fleet } = host().mission;
+    if (
+      !Object.values(fleet).every(
+        (flight) => flight.appearance || flight.legacyModel,
+      )
+    ) {
+      world3d = null;
+      canvas.hidden = true;
+      return;
+    }
+    if (!airportWorlds.has(airport.code))
+      airportWorlds.set(airport.code, api.createTower3D(canvas, airport));
+    world3d = airportWorlds.get(airport.code)!;
+    canvas.hidden = !world3d.ready;
+  }
+  const tagNodes = new Map();
+  const frameSvg = $('window-frame'),
+    mullionGroup = requiredElement<SVGGElement>('g', frameSvg);
+  const mullionNodes = Array.from({ length: 10 }, () =>
+    mullionGroup.appendChild(
+      document.createElementNS('http://www.w3.org/2000/svg', 'polygon'),
+    ),
+  );
+  const deskShell = requiredElement('.desk-shell');
+  const viewport = $<HTMLDivElement>('viewport');
+  const deskParent = deskShell.parentElement;
+  if (!deskParent) throw new Error('Missing desk container');
+  let sillTop = 0;
+  let sillRise = 0;
+  const sillObserver = new ResizeObserver(() => {
+    sillRise = -deskShell.offsetTop;
+    sillTop = deskParent.offsetTop - sillRise - viewport.offsetTop;
+  });
+  sillObserver.observe(deskShell);
+  sillObserver.observe(viewport);
+
+  function renderPanes(
+    view:
+      | ReturnType<typeof cab>
+      | ReturnType<Extract<TowerWorld, { ready: true }>['paneCamera']>,
+  ) {
+    if (!view?.w || !view.h) return;
+    const viewBox = '0 0 ' + view.w + ' ' + view.h;
+    if (frameSvg.getAttribute('viewBox') !== viewBox)
+      frameSvg.setAttribute('viewBox', viewBox);
+    const posts = cabMullions(view);
+    for (let i = 0; i < mullionNodes.length; i++) {
+      const coords =
+        posts[i]?.map((p) => p.map((n) => n.toFixed(2)).join(',')).join(' ') ||
+        '';
+      if (mullionNodes[i].getAttribute('points') !== coords)
+        mullionNodes[i].setAttribute('points', coords);
+    }
+    if (sillRise > 0) {
+      const edge = cabSill(posts, view.w, sillTop, sillRise)
+        .map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`)
+        .join(', ');
+      if (deskShell.style.getPropertyValue('--sill-edge') !== edge)
+        deskShell.style.setProperty('--sill-edge', edge);
+    }
+  }
+  let lastPaint = 0;
+  function renderScene(now: number) {
+    const tower = host();
+    const { view: s, started, paused } = tower;
+    const selected = selection();
+    const interval = world3d?.ready ? (!started || paused ? 93 : 40) : 0;
+    if (now - lastPaint < interval) return;
+    lastPaint = now;
+    const use = !!(
+      world3d?.ready &&
+      world3d.render(
+        s,
+        cam.pan,
+        cam.tracking ? cam.trackZoom : cam.zoom,
+        cam.tracking ? selected : null,
+        cam.tilt,
+      )
+    );
+    $<HTMLCanvasElement>('cab3d').classList.toggle('ready', use);
+    $('tags3d').hidden = !use;
+    if (!use || !world3d?.ready) {
+      renderPanes(
+        cab($<HTMLCanvasElement>('cab'), s, selected, cam, tower.mission),
+      );
+      return;
+    }
+    renderPanes(world3d.paneCamera());
+    for (const [id, node] of tagNodes)
+      if (!s.planes[id]) {
+        node.remove();
+        tagNodes.delete(id);
+      }
+    for (const p of Object.values(s.planes)) {
+      if (!tagNodes.has(p.id))
+        tagNodes.set(
+          p.id,
+          append($('tags3d'), 'span', 'tag3d', p.callsign ?? p.id),
+        );
+      const node = tagNodes.get(p.id);
+      const xy =
+        (cam.tags || p.id === selected) &&
+        !['departed', 'parked'].includes(p.phase)
+          ? world3d.tag(p)
+          : null;
+      node.hidden = !xy;
+      if (xy) {
+        node.style.left = xy[0] + '%';
+        node.style.top = xy[1] + '%';
+        node.classList.toggle('selected', p.id === selected);
+      }
+    }
+  }
+  function updateBearing() {
+    $('bearing').textContent =
+      String((360 + Math.round((cam.pan * 180) / Math.PI)) % 360).padStart(
+        3,
+        '0',
+      ) + '°';
+  }
+  const clamp = (n: number, min: number, max: number) =>
+    Math.max(min, Math.min(max, n));
+  const cabZoomKey = () => (cam.tracking ? 'trackZoom' : 'zoom');
+  function changeCabZoom(scale: number) {
+    const key = cabZoomKey();
+    cam[key] = clampViewZoom(cam[key] * scale, TOWER_ZOOM);
+  }
+  const wheelPixels = (e: WheelEvent, elt: HTMLElement) =>
+    e.deltaY *
+    (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? elt.clientHeight : 1);
+  $<HTMLCanvasElement>('cab').addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.deltaY || e.metaKey) return;
+      e.preventDefault();
+      changeCabZoom(
+        Math.exp(
+          -clamp(wheelPixels(e, $<HTMLCanvasElement>('cab')), -200, 200) *
+            0.003,
+        ),
+      );
+    },
+    { passive: false },
+  );
+  function centerView() {
+    const view = host().mission.airport.view;
+    cam.tracking = false;
+    cam.pan =
+      $<HTMLCanvasElement>('cab').clientWidth < 580 ? view.mobilePan : view.pan;
+    cam.zoom = view.zoom;
+    cam.tilt = 0;
+    updateBearing();
+  }
+  function trackSelected() {
+    if (!host().started || !selection() || !world3d?.ready) return;
+    cam.tracking = !cam.tracking;
+    if (cam.tracking) cam.trackZoom = Math.max(cam.zoom, 1.55);
+  }
+  bindSurfaceGestures($<HTMLCanvasElement>('cab'), {
+    pan(dx, dy) {
+      if (!dx && !dy) return;
+      cam.tracking = false;
+      const sensitivity = 400 * Math.max(1, cam.zoom);
+      const a = cam.pan - dx / sensitivity;
+      cam.pan = Math.atan2(Math.sin(a), Math.cos(a));
+      cam.tilt = clamp(cam.tilt + dy / sensitivity, -0.42, 0.3);
+      updateBearing();
+    },
+    pinch(scale) {
+      changeCabZoom(scale);
+    },
+  });
+  const scope = $<HTMLCanvasElement>('radar');
+  function resetScope() {
+    Object.assign(scopeView, { zoom: 1, dx: 0, dy: 0 });
+  }
+  function limitScope() {
+    const m = 0.25 + scopeView.zoom * 0.5;
+    scopeView.dx = clamp(scopeView.dx, -m, m);
+    scopeView.dy = clamp(scopeView.dy, -m, m);
+  }
+  function zoomScope(scale: number, x = 0, y = 0) {
+    const zoom = clampViewZoom(scopeView.zoom * scale, RADAR_ZOOM),
+      ratio = zoom / scopeView.zoom;
+    scopeView.dx = x + (scopeView.dx - x) * ratio;
+    scopeView.dy = y + (scopeView.dy - y) * ratio;
+    scopeView.zoom = zoom;
+    limitScope();
+  }
+  scope.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.deltaY || e.metaKey) return;
+      e.preventDefault();
+      const b = scope.getBoundingClientRect();
+      if (!b.width || !b.height) return;
+      zoomScope(
+        Math.exp(-clamp(wheelPixels(e, scope), -200, 200) * 0.003),
+        (e.clientX - b.left) / b.width - 0.5,
+        (e.clientY - b.top) / b.height - 0.5,
+      );
+    },
+    { passive: false },
+  );
+  bindSurfaceGestures(scope, {
+    pan(dx, dy) {
+      if (!scope.clientWidth || !scope.clientHeight) return;
+      scopeView.dx += dx / scope.clientWidth;
+      scopeView.dy += dy / scope.clientHeight;
+      limitScope();
+    },
+    pinch(scale, before, after) {
+      const b = scope.getBoundingClientRect();
+      if (!b.width || !b.height) return;
+      zoomScope(
+        scale,
+        (before.x - b.left) / b.width - 0.5,
+        (before.y - b.top) / b.height - 0.5,
+      );
+      scopeView.dx += (after.x - before.x) / b.width;
+      scopeView.dy += (after.y - before.y) / b.height;
+      limitScope();
+    },
+  });
+  scope.ondblclick = resetScope;
+  scope.onkeydown = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    switch (e.key) {
+      case '+':
+      case '=':
+        zoomScope(1.2);
+        break;
+      case '-':
+        zoomScope(1 / 1.2);
+        break;
+      case '0':
+        resetScope();
+        break;
+      case 'ArrowLeft':
+        scopeView.dx -= 0.08;
+        break;
+      case 'ArrowRight':
+        scopeView.dx += 0.08;
+        break;
+      case 'ArrowUp':
+        scopeView.dy -= 0.08;
+        break;
+      case 'ArrowDown':
+        scopeView.dy += 0.08;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    limitScope();
+  };
+  return {
+    prepare,
+    fallback,
+    centerView,
+    trackSelected,
+    toggleTags() {
+      cam.tags = !cam.tags;
+    },
+    untrack() {
+      cam.tracking = false;
+    },
+    paint(now: number) {
+      renderScene(now);
+      const tower = host();
+      radar(scope, tower.view, selection(), scopeView, tower.mission);
+    },
+  };
+}

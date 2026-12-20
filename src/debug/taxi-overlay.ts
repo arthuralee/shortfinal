@@ -1,4 +1,4 @@
-import type { Point } from '../game/types.ts';
+import type { Point } from '../simulation/types.ts';
 
 interface Projection {
   sx: (x: number) => number;

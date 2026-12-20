@@ -2,15 +2,19 @@ import assert from 'node:assert/strict';
 import { bindSurfaceGestures } from '../surface-gestures.ts';
 import { layoutScopeLabel, radar } from '../../render/views.ts';
 import {
+  radar as brookhavenRadar,
+  BROOKHAVEN_RADAR_BOUNDS,
+} from '../../legacy/brookhaven/views.ts';
+import {
   radarProjection,
   clampViewZoom,
   TOWER_ZOOM,
   RADAR_ZOOM,
-  BROOKHAVEN_RADAR_BOUNDS,
   cabMullions,
   cabSill,
 } from '../../render/view-math.ts';
 import { sfoBounds } from '../../airports/sfo/airport.ts';
+import practice from '../../airports/sfo/scenarios/practice.scenario.ts';
 
 const listen = new Map(),
   captured = [];
@@ -172,7 +176,8 @@ function draw(airport, coords, view) {
       airport,
       planes: { [id]: { id, phase: 'final', heading: 0, ...coords } },
     };
-  radar(canvas, s, id, view);
+  if (airport === 'SFO') radar(canvas, s, id, view, practice);
+  else brookhavenRadar(canvas, s, id, view);
   return { labels, paths };
 }
 for (const [airport, coords] of [

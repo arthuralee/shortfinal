@@ -1,0 +1,377 @@
+import type { createRadioPlayback, DecodeAttempt } from '../playback/audio.ts';
+import type {
+  RadioCue,
+  RadioDeliveryOptions,
+  RadioPriority,
+  RadioTerminal,
+  TowerRadioCallbacks,
+  TransmissionTiming,
+} from '../types.ts';
+import {
+  createReadbacks,
+  readbackKey,
+  type ReadbackWork,
+} from './readbacks.ts';
+
+type Timer = ReturnType<typeof setTimeout> | number;
+
+interface PreparedReadback {
+  work?: ReadbackWork;
+  decoded?: DecodeAttempt;
+}
+
+interface Prediction extends PreparedReadback {
+  key: string;
+  startedAt: number;
+}
+
+interface QueuedReadback extends PreparedReadback {
+  cue: RadioCue;
+  key: string | null;
+  priority: RadioPriority;
+  queuedAt: number;
+  prediction?: { startedAt: number; matchedAt: number };
+  onSpeech?: (audible: boolean, replyText?: string) => void;
+  onState?: RadioDeliveryOptions['onState'];
+  timing?: TransmissionTiming;
+  terminal?: RadioTerminal;
+  heard?: boolean;
+}
+
+interface QueueOptions {
+  api: string;
+  playback: ReturnType<typeof createRadioPlayback>;
+  enabled(): boolean;
+  capturing(): boolean;
+  unavailable(): string | undefined;
+  exhaustBudget(): void;
+  onMetric?: TowerRadioCallbacks['onMetric'];
+  onVoiceSource?: TowerRadioCallbacks['onVoiceSource'];
+  onTiming?: TowerRadioCallbacks['onTiming'];
+}
+
+const maxWaiting = 8;
+const maxQueueAge = 20_000;
+const priorityRank = { urgent: 0, normal: 1, routine: 2 };
+
+export function createRadioQueue({
+  api,
+  playback,
+  enabled,
+  capturing,
+  unavailable,
+  exhaustBudget,
+  onMetric,
+  onVoiceSource,
+  onTiming,
+}: QueueOptions) {
+  const speechQueue: QueuedReadback[] = [];
+  let prepared: Prediction | null = null;
+  let completing: TransmissionTiming | null = null;
+  let queueTimer: Timer = 0;
+  let speed = 1;
+  const readbacks = createReadbacks({
+    api,
+    onMetric,
+    onComplete(work, cue, result) {
+      if (result.failure === 'radio_budget_exhausted') {
+        exhaustBudget();
+        return;
+      }
+      const textOnly = cue.dialogue?.textOnly;
+      const responseFailure =
+        result.failure ??
+        ((textOnly ? !result.replyText : !result.wav?.byteLength)
+          ? 'playback_failed'
+          : undefined);
+      const calls = speechQueue.filter((call) => call.work === work);
+      for (const call of calls) {
+        if (responseFailure) finish(call, 'unavailable', responseFailure);
+        else if (textOnly) finish(call, 'completed');
+      }
+      if (calls.length && responseFailure)
+        onVoiceSource?.('unavailable', responseFailure);
+      if (prepared?.work === work) decodePrediction(prepared);
+      playNext();
+    },
+  });
+
+  function finishTranscript(timing: TransmissionTiming, apply: () => void) {
+    completing = timing;
+    try {
+      apply();
+    } finally {
+      completing = null;
+      discardPrepared();
+      playNext();
+    }
+  }
+
+  function discardPrepared() {
+    if (!prepared) return;
+    readbacks.release(prepared.work);
+    prepared = null;
+    onMetric?.('prediction_discarded');
+  }
+  function finish(call: QueuedReadback, state: RadioTerminal, reason?: string) {
+    if (call.terminal) return;
+    call.terminal = state;
+    const index = speechQueue.indexOf(call);
+    if (index !== -1) speechQueue.splice(index, 1);
+    const replyText = call.work?.result?.replyText;
+    readbacks.release(call.work);
+    call.work = undefined;
+    if (state === 'expired' || state === 'dropped' || state === 'interrupted')
+      onMetric?.('radio_' + state);
+    if (replyText && !call.heard) call.onSpeech?.(false, replyText);
+    call.onState?.(state, reason);
+  }
+  function clearWaiting(state: RadioTerminal, reason: string) {
+    clearTimeout(queueTimer);
+    for (const call of speechQueue.splice(0)) finish(call, state, reason);
+  }
+
+  function silence(reason = 'silenced') {
+    discardPrepared();
+    clearWaiting('interrupted', reason);
+    playback.silence(reason);
+  }
+
+  function stopForBudget() {
+    discardPrepared();
+    clearWaiting('unavailable', 'radio_budget_exhausted');
+    playback.stop('radio_budget_exhausted');
+  }
+
+  function deadline(call: QueuedReadback) {
+    return (
+      call.queuedAt + maxQueueAge / (call.priority === 'routine' ? speed : 1)
+    );
+  }
+  function expireWaiting() {
+    clearTimeout(queueTimer);
+    const now = Date.now();
+    for (const call of [...speechQueue]) {
+      if (now >= deadline(call)) finish(call, 'expired', 'queue_timeout');
+    }
+    if (speechQueue.length)
+      queueTimer = setTimeout(
+        playNext,
+        Math.min(...speechQueue.map(deadline)) - now,
+      );
+  }
+  function setSpeed(n: number) {
+    speed = Number.isFinite(n) ? Math.max(1, n) : 1;
+    playNext();
+  }
+  function orderWaiting() {
+    const replies = new Map<string, { rank: number; index: number }>();
+    // A pilot reply can raise its pending controller call's priority.
+    return speechQueue
+      .map((call, index) => ({
+        call,
+        index,
+        order: index,
+        rank: priorityRank[call.priority],
+      }))
+      .reverse()
+      .map((entry) => {
+        const { cue } = entry.call;
+        const aircraft = JSON.stringify([cue.scenario, cue.id]);
+        const reply = replies.get(aircraft);
+        if (cue.station === 'tower') {
+          if (reply && reply.rank < entry.rank) {
+            entry.rank = reply.rank;
+            entry.order = reply.index;
+          }
+          replies.delete(aircraft);
+        } else if (!reply || entry.rank <= reply.rank)
+          replies.set(aircraft, entry);
+        return entry;
+      })
+      .sort((a, b) => a.rank - b.rank || a.order - b.order || a.index - b.index)
+      .map(({ call }) => call);
+  }
+  function dropSuperseded(cue: RadioCue) {
+    const instruction = cue.radio ?? cue.action;
+    if (instruction !== 'goAround' && instruction !== 'around') return;
+    for (const call of [...speechQueue]) {
+      if (call.cue.id !== cue.id || call.cue.scenario !== cue.scenario)
+        continue;
+      const pending = call.cue.radio ?? call.cue.action;
+      if (pending === 'land' || pending === 'continue')
+        finish(call, 'dropped', 'superseded_by_go_around');
+    }
+  }
+  function say(
+    cue: RadioCue,
+    onSpeech?: QueuedReadback['onSpeech'],
+    {
+      measure = false,
+      priority = 'normal',
+      onState,
+    }: RadioDeliveryOptions = {},
+  ) {
+    const key = readbackKey(cue);
+    const timing = measure ? (completing ?? undefined) : undefined;
+    if (timing) completing = null;
+    const call: QueuedReadback = {
+      cue,
+      key,
+      onSpeech,
+      onState,
+      timing,
+      priority,
+      queuedAt: Date.now(),
+    };
+    const reason = unavailable();
+    if (reason) {
+      finish(call, 'unavailable', reason);
+      if (reason !== 'radio_budget_exhausted')
+        onVoiceSource?.('unavailable', reason);
+      return false;
+    }
+    if (
+      key &&
+      prepared?.key === key &&
+      prepared.work &&
+      !prepared.work.result?.failure
+    ) {
+      call.work = prepared.work;
+      call.decoded = prepared.decoded;
+      call.prediction = {
+        startedAt: prepared.startedAt,
+        matchedAt: performance.now(),
+      };
+      prepared = null;
+      onMetric?.('prediction_used');
+    }
+    dropSuperseded(cue);
+    speechQueue.push(call);
+    onState?.('generating');
+    expireWaiting();
+    if (speechQueue.length > maxWaiting) {
+      const last = orderWaiting().at(-1);
+      if (last) finish(last, 'dropped', 'queue_full');
+    }
+    playNext();
+    return true;
+  }
+
+  function decodePrediction(prediction: Prediction) {
+    const context = playback.context;
+    const wav = prediction.work?.result?.wav;
+    if (wav && context?.state === 'running')
+      prediction.decoded = playback.decode(context, wav);
+  }
+
+  function predict(cue: RadioCue, speculative: boolean) {
+    const key = readbackKey(cue);
+    if (!key) return false;
+    const reusable = readbacks.hasReusable(key);
+    if (!reusable && (!speculative || !readbacks.canRequest())) return false;
+    const startedAt = performance.now();
+    onMetric?.('prediction_attempt');
+    if (!reusable) onMetric?.('prediction_paid');
+    const work = readbacks.acquire(cue, key, speculative);
+    if (!work) return false;
+    prepared = { key, startedAt, work };
+    decodePrediction(prepared);
+    return true;
+  }
+
+  function playNext() {
+    expireWaiting();
+    if (capturing() || !speechQueue.length || !enabled()) return;
+    const context = playback.context,
+      running = context?.state === 'running',
+      ordered = orderWaiting(),
+      ready = running
+        ? ordered
+        : ordered.filter((call) => call.cue.dialogue?.textOnly);
+    if (!running && ready.length !== ordered.length) playback.waitingForAudio();
+    for (const call of ready.slice(0, playback.playing ? 1 : 2))
+      call.work ??= readbacks.acquire(call.cue, call.key);
+    const call = ready[0];
+    if (playback.playing || !running || !call || call.terminal) return;
+    const result = call.work?.result;
+    if (!result?.wav) return;
+    const decoded = call.decoded;
+    if (!decoded || decoded.context !== context || decoded.retry)
+      call.decoded = playback.decode(context, result.wav);
+    else if (decoded.failed) {
+      readbacks.invalidate(call.key, result.wav);
+      finish(call, 'unavailable', 'playback_failed');
+      onVoiceSource?.('unavailable', 'playback_failed');
+      playNext();
+    } else if (decoded.buffer)
+      play(call, context, decoded.buffer, decoded.readyAt, result.replyText);
+  }
+  function play(
+    call: QueuedReadback,
+    context: AudioContext,
+    buffer: AudioBuffer,
+    readyAt: number | undefined,
+    replyText?: string,
+  ) {
+    const onSpeech = (audible: boolean) => {
+      if (audible) {
+        call.heard = true;
+        if (call.timing) {
+          const at = performance.now(),
+            t = call.timing;
+          call.timing = undefined;
+          onTiming?.({
+            totalMs: at - t.releasedAt,
+            captureMs: t.uploadAt - t.releasedAt,
+            transcribeMs: t.finalAt - t.uploadAt,
+            firstTextMs:
+              t.firstTextAt === null ? null : t.firstTextAt - t.uploadAt,
+            postFinalMs: at - t.finalAt,
+          });
+        }
+      }
+      call.onSpeech?.(audible, audible ? replyText : undefined);
+    };
+
+    try {
+      playback.play(
+        call.cue,
+        context,
+        buffer,
+        (reason) => finish(call, reason ? 'interrupted' : 'completed', reason),
+        call.onSpeech || call.timing ? onSpeech : undefined,
+      );
+    } catch {
+      playback.silence('playback_failed');
+      finish(call, 'unavailable', 'playback_failed');
+      onVoiceSource?.('unavailable', 'playback_failed');
+      playNext();
+      return;
+    }
+    speechQueue.splice(speechQueue.indexOf(call), 1);
+    if (call.prediction && readyAt !== undefined) {
+      const { matchedAt, startedAt } = call.prediction;
+      const saved = Math.min(matchedAt, readyAt) - startedAt;
+      onMetric?.('prediction_saved_ms', Math.max(0, saved));
+    }
+    onVoiceSource?.('openai');
+    playNext();
+  }
+
+  return {
+    say,
+    setSpeed,
+    silence,
+    stopForBudget,
+    predict,
+    discardPrepared,
+    finishTranscript,
+    playNext,
+    disable: (reason: string) => clearWaiting('unavailable', reason),
+    needsAudio: () => speechQueue.some((call) => !call.cue.dialogue?.textOnly),
+    hasCache: readbacks.hasCache,
+    clearCache: readbacks.clearCache,
+    resetMetrics: readbacks.resetMetrics,
+  };
+}

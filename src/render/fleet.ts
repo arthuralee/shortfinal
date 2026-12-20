@@ -6,8 +6,8 @@ import {
   liveryUrl,
   resolveAppearance,
   type Appearance,
-} from '../game/fleet.ts';
-import type { FlightStrip } from '../game/types.ts';
+} from '../aircraft/catalog.ts';
+import type { FlightStrip } from '../simulation/types.ts';
 
 function cached<T>(load: (id: string) => Promise<T>) {
   const pending = new Map<string, Promise<T>>();
@@ -90,7 +90,7 @@ export function loadAircraft(
 export function aircraftInstance(
   template: T.Group,
   performance?: Pick<
-    import('../game/aircraft-performance.ts').AircraftPerformance,
+    import('../aircraft/performance.ts').AircraftPerformance,
     'length' | 'wingspan'
   >,
 ) {
@@ -112,11 +112,7 @@ export async function prepareFleet(assets: Appearance[]) {
     await Promise.all(
       assets.map(async (asset) => {
         const model = await resolve(asset);
-        return (
-          model &&
-          (!asset.livery || model.userData.livery === asset.livery) &&
-          !new T.Box3().setFromObject(model).isEmpty()
-        );
+        return model && !new T.Box3().setFromObject(model).isEmpty();
       }),
     )
   ).every(Boolean);

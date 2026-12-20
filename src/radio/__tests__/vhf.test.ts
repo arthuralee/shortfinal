@@ -351,7 +351,7 @@ console.log(
   'PASS: prepares one readback ahead, plays in order, and cancels prefetched audio on mute.',
 );
 
-const { createVhfRadio } = await import('../vhf.ts');
+const { createVhfRadio } = await import('../playback/vhf.ts');
 const captions = createVhfRadio();
 await captions.unlock();
 const context = captions.context;

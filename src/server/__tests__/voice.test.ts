@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { session } from '../../game/session.ts';
+import { controllerCue as brookhavenController } from '../../legacy/brookhaven/controller-radio.ts';
+import { createOpenAIRadio } from '../providers/openai/radio.ts';
+import { RadioUsage } from '../radio-usage.ts';
+import { session } from '../../session/registry.ts';
 import { authorizeCue, wav, voiceAPI } from '../voice.ts';
 const origin = 'https://test.shortfinal.example';
 const owner = { 'oai-authenticated-user-id': 'demo-private-user' };
@@ -10,18 +13,22 @@ const req = (path, opts = {}) =>
     headers: { ...owner, ...opts.headers },
     body: opts.body,
   });
-const line = 'Runway two seven cleared to land JetBlue two seventeen.';
-const landCue = { radio: 'land', id: 'JETBLUE 217' },
-  takeoffCue = { radio: 'takeoff', id: 'UNITED 2083' },
-  goCue = { radio: 'goAround', id: 'JETBLUE 217', cause: 'ordered' };
-assert.equal(authorizeCue(landCue).voice, 'cedar');
+const scenario = 'sfoPacific';
+const line = 'Runway two eight right cleared to land Singapore thirty two.';
+const landCue = { scenario, radio: 'land', id: 'SINGAPORE 32', rwy: '28R' };
+const takeoffCue = {
+  scenario,
+  radio: 'takeoff',
+  id: 'JETBLUE 2634',
+  rwy: '28L',
+};
+const goCue = { ...landCue, radio: 'goAround', cause: 'ordered' };
+const landVoice = authorizeCue(landCue).voice;
+assert.match(landVoice, /^(?:marin|cedar|coral|verse|echo)$/);
 assert.equal(authorizeCue(landCue).text, line);
+assert.equal(authorizeCue({ ...landCue, radio: 'visual' }).style, 'checkIn');
 assert.equal(
-  authorizeCue({ radio: 'visual', id: 'JETBLUE 217' }).style,
-  'checkIn',
-);
-assert.equal(
-  authorizeCue({ radio: 'confirmLand', id: 'JETBLUE 217' }).style,
+  authorizeCue({ ...landCue, radio: 'confirmLand' }).style,
   'clarification',
 );
 assert.equal(authorizeCue(goCue).style, 'goAround');
@@ -123,7 +130,12 @@ try {
   assert.equal(new TextDecoder().decode((await reader.read()).value), delta);
   await reader.cancel();
   const speakTest =
-    (spoken, expected = line, which = 'cedar', direction = /Matter-of-fact/) =>
+    (
+      spoken,
+      expected = line,
+      which = landVoice,
+      direction = /Matter-of-fact/,
+    ) =>
     async (url, init) => {
       assert.equal(url, 'https://api.openai.com/v1/chat/completions');
       const q = JSON.parse(init.body);
@@ -163,7 +175,7 @@ try {
       }),
       fake,
     );
-  globalThis.fetch = speakTest(line.replace('JetBlue', 'Jet Blue'));
+  globalThis.fetch = speakTest('Runway 28R cleared to land SIA32.');
   const hit = await rb();
   assert.equal(hit.status, 200);
   assert.equal(hit.headers.get('content-type'), 'audio/wav');
@@ -172,38 +184,38 @@ try {
   assert.equal(new DataView(audio).getUint32(40, true), 2);
   const takeoff = authorizeCue(takeoffCue).text;
   globalThis.fetch = speakTest(
-    'Two seven cleared for takeoff, United 2083.',
+    'Two eight left cleared for takeoff, Jet Blue 2634.',
     takeoff,
-    'marin',
+    authorizeCue(takeoffCue).voice,
   );
   assert.equal((await rb(takeoffCue)).status, 200);
   globalThis.fetch = speakTest(
-    'Two seven cleared for takeoff, United 2084.',
+    'Two eight left cleared for takeoff, Jet Blue 2635.',
     takeoff,
-    'marin',
+    authorizeCue(takeoffCue).voice,
   );
   assert.equal(
     (await (await rb(takeoffCue)).json()).code,
     'provider_readback_mismatch',
   );
   globalThis.fetch = speakTest(
-    'JetBlue 217, going around.',
+    'Singapore 32, going around.',
     authorizeCue(goCue).text,
-    'cedar',
+    landVoice,
     /Prompt and level/,
   );
   assert.equal((await rb(goCue)).status, 200);
-  const crossCue = { radio: 'cross', id: 'AIRPORT 4' };
+  const crossCue = { ...landCue, radio: 'cross', rwy: '28L' };
   globalThis.fetch = speakTest(
-    'Crossing 27, Airport 4.',
+    'Crossing 28L, Singapore 32.',
     authorizeCue(crossCue).text,
-    'echo',
+    landVoice,
   );
   assert.equal((await rb(crossCue)).status, 200);
   globalThis.fetch = speakTest(
-    'Crossing 28, Airport 4.',
+    'Crossing 28R, Singapore 32.',
     authorizeCue(crossCue).text,
-    'echo',
+    landVoice,
   );
   assert.equal(
     (await (await rb(crossCue)).json()).code,
@@ -219,6 +231,7 @@ try {
   );
   const tower = {
     station: 'tower',
+    scenario,
     id: 'SINGAPORE 32',
     action: 'land',
     rwy: '28R',
@@ -289,6 +302,7 @@ try {
   assert.equal((await rb(pilot)).status, 200);
   const norcal = {
     station: 'tower',
+    scenario,
     id: 'UNITED 234',
     action: 'handoff',
     rwy: '28L',
@@ -303,23 +317,31 @@ try {
   );
   assert.equal((await rb(norcal)).status, 200);
   const brook = { station: 'tower', id: 'JETBLUE 217', action: 'land' };
+  assert.equal((await rb(brook)).status, 422);
+  const brookLine = { ...brookhavenController(brook), voice: 'alloy' };
+  const provider = createOpenAIRadio({
+    key: fake.OPENAI_API_KEY,
+    player: 'b'.repeat(64),
+    env: fake,
+    signal: new AbortController().signal,
+    usage: new RadioUsage(undefined),
+  });
   globalThis.fetch = speakTest(
     'JetBlue 217, wind 260 at 8, runway 27, cleared to land.',
-    authorizeCue(brook).text,
+    brookLine.text,
     'alloy',
     /controller/,
   );
-  assert.equal((await rb(brook)).status, 200);
+  assert.equal((await provider.synthesize(brookLine)).byteLength, 46);
   globalThis.fetch = speakTest(
     'JetBlue 217, wind 260 at 8, runway 28, cleared to land.',
-    authorizeCue(brook).text,
+    brookLine.text,
     'alloy',
     /controller/,
   );
-  assert.equal(
-    (await (await rb(brook)).json()).code,
-    'provider_readback_mismatch',
-  );
+  await assert.rejects(provider.synthesize(brookLine), {
+    code: 'provider_readback_mismatch',
+  });
 
   globalThis.fetch = speakTest('Cleared for takeoff.');
   assert.equal((await (await rb()).json()).code, 'provider_readback_mismatch');
@@ -401,7 +423,7 @@ try {
           finish_reason: 'stop',
           message: {
             audio: {
-              transcript: 'Runway 27, cleared to land, JBU217.',
+              transcript: 'Runway 28R, cleared to land, SIA32.',
               data: Buffer.from(audio).toString('base64'),
             },
           },
@@ -420,6 +442,7 @@ try {
   assert.equal(result.headers.get('content-type'), 'audio/wav');
   const tower = {
     station: 'tower',
+    scenario,
     id: 'UNITED 234',
     action: 'lineup',
     rwy: '28L',

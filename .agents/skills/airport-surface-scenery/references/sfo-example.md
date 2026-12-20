@@ -8,12 +8,12 @@ The revision cross-checked a FlightAware copy effective February 22 to March 21,
 | --- | --- |
 | `scripts/build-sfo-pavement.mjs` | Fetch or read airport-specific ArcGIS snapshots, project the outlines, and produce compact render rings and label positions. The `--input-dir` option reproduces an existing source snapshot. |
 | `src/render/terrain/sfo-pavement.ts` | Generated pavement polygons with holes and taxiway label anchors. |
-| `src/game/sfo-taxi-routes.ts` | Traced departure queues, runway entry turns, rollout exits, crossing connectors, and ground handoff paths. Uses each assigned runway's local frame. |
-| `src/game/tower.ts` | Projects the route data into the shared world, feeds motion, and checks clearances. Call `sfoTaxiPaths()` from `src/game/sfo.ts` to read the actual modeled paths as world coordinate arrays. |
-| `src/game/surface-clearance.ts` | Parses named taxiway exits and ordered surface clearances. Exit eligibility is checked against the assigned runway and aircraft position. |
+| `src/airports/sfo/taxi-routes.ts` | Traced departure queues, runway entry turns, rollout exits, crossing connectors, and ground handoff paths. Uses each assigned runway's local frame. |
+| `src/simulation/tower.ts` | Projects the route data into the shared world, feeds motion, and checks clearances. Call `createAirportGeometry(sfo).taxiPaths()` from `src/airports/geometry.ts` to read the actual modeled paths as world coordinate arrays. |
+| `src/radio/phraseology/surface-clearance.ts` | Parses named taxiway exits and ordered surface clearances. Exit eligibility is checked against the assigned runway and aircraft position. |
 | `src/render/sfo-scenery.ts` and `src/render/sfo-world-3d.ts` | Apply the same FAA outlines in the radar, 2D fallback, and 3D. The 3D meshes use world-space texture coordinates and retain the underlying aerial markings. |
 | `scripts/build-sfo-terrain.mjs` and `scripts/build-sfo-detail.mjs` | Rebuild the projected NAIP imagery, elevation and higher-resolution detail. The scripts use the actual export bounds and produce alignment previews under `raw/`. |
-| `src/game/__tests__/sfo.test.ts` and `src/render/__tests__/graphics-assets.test.ts` | Exercise both shifts and compare complete taxi segments against taxiway and active runway pavement while keeping clear of terminal footprints. |
+| `src/simulation/__tests__/sfo.test.ts` and `src/render/__tests__/graphics-assets.test.ts` | Exercise both shifts and compare complete taxi segments against taxiway and active runway pavement while keeping clear of terminal footprints. |
 
 ## Coordinate and visual checks
 

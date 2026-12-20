@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict';
+import aircraftDefinitions from '#content/aircraft';
+import { airports } from '../airports/catalog.ts';
+import { createAirportGeometry } from '../airports/geometry.ts';
+import type { Airport } from '../airports/types.ts';
+import {
+  equipment,
+  legacyModels,
+  resolveAppearance,
+} from '../aircraft/catalog.ts';
+import { performanceFor } from '../aircraft/performance.ts';
+import { missions } from '../scenarios/missions.ts';
+import type { Point } from '../simulation/types.ts';
+import {
+  buildScheduleWindow,
+  defineScenario,
+  isScheduleWindow,
+  MINUTES_PER_DAY,
+  type Mission,
+} from '../scenarios/scenario.ts';
+import { certifyTraffic } from './traffic.ts';
+
+export function certifyAircraftType(type: string) {
+  const performance = performanceFor(type, -1);
+  for (const field of [
+    'approach',
+    'rotation',
+    'takeoffAccel',
+    'brake',
+    'taxi',
+    'climb',
+    'exitSpeed',
+    'length',
+    'wingspan',
+  ] as const)
+    assert(
+      Number.isFinite(performance[field]) && performance[field] > 0,
+      `${type}: missing or invalid aircraft performance (${field})`,
+    );
+  assert(
+    performance.rotation >= performance.approach,
+    `${type}: rotation below approach speed`,
+  );
+  assert(Object.isFrozen(performance), `${type}: mutable aircraft performance`);
+  return performance;
+}
+
+export function certifyAirport(airport: Airport) {
+  const { code, name, city, frequency, departure, directions, ground, view } =
+    airport;
+  const station = `Airport ${code}`;
+  assert(
+    [code, name, city, frequency, departure].every((value) => value.trim()),
+    station,
+  );
+  assert(
+    [view.x, view.z, view.height, view.pan, view.mobilePan, view.zoom].every(
+      Number.isFinite,
+    ),
+    `${station}: invalid view`,
+  );
+  assert(view.height > 0 && view.zoom > 0, `${station}: invalid view`);
+
+  defineScenario({
+    airport,
+    id: 'airport-certification',
+    title: name,
+    brief: '',
+    guide: '',
+    intro: '',
+    boardDate: '',
+    date: '',
+    active: Object.keys(directions),
+    start: 0,
+    duration: 1,
+    approach: 64,
+    checkIn: 1,
+    bounds: { xMin: -1, xMax: 1, zMin: -1, zMax: 1 },
+    traffic: [],
+  });
+
+  const geometry = createAirportGeometry(airport);
+  geometry.groundPaths();
+  for (const path of geometry.taxiPaths())
+    assert(
+      path.flat().every(Number.isFinite),
+      `${station}: nonfinite taxi path`,
+    );
+  for (const [runway, direction] of Object.entries(directions)) {
+    const lane = geometry.lane(runway);
+    assert(lane);
+    const entry = direction.routes?.entry;
+    const waiting: Point[] = entry
+      ? [...entry.queue, ...entry.feed]
+      : [[lane.entry, lane.side * airport.taxi.hold]];
+    assert(
+      waiting.every((point) => {
+        const area = geometry.protectedArea(runway);
+        return (
+          area && !geometry.onRunway(area, geometry.localToWorld(lane, point))
+        );
+      }),
+      `${station}: departure queue enters runway ${runway} before clearance`,
+    );
+    const other = Object.entries(directions).filter(
+      ([id, candidate]) =>
+        candidate.pavement === direction.pavement && id !== runway,
+    );
+    assert(
+      other.length <= 1,
+      `${station}: more than two directions on ${direction.pavement}`,
+    );
+    if (other.length) {
+      const [[id, reciprocal]] = other;
+      const number = (((Number(runway.slice(0, 2)) + 17) % 36) + 1)
+        .toString()
+        .padStart(2, '0');
+      const side = { L: 'R', R: 'L', C: 'C' }[runway[2]] ?? '';
+      assert.equal(
+        id,
+        number + side,
+        `${station}: improper reciprocal for ${runway}`,
+      );
+      assert.notEqual(
+        !!direction.reverse,
+        !!reciprocal.reverse,
+        `${station}: reciprocal directions face the same way`,
+      );
+    }
+    for (const exit of Object.keys(direction.routes?.exits ?? {}))
+      assert(
+        /^[A-Z]+\d*$/.test(exit),
+        `${station}: unsupported taxiway ${exit}`,
+      );
+  }
+  if (!ground) return;
+  for (const [segment, runway] of Object.entries(ground.crossings ?? {})) {
+    assert(
+      Object.hasOwn(ground.segments, segment),
+      `${station}: missing crossing segment ${segment}`,
+    );
+    assert(
+      Object.hasOwn(directions, runway),
+      `${station}: unknown crossing runway ${runway}`,
+    );
+  }
+}
+
+export function certifyMission(mission: Mission) {
+  const { id, duration, start, checkIn, bounds, recordedSchedule } = mission;
+  assert(
+    Number.isFinite(start) && Number.isFinite(duration) && duration > 0,
+    `${id}: invalid shift time`,
+  );
+  assert(
+    Number.isFinite(checkIn) && checkIn > 0,
+    `${id}: invalid check-in distance`,
+  );
+  assert(
+    Object.values(bounds).every(Number.isFinite) &&
+      bounds.xMin < bounds.xMax &&
+      bounds.zMin < bounds.zMax,
+    `${id}: invalid radar bounds`,
+  );
+
+  const allFlights = recordedSchedule
+    ? buildScheduleWindow(mission, 0, MINUTES_PER_DAY)
+    : mission;
+  if (recordedSchedule) {
+    assert(recordedSchedule.timeZoneLabel.trim(), `${id}: missing time zone`);
+    assert(
+      recordedSchedule.flights.length > 0,
+      `${id}: empty recorded schedule`,
+    );
+    const occupiedMinutes = new Set<number>();
+    for (const flight of recordedSchedule.flights) {
+      assert(
+        Number.isFinite(flight.second) &&
+          flight.second >= 0 &&
+          flight.second < MINUTES_PER_DAY * 60,
+        `${id}: invalid recorded time for ${flight.id}`,
+      );
+      assert(
+        Number.isFinite(flight.due),
+        `${id}: invalid spawn time for ${flight.id}`,
+      );
+      occupiedMinutes.add(Math.floor(flight.second / 60));
+    }
+    for (const preset of recordedSchedule.presets) {
+      assert(
+        preset.label.trim() && isScheduleWindow(preset.start, preset.minutes),
+        `${id}: invalid schedule preset ${preset.label}`,
+      );
+      assert(
+        buildScheduleWindow(mission, preset.start, preset.minutes).seeds.length,
+        `${id}: empty schedule preset ${preset.label}`,
+      );
+    }
+    for (const minute of occupiedMinutes)
+      buildScheduleWindow(mission, minute, 1);
+    assert.equal(
+      allFlights.seeds.length,
+      recordedSchedule.flights.length,
+      `${id}: unplayable recorded flights`,
+    );
+  }
+
+  for (const [id, flight] of Object.entries(allFlights.fleet)) {
+    certifyAircraftType(flight.type);
+    if (flight.appearance) {
+      const appearance = resolveAppearance(flight.appearance);
+      assert(
+        appearance?.equipment === flight.appearance.equipment,
+        `${mission.id}: unknown mesh for ${id}`,
+      );
+      assert.equal(
+        appearance?.livery,
+        flight.appearance.livery,
+        `${mission.id}: unknown or incompatible paint for ${id}`,
+      );
+      certifyAircraftType(equipment[appearance.equipment].type);
+    }
+    if (flight.legacyModel)
+      assert(
+        Object.hasOwn(legacyModels, flight.legacyModel),
+        `${mission.id}: unknown legacy aircraft for ${id}`,
+      );
+  }
+  certifyTraffic(allFlights);
+}
+
+export function certifyContent() {
+  for (const {
+    type,
+    airframe,
+    equipment = {},
+    liveries = {},
+  } of aircraftDefinitions) {
+    certifyAircraftType(type);
+    assert(airframe.trim(), `${type}: missing airframe`);
+    for (const [id, mesh] of Object.entries(equipment))
+      assert(mesh.uv.trim(), `${type}: missing UV mapping for ${id}`);
+    for (const [id, paint] of Object.entries(liveries))
+      assert(
+        paint.uv.trim() && paint.scheme.trim(),
+        `${type}: incomplete paint ${id}`,
+      );
+  }
+  for (const airport of airports.values()) certifyAirport(airport);
+  for (const mission of missions.values()) certifyMission(mission);
+}

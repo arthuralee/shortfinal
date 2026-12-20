@@ -1,0 +1,168 @@
+import type { createAirportGeometry } from '../../airports/geometry.ts';
+import type {
+  Aircraft,
+  CommandResult,
+  ParsedClearance,
+  Shift,
+} from '../types.ts';
+import type { Airport } from '../../airports/types.ts';
+import type { PilotDialogue, PilotSituation } from '../../radio/types.ts';
+import type { createTowerEvents } from '../tower-events.ts';
+import type { createRunwayExits } from '../runway-operations/exits.ts';
+import { onExitTaxiway } from '../runway-operations/exits.ts';
+import type { createRunwayOccupancy } from '../runway-operations/occupancy.ts';
+import type { createClearances } from './clearances.ts';
+import { parseSurface } from '../../radio/phraseology/surface-clearance.ts';
+import {
+  parseTowerClearance,
+  resolveRadioCorrection,
+  normalizeTowerAddress,
+  radioAddress,
+} from '../../radio/phraseology/tower-clearance.ts';
+
+export function createTowerTransmissions(
+  airport: Pick<
+    Airport,
+    | 'city'
+    | 'code'
+    | 'departure'
+    | 'departureAliases'
+    | 'groundFrequency'
+    | 'departureFrequency'
+  >,
+  lane: ReturnType<typeof createAirportGeometry>['lane'],
+  feasibleExits: ReturnType<typeof createRunwayExits>['feasibleExits'],
+  reservation: ReturnType<typeof createRunwayOccupancy>['reservation'],
+  issue: ReturnType<typeof createClearances>['issue'],
+  events: Pick<ReturnType<typeof createTowerEvents>, 'info' | 'radioCue'>,
+) {
+  const { info, radioCue } = events;
+  function pilotSituation(p: Aircraft): PilotSituation | null {
+    if (
+      !p ||
+      (p.controller !== 'tower' && !p.crossingRequest) ||
+      ['departed', 'resequence', 'parked'].includes(p.phase)
+    )
+      return null;
+    const nextExit =
+      p.phase === 'rolling' && p.arrival
+        ? feasibleExits(p.rwy, p.motion).find((route) => route.name)?.name
+        : null;
+    return {
+      phase: p.phase,
+      clearance: p.clear,
+      altitudeAgl: Math.max(0, Math.round(p.y * 3.281)),
+      speedKnots: Math.max(0, Math.round(p.spd * 1.944)),
+      onRunway: p.crossingRunway ?? (reservation(p, p.rwy) ? p.rwy : null),
+      holdingShort: p.holdShortRunway ?? (p.phase === 'holding' ? p.rwy : null),
+      nextExit: nextExit ?? null,
+      exitTaxiway: onExitTaxiway(p) ? (p.exitName ?? null) : null,
+      destination: p.to ?? null,
+      distanceFinalNm:
+        p.phase === 'final'
+          ? Math.round(
+              (Math.max(0, p.motion.x - lane(p.rwy).threshold) / 1852) * 10,
+            ) / 10
+          : null,
+    };
+  }
+  const address = [airport.city, airport.code];
+  const departureNames = [
+    airport.departure,
+    ...(airport.departureAliases ?? []),
+  ];
+  const handoff = new RegExp(
+    '\\b(contact|switch to) +(?:' + departureNames.join('|') + ')\\b',
+    'gi',
+  );
+  const addressedPilot = (text: string, planes: Record<string, Aircraft>) =>
+    radioAddress(normalizeTowerAddress(text, planes, address), planes);
+  function parse(
+    text: string,
+    planes: Record<string, Aircraft>,
+  ): ParsedClearance {
+    const corrected = resolveRadioCorrection(
+      normalizeTowerAddress(text, planes, address),
+      planes,
+      true,
+    );
+    if (corrected.error) return corrected;
+    text = normalizeTowerAddress(corrected.text, planes, address);
+    const surface = parseSurface(text, planes, airport.groundFrequency);
+    if (surface) return surface;
+    const c = parseTowerClearance(
+      text.replace(handoff, '$1 departure'),
+      planes,
+      airport.departureFrequency,
+    );
+    if (c.error) return c;
+    if (addressedPilot(text, planes) !== c.id)
+      return { error: 'Say again, with the full callsign.' };
+    const p = planes[c.id];
+    if (!p) return { error: 'Say again, with the full callsign.' };
+    if (c.runway && c.runway !== p.rwy) {
+      return { error: p.id + ' is assigned runway ' + p.rwy + '.' };
+    }
+    if (['land', 'lineup', 'takeoff'].includes(c.action) && !c.runway)
+      return { error: 'Say again with runway ' + p.rwy + '.' };
+    return c;
+  }
+  function previewReadback(s: Shift, text: string) {
+    const parsed = parse(text, s.planes);
+    const { id } = parsed;
+    if (parsed.error || !s.planes[id]) return;
+    // Commands affect only the addressed aircraft and shift counters. Keep the
+    // rest of the fleet, flight schedule and replay out of speculative work.
+    const preview: Shift = {
+      mode: s.mode,
+      t: s.t,
+      moved: s.moved,
+      score: s.score,
+      conflicts: s.conflicts,
+      activeConflict: s.activeConflict,
+      finished: s.finished,
+      planes: { [id]: structuredClone(s.planes[id]) },
+      events: [],
+    };
+    if (!transmit(preview, text, parsed).error)
+      return preview.events.find(
+        (e) => e.radio && e.id === id && e.kind === 'clearance',
+      );
+  }
+  function transmit(
+    s: Shift,
+    text: string,
+    parsed = parse(text, s.planes),
+  ): CommandResult & {
+    parsed: ParsedClearance;
+    id?: string;
+    dialogue?: PilotDialogue;
+  } {
+    if (parsed.error) {
+      const id = parsed.dialogue
+        ? addressedPilot(text, s.planes)
+        : (parsed.id ?? addressedPilot(text, s.planes));
+      const situation = pilotSituation(s.planes[id]);
+      if (parsed.dialogue && situation)
+        return { parsed, id, dialogue: { transmission: text, situation } };
+      info(s, parsed.error, id, 'advisory');
+      if (parsed.id && situation) radioCue(s, s.planes[parsed.id], 'again');
+      return { parsed, id, error: parsed.error };
+    }
+    const { id } = parsed;
+    const result = issue(
+      s,
+      id,
+      parsed.actions
+        ? { actions: parsed.actions }
+        : {
+            action: parsed.action,
+            destination: parsed.destination,
+            runway: parsed.runway,
+          },
+    );
+    return { parsed, id, ...result };
+  }
+
+  return { parse, previewReadback, transmit, addressedPilot, pilotSituation };
+}

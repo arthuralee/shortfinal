@@ -1,4 +1,4 @@
-import type { Point } from '../../../../game/types.ts';
+import type { Point } from '../../../../simulation/types.ts';
 import type { TerminalFootprint } from '../../../../render/types.ts';
 
 // Manually traced massing from the public-domain NAIP tiles. Heights are art,

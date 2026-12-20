@@ -15,7 +15,7 @@ Use the following references to review U.S. tower phraseology for the simulation
 
 ## Reviewing pilot speech
 
-Before adding an entry to `src/radio/pilot-radio.ts`, review the speaker, the purpose of the transmission, and the full turn. Use a pilot or vehicle reply as evidence for that speaker. Preserve the observed phrase structure. Limit adaptations to game callsigns, runways, taxiways, assigned frequencies, filler removal, and number pronunciation. Use one observed turn per cue. Record adaptations in the source locator and label machine transcripts. Each playable call needs a reviewed turn.
+Before adding an entry to `src/radio/phraseology/pilot-radio.ts`, review the speaker, the purpose of the transmission, and the full turn. Use a pilot or vehicle reply as evidence for that speaker. Preserve the observed phrase structure. Limit adaptations to game callsigns, runways, taxiways, assigned frequencies, filler removal, and number pronunciation. Use one observed turn per cue. Record adaptations in the source locator and label machine transcripts. Each playable call needs a reviewed turn.
 
 The confirmation line uses Arthur's requested wording and a similar KAGC machine transcript, not a human-verified recording. The standard go-around template has separate pilot evidence in the Fullerton local transcript. Keep uncertain ASR material labeled and replace it with human-verified examples when available.
 

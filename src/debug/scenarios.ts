@@ -1,7 +1,7 @@
 import { airports } from '../airports/catalog.ts';
-import { defaultMission, missions } from '../game/missions.ts';
-import { session } from '../game/session.ts';
-import type { FlightStrip, Shift } from '../game/types.ts';
+import { defaultMission, missions } from '../scenarios/missions.ts';
+import { session } from '../session/registry.ts';
+import type { FlightStrip, Shift } from '../simulation/types.ts';
 import { $, element, setFacts } from './dom.ts';
 
 const day = 24 * 60 * 60;

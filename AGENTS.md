@@ -16,6 +16,16 @@ Run the live radio end-to-end check for changes to radio, the shift controller, 
 
 Keep application code in `src/`, tests beside their modules in `__tests__/`, and static assets in `public/`. Browser tests live in `e2e/`.
 
+## Design and acceptance
+
+Before changing a rule, identify who owns the data and which layer can change it. Ask what happens at a different airport, with a different aircraft using the same artwork, with two live flights sharing a callsign, and with a second controller or late radio result. For each relevant assumption, add a counterexample that would fail under the shortcut. Use the Lake and Valley fixtures in `src/certification/fixtures/` for geometry variants. Extend discovery-based certification when introducing a new content contract.
+
+Keep the browser entry point responsible for wiring. UI, rendering and radio submit inputs through a seat on the shift host. Only the host advances live time. Never mutate live aircraft from a view, preview, async callback or provider. Keep airport and scenario registries outside the simulation. Inject a resolved mission, use simulation time, and keep art out of motion decisions. Production code cannot depend on `src/legacy/`. Implement new behavior on the current path.
+
+New production modules must pass strict TypeScript. Fix new violations at their source. Lower existing counts in `scripts/architecture-baseline.json` as diagnostics disappear. Do not raise a limit, move code into legacy, disable a rule or change a benchmark to silence a regression. Include a failing fixture when changing a guard.
+
+Run `npm run verify` for structural or cross-layer changes. Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
+
 ## Airport geometry
 
 Keep airport coordinates, taxiways and shared exit resources in the airport package. Set runway-end offsets in `directions[runway].layout` when the airport defaults do not fit. Offsets are measured from the approach end and clearance is measured sideways from centerline. Reciprocal directions share a pavement ID and the larger clearance protects the pavement in both directions.
@@ -36,7 +46,7 @@ Derive pronunciation variants from the authorized cue's callsign, lead and wordi
 
 ## Aircraft
 
-Add performance and dimensions by actual aircraft type in `src/game/aircraft-performance.ts`. Keep mesh and paint substitutions in the visual catalog. Use the same type profile for schedule timing, motion and reachable exits. Check the Practice replay, the SFO evening bank and the short-field fixture when changing these values. Wake categories are metadata only.
+Add performance and dimensions by actual aircraft type in `src/aircraft/performance.ts`. Keep mesh and paint substitutions in the visual catalog. Use the same type profile for schedule timing, motion and reachable exits. Check the Practice replay, the SFO evening bank and the short-field fixture when changing these values. Wake categories are metadata only.
 
 ## Scripts
 

@@ -1,7 +1,7 @@
-import type { Point } from '../game/types.ts';
+import type { Point } from '../simulation/types.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import { airports } from '../airports/catalog.ts';
-import { defaultMission } from '../game/missions.ts';
+import { defaultMission } from '../scenarios/missions.ts';
 import { runwayDiagram } from '../render/runway-diagram.ts';
 import { bindSurfaceGestures } from '../ui/surface-gestures.ts';
 import { $, element } from './dom.ts';

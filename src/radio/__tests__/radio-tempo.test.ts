@@ -5,8 +5,8 @@ import {
   pilotRadioTempo,
   tightenRadioPauses,
   withRadioTempo,
-} from '../radio-tempo.ts';
-import { createVhfRadio } from '../vhf.ts';
+} from '../playback/radio-tempo.ts';
+import { createVhfRadio } from '../playback/vhf.ts';
 for (const hz of [24000, 48000]) {
   const frequency = 193;
   const mono = Float32Array.from(

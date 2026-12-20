@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { pilotPhrases, pilotMessage } from '../pilot-radio.ts';
-import { authorizeCue } from '../../server/voice.ts';
+import {
+  pilotPhrases,
+  pilotMessage,
+  pilotCue as authorizeCue,
+} from '../../legacy/brookhaven/pilot-radio.ts';
 import {
   pilotEvent,
   event,
@@ -10,7 +13,7 @@ import {
   ARR,
   DEP,
   OPS,
-} from '../../game/sim.ts';
+} from '../../legacy/brookhaven/sim.ts';
 
 for (const [radio, entry] of Object.entries(pilotPhrases)) {
   assert.match(
@@ -31,16 +34,6 @@ for (const [radio, entry] of Object.entries(pilotPhrases)) {
   );
   assert(['normal', 'unusual'].includes(entry.category));
   for (const id of entry.voices) {
-    if (
-      ![
-        'UNITED 2083',
-        'JETBLUE 217',
-        'DELTA 639',
-        'AMERICAN 305',
-        'AIRPORT 4',
-      ].includes(id)
-    )
-      continue; // SFO matrix is tested with actual shift cues.
     const cause = entry.causes?.[0],
       cue = { radio, id, ...(cause ? { cause } : {}) };
     const msg = pilotMessage(id, radio, cause),
@@ -76,7 +69,7 @@ for (const mode of routes) {
     const s = fresh(mode);
     assert.throws(
       () => event(s, 'request', 'new unsourced speech', ARR),
-      /Use pilotEvent/,
+      /Use an authorized radio cue/,
     );
     pilotEvent(s, ARR, 'goAround', 'request', 'ordered');
     assert(!s.events.length, 'unusual cue also requires actual sim state');
@@ -108,7 +101,7 @@ for (const mode of routes) {
   }
 }
 console.log(
-  'PASS: simulator and voice endpoint share a closed, cited pilot phrase catalog.',
+  'PASS: demo simulator and demo radio share a closed, cited pilot phrase catalog.',
 );
 
 const routine = fresh();

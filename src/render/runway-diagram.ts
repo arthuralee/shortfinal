@@ -1,5 +1,5 @@
 import type { Airport } from '../airports/types.ts';
-import type { Point } from '../game/types.ts';
+import type { Point } from '../simulation/types.ts';
 
 function reciprocal(runway: string) {
   const heading = ((Number(runway.slice(0, 2)) + 17) % 36) + 1;

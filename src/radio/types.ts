@@ -23,7 +23,7 @@ export interface RadioCue {
   station?: string;
   radio?: string;
   action?: string;
-  actions?: import('../game/types.ts').SurfaceAction[];
+  actions?: import('../simulation/types.ts').SurfaceAction[];
   rwy?: string;
   holdRunway?: string;
   cause?: string;
@@ -38,4 +38,41 @@ export interface ReadbackTiming {
   transcribeMs: number;
   firstTextMs: number | null;
   postFinalMs: number;
+}
+
+export type RadioMode = 'full' | 'pilot' | 'text';
+
+export interface TransmissionTiming {
+  releasedAt: number;
+  uploadAt: number;
+  firstTextAt: number | null;
+  finalAt: number;
+}
+
+export type RadioPriority = 'urgent' | 'normal' | 'routine';
+export type RadioTerminal =
+  'unavailable' | 'interrupted' | 'expired' | 'dropped' | 'completed';
+
+export interface RadioDeliveryOptions {
+  measure?: boolean;
+  priority?: RadioPriority;
+  onState?: (state: 'generating' | RadioTerminal, reason?: string) => void;
+}
+
+export type RadioMetric = (name: string, value?: number) => void;
+
+export interface TowerRadioCallbacks {
+  api?: string;
+  onStatus(state: string, detail?: string): void;
+  onTranscript(text: string): void;
+  predictReadback?(text: string): RadioCue | null;
+  onAvailability?(
+    enabled: boolean,
+    capable: boolean,
+    reason?: 'missing_key' | 'status_unavailable',
+  ): void;
+  onVoiceSource?(source: string, reason?: string): void;
+  onMicState?(state: 'off' | 'arming' | 'armed'): void;
+  onTiming?(timing: ReadbackTiming): void;
+  onMetric?: RadioMetric;
 }

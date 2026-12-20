@@ -1,0 +1,373 @@
+import { byId as $, requiredElement } from './dom.ts';
+import type { ShiftHost } from '../session/shift-host.ts';
+
+import type { ShiftEvent } from '../simulation/types.ts';
+import type {
+  RadioMode,
+  RadioCue,
+  ReadbackTiming,
+  PilotDialogue,
+} from '../radio/types.ts';
+import { createRadioStats } from '../radio/scheduling/stats.ts';
+import { radioPriority } from '../radio/scheduling/priority.ts';
+import { createTowerRadio, readbackCue } from '../radio/realtime.ts';
+import { radioDebrief } from './radio-debrief.ts';
+import { createRadioLog } from './radio-log.ts';
+
+export function bindRadio(
+  host: () => ShiftHost,
+  transmit: (text: string) => void,
+) {
+  const log = createRadioLog(host);
+  let muted = false,
+    txAllowed = false,
+    pressed = false,
+    micMode = 'off',
+    unseen = 0;
+  let mode: RadioMode = 'full';
+  let exhausted = false,
+    serviceAvailable = true,
+    availability = '',
+    lastError = '';
+  let stats = createRadioStats();
+  const textOnly = () => mode === 'text' || exhausted || !serviceAvailable;
+  const audibleRadio = () => !textOnly() && !muted;
+
+  function audioButton(retry = false) {
+    const b = $<HTMLButtonElement>('audio');
+    b.disabled = textOnly();
+    b.dataset.resume = retry ? 'true' : 'false';
+    b.textContent = textOnly()
+      ? 'Text only'
+      : retry
+        ? 'Resume audio'
+        : muted
+          ? 'Audio off'
+          : 'Audio on';
+    b.setAttribute('aria-pressed', String(audibleRadio() && !retry));
+  }
+  function radioControls() {
+    const status = $('radio-availability');
+    const message = exhausted
+      ? 'Daily radio limit reached. Continue with click controls and text.'
+      : mode === 'text'
+        ? 'Text only. Use click controls.'
+        : availability;
+    status.textContent = message;
+    status.hidden = !message;
+    requiredElement('.radio-tag').textContent = textOnly()
+      ? 'TEXT'
+      : mode === 'pilot'
+        ? 'PILOTS'
+        : 'VOICE';
+    $<HTMLButtonElement>('ptt').disabled =
+      !host().started ||
+      host().paused ||
+      host().view.finished ||
+      textOnly() ||
+      !radio.supported;
+    if (textOnly()) updateMicControl('idle');
+    audioButton();
+  }
+  function showRadioTiming(t: ReadbackTiming) {
+    stats.timing(t.totalMs);
+    const val = (ms: number) => (ms / 1000).toFixed(2) + ' s';
+    const timing = $('radio-timing');
+    timing.textContent =
+      'Last readback ' +
+      val(t.totalMs) +
+      ' · transcription ' +
+      val(t.transcribeMs) +
+      ' · after final ' +
+      val(t.postFinalMs);
+    timing.hidden = false;
+  }
+  function logRadioError(text: string) {
+    if (!host().started || host().view.finished || lastError === text) return;
+    lastError = text;
+    log.show({ kind: 'radio-error', text, t: host().view.t });
+  }
+  const radio = createTowerRadio({
+    onTiming: showRadioTiming,
+    onMetric(name, value) {
+      if (host().started) stats.add(name, value);
+    },
+    onVoiceSource(source, reason) {
+      if (reason === 'radio_budget_exhausted') {
+        exhausted = true;
+        pressed = txAllowed = false;
+        radio.disarm();
+        radioControls();
+        logRadioError('Daily radio limit reached. Switched to text only.');
+        return;
+      }
+      if (textOnly()) return;
+      if (reason === 'audio_needs_tap') {
+        if (!muted) {
+          audioButton(true);
+          logRadioError('Tap Resume audio to hear the radio.');
+        }
+        return;
+      }
+      audioButton();
+      if (source !== 'unavailable') lastError = '';
+      else if (reason === 'radio_busy')
+        logRadioError('Radio busy. Showing text.');
+      else if (reason !== 'missing_key' && reason !== 'status_unavailable')
+        logRadioError('OpenAI radio unavailable (' + reason + ').');
+    },
+    onAvailability(available, capable, reason) {
+      serviceAvailable = available;
+      availability = !available
+        ? 'OpenAI radio unavailable (' +
+          reason +
+          '). Click controls still work.'
+        : capable
+          ? ''
+          : 'This browser does not support microphone recording.';
+      radioControls();
+    },
+    onMicState(state) {
+      micMode = state;
+      updateMicControl('idle');
+    },
+    onStatus(state, detail) {
+      updateMicControl(state);
+      if (state === 'error' && detail) logRadioError(detail);
+    },
+    predictReadback: previewVoiceCue,
+    onTranscript(tx) {
+      if (
+        !txAllowed ||
+        host().paused ||
+        !host().started ||
+        host().view.finished
+      )
+        return;
+      txAllowed = false;
+      transmit(tx);
+    },
+  });
+  function updateMicControl(state: string) {
+    const p = $<HTMLButtonElement>('ptt');
+    const transmitting = state === 'listening';
+    p.dataset.live = String(transmitting);
+    const signal = $('radioSignal');
+    signal.classList.toggle('tx', transmitting);
+    if (signal.lastChild)
+      signal.lastChild.textContent = transmitting ? ' TX' : ' RX';
+    requiredElement('span', p).textContent = textOnly()
+      ? 'Mic off'
+      : transmitting
+        ? 'Transmitting'
+        : state === 'processing'
+          ? 'Receiving'
+          : micMode === 'armed'
+            ? 'Hold to transmit'
+            : micMode === 'arming'
+              ? 'Enabling mic…'
+              : 'Enable mic';
+    requiredElement('kbd', p).hidden = micMode !== 'armed';
+  }
+  function previewVoiceCue(tx: string) {
+    if (
+      !audibleRadio() ||
+      !txAllowed ||
+      host().paused ||
+      !host().started ||
+      host().view.finished
+    )
+      return null;
+    const e = host().preview(tx);
+    return e ? readbackCue(host().view.mode, e) : null;
+  }
+  function playRadio(cue: RadioCue, e: ShiftEvent, measure = false) {
+    const shift = host();
+    const deliver = log.reserve(e);
+    if (
+      (mode === 'pilot' && cue.station === 'tower') ||
+      (muted && !cue.dialogue) ||
+      textOnly() ||
+      host().view.finished
+    )
+      return deliver(true);
+    radio.say(
+      cue,
+      (audible, replyText) => {
+        if (host() !== shift || !host().started) return;
+        if (!audible) {
+          if (replyText) deliver(true, replyText);
+          log.stop(e);
+          return;
+        }
+        if (!audibleRadio() || host().paused) return;
+        deliver(false, replyText);
+        log.speech(e, replyText);
+      },
+      {
+        measure,
+        priority: radioPriority(cue),
+        onState(state) {
+          if (host() === shift && host().started && state !== 'generating')
+            deliver(true);
+        },
+      },
+    );
+  }
+  function stop() {
+    if (!pressed) return;
+    pressed = false;
+    radio.stop(audibleRadio());
+  }
+  $('audio').onclick = () => {
+    if (textOnly()) return;
+    if (!muted && $('audio').dataset.resume === 'true') {
+      radio.unlock();
+      return;
+    }
+    muted = !muted;
+    audioButton();
+    if (audibleRadio()) radio.unlock();
+    else radio.silence();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (
+      !document.hidden &&
+      host().started &&
+      !host().paused &&
+      !host().view.finished &&
+      audibleRadio()
+    )
+      radio.unlock();
+  });
+  function start() {
+    if (
+      !host().started ||
+      host().paused ||
+      host().view.finished ||
+      pressed ||
+      textOnly() ||
+      !radio.supported
+    )
+      return;
+    if (audibleRadio()) radio.unlock();
+    if (!radio.armed) {
+      void radio.arm();
+      return;
+    }
+    if (radio.start(audibleRadio(), host().view.mode)) {
+      pressed = true;
+      txAllowed = true;
+    }
+  }
+  $<HTMLButtonElement>('ptt').onpointerdown = (e) => {
+    e.preventDefault();
+    if (e.button === 0) {
+      $<HTMLButtonElement>('ptt').setPointerCapture(e.pointerId);
+      start();
+    }
+  };
+  $<HTMLButtonElement>('ptt').onpointerup = stop;
+  $<HTMLButtonElement>('ptt').onpointercancel = () => {
+    txAllowed = false;
+    pressed = false;
+    radio.abort();
+  };
+  $<HTMLButtonElement>('ptt').onlostpointercapture = stop;
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && pressed) {
+      e.preventDefault();
+      stop();
+    }
+  });
+  window.addEventListener('blur', () => {
+    if (!pressed) return;
+    txAllowed = false;
+    pressed = false;
+    radio.abort();
+  });
+  return {
+    start,
+    closeLog: () => log.toggleLog(false),
+    setSpeed: radio.setSpeed,
+    activate() {
+      radio.resetShift();
+      log.clear();
+      unseen = 0;
+      mode = $<HTMLSelectElement>('radio-mode').value as RadioMode;
+      exhausted = pressed = muted = false;
+      lastError = '';
+      stats = createRadioStats();
+
+      txAllowed = false;
+      if (audibleRadio()) radio.unlock();
+      radioControls();
+    },
+    reset() {
+      radio.resetShift();
+      unseen = 0;
+      log.clear();
+    },
+    pause(v: boolean) {
+      if (!v && audibleRadio()) radio.unlock();
+      stats.pause(v);
+      if (v) {
+        txAllowed = false;
+        pressed = false;
+        radio.disarm();
+        radio.silence();
+      }
+      radioControls();
+    },
+    controller(cue: RadioCue, id: string, text: string) {
+      if (audibleRadio()) radio.unlock();
+      playRadio(cue, {
+        kind: 'tx',
+        text: 'TOWER · ' + text,
+        id,
+        t: host().view.t,
+      });
+    },
+    dialogue(id: string, dialogue: PilotDialogue) {
+      const s = host().view;
+      playRadio(
+        {
+          scenario: s.mode,
+          id,
+          dialogue: { ...dialogue, textOnly: !audibleRadio() },
+        },
+        { kind: 'reply', radio: 'dialogue', id, t: s.t, text: '' },
+        audibleRadio(),
+      );
+    },
+    update() {
+      const s = host().view;
+      while (unseen < s.events.length) {
+        const e = s.events[unseen++];
+        if (e.radio) {
+          playRadio(
+            readbackCue(s.mode, e),
+            e,
+            e.kind === 'clearance' || e.radio === 'again',
+          );
+        } else {
+          log.show(e);
+        }
+      }
+    },
+    finish(root: HTMLElement) {
+      stats.pause(true);
+      pressed = txAllowed = false;
+      radio.disarm();
+      radio.silence();
+
+      log.stop();
+      radioDebrief(
+        root,
+        stats.summary(host().playerCommands),
+        log.entries,
+        log.renderLogEntry,
+      );
+    },
+  };
+}

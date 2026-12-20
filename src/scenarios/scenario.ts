@@ -1,0 +1,329 @@
+import { MIN_SEPARATION } from '../simulation/movement/aircraft-dynamics.ts';
+import { airframeFor, equipment } from '../aircraft/catalog.ts';
+import type { Airport } from '../airports/types.ts';
+import { createAirportGeometry } from '../airports/geometry.ts';
+import type { TrafficSeed, FlightStrip, Point } from '../simulation/types.ts';
+
+const validPath = (path: Point[], minLength = 1) =>
+  path.length >= minLength &&
+  path.every(
+    (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
+  );
+
+export type ScenarioFlight = FlightStrip & {
+  rwy: string;
+  due: number;
+  type: string;
+  color: string;
+  airframe?: string;
+  departureStand?: string;
+};
+
+export interface SchedulePreset {
+  label: string;
+  start: number;
+  minutes: number;
+}
+
+export interface RecordedSchedule {
+  // Recorded movement and spawn times in seconds from midnight, local time.
+  flights: (ScenarioFlight & { second: number })[];
+  presets: SchedulePreset[];
+  timeZoneLabel: string;
+}
+
+export interface Scenario {
+  id: string;
+  default?: true;
+  airport: Airport;
+  title: string;
+  brief: string;
+  objective?: string;
+  guide: string;
+  intro: string;
+  summary?: string;
+  active: string[];
+  boardDate: string;
+  date: string;
+  scheduleNote?: string;
+  start: number;
+  duration: number;
+  fullDuration?: boolean;
+  /** Approach speed in m/s for types missing from the performance catalog. */
+  approach: number;
+  checkIn: number;
+  rollingBoard?: boolean;
+  bounds: { xMin: number; xMax: number; zMin: number; zMax: number };
+  traffic: ScenarioFlight[];
+  recordedSchedule?: RecordedSchedule;
+  scheduleWindow?: { start: number; minutes: number };
+  allowUnscopedRadio?: boolean;
+}
+export function defineScenario({ traffic, ...config }: Scenario) {
+  const { airport, active } = config;
+  const seeds: TrafficSeed[] = [];
+  const assignments = new Map<string, string>();
+  if (!active.length)
+    throw new Error('Incomplete airport geometry ' + airport.code);
+  for (const [id, { start, end, width }] of Object.entries(airport.pavements)) {
+    if (
+      !validPath([start, end], 2) ||
+      (start[0] === end[0] && start[1] === end[1]) ||
+      (width !== undefined && (!Number.isFinite(width) || width <= 0))
+    )
+      throw new Error(`Invalid runway pavement ${airport.code} ${id}`);
+  }
+  for (const [rwy, lane] of Object.entries(airport.directions)) {
+    const crosses = [
+      ...(lane.cross ? [lane.cross] : []),
+      ...Object.values(lane.routes?.exits ?? {}).flatMap(({ crossings = [] }) =>
+        crossings.map(({ runway }) => runway),
+      ),
+    ];
+    const entry = lane.routes?.entry;
+    if (
+      !/^(?:0[1-9]|[12]\d|3[0-6])[LRC]?$/.test(rwy) ||
+      !Object.hasOwn(airport.pavements, lane.pavement) ||
+      (lane.side !== undefined && Math.abs(lane.side) !== 1) ||
+      (lane.exitSide !== undefined && Math.abs(lane.exitSide) !== 1) ||
+      crosses.some(
+        (target) =>
+          !Object.hasOwn(airport.directions, target) ||
+          airport.directions[target].pavement === lane.pavement,
+      ) ||
+      (entry
+        ? !validPath(entry.queue) ||
+          !validPath(entry.feed) ||
+          !validPath(entry.line)
+        : !validPath(airport.taxi.entry)) ||
+      (lane.routes?.exits
+        ? Object.values(lane.routes.exits).some(
+            ({ exit, crossings = [], ground }) =>
+              !validPath(exit, 2) ||
+              !validPath(ground, 0) ||
+              crossings.some(({ points }) => !validPath(points)),
+          )
+        : !validPath(airport.taxi.turnoff) || !validPath(airport.taxi.apron, 0))
+    )
+      throw new Error(`Invalid runway layout ${airport.code} ${rwy}`);
+  }
+  const activeRunways = new Set(active);
+  if (activeRunways.size !== active.length)
+    throw new Error('Duplicate active runway in ' + config.id);
+  for (const rwy of active)
+    if (!Object.hasOwn(airport.directions, rwy))
+      throw new Error(`Invalid active runway ${rwy} in ${config.id}`);
+  const geometry = createAirportGeometry(airport);
+  const arrivalCrossings = new Map<string, string[][]>();
+  for (const [rwy, direction] of Object.entries(airport.directions)) {
+    const r = geometry.lane(rwy);
+    const exits = geometry.arrivalExits(rwy);
+    const inRunway = (x: number) => x >= 0 && x <= r.len;
+    const entry = geometry.lineEntry(r);
+    const [entryX, entryZ] = entry[entry.length - 1];
+    const area = geometry.protectedArea(rwy);
+    const onRunway = (local: Point) =>
+      geometry.onRunway(area, geometry.localToWorld(r, local));
+    if (
+      !inRunway(r.threshold) ||
+      !inRunway(entryX) ||
+      Math.abs(entryZ) > 0.1 ||
+      !Number.isFinite(r.clear) ||
+      r.clear < r.halfWidth ||
+      (!direction.routes && !inRunway(r.entry)) ||
+      exits.some(({ exit }, i) => {
+        const [x, z] = exit[0];
+        return (
+          !inRunway(x) ||
+          x >= r.threshold ||
+          Math.abs(z) > 0.1 ||
+          (i > 0 && x >= exits[i - 1].exit[0][0]) ||
+          onRunway(exit[exit.length - 1])
+        );
+      })
+    )
+      throw new Error(`Invalid runway positions at ${airport.code} ${rwy}`);
+    const paths = exits.map(({ crossings }) =>
+      crossings.map(({ runway }) => runway),
+    );
+    arrivalCrossings.set(rwy, paths);
+  }
+  const arrivals = new Map<number, Point[]>();
+  const flights = traffic.map(({ id, rwy, due, ...flight }) => {
+    if (
+      !id.trim() ||
+      !activeRunways.has(rwy) ||
+      (flight.arrival && !arrivalCrossings.get(rwy)?.length) ||
+      assignments.has(id) ||
+      !Number.isFinite(due) ||
+      due < 0 ||
+      due >= config.duration
+    )
+      throw new Error(`Invalid traffic assignment ${id} in ${config.id}`);
+    if (
+      flight.departureStand !== undefined &&
+      (flight.arrival ||
+        !airport.ground?.stands[flight.departureStand]?.departures[rwy])
+    )
+      throw new Error(`Invalid departure stand for ${id} in ${config.id}`);
+    if (flight.arrival) {
+      const lane = geometry.lane(rwy);
+      const position = geometry.localToWorld(lane, [
+        lane.threshold + config.checkIn,
+        0,
+      ]);
+      const simultaneous = arrivals.get(due) ?? [];
+      if (
+        simultaneous.some(
+          ([x, z]) =>
+            Math.hypot(x - position[0], z - position[1]) < MIN_SEPARATION,
+        )
+      )
+        throw new Error(`Overlapping arrival ${id} at ${due}s in ${config.id}`);
+      simultaneous.push(position);
+      arrivals.set(due, simultaneous);
+    }
+    assignments.set(id, rwy);
+    seeds.push([id, rwy, due]);
+    return [id, flight] as const;
+  });
+  const fleet = Object.fromEntries(flights);
+  const airframes = new Map(
+    flights.map(([id, { appearance, type }]) => {
+      const visualType = appearance && equipment[appearance.equipment]?.type;
+      return [id, airframeFor(visualType ?? type)] as const;
+    }),
+  );
+  const groundRoutes = new Map<
+    string,
+    ReturnType<ReturnType<typeof createAirportGeometry>['groundDeparture']>
+  >();
+  if (airport.ground) {
+    const { groundDeparture } = geometry;
+    for (const [id, runway] of seeds) {
+      if (fleet[id].arrival) continue;
+      const route = groundDeparture(fleet[id].departureStand, runway);
+      if (route) groundRoutes.set(id, route);
+    }
+  }
+  return {
+    ...config,
+    seeds,
+    fleet,
+    airframes,
+    assignments,
+    groundRoutes,
+    arrivalCrossings,
+  };
+}
+export type Mission = ReturnType<typeof defineScenario>;
+
+export { isArrivalCrossing, isDepartureCrossing } from './crossings.ts';
+
+export const MINUTES_PER_DAY = 24 * 60;
+const WINDOW_PADDING = 240;
+const scenarioIdPattern = '[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*';
+const scenarioId = new RegExp(`^${scenarioIdPattern}$`);
+const windowId = new RegExp(`^(${scenarioIdPattern})@(\\d{1,4})\\+(\\d{1,4})$`);
+export const isScheduleWindow = (start: number, minutes: number) =>
+  Number.isInteger(start) &&
+  Number.isInteger(minutes) &&
+  start >= 0 &&
+  minutes > 0 &&
+  start + minutes <= MINUTES_PER_DAY;
+export const scheduleWindowId = (id: string, start: number, minutes: number) =>
+  `${id}@${start}+${minutes}`;
+export const scheduleTime = (minute: number) =>
+  `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+export const scheduleFlights = (
+  schedule: RecordedSchedule,
+  start: number,
+  minutes: number,
+) =>
+  schedule.flights.filter(
+    (f) => f.second >= start * 60 && f.second < (start + minutes) * 60,
+  );
+
+export function buildScheduleWindow(
+  config: Omit<Scenario, 'traffic' | 'start' | 'duration'>,
+  start: number,
+  minutes: number,
+  id = config.id,
+) {
+  if (!config.recordedSchedule || !isScheduleWindow(start, minutes))
+    throw new Error('Invalid recorded schedule window');
+  const schedule = config.recordedSchedule;
+  const flights = scheduleFlights(schedule, start, minutes).sort(
+    (a, b) => a.due - b.due,
+  );
+  const preset = schedule.presets.some(
+    (p) => p.start === start && p.minutes === minutes,
+  );
+  const earliestStart = start * 60 - WINDOW_PADDING;
+  const opening = flights.find((flight) => !flight.departureStand);
+  const clockStart =
+    preset && opening?.arrival
+      ? Math.max(earliestStart, Math.floor(opening.due))
+      : earliestStart;
+  const clockEnd = (start + minutes) * 60 + WINDOW_PADDING;
+  const traffic = flights.map((f) => ({
+    ...f,
+    due: f.departureStand
+      ? Math.max(0, f.due - clockStart)
+      : f.due - clockStart,
+  }));
+  const window = `${scheduleTime(start)}–${scheduleTime(start + minutes)} ${config.recordedSchedule.timeZoneLabel}`;
+  const count = `${traffic.length} recorded ${traffic.length === 1 ? 'movement' : 'movements'}`;
+  return defineScenario({
+    ...config,
+    id,
+    brief: `${window} · ${count}`,
+    summary: `${config.date} · ${window}`,
+    start: clockStart,
+    duration: clockEnd - clockStart,
+    scheduleWindow: { start, minutes },
+    traffic,
+  });
+}
+
+const lastWindows = new WeakMap<Mission, Mission>();
+export function resolveScenario(
+  registry: ReadonlyMap<string, Mission>,
+  id: string,
+) {
+  const existing = registry.get(id);
+  if (existing || typeof id !== 'string') return existing;
+  const window = windowId.exec(id);
+  if (!window) return;
+  const [, base, from, duration] = window;
+  const start = Number(from),
+    minutes = Number(duration);
+  const mission = registry.get(base);
+  if (
+    !mission?.recordedSchedule ||
+    !isScheduleWindow(start, minutes) ||
+    scheduleWindowId(base, start, minutes) !== id
+  )
+    return;
+  const cached = lastWindows.get(mission);
+  if (cached?.id === id) return cached;
+  const selected = buildScheduleWindow(mission, start, minutes, id);
+  lastWindows.set(mission, selected);
+  return selected;
+}
+
+export function register(missions: Mission[]) {
+  const registry = new Map<string, Mission>();
+  const airports = new Map<string, Airport>();
+  for (const m of missions) {
+    if (typeof m.id !== 'string' || !scenarioId.test(m.id))
+      throw new Error(`Invalid scenario ID ${JSON.stringify(m.id)}`);
+    if (registry.has(m.id)) throw new Error('Duplicate scenario ' + m.id);
+    const airport = airports.get(m.airport.code);
+    if (airport && airport !== m.airport)
+      throw new Error('Conflicting airport definitions for ' + m.airport.code);
+    airports.set(m.airport.code, m.airport);
+    registry.set(m.id, m);
+  }
+  return registry;
+}

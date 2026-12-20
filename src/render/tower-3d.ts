@@ -1,4 +1,4 @@
-import type { Aircraft, Point, Shift } from '../game/types.ts';
+import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { Airport } from '../airports/types.ts';
 import * as T from 'three';
 import { aircraftInstance, loadAircraft } from './fleet.ts';

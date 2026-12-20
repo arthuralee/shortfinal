@@ -1,15 +1,18 @@
 import { sfo, sfoBounds } from '../airport.ts';
 import { createAirportGeometry } from '../../geometry.ts';
-import { GATE_WAIT, PUSHBACK_SPEED } from '../../../game/aircraft-dynamics.ts';
-import { performanceFor } from '../../../game/aircraft-performance.ts';
+import {
+  GATE_WAIT,
+  PUSHBACK_SPEED,
+} from '../../../simulation/movement/aircraft-dynamics.ts';
+import { performanceFor } from '../../../aircraft/performance.ts';
 import {
   buildScheduleWindow,
   type RecordedSchedule,
-} from '../../../game/scenario.ts';
+} from '../../../scenarios/scenario.ts';
 import { recordedAppearance } from './recorded-appearance.ts';
 import day from './sfo-day.json' with { type: 'json' };
 import gateData from './sfo-departure-gates.json' with { type: 'json' };
-import type { FlightStrip } from '../../../game/types.ts';
+import type { FlightStrip } from '../../../simulation/types.ts';
 
 const CHECK_IN = 6.5 * 1852;
 const FALLBACK_APPROACH_SPEED = 64;

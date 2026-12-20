@@ -1,0 +1,128 @@
+import { createAirportGeometry } from '../airports/geometry.ts';
+import type { Mission } from '../scenarios/scenario.ts';
+import type { Shift } from './types.ts';
+import { recordStep } from './replay/recording.ts';
+import { createTraffic } from './ground/traffic.ts';
+import { createGroundSpacing } from './ground/spacing.ts';
+import { createRunwayExits } from './runway-operations/exits.ts';
+import { createRunwayOccupancy } from './runway-operations/occupancy.ts';
+import { createConflictDetection } from './conflicts/detection.ts';
+import { createClearances } from './commands/clearances.ts';
+import { createTowerTransmissions } from './commands/transmissions.ts';
+import { createTowerEvents } from './tower-events.ts';
+import { createAircraftStep } from './movement/step-aircraft.ts';
+import { aircraftOrder, aircraftSnapshot } from './movement/snapshot.ts';
+
+export function createTower(mission: Mission) {
+  const { airport } = mission;
+  const geometry = createAirportGeometry(airport);
+  const traffic = createTraffic(mission, geometry);
+  const { fresh, admitTraffic, groundDepartures } = traffic;
+  const exits = createRunwayExits(geometry, Object.keys(airport.directions));
+  const { allocateExits } = exits;
+  const { occupied, reservation, physicallyOccupies } =
+    createRunwayOccupancy(geometry);
+  const events = createTowerEvents(mission);
+  const { activate, info, radioCue } = events;
+  const { checkRunwayConflicts, checkSeparation } = createConflictDetection(
+    mission,
+    geometry.protectedArea,
+    physicallyOccupies,
+    info,
+  );
+  const clearances = createClearances(
+    geometry,
+    exits,
+    groundDepartures,
+    events,
+  );
+  const { issue, resumeSurfacePlan } = clearances;
+  const transmissions = createTowerTransmissions(
+    airport,
+    geometry.lane,
+    exits.feasibleExits,
+    reservation,
+    issue,
+    events,
+  );
+  const spacing = createGroundSpacing(
+    geometry,
+    groundDepartures,
+    exits.usedExit,
+  );
+  const { trafficAhead, departureMergeLimits } = spacing;
+  const stepPlane = createAircraftStep(
+    geometry,
+    traffic,
+    exits,
+    spacing,
+    events,
+    resumeSurfacePlan,
+  );
+
+  function step(s: Shift, dt: number) {
+    if (s.finished) return;
+    recordStep(s.recording, dt);
+    s.t = Math.min(s.shiftDuration, s.t + dt);
+    s.activeConflict = false;
+    for (const p of admitTraffic(s).sort(aircraftOrder))
+      radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
+    const ps = Object.values(s.planes)
+      .filter(
+        (p) => p.phase !== 'parked' && (p.phase !== 'departed' || p.y < 1500),
+      )
+      .sort(aircraftOrder);
+    // Motion updates preserve aircraft identity. Every observation of another
+    // aircraft during movement uses its position and route at tick start.
+    const snapshot = ps.map(aircraftSnapshot);
+    const mergeLimits = departureMergeLimits(snapshot);
+    const exitDecisions = allocateExits(snapshot);
+    const tick: Shift = { ...s, events: [] };
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      stepPlane(
+        tick,
+        p,
+        Math.min(dt, s.t - p.due),
+        trafficAhead(snapshot, snapshot[i]),
+        snapshot,
+        mergeLimits.get(p.id),
+        exitDecisions.get(p.id),
+      );
+    }
+    s.score = tick.score;
+    s.moved = tick.moved;
+    for (const e of tick.events) s.events.push(e);
+    checkRunwayConflicts(s, ps);
+    checkSeparation(s, ps);
+    if (s.finished) return;
+    if (
+      s.t >= s.shiftDuration - 1e-8 ||
+      (!mission.fullDuration &&
+        !s.queue.length &&
+        ps.every((p) => ['parked', 'departed'].includes(p.phase)))
+    ) {
+      s.finished = true;
+      info(s, 'Shift complete.');
+    }
+  }
+
+  const { clearance, command, execute, available, actionOptions } = clearances;
+
+  return {
+    mission,
+    fresh,
+    radioCue,
+    activate,
+    ...transmissions,
+    clearance,
+    command,
+    execute,
+    issue,
+    step,
+    occupied,
+    taxiPaths: geometry.taxiPaths,
+    available,
+    actionOptions,
+  };
+}

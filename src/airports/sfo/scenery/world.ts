@@ -1,4 +1,4 @@
-import type { Point } from '../../../game/types.ts';
+import type { Point } from '../../../simulation/types.ts';
 import type { Airport } from '../../types.ts';
 import * as T from 'three';
 import { makeSfoSurfaceMaps } from './terrain/sfo-surface.ts';

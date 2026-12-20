@@ -1,15 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { missions } from '../../game/missions.ts';
-import { resolveScenario } from '../../game/scenario.ts';
-import { session } from '../../game/session.ts';
-import { instruction } from '../../radio/controller-radio.ts';
-import { pilotPhrases } from '../../radio/pilot-radio.ts';
+import { missions } from '../../scenarios/missions.ts';
+import { resolveScenario } from '../../scenarios/scenario.ts';
+import { session } from '../../session/registry.ts';
+import {
+  instruction,
+  controllerCue as brookhavenController,
+} from '../../legacy/brookhaven/controller-radio.ts';
+import {
+  pilotPhrases,
+  pilotCue as brookhavenPilot,
+} from '../../legacy/brookhaven/pilot-radio.ts';
 import { compileReadbackValidation } from '../readback-validation.ts';
 import { authorizeCue, voiceAPI, wav } from '../voice.ts';
 
-function check(cue, accepted: string[], rejected: string[]) {
-  const line = authorizeCue(cue);
+const brookhavenCue = (cue) =>
+  cue.station === 'tower' ? brookhavenController(cue) : brookhavenPilot(cue);
+
+function check(
+  cue,
+  accepted: string[],
+  rejected: string[],
+  authorize = authorizeCue,
+) {
+  const line = authorize(cue);
   assert.ok(line, JSON.stringify(cue));
   const matches = compileReadbackValidation(line.text, line.readbackContext);
   assert.ok(matches(line.text), line.text);
@@ -30,9 +44,9 @@ test('approved pilot and controller lines require every phrase', () => {
     for (const id of legacy.filter((id) => entry.voices.includes(id))) {
       for (const cause of 'causes' in entry ? entry.causes : [undefined]) {
         const cue = { radio, id, ...(cause ? { cause } : {}) };
-        const line = authorizeCue(cue);
+        const line = brookhavenCue(cue);
         assert.ok(line, JSON.stringify(cue));
-        check(cue, [], [`${line.text} Roger.`, 'Roger.']);
+        check(cue, [], [`${line.text} Roger.`, 'Roger.'], brookhavenCue);
       }
     }
   }
@@ -43,9 +57,9 @@ test('approved pilot and controller lines require every phrase', () => {
       action,
       ...(action === 'taxi' ? { taxiTo: 'hold' } : {}),
     };
-    const line = authorizeCue(cue);
+    const line = brookhavenCue(cue);
     assert.ok(line, action);
-    check(cue, [], [`${line.text} Roger.`, 'Roger.']);
+    check(cue, [], [`${line.text} Roger.`, 'Roger.'], brookhavenCue);
   }
 });
 
@@ -71,6 +85,7 @@ test('only the addressed flight and the approved traffic lead match', () => {
       'JetBlue 217, follow American 305, runway 27L, cleared to land.',
       'JetBlue 217, follow American 305, runway 28, cleared to land.',
     ],
+    brookhavenCue,
   );
   check(
     { radio: 'takeoff', id: 'UNITED 2083' },
@@ -82,11 +97,13 @@ test('only the addressed flight and the approved traffic lead match', () => {
       '27 cleared for takeoff, United 283.',
       '27 cleared for takeoff, United twenty eight three.',
     ],
+    brookhavenCue,
   );
   check(
     { radio: 'cross', id: 'AIRPORT 4' },
     ['Crossing 27, Ops 4.'],
     ['Crossing 27, Ops for.', 'Crossing 27, Ops 4 bravo.'],
+    brookhavenCue,
   );
 });
 

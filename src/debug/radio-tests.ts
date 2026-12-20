@@ -1,9 +1,9 @@
-import { missions } from '../game/missions.ts';
-import { scheduleTime, scheduleWindowId } from '../game/scenario.ts';
-import { session } from '../game/session.ts';
-import type { Aircraft, Shift } from '../game/types.ts';
-import { towerInstruction } from '../radio/controller-radio.ts';
-import { sayCall } from '../radio/radio-performance.ts';
+import { missions } from '../scenarios/missions.ts';
+import { scheduleTime, scheduleWindowId } from '../scenarios/scenario.ts';
+import { session } from '../session/registry.ts';
+import type { Aircraft, Shift } from '../simulation/types.ts';
+import { towerInstruction } from '../radio/phraseology/controller-radio.ts';
+import { sayCall } from '../radio/phraseology/radio-performance.ts';
 import {
   createTowerRadio,
   readbackCue,

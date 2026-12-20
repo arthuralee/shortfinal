@@ -2,12 +2,6 @@ export const TOWER_ZOOM = Object.freeze({ min: 0.5, max: 8 });
 export const RADAR_ZOOM = Object.freeze({ min: 0.5, max: 12 });
 
 type ScreenPoint = [number, number];
-export const BROOKHAVEN_RADAR_BOUNDS = Object.freeze({
-  xMin: -1140,
-  xMax: 4900,
-  zMin: -400,
-  zMax: 520,
-});
 export const clampViewZoom = (zoom, range) =>
   Math.max(range.min, Math.min(range.max, zoom));
 // A true plan view, with +x east and +z south. Fit the whole area at 1x;

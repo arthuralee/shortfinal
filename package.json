@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
-    "test": "npm run typecheck && npm run build && node --test \"src/**/__tests__/*.test.ts\"",
+    "test": "npm run check:architecture && npm run typecheck && npm run build && node --test --test-concurrency=4 \"src/**/__tests__/*.test.ts\" \"scripts/__tests__/*.test.mjs\"",
     "test:access": "node --test src/server/__tests__/cloudflare.test.ts",
     "build:cloudflare": "cf build",
     "deploy:cloudflare": "cf deploy --prebuilt",
@@ -18,7 +18,11 @@
     "test:e2e:radio": "node e2e/short-final.ts --live-radio",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"**/*.{ts,tsx,mts,cts}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,mts,cts}\""
+    "format:check": "prettier --check \"**/*.{ts,tsx,mts,cts}\"",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "test:e2e:certification": "node e2e/certification.ts",
+    "verify": "npm test && npm run test:smoke && npm run test:e2e:certification && npm run test:e2e && npm run build:cloudflare",
+    "benchmark": "node scripts/benchmark.mjs"
   },
   "dependencies": {
     "jose": "6.3.1",

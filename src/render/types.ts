@@ -1,4 +1,4 @@
-import type { Point } from '../game/types.ts';
+import type { Point } from '../simulation/types.ts';
 
 export type WorldPoint = [x: number, y: number, z: number];
 

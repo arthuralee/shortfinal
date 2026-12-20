@@ -1,0 +1,198 @@
+import type { CommandIntent, Shift } from '../simulation/types.ts';
+import type { createTower } from '../simulation/tower.ts';
+import { isGroundDispatch } from '../simulation/ground/dispatch.ts';
+import { appendShiftEvent } from '../simulation/events.ts';
+
+export type Seat = 'tower' | 'ground';
+type Tower = ReturnType<typeof createTower>;
+type Clearance = { id: string; intent: CommandIntent };
+export type Input = Clearance | { transcript: string };
+type Outcome = Omit<ReturnType<Tower['transmit']>, 'parsed'> & {
+  parsed?: ReturnType<Tower['parse']>;
+  sequence?: number;
+};
+interface Entry {
+  actor: string;
+  seat: Seat;
+  commandId: number;
+  sequence: number;
+  tick: number;
+  operation: string;
+  source: 'click' | 'voice' | 'automation';
+}
+
+const stepSeconds = 1 / 20;
+const inactive = 'The shift is not accepting commands.';
+
+// Only the host advances time. Local displays borrow a read-only view. A
+// reconnecting client receives a detached snapshot and a new input channel.
+export function createShiftHost(tower: Tower) {
+  const state = tower.fresh();
+  const recording = state.recording!;
+  const history: Entry[] = [];
+  const seats = new Map<Seat, { actor: string; lastId: number }>();
+  const lastIds = {
+    tower: new Map<string, number>(),
+    ground: new Map<string, number>(),
+  };
+  let paused = false,
+    remaining = 0,
+    automatic = 0;
+  const playing = () => recording.activated && !paused && !state.finished;
+
+  function apply(
+    input: Input,
+    actor: string,
+    seat: Seat,
+    commandId: number,
+    source: Entry['source'],
+  ): Outcome {
+    const before = recording.commands.length;
+    let result: Outcome;
+    if ('transcript' in input) {
+      if (seat !== 'tower')
+        return { error: 'Only Tower can transmit clearances.' };
+      appendShiftEvent(state, 'tx', 'YOU · ' + input.transcript);
+      result = tower.transmit(state, input.transcript);
+    } else {
+      if (isGroundDispatch(input.intent) !== (seat === 'ground'))
+        return { error: 'This instruction belongs to the other controller.' };
+      if (!Object.hasOwn(state.planes, input.id))
+        return { error: 'Unknown flight.' };
+      result = { id: input.id, ...tower.issue(state, input.id, input.intent) };
+    }
+    if (recording.commands.length === before) return result;
+    const command = recording.commands[before]!;
+    const sequence = history.length + 1;
+    history.push({
+      actor,
+      seat,
+      commandId,
+      source,
+      sequence,
+      tick: command.tick,
+      operation: command.id,
+    });
+    return { ...result, sequence };
+  }
+
+  function connect(seat: Seat, actor: string) {
+    if (!actor.trim() || !['tower', 'ground'].includes(seat))
+      throw new Error('Invalid controller');
+    const existing = seats.get(seat);
+    if (existing && existing.actor !== actor)
+      throw new Error('Seat already occupied');
+    const connection = { actor, lastId: lastIds[seat].get(actor) ?? 0 };
+    seats.set(seat, connection);
+    const current = () => seats.get(seat) === connection;
+    function submit(commandId: number, tick: number, input: Input): Outcome {
+      if (!current()) return { error: 'This seat has been reassigned.' };
+      if (!Number.isSafeInteger(commandId) || commandId <= connection.lastId)
+        return { error: 'Duplicate or out-of-order command.' };
+      connection.lastId = commandId;
+      lastIds[seat].set(actor, commandId);
+      if (!playing()) return { error: inactive };
+      if (tick !== recording.ticks) return { error: 'Stale shift tick.' };
+      return apply(
+        input,
+        actor,
+        seat,
+        commandId,
+        'transcript' in input ? 'voice' : 'click',
+      );
+    }
+    let pending: { actor: string } | undefined;
+    return {
+      submit,
+      send: (input: Input) =>
+        submit(connection.lastId + 1, recording.ticks, input),
+      offer(nextActor: string) {
+        if (!current() || !nextActor.trim() || nextActor === actor)
+          throw new Error('Invalid seat handoff');
+        const offer = { actor: nextActor };
+        pending = offer;
+        return {
+          cancel() {
+            if (pending === offer) pending = undefined;
+          },
+          accept(by: string): ReturnType<typeof connect> {
+            if (!current() || pending !== offer || by !== offer.actor)
+              throw new Error('This seat handoff is no longer available');
+            seats.delete(seat);
+            return connect(seat, by);
+          },
+        };
+      },
+      disconnect() {
+        if (!current()) return;
+        seats.delete(seat);
+        if (seat !== 'ground' || state.finished) return;
+        for (const id of Object.keys(state.planes).sort()) {
+          if (state.planes[id]?.pushbackHeld)
+            apply(
+              { id, intent: { action: 'releasePushback' } },
+              'system',
+              seat,
+              ++automatic,
+              'automation',
+            );
+        }
+      },
+    };
+  }
+
+  return {
+    connect,
+    view: state as Readonly<Omit<Shift, 'planes'>> & {
+      readonly planes: Readonly<
+        Record<string, Readonly<Shift['planes'][string]>>
+      >;
+    },
+    mission: tower.mission,
+    actionOptions: tower.actionOptions,
+    occupied: (runway: string) => tower.occupied(state, runway),
+    preview: (text: string) =>
+      playing() ? tower.previewReadback(state, text) : undefined,
+    get tick() {
+      return recording.ticks;
+    },
+    get started() {
+      return recording.activated;
+    },
+    get paused() {
+      return paused;
+    },
+    get playerCommands() {
+      return history.length - automatic;
+    },
+    snapshot() {
+      return structuredClone({
+        mode: state.mode,
+        tick: recording.ticks,
+        paused,
+        seats: Object.fromEntries(
+          [...seats].map(([seat, { actor }]) => [seat, actor]),
+        ),
+        sequence: history.length,
+        state,
+        history,
+      });
+    },
+    start() {
+      if (!recording.activated) tower.activate(state);
+    },
+    pause(value: boolean) {
+      if (recording.activated && !state.finished) paused = value;
+    },
+    advance(seconds: number) {
+      if (!playing() || !Number.isFinite(seconds) || seconds <= 0) return;
+      remaining += seconds;
+      while (remaining + 1e-10 >= stepSeconds && !state.finished) {
+        tower.step(state, stepSeconds);
+        remaining -= stepSeconds;
+      }
+    },
+  };
+}
+
+export type ShiftHost = ReturnType<typeof createShiftHost>;

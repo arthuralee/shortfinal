@@ -1,6 +1,6 @@
 import content from '#content/plans';
 import type { Airport } from '../airports/types.ts';
-import type { Point } from '../game/types.ts';
+import type { Point } from '../simulation/types.ts';
 
 export interface WorldBounds {
   xMin: number;

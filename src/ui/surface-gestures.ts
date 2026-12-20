@@ -1,10 +1,19 @@
+interface Contact {
+  x: number;
+  y: number;
+}
+interface Gestures {
+  pan(dx: number, dy: number): void;
+  pinch(scale: number, before: Contact, after: Contact): void;
+}
+
 // Pointer capture keeps a gesture local to its owning instrument. Each
 // movement is incremental so adding/removing a finger never jumps the view.
-export function bindSurfaceGestures(el, { pan, pinch }) {
-  const touches = new Map();
-  let drag = null,
-    webKitScale = null;
-  const xy = (e) => ({ x: e.clientX, y: e.clientY });
+export function bindSurfaceGestures(el: HTMLElement, { pan, pinch }: Gestures) {
+  const touches = new Map<number, Contact>();
+  let drag: (Contact & { id: number }) | null = null,
+    webKitScale: number | null = null;
+  const xy = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
   const pair = () => {
     if (touches.size !== 2) return null;
     const [a, b] = touches.values();
@@ -14,7 +23,7 @@ export function bindSurfaceGestures(el, { pan, pinch }) {
       d: Math.hypot(a.x - b.x, a.y - b.y),
     };
   };
-  function capture(e) {
+  function capture(e: PointerEvent) {
     try {
       el.setPointerCapture(e.pointerId);
     } catch {
@@ -33,9 +42,9 @@ export function bindSurfaceGestures(el, { pan, pinch }) {
     }
   });
   el.addEventListener('pointermove', (e) => {
-    if (touches.has(e.pointerId)) {
-      const old = touches.get(e.pointerId),
-        before = pair(),
+    const old = touches.get(e.pointerId);
+    if (old) {
+      const before = pair(),
         next = xy(e);
       touches.set(e.pointerId, next);
       if (!before) {
@@ -43,6 +52,7 @@ export function bindSurfaceGestures(el, { pan, pinch }) {
         return;
       }
       const after = pair();
+      if (!after) return;
       // Avoid amplifying jitter if the contacts almost overlap.
       pinch(
         before.d >= 4 && after.d >= 4 ? after.d / before.d : 1,
@@ -56,11 +66,15 @@ export function bindSurfaceGestures(el, { pan, pinch }) {
       Object.assign(drag, xy(e));
     }
   });
-  function release(e) {
+  function release(e: PointerEvent) {
     touches.delete(e.pointerId);
     if (drag?.id === e.pointerId) drag = null;
   }
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  for (const type of [
+    'pointerup',
+    'pointercancel',
+    'lostpointercapture',
+  ] as const)
     el.addEventListener(type, release);
   // Safari sends native gesture events for trackpad pinch instead of Chrome's
   // Ctrl+Wheel. Touch pointers own any touchscreen pinch when both are present.
@@ -74,7 +88,8 @@ export function bindSurfaceGestures(el, { pan, pinch }) {
   );
   el.addEventListener(
     'gesturechange',
-    (e) => {
+    (event) => {
+      const e = event as MouseEvent & { scale: number };
       e.preventDefault();
       if (
         webKitScale == null ||

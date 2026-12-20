@@ -1,5 +1,5 @@
 import { sfo, sfoBounds } from '../airport.ts';
-import { defineScenario } from '../../../game/scenario.ts';
+import { defineScenario } from '../../../scenarios/scenario.ts';
 import { practiceFlights, sfoScheduleDate } from './practice-traffic.ts';
 
 export const practice = defineScenario({

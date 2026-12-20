@@ -1,8 +1,7 @@
-import { missions, defaultMission } from '../game/missions.ts';
-import { session } from '../game/session.ts';
-import type { Shift } from '../game/types.ts';
-import type { Appearance } from '../game/fleet.ts';
+import { missions, defaultMission } from '../scenarios/missions.ts';
+import type { Appearance } from '../aircraft/catalog.ts';
 import {
+  resolveScenario,
   isScheduleWindow,
   MINUTES_PER_DAY,
   scheduleFlights,
@@ -10,8 +9,8 @@ import {
   scheduleWindowId,
   type Mission,
   type RecordedSchedule,
-} from '../game/scenario.ts';
-import { append, byId } from './dom.ts';
+} from '../scenarios/scenario.ts';
+import { append, byId, requiredElement } from './dom.ts';
 
 const flightCount = (count: number) =>
   `${count.toLocaleString('en-US')} ${count === 1 ? 'flight' : 'flights'}`;
@@ -28,9 +27,11 @@ function flightDuration(seconds: number) {
 export function bindShiftSetup({
   canChoose,
   onChoose,
+  onModelFailure,
 }: {
   canChoose: () => boolean;
-  onChoose: (shift: Shift) => void;
+  onChoose: (id: string) => void;
+  onModelFailure: () => void;
 }) {
   const airportSelect = byId<HTMLSelectElement>('shift-airport');
   const scenarios = byId('shift-scenarios');
@@ -44,14 +45,13 @@ export function bindShiftSetup({
   const presets = byId('traffic-presets');
   const histogram = byId('traffic-histogram');
   let selected = defaultMission;
-  let current = selected.id;
+
   let request = 0;
   let nextStart: number | undefined;
   const pickedWindows = new Map<
     string,
     NonNullable<Mission['scheduleWindow']>
   >();
-  const createShift = () => session(current).fresh();
 
   const airports = new Map<string, Mission[]>([[selected.airport.code, []]]);
   for (const mission of missions.values()) {
@@ -75,17 +75,14 @@ export function bindShiftSetup({
     choose();
   });
 
-  function show(tower: ReturnType<typeof session>) {
+  function show(mission: Mission) {
     const ticket = ++request;
-    const mission = tower.mission;
-    current = mission.id;
+
     const { airport, title, guide, brief: description, fleet } = mission;
-    document.querySelector('.placard strong').textContent =
-      airport.city.toUpperCase();
+    requiredElement('.placard strong').textContent = airport.city.toUpperCase();
     byId('guide-station').textContent =
       airport.city.toUpperCase() + ' TOWER · ' + airport.frequency;
-    document.querySelector('.frequency-box strong').textContent =
-      airport.frequency;
+    requiredElement('.frequency-box strong').textContent = airport.frequency;
     byId('shift-guide').textContent = guide;
     byId('shiftlabel').textContent = title.toUpperCase();
     airportSelect.value = airport.code;
@@ -105,15 +102,16 @@ export function bindShiftSetup({
         .catch(() => false)
         .then((ok) => {
           if (request !== ticket) return;
-          start.disabled = !ok;
+          start.disabled = false;
+          if (!ok) onModelFailure();
           brief.textContent =
             description +
             (ok
               ? ''
-              : ' · Aircraft unavailable. Reload or choose another shift.');
+              : ' · Aircraft model unavailable. Using the 2D tower view.');
         });
     }
-    onChoose(tower.fresh());
+    onChoose(mission.id);
   }
 
   function notice(message: string, detail = '', next?: number) {
@@ -171,15 +169,19 @@ export function bindShiftSetup({
     }
     nextStart = undefined;
     nextTraffic.hidden = true;
-    const tower = session(scheduleWindowId(selected.id, from, minutes));
-    const { seeds, fleet } = tower.mission;
+    const mission = resolveScenario(
+      missions,
+      scheduleWindowId(selected.id, from, minutes),
+    );
+    if (!mission) return notice('Invalid schedule window.');
+    const { seeds, fleet } = mission;
     const firstArrival = seeds.find(([id]) => fleet[id].arrival);
     timing.textContent = firstArrival
       ? firstArrival[2] < 1
         ? 'First arrival checks in at opening.'
         : `First arrival checks in about ${flightDuration(firstArrival[2])} after opening.`
       : 'Departures call Tower at their first runway hold point.';
-    show(tower);
+    show(mission);
   }
 
   function showSchedule(schedule: RecordedSchedule | undefined) {
@@ -240,7 +242,7 @@ export function bindShiftSetup({
       duration.value = String(window.minutes);
       adjustWindow();
     } else {
-      show(session(mission.id));
+      show(mission);
     }
   }
 
@@ -249,7 +251,7 @@ export function bindShiftSetup({
     const code = selected.airport.code;
     airportSelect.value = code;
     scenarios.replaceChildren();
-    for (const mission of airports.get(code)) {
+    for (const mission of airports.get(code) ?? []) {
       const { id, title, recordedSchedule, objective } = mission;
       const button = append(scenarios, 'button');
       button.type = 'button';
@@ -287,5 +289,5 @@ export function bindShiftSetup({
   });
   startTime.addEventListener('input', adjustWindow);
   duration.addEventListener('input', adjustWindow);
-  return { choose, createShift };
+  return { choose };
 }

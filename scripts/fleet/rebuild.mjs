@@ -2,7 +2,7 @@ import {mkdirSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {equipment,liveries} from '../../src/game/fleet.ts';
+import {equipment,liveries} from '../../src/aircraft/catalog.ts';
 import {buildFleet} from './src/build.mjs';
 
 const root=resolve(import.meta.dirname,'../..');

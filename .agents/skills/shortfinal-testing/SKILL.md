@@ -13,7 +13,9 @@ npm test
 npm run test:smoke
 ```
 
-`npm test` type-checks the application, builds the Sites Worker, and runs the tests in `src/**/__tests__/`. Those tests use fixtures and mocked provider responses.
+`npm run verify` covers all offline checks here, including `npm run test:e2e:certification` with a disposable airport, missing aircraft assets, the broader WebGL suite and Cloudflare packaging. Run live radio separately when applicable.
+
+`npm test` checks architectural boundaries, type-checks the application, builds the Sites Worker, and runs the tests in `src/**/__tests__/` and `scripts/__tests__/`. Those tests use fixtures and mocked provider responses.
 
 `npm run test:smoke` starts a loopback build of the Sites Worker and runs SFO at one desktop size in Chromium. It uses the Canvas tower view and checks traffic presets, custom times, a click landing clearance, the radio log, pause/resume, and the quick reference. The smoke test runs without an API key.
 

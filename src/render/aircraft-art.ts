@@ -2,7 +2,7 @@ import {
   drawingProfileFor,
   liveries,
   resolveAppearance,
-} from '../game/fleet.ts';
+} from '../aircraft/catalog.ts';
 import type { WorldPoint } from './types.ts';
 // Original facet meshes in aircraft-local coordinates: forward, starboard, up.
 const palette = {

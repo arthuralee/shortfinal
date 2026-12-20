@@ -21,7 +21,7 @@ export function discoverContent(root = repositoryRoot): Plugin {
         config.command === 'build' &&
         resolve(root) === resolve(repositoryRoot)
       )
-        await import('./src/game/missions.ts');
+        await import('./src/scenarios/missions.ts');
     },
     resolveId(id) {
       if (id.startsWith(prefix) && isContentKind(id.slice(prefix.length)))

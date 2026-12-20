@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createRadioStats,
-  createTranscript,
-  radioPriority,
-} from '../shift-radio.ts';
-import { session } from '../../game/session.ts';
+import { createRadioStats } from '../scheduling/stats.ts';
+import { createTranscript } from '../scheduling/transcript.ts';
+import { radioPriority } from '../scheduling/priority.ts';
+import { session } from '../../session/registry.ts';
 
 test('the shift keeps call order while log delivery follows speech or a single fallback', () => {
   const shown = [];

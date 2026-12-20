@@ -2,7 +2,7 @@ import content from '#content/scenery';
 import type { Scene, WebGLRenderer } from 'three';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
-import type { Point } from '../game/types.ts';
+import type { Point } from '../simulation/types.ts';
 import { runwayDiagram } from './runway-diagram.ts';
 import type { WorldPoint } from './types.ts';
 
@@ -12,7 +12,7 @@ interface FieldView {
   L(points: WorldPoint[], color: string, width?: number): void;
   dot(
     g: CanvasRenderingContext2D,
-    p: Point,
+    p: Point | null,
     radius: number,
     color: string,
   ): void;
@@ -50,13 +50,14 @@ const scenery = new Map(content.map((entry) => [entry.airport.code, entry]));
 
 const basicScenes = new WeakMap<Airport, ReturnType<typeof basicScenery>>();
 
-export function sceneryFor(airport?: Airport) {
-  if (!airport) return;
+export function sceneryFor(airport: Airport): AirportScenery {
   const custom = scenery.get(airport.code);
   if (custom) return custom;
-  if (!basicScenes.has(airport))
-    basicScenes.set(airport, basicScenery(airport));
-  return basicScenes.get(airport);
+  const cached = basicScenes.get(airport);
+  if (cached) return cached;
+  const basic = basicScenery(airport);
+  basicScenes.set(airport, basic);
+  return basic;
 }
 
 function basicScenery(airport: Airport): AirportScenery {

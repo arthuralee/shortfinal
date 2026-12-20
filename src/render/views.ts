@@ -1,4 +1,4 @@
-import type { Aircraft, Point, Shift } from '../game/types.ts';
+import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { WorldPoint } from './types.ts';
 
 interface TowerCamera {
@@ -7,13 +7,13 @@ interface TowerCamera {
   tilt?: number;
   tags?: boolean;
 }
-import { sceneryFor } from './scenery.ts';
-import type { Mission } from '../game/scenario.ts';
+import { sceneryFor, type AirportScenery } from './scenery.ts';
+import type { Mission } from '../scenarios/scenario.ts';
 import { drawAircraft } from './aircraft-art.ts';
-import { radarProjection, BROOKHAVEN_RADAR_BOUNDS } from './view-math.ts';
+import { radarProjection } from './view-math.ts';
 import { scopeInk, trackMetrics, drawScopeGrid } from './radar-style.ts';
-const frac = (x) => x - Math.floor(x),
-  rng = (x) => frac(Math.sin(x * 778.1) * 43758.545);
+const frac = (x: number) => x - Math.floor(x),
+  rng = (x: number) => frac(Math.sin(x * 778.1) * 43758.545);
 function size(
   c: HTMLCanvasElement,
 ): [CanvasRenderingContext2D, number, number] {
@@ -24,17 +24,17 @@ function size(
     c.width = Math.round(w * d);
     c.height = Math.round(h * d);
   }
-  const g = c.getContext('2d');
+  const g = c.getContext('2d')!;
   g.setTransform(d, 0, 0, d, 0, 0);
   return [g, w, h];
 }
 const poly = (
   g: CanvasRenderingContext2D,
-  pts: Point[],
-  fill?: string,
+  pts: (Point | null)[],
+  fill?: string | null,
   stroke?: string,
 ) => {
-  if (!pts.length || pts.some((p) => !p)) return;
+  if (!pts.length || !pts.every((p) => p !== null)) return;
   g.beginPath();
   g.moveTo(...pts[0]);
   for (const p of pts.slice(1)) g.lineTo(...p);
@@ -50,11 +50,11 @@ const poly = (
 };
 const line = (
   g: CanvasRenderingContext2D,
-  pts: Point[],
+  pts: (Point | null)[],
   stroke: string,
   width = 1,
 ) => {
-  if (!pts.length || pts.some((p) => !p)) return;
+  if (!pts.length || !pts.every((p) => p !== null)) return;
   g.beginPath();
   g.moveTo(...pts[0]);
   for (const p of pts.slice(1)) g.lineTo(...p);
@@ -63,7 +63,12 @@ const line = (
   g.stroke();
   g.lineWidth = 1;
 };
-const dot = (g, p, r, f) => {
+const dot = (
+  g: CanvasRenderingContext2D,
+  p: Point | null,
+  r: number,
+  f: string,
+) => {
   if (!p) return;
   g.fillStyle = f;
   g.beginPath();
@@ -84,21 +89,39 @@ const rect = (
 ];
 export function cab(
   canvas: HTMLCanvasElement,
+  shift: Shift,
+  selected: string | null,
+  camera: TowerCamera,
+  mission: Mission,
+) {
+  const scenery = sceneryFor(mission.airport);
+  return renderCab(canvas, shift, selected, camera, {
+    view: mission.airport.view,
+    field: scenery.field,
+  });
+}
+
+export function renderCab(
+  canvas: HTMLCanvasElement,
   s: Shift,
   selected: string | null,
   cam: TowerCamera,
-  mission?: Mission,
+  {
+    view,
+    field,
+    isVisible = (aircraft) => aircraft.phase !== 'parked',
+  }: {
+    view: { x: number; z: number; height: number };
+    field: AirportScenery['field'];
+    isVisible?: (aircraft: Aircraft) => boolean;
+  },
 ) {
   const [g, w, h] = size(canvas);
   if (!w || !h) return;
-  const sf = sceneryFor(mission?.airport),
-    view = mission?.airport.view,
-    hx = sf ? cam.pan : Math.max(-0.73, Math.min(0.73, cam.pan)),
+  const hx = cam.pan,
     co = Math.cos(hx),
     si = Math.sin(hx),
-    height = sf ? view.height : 77,
-    dist = sf ? view.z : 550,
-    origin = sf ? view.x : 200,
+    { height, z: dist, x: origin } = view,
     f = w * 0.49 * cam.zoom,
     horizon = h * 0.355 + f * Math.tan(cam.tilt || 0);
   function p(x: number, y: number, z: number): Point | null {
@@ -111,13 +134,13 @@ export function cab(
       horizon + ((height - y) * f) / d,
     ];
   }
-  const depth = (x, y, z) => (dist - z) * co + (x - origin) * si;
+  const depth = (x: number, y: number, z: number) =>
+    (dist - z) * co + (x - origin) * si;
   const proj = (pts: WorldPoint[]) => pts.map((v) => p(...v));
   const shape = (pts: WorldPoint[], fill?: string, stroke?: string) =>
     poly(g, proj(pts), fill, stroke);
   const L = (pts: WorldPoint[], col: string, width?: number) =>
     line(g, proj(pts), col, width);
-  const box = (x, z, a, b, col) => shape(rect(x, z, a, b), col);
   const dawn = g.createLinearGradient(0, 0, 0, horizon + 35);
   dawn.addColorStop(0, '#102343');
   dawn.addColorStop(0.48, '#46617d');
@@ -146,175 +169,17 @@ export function cab(
     pts.push([0, h]);
     poly(g, pts, ['#786d7a', '#4a5664', '#2a3946'][tier]);
   }
-  if (sf) sf.field({ g, shape, L, dot, p, horizon, w, h });
-  else {
-    const land = g.createLinearGradient(0, horizon, 0, h);
-    land.addColorStop(0, '#323f43');
-    land.addColorStop(0.5, '#263740');
-    land.addColorStop(1, '#151f29');
-    g.fillStyle = land;
-    g.fillRect(0, horizon + 16, w, h);
-    for (let i = 0; i < 200; i++) {
-      let x = (rng(i + 1000) - 0.5) * 6500,
-        z = -120 - rng(i + 2100) * 3800,
-        q = p(x, 0, z);
-      if (!q) continue;
-      const v = 0.6 + 2.2 * (1 - (q[1] - horizon) / (h * 0.52));
-      dot(g, q, Math.max(0.35, v * 0.45), i % 11 === 0 ? '#ba9b7a' : '#53646a');
-    }
-    box(-1120, -43, 1120, 64, '#28363a');
-    box(-1000, -25, 1000, 25, '#46505a');
-    box(355, -172, 385, -24, '#404b54');
-    box(355, -191, 545, -151, '#394550');
-    L(
-      [
-        [370, 0.1, -27],
-        [370, 0.1, -170],
-        [495, 0.1, -170],
-      ],
-      '#b59a5a',
-      1,
-    );
-    box(-1040, 119, 1010, 151, '#3c4851');
-    box(-760, 240, 840, 365, '#394550');
-    for (const x of [-720, -260, 370, 890]) {
-      box(x - 15, -24, x + 15, 151, '#404b54');
-      L(
-        [
-          [x, 0.1, 26],
-          [x, 0.1, 132],
-        ],
-        '#b59a5a',
-        1,
-      );
-      for (let i = 0; i < 5; i++)
-        L(
-          [
-            [x - 12, 0.1, 50 + i * 2],
-            [x + 12, 0.1, 50 + i * 2],
-          ],
-          i < 2 ? '#edbe68' : '#867454',
-          1,
-        );
-    }
-    for (const x of [-470, -260, 300, 610]) {
-      box(x - 14, 147, x + 14, 266, '#404b54');
-      L(
-        [
-          [x, 0.1, 136],
-          [x, 0.1, 308],
-        ],
-        '#b39f59',
-        1,
-      );
-    }
-    L(
-      [
-        [-1030, 0.1, 135],
-        [990, 0.1, 135],
-      ],
-      '#b3a15b',
-      1,
-    );
-    for (const z of [-22, 22]) {
-      L(
-        [
-          [-992, 0.15, z],
-          [992, 0.15, z],
-        ],
-        '#afb1af',
-        1,
-      );
-      for (let x = -980; x <= 990; x += 45) {
-        const q = p(x, 0.4, z + Math.sign(z) * 6);
-        dot(g, q, 0.75, '#fff1c3');
-      }
-    }
-    for (let x = -840; x < 880; x += 91) box(x, -1.2, x + 40, 1.2, '#c2c6bc');
-    for (const edge of [-1, 1])
-      for (let k = 0; k < 6; k++) {
-        const z = -18 + k * 6.5;
-        box(
-          Math.min(edge * 975, edge * 941),
-          z,
-          Math.max(edge * 975, edge * 941),
-          z + 3,
-          '#dadbd0',
-        );
-      }
-    for (let x = -1030; x < 1050; x += 30) {
-      dot(g, p(x, 0.5, 115), 0.9, '#5970c7');
-      dot(g, p(x, 0.5, 155), 0.9, '#5970c7');
-    }
-    for (let i = 0; i < 40; i++) {
-      const x = -1110 + i * 55;
-      dot(
-        g,
-        p(x, 1, 182 + (i % 3) * 9),
-        i % 5 === 0 ? 1.1 : 0.55,
-        i % 5 === 0 ? '#a4cbe0' : '#6b889b',
-      );
-    }
-    for (let i = 0; i < 18; i++) {
-      const x = -718 + i * 81;
-      L(
-        [
-          [x, 0.1, 260],
-          [x, 0.1, 311],
-        ],
-        '#7f8171',
-        0.8,
-      );
-      for (const z of [238, 364]) {
-        const light = p(x, 1.5, z);
-        dot(
-          g,
-          light,
-          i % 4 === 0 ? 1.9 : 0.8,
-          i % 4 === 0 ? '#e8c28b' : '#798a8a',
-        );
-      }
-    }
-    for (const x of [-635, 523, 700]) {
-      const b = proj([
-        [x, 0, 323],
-        [x + 84, 0, 323],
-        [x + 84, 20, 323],
-        [x, 20, 323],
-      ]);
-      poly(g, b, '#333b4a');
-      shape(
-        [
-          [x, 20, 323],
-          [x + 84, 20, 323],
-          [x + 84, 20, 378],
-          [x, 20, 378],
-        ],
-        '#596172',
-      );
-      for (let i = 0; i < 6; i++)
-        shape(
-          [
-            [x + 6 + i * 13, 7, 323],
-            [x + 14 + i * 13, 7, 323],
-            [x + 14 + i * 13, 12, 323],
-            [x + 6 + i * 13, 12, 323],
-          ],
-          i % 3 === 0 ? '#dbb273' : '#756553',
-        );
-    }
-  }
+  field({ g, shape, L, dot, p, horizon, w, h });
   for (const a of Object.values(s.planes).sort(
     (a, b) => depth(b.x, b.y, b.z) - depth(a.x, a.y, a.z),
   )) {
     if (
-      (sf && a.phase === 'parked') ||
-      (!sf && Math.abs(a.x) > 3800) ||
+      !isVisible(a) ||
       a.phase === 'resequence' ||
       (a.phase === 'departed' && a.y < 1)
     )
       continue;
-    if (a.id === 'AIRPORT 4') {
+    if (a.vehicle) {
       const color = a.phase === 'crossed' ? '#ac7b55' : '#e5b870';
       shape(rect(a.x - 5, a.z - 9, a.x + 5, a.z + 9, 1), color);
       shape(rect(a.x - 4, a.z - 4, a.x + 4, a.z + 5, 3), '#c1cdb8');
@@ -324,7 +189,7 @@ export function cab(
         if (v) {
           g.font = '600 10px monospace';
           g.fillStyle = '#ffcf85';
-          g.fillText('AIRPORT 4', v[0], v[1]);
+          g.fillText(a.callsign ?? a.id, v[0], v[1]);
         }
       }
       continue;
@@ -333,8 +198,8 @@ export function cab(
     drawAircraft(g, a, {
       project: p,
       depth,
-      polygon: (pts, col) => poly(g, pts, col),
-      dot: (xy, r, col) => dot(g, xy, r, col),
+      polygon: (pts: (Point | null)[], col: string) => poly(g, pts, col),
+      dot: (xy: Point | null, r: number, col: string) => dot(g, xy, r, col),
       time: s.t,
     });
     if (
@@ -368,7 +233,7 @@ export function cab(
 
   return { w, h, heading: hx, focal: f, cy: horizon };
 }
-const trackName = (id) =>
+const trackName = (id: string) =>
   id
     .replace('UNITED ', 'UAL')
     .replace('SINGAPORE ', 'SIA')
@@ -378,18 +243,27 @@ const trackName = (id) =>
     .replace('AIRPORT ', 'OPS');
 // A label may flip sides near the edge, but its measured box and leader
 // remain tied to the marker's actual projected position.
-export function layoutScopeLabel(x, y, tw, w, h, occupied = [], bh = 14) {
+type LabelBox = { x: number; y: number; w: number; h: number };
+export function layoutScopeLabel(
+  x: number,
+  y: number,
+  tw: number,
+  w: number,
+  h: number,
+  occupied: LabelBox[] = [],
+  bh = 14,
+) {
   const margin = 2,
     pad = 3,
     bw = Math.ceil(tw) + 2 * pad,
     gap = 8;
   if (bw + 2 * margin > w || bh + 2 * margin > h) return null;
-  const boxAt = (left, top) => {
+  const boxAt = (left: number, top: number) => {
     const bx = Math.max(margin, Math.min(w - bw - margin, left)),
       by = Math.max(margin, Math.min(h - bh - margin, top));
     return { x: bx, y: by, w: bw, h: bh };
   };
-  const meets = (a, b) =>
+  const meets = (a: LabelBox, b: LabelBox) =>
     a.x < b.x + b.w + 2 &&
     a.x + a.w + 2 > b.x &&
     a.y < b.y + b.h + 2 &&
@@ -417,18 +291,34 @@ export function layoutScopeLabel(x, y, tw, w, h, occupied = [], bh = 14) {
 }
 export function radar(
   canvas: HTMLCanvasElement,
+  shift: Shift,
+  selected: string | null,
+  view: Parameters<typeof radarProjection>[3],
+  mission: Mission,
+) {
+  return renderRadar(
+    canvas,
+    shift,
+    selected,
+    view,
+    mission.bounds,
+    sceneryFor(mission.airport),
+  );
+}
+
+export function renderRadar(
+  canvas: HTMLCanvasElement,
   s: Shift,
   selected: string | null,
-  view = { zoom: 1, dx: 0, dy: 0 },
-  mission?: Mission,
+  view: Parameters<typeof radarProjection>[3],
+  bounds: Mission['bounds'],
+  scenery: Pick<AirportScenery, 'radar' | 'radarTerrain'>,
 ) {
   const [g, w, h] = size(canvas);
   if (!w || !h) return;
   const ink = scopeInk;
   g.fillStyle = ink.back;
   g.fillRect(0, 0, w, h);
-  const sf = sceneryFor(mission?.airport);
-  const bounds = mission?.bounds ?? BROOKHAVEN_RADAR_BOUNDS;
   const { sx, sz } = radarProjection(w, h, bounds, view);
   const sceneryView = {
     g,
@@ -439,82 +329,10 @@ export function radar(
     edge: ink.edge,
     secondary: ink.secondary,
   };
-  sf?.radarTerrain?.(sceneryView);
+  scenery.radarTerrain?.(sceneryView);
   const compact = w < 220 || h < 105,
     legend = drawScopeGrid(g, w, h, { sx, sz }, compact);
-  if (sf) sf.radar(sceneryView);
-  else {
-    const box = (a, z, c, d, edge) =>
-      poly(
-        g,
-        [
-          [sx(a), sz(z)],
-          [sx(c), sz(z)],
-          [sx(c), sz(d)],
-          [sx(a), sz(d)],
-        ],
-        null,
-        edge,
-      );
-    const path = (points: Point[], edge: string) =>
-      line(
-        g,
-        points.map(([x, z]) => [sx(x), sz(z)]),
-        edge,
-      );
-    box(-1000, -25, 1000, 25, ink.edge);
-    path(
-      [
-        [-1040, 135],
-        [1010, 135],
-      ],
-      ink.secondary,
-    );
-    path(
-      [
-        [-760, 250],
-        [790, 250],
-      ],
-      ink.secondary,
-    );
-    path(
-      [
-        [370, -25],
-        [370, -170],
-        [510, -170],
-      ],
-      ink.secondary,
-    );
-    for (const x of [-720, -260, 370, 890])
-      path(
-        [
-          [x, 25],
-          [x, 135],
-        ],
-        ink.secondary,
-      );
-    for (const x of [-470, -260, 300, 610])
-      path(
-        [
-          [x, 135],
-          [x, 250],
-        ],
-        ink.secondary,
-      );
-    g.setLineDash([4, 5]);
-    path(
-      [
-        [1000, 0],
-        [4880, 0],
-      ],
-      ink.secondary,
-    );
-    g.setLineDash([]);
-    g.font = '600 9px monospace';
-    g.fillStyle = ink.edge;
-    g.fillText('09', sx(-990), sz(0) - 7);
-    g.fillText('27', sx(955), sz(0) - 7);
-  }
+  scenery.radar(sceneryView);
   const markers = [];
   for (const a of Object.values(s.planes)) {
     if (['departed', 'parked', 'crossed', 'resequence'].includes(a.phase))
@@ -527,7 +345,7 @@ export function radar(
     const c = alert ? ink.alert : active ? ink.selected : ink.target;
     const r = active ? 3.5 : 2.6,
       metrics = trackMetrics(a);
-    if (a.id === 'AIRPORT 4')
+    if (a.vehicle)
       poly(
         g,
         [
@@ -688,9 +506,9 @@ export function inspectAircraft(
     { ...a, x: 0, y: 0, z: 0, heading, phase: 'gate' },
     {
       project,
-      depth: (_x, y, z) => -z - y * 0.42,
-      polygon: (pts, col) => poly(g, pts, col),
-      dot: (xy, r, col) => dot(g, xy, r, col),
+      depth: (_x: number, y: number, z: number) => -z - y * 0.42,
+      polygon: (pts: (Point | null)[], col: string) => poly(g, pts, col),
+      dot: (xy: Point | null, r: number, col: string) => dot(g, xy, r, col),
       time: 0,
     },
   );

@@ -1,5 +1,5 @@
-import type { createRadioStats } from '../radio/shift-radio.ts';
-import type { ShiftEvent } from '../game/types.ts';
+import type { createRadioStats } from '../radio/scheduling/stats.ts';
+import type { ShiftEvent } from '../simulation/types.ts';
 import { append } from './dom.ts';
 
 export function radioDebrief(

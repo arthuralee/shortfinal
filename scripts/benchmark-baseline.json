@@ -1,0 +1,35 @@
+{
+  "environment": {
+    "node": "24.22.1",
+    "platform": "linux-x64",
+    "chromium": "156.0.8078.79"
+  },
+  "metrics": {
+    "simulation.tick10.p95CpuMs": 4.123,
+    "simulation.tick50.p95CpuMs": 8.649,
+    "simulation.tick100.p95CpuMs": 16.886,
+    "simulation.parse.p95CpuMs": 52.768,
+    "simulation.preview.p95CpuMs": 31.246,
+    "simulation.day.endHeapBytes": 15798672,
+    "browser.cold.downloadBytes": 5621817,
+    "browser.cold.requests": 28,
+    "browser.cold.meshes": 11,
+    "browser.cold.liveries": 8,
+    "browser.cold.startReadyMs": 6673.2,
+    "browser.hard.downloadBytes": 2652310,
+    "browser.hard.requests": 15,
+    "browser.hard.meshes": 4,
+    "browser.hard.liveries": 11,
+    "browser.hard.startReadyMs": 3089.8,
+    "browser.started.downloadBytes": 0,
+    "browser.started.requests": 0,
+    "browser.started.meshes": 0,
+    "browser.started.liveries": 0,
+    "browser.started.activeStripMs": 566.6,
+    "browser.frames.p95Ms": 233.2,
+    "paidRadio.transcription": 2,
+    "paidRadio.dialogue": 1,
+    "paidRadio.synthesis": 26,
+    "paidRadio.total": 29
+  }
+}

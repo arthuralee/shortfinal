@@ -1,0 +1,350 @@
+import {
+  formatRadioPerformance,
+  sayCall,
+  type RadioStyle,
+} from './radio-performance.ts';
+import type { Mission } from '../../scenarios/scenario.ts';
+import {
+  isArrivalCrossing,
+  isDepartureCrossing,
+} from '../../scenarios/crossings.ts';
+import type { ShiftEvent } from '../../simulation/types.ts';
+import { spokenRunway } from './runways.ts';
+
+export interface PilotPhrase {
+  template(
+    callsign: string,
+    runway: string,
+    station: string,
+    holdRunway?: string,
+  ): string;
+  source: { url: string; locator: string; transcription: string };
+  category: 'normal' | 'unusual';
+  causes?: readonly string[];
+}
+export type PilotMessage = ShiftEvent & { id: string; radio: string };
+
+const files = {
+  398516: 'ATC 3-FAA SFO Accident Report-Rel.pdf',
+  40382822: 'ATC 3 - Attachment 1 - ATC Transcripts-Redacted.PDF',
+  40466706: 'FAA ATC Report-Redacted.PDF',
+  40311942: 'ATC Transcript - Provided by Cessna-Master.PDF',
+  40221514: 'BMI ATC Transcript Between Tower and Mesaba 3294-Master.PDF',
+  40369362:
+    'Transcription of Communications between N293PA and Local DVT Controller.-Master.PDF',
+  40415077: 'ATC Transcripts and Interviews-Redacted.PDF',
+  19706523: 'Report_WPR24FA083_CVR_Factual_ final_upload-Rel.pdf',
+};
+const docket = (id: keyof typeof files, page: number) =>
+  'https://data.ntsb.gov/Docket/Document/docBLOB?FileExtension=.PDF&FileName=' +
+  encodeURIComponent(files[id]) +
+  '&ID=' +
+  id +
+  '#page=' +
+  page;
+const observed = (url: string, locator: string, transcription = 'human') =>
+  Object.freeze({ url, locator, transcription });
+const line = (
+  template: PilotPhrase['template'],
+  source: PilotPhrase['source'],
+): PilotPhrase =>
+  Object.freeze({
+    template,
+    source,
+    category: 'normal',
+  });
+const unusual = (base: PilotPhrase, ...causes: string[]): PilotPhrase =>
+  Object.freeze({
+    ...base,
+    category: 'unusual',
+    causes: Object.freeze(causes),
+  });
+const anc = docket(40382822, 5),
+  den = docket(40466706, 16),
+  full = docket(40311942, 2),
+  bmi = docket(40221514, 2),
+  dvt = docket(40369362, 1);
+const kagc =
+  'https://huggingface.co/datasets/twangodev/tartanaviation-atc-labels';
+// Reviewed templates only. The closed slots are station, runway,
+// crossing point and the active aircraft's identity. Do not compose phrases
+// from free text or mirror unreviewed ATC utterances.
+export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
+  Object.freeze({
+    visual: line(
+      (c, runway) => 'Tower, ' + c + ', visual for ' + runway + '.',
+      observed(
+        den,
+        'Denver tower PDF page 16, GLA6064 pilot check-in; omit greeting and position fix',
+      ),
+    ),
+    departureCheckIn: line(
+      (c, runway, station) =>
+        `${station}, ${c}, holding short of runway ${runway}.`,
+      observed(
+        'https://www.ntsb.gov/investigations/AccidentReports/Reports/AIR2402.pdf#page=15',
+        'Austin AIR-24-02 section 1.1, 06:38:47 pilot reports short of runway on first contact with local control; use requested tower address and hold-short wording',
+        'user-requested-wording',
+      ),
+    ),
+    hold: line(
+      (c, runway) => 'Holding short ' + runway + ', ' + c + '.',
+      observed(
+        docket(19706523, 27),
+        'Grand Junction PDF page 27, over-the-air RDO-2 hold-short readback',
+      ),
+    ),
+    lineup: line(
+      (c, runway) => 'Line up and wait ' + runway + ', ' + c + '.',
+      observed(
+        docket(40415077, 6),
+        'Boise local transcript PDF page 6, N321LC line-up-and-wait readback',
+      ),
+    ),
+    takeoff: line(
+      (c, runway) =>
+        runway[0].toUpperCase() +
+        runway.slice(1) +
+        ' cleared for takeoff, ' +
+        c +
+        '.',
+      observed(
+        docket(19706523, 27),
+        'Grand Junction PDF page 27, over-the-air RDO-2 takeoff readback',
+      ),
+    ),
+    land: line(
+      (c, runway) => 'Runway ' + runway + ', cleared to land, ' + c + '.',
+      observed(
+        bmi,
+        'Bloomington PDF page 2, MES3294 landing readback; omit acknowledgment filler',
+      ),
+    ),
+    confirmLand: line(
+      (c, runway) =>
+        'Confirm cleared to land, runway ' + runway + ', ' + c + '.',
+      observed(
+        kagc,
+        'kagc/04-29-22/106/4, ASR landing clarification candidate; Arthur selected this wording',
+        'asr-user-reviewed-wording',
+      ),
+    ),
+    goAround: unusual(
+      line(
+        (c, runway) => c + ', going around.',
+        observed(
+          full,
+          'Fullerton local transcript PDF page 2, N321AL pilot acknowledges go-around',
+        ),
+      ),
+      'ordered',
+      'occupied-runway',
+      'no-landing-clearance',
+    ),
+    cross: line(
+      (c, runway) => 'Crossing ' + runway + ', ' + c + '.',
+      observed(
+        anc,
+        'Anchorage PDF page 5, A10 crossing readback; reuse intact crossing clause',
+      ),
+    ),
+    crossGround: line(
+      (c, runway) => 'Cross ' + runway + ' and over to ground, ' + c + '.',
+      observed(
+        docket(398516, 78),
+        'San Francisco tower PDF page 78, 18:21:29 UTC United 697 crossing and ground readback; replace callsign, omit thanks',
+      ),
+    ),
+    crossHold: line(
+      (c, runway, _station, holdRunway) =>
+        `Cross ${runway}, hold short ${holdRunway}, ${c}.`,
+      observed(
+        docket(19706523, 27),
+        'Grand Junction PDF page 27, hold-short readback paired with the crossing clause',
+        'user-requested-wording',
+      ),
+    ),
+    sight: line(
+      (c, runway) => 'Traffic in sight, ' + c + '.',
+      observed(dvt, 'Deer Valley PDF page 1, TF293 traffic-in-sight reply'),
+    ),
+    ground: line(
+      (c, runway) => 'Over to ground, ' + c + '.',
+      observed(
+        docket(398516, 77),
+        'San Francisco tower PDF page 77, UAL697 handoff readback; reuse intact frequency-change clause only',
+      ),
+    ),
+    departure: line(
+      (c, runway) => 'Switch to departure, ' + c + '.',
+      observed(
+        anc,
+        'Anchorage PDF page 5, AER21 explicitly acknowledges tower handoff to departure; omit greeting',
+      ),
+    ),
+    missedDeparture: unusual(
+      line(
+        (c, runway) => 'Switch to departure, ' + c + '.',
+        observed(
+          anc,
+          'Anchorage PDF page 5, AER21 handoff readback reused for an instructed missed-approach frequency change',
+        ),
+      ),
+      'missed-approach',
+    ),
+    unableExit: unusual(
+      line(
+        () => 'Unable.',
+        observed(
+          'https://www.ntsb.gov/investigations/AccidentReports/Reports/AAR1003.pdf#page=192',
+          'US Airways 1549, appendix B, 15:28:35 RDO-1. Use only the intact refusal to an infeasible instruction, originally a return to the airport.',
+        ),
+      ),
+      'exit-unreachable',
+    ),
+    again: line(
+      (c, runway) => c + ', say again.',
+      observed(
+        kagc,
+        'kagc/02-17-22/35/17, ASR pilot clarification candidate; keep only operative words',
+        'asr',
+      ),
+    ),
+  });
+
+export function pilotMessage(
+  id: string,
+  key?: string,
+  cause?: string,
+  rwy?: string,
+  mission?: Mission,
+  holdRunway?: string,
+): PilotMessage | null {
+  if (!mission || !key || !Object.hasOwn(pilotPhrases, key)) return null;
+  if (key === 'crossHold' ? !holdRunway : holdRunway !== undefined) return null;
+  const assigned = mission.assignments.get(id);
+  if (!assigned || !rwy) return null;
+  const arrival = !!mission.fleet[id].arrival;
+  if (arrival) {
+    const crossing = ['cross', 'crossGround', 'crossHold', 'hold'].includes(
+      key,
+    );
+    if (
+      crossing
+        ? !isArrivalCrossing(mission, assigned, rwy, holdRunway)
+        : assigned !== rwy
+    )
+      return null;
+  } else if (key === 'crossHold') {
+    if (
+      !mission.groundRoutes
+        .get(id)
+        ?.crossings.some(
+          ({ runway }, index, crossings) =>
+            runway === rwy &&
+            (crossings[index + 1]?.runway ?? assigned) === holdRunway,
+        )
+    )
+      return null;
+  } else if (key === 'cross' || assigned !== rwy) {
+    if (
+      !['cross', 'hold', 'departureCheckIn'].includes(key) ||
+      !isDepartureCrossing(mission, id, rwy)
+    )
+      return null;
+  }
+  const allowed = arrival
+    ? [
+        'visual',
+        'land',
+        'goAround',
+        'ground',
+        'confirmLand',
+        'sight',
+        'missedDeparture',
+        'unableExit',
+        'cross',
+        'crossGround',
+        'crossHold',
+        'hold',
+        'again',
+      ]
+    : [
+        'departureCheckIn',
+        'hold',
+        'cross',
+        'crossHold',
+        'lineup',
+        'takeoff',
+        'departure',
+        'again',
+      ];
+  if (!allowed.includes(key)) return null;
+  return renderPilotPhrase(
+    pilotPhrases[key],
+    id,
+    key,
+    cause,
+    mission.fleet[id].callsign ?? id,
+    rwy,
+    mission.airport.city + ' Tower',
+    holdRunway,
+  );
+}
+
+export function renderPilotPhrase(
+  entry: PilotPhrase,
+  id: string,
+  key: string,
+  cause: string | undefined,
+  callsign: string,
+  runway: string,
+  station: string,
+  holdRunway?: string,
+): PilotMessage | null {
+  if (
+    entry.category === 'unusual'
+      ? cause === undefined || !entry.causes?.includes(cause)
+      : cause !== undefined
+  )
+    return null;
+  const text = entry.template(
+    sayCall(callsign),
+    spokenRunway(runway),
+    station,
+    holdRunway ? spokenRunway(holdRunway) : undefined,
+  );
+  return {
+    kind: 'request',
+    id,
+    radio: key,
+    text,
+    rwy: runway,
+    ...(holdRunway ? { holdRunway } : {}),
+    ...(cause === undefined ? {} : { cause }),
+  };
+}
+export function pilotDelivery(
+  event: PilotMessage,
+  callsign: string,
+  voiceIndex: number,
+  delivery?: RadioStyle,
+) {
+  const styles: Record<string, RadioStyle> = {
+    visual: 'checkIn',
+    departureCheckIn: 'checkIn',
+    confirmLand: 'clarification',
+    goAround: 'goAround',
+    again: 'clarification',
+    unableExit: 'unable',
+  };
+  return {
+    ...event,
+    ...formatRadioPerformance(
+      event.text,
+      delivery ?? styles[event.radio] ?? 'readback',
+    ),
+    readbackContext: { callsign },
+    voiceIndex,
+  };
+}

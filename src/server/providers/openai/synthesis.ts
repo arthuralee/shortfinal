@@ -1,0 +1,66 @@
+import { readLimited } from '../../radio-input.ts';
+import {
+  compileReadbackValidation,
+  type ReadbackContext,
+} from '../../readback-validation.ts';
+import { VoiceError, type PaidRadioRequest } from './request.ts';
+import { wav, wavPcm } from './wav.ts';
+
+export const speakModel = 'gpt-audio-1.5';
+
+export interface SynthesisLine {
+  voice: string;
+  text: string;
+  direction: string;
+  station?: string;
+  readbackContext: ReadbackContext;
+}
+
+export function synthesize(request: PaidRadioRequest, line: SynthesisLine) {
+  const body = JSON.stringify({
+    model: speakModel,
+    store: false,
+    modalities: ['text', 'audio'],
+    audio: { voice: line.voice, format: 'wav' },
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Perform one ' +
+          (line.station === 'tower' ? 'tower controller' : 'pilot') +
+          ' radio transmission for a fictional aviation game. Read the supplied words exactly once, in order. The flight number is already written in its intended groups: do not regroup or spell it out. Do not add words or describe your delivery. Use a level, restrained working radio voice, not an actor or announcer. Keep pitch in a narrow range and pace even. No dramatic rises, sing-song cadence, drawled vowels, or theatrical pauses. Start the first word immediately and stop as soon as the last word ends. Give one connected transmission at a steady conversational pace. No deliberate pause before or after the callsign or between a clearance and its runway. Keep each word and digit crisp, not rushed. Delivery: ' +
+          line.direction,
+      },
+      { role: 'user', content: line.text },
+    ],
+  });
+  return request('synthesis', body, 8500, async (response, attempt) => {
+    let data;
+    try {
+      data = JSON.parse(await readLimited(response, 1_050_000));
+    } catch {
+      throw new VoiceError('provider_invalid_audio_response');
+    }
+    attempt.record(data?.usage);
+    const choice = data?.choices?.[0];
+    const a = choice?.message?.audio;
+    let pcm: Uint8Array | undefined;
+    const hasAudio = typeof a?.data === 'string' && a.data.length <= 960000;
+    if (hasAudio) {
+      try {
+        pcm = wavPcm(Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0)));
+        attempt.quantities.speechSeconds = pcm.length / 48000;
+      } catch {}
+    }
+    if (
+      choice?.finish_reason !== 'stop' ||
+      typeof a?.transcript !== 'string' ||
+      !compileReadbackValidation(line.text, line.readbackContext)(a.transcript)
+    ) {
+      throw new VoiceError('provider_readback_mismatch');
+    }
+    if (!hasAudio) throw new VoiceError('provider_invalid_audio_response');
+    if (!pcm) throw new VoiceError('provider_invalid_wav');
+    return wav([pcm], pcm.length);
+  });
+}

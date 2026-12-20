@@ -1,0 +1,42 @@
+import type { Mission } from '../scenarios/scenario.ts';
+import type { Aircraft, Shift } from './types.ts';
+import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
+import { aircraftOrder } from './movement/snapshot.ts';
+
+export function createTowerEvents(mission: Mission) {
+  const info = (s: Shift, text: string, id?: string, kind = 'info') =>
+    s.events.push({ kind, text, t: s.t, id });
+  function radioCue(
+    s: Shift,
+    p: Aircraft,
+    key: string,
+    kind = 'request',
+    cause?: string,
+    rwy = p.rwy,
+    holdRunway?: string,
+  ) {
+    const m = pilotMessage(p.id, key, cause, rwy, mission, holdRunway);
+    if (m) s.events.push({ ...m, kind, t: s.t });
+    return m;
+  }
+  function activate(s: Shift) {
+    s.recording.activated = true;
+    info(s, mission.intro);
+    for (const p of Object.values(s.planes).sort(aircraftOrder))
+      if (p.controller === 'tower' && p.phase !== 'taxiIn')
+        radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
+  }
+  function startGoAround(s: Shift, p: Aircraft, cause: string) {
+    p.phase = 'goaround';
+    p.clear = null;
+    return radioCue(
+      s,
+      p,
+      'goAround',
+      cause === 'ordered' ? 'clearance' : 'request',
+      cause,
+    );
+  }
+
+  return { info, radioCue, activate, startGoAround };
+}

@@ -1,6 +1,6 @@
 import { sfo } from '../airport.ts';
-import { representativeAppearance } from '../../../game/fleet.ts';
-import type { ScenarioFlight } from '../../../game/scenario.ts';
+import { representativeAppearance } from '../../../aircraft/catalog.ts';
+import type { ScenarioFlight } from '../../../scenarios/scenario.ts';
 
 // Wed 2026-12-16 published SFO local timetable snapshot. Runways and
 // compressed scenario spawn timing are game inputs, not historical observations.
@@ -8,6 +8,7 @@ export const sfoScheduleDate = '2026-12-16';
 export const practiceFlights: ScenarioFlight[] = [
   {
     id: 'SINGAPORE 32',
+    stripIdent: 'SIA32',
     rwy: '28R',
     due: 0,
     legacyModel: 'singapore-a350',
@@ -20,6 +21,7 @@ export const practiceFlights: ScenarioFlight[] = [
   },
   {
     id: 'UNITED 234',
+    stripIdent: 'UAL234',
     rwy: '28L',
     due: 0,
     legacyModel: 'united-b787',
@@ -32,6 +34,7 @@ export const practiceFlights: ScenarioFlight[] = [
   },
   {
     id: 'UNITED 876',
+    stripIdent: 'UAL876',
     rwy: '28R',
     due: 68,
     appearance: representativeAppearance('B772', 'UAL'),
@@ -44,6 +47,7 @@ export const practiceFlights: ScenarioFlight[] = [
   },
   {
     id: 'JETBLUE 2634',
+    stripIdent: 'JBU2634',
     rwy: '28L',
     due: 145,
     legacyModel: 'jetblue-a320',

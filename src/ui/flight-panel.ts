@@ -3,8 +3,11 @@ import type {
   CommandIntent,
   FlightStrip,
   Shift,
-} from '../game/types.ts';
-import { spokenTaxiway } from '../radio/radio-performance.ts';
+} from '../simulation/types.ts';
+import { spokenTaxiway } from '../radio/phraseology/radio-performance.ts';
+import { append } from './dom.ts';
+import { flightBoard, type StripGroup } from './flight-board.ts';
+import type { ShiftHost } from '../session/shift-host.ts';
 
 interface StripOptions {
   active: boolean;
@@ -26,28 +29,24 @@ interface FlightPanelActions {
   onIssue(id: string, intent: CommandIntent): void;
   onInspect(aircraft: Aircraft): void;
 }
-import { append } from './dom.ts';
-import { flightBoard, type StripGroup } from '../game/flight-board.ts';
-import { available, followChoices, labels, OPS } from '../game/sim.ts';
-import { session } from '../game/session.ts';
 
-const airlines = {
-  UNITED: ['UAL', 'B738', 'DEPARTURE'],
-  JETBLUE: ['JBU', 'A320', 'ARRIVAL'],
-  DELTA: ['DAL', 'BCS1', 'DEPARTURE'],
-  AMERICAN: ['AAL', 'A319', 'ARRIVAL'],
-  SINGAPORE: ['SIA'],
-  AIRPORT: ['OPS', 'OPS', 'FIELD VEHICLE'],
+const labels: Record<string, string> = {
+  land: 'Clear to land',
+  continue: 'Continue approach',
+  takeoff: 'Clear for takeoff',
+  lineup: 'Line up & wait',
+  around: 'Go around',
+  cross: 'Cross runway',
+  hold: 'Hold short',
+  handoff: 'Contact departure',
+  handoffGround: 'Contact ground',
 };
 
 export function aircraftDescription(aircraft: FlightStrip) {
-  const [, type, role] =
-    airlines[(aircraft.callsign ?? aircraft.id).split(' ')[0]] ?? [];
-  return aircraft.strip || (type ? type + ' · ' + role : '');
+  return aircraft.strip || aircraft.type || '';
 }
 
-const phases = {
-  taxiIn: ['TAXI TO HOLD', 'TAXI'],
+const phases: Record<string, [string, string]> = {
   lineupwait: ['LINE-UP CLEARED', 'LUW'],
   holding: ['HOLD SHORT', 'HOLD'],
   holdingCross: ['HOLD SHORT', 'HOLD'],
@@ -71,11 +70,10 @@ const phases = {
   braking: ['STOPPING', 'BRAK'],
   runwaystop: ['STOPPED ON RWY', 'STOP'],
   vehiclehold: ['HOLD SHORT', 'HOLD'],
-  taxicrosshold: ['HOLD SHORT · CHARLIE', 'HOLD'],
   resequence: ['RESEQUENCING', 'SEQ'],
 };
 
-function stripPhase(aircraft: FlightStrip, active: boolean) {
+function stripPhase(aircraft: FlightStrip, active: boolean): [string, string] {
   if (!active) return ['Scheduled', 'SCH'];
   const hold =
     aircraft.holdShortRunway ??
@@ -87,7 +85,8 @@ function stripPhase(aircraft: FlightStrip, active: boolean) {
     return ['Land cleared', 'LAND'];
   if (aircraft.phase === 'rolling' && aircraft.kind !== 'landing')
     return ['ON RUNWAY', 'T/O'];
-  return phases[aircraft.phase] || [aircraft.phase, '—'];
+  const phase = aircraft.phase ?? '';
+  return phases[phase] ?? [phase, '—'];
 }
 
 function renderStrip(
@@ -98,7 +97,9 @@ function renderStrip(
   const strip = append(group, 'button', 'strip');
   strip.type = 'button';
   strip.setAttribute('aria-pressed', String(selected === aircraft.id));
-  strip.dataset.done = String(['parked', 'crossed'].includes(aircraft.phase));
+  strip.dataset.done = String(
+    ['parked', 'crossed'].includes(aircraft.phase ?? ''),
+  );
   strip.dataset.kind = kind;
   strip.dataset.queued = String(!active);
   strip.disabled = !active;
@@ -106,11 +107,9 @@ function renderStrip(
 
   const [label, state] = stripPhase(aircraft, active);
   const callsign = aircraft.callsign ?? aircraft.id;
-  const [carrier, flightNo] = callsign.split(' ');
-  const [code = carrier, defaultType = ''] = airlines[carrier] ?? [];
-  const type = aircraft.type || defaultType;
+  const type = aircraft.type ?? '';
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;
-  const runway = aircraft.rwy || '27';
+  const runway = aircraft.rwy;
   const assignment = aircraft.departureGate;
   const gateLabel = assignment?.gate
     ? (assignment.match === 'carrier-time-inferred'
@@ -126,7 +125,7 @@ function renderStrip(
       type,
       route,
       aircraft.scheduledLocal,
-      'runway ' + runway,
+      runway && 'runway ' + runway,
       gateLabel,
       label,
     ]
@@ -135,7 +134,12 @@ function renderStrip(
   );
 
   const idCell = append(strip, 'span', 'strip-cell strip-ident');
-  append(idCell, 'strong', '', code + flightNo);
+  append(
+    idCell,
+    'strong',
+    '',
+    aircraft.stripIdent ?? aircraft.flight ?? callsign,
+  );
   append(idCell, 'small', '', type);
   const tripCell = append(strip, 'span', 'strip-cell strip-trip');
   if (route) append(tripCell, 'strong', '', route);
@@ -151,7 +155,12 @@ function renderStrip(
       ? 'Recorded operation, local time'
       : 'Scheduled local time';
   }
-  const runwayCell = append(strip, 'span', 'strip-cell strip-runway', runway);
+  const runwayCell = append(
+    strip,
+    'span',
+    'strip-cell strip-runway',
+    runway ?? '',
+  );
   if (assignment) {
     const gate = append(
       runwayCell,
@@ -162,13 +171,12 @@ function renderStrip(
             assignment.gate
         : 'SIM',
     );
-    gate.title = gateLabel + ' · Representative simulated stand position';
+    gate.title =
+      (gateLabel ?? '') + ' · Representative simulated stand position';
   }
   const status = append(strip, 'span', 'strip-cell strip-state', state);
   status.title = label;
   status.dataset.state = state;
-  if (aircraft.follow && aircraft.phase === 'final')
-    append(strip, 'small', 'follow-note', 'Follow ' + aircraft.follow);
 }
 
 export function createFlightPanel(
@@ -181,9 +189,9 @@ export function createFlightPanel(
   }: FlightPanelElements,
   { onSelect, onIssue, onInspect }: FlightPanelActions,
 ) {
-  let previousSignature;
+  let previousSignature: { shift: Shift; value: string } | undefined;
   function commandLabel(intent: CommandIntent) {
-    if ('action' in intent) return labels[intent.action];
+    if ('action' in intent) return labels[intent.action] ?? intent.action;
     const line = intent.actions
       .map(({ action, runway, exit }) => {
         if (action === 'exit')
@@ -203,31 +211,27 @@ export function createFlightPanel(
       selected,
       started,
       paused,
-    }: { selected: string | null; started: boolean; paused: boolean },
+      tower,
+    }: {
+      selected: string | null;
+      started: boolean;
+      paused: boolean;
+      tower: Pick<ShiftHost, 'mission' | 'actionOptions'>;
+    },
   ) {
-    const tower = shift.airport ? session(shift.mode) : null;
     const planes = Object.values(shift.planes);
-    const aircraft = shift.planes[selected];
-    const leads = aircraft && !tower ? followChoices(shift, selected) : [];
-    const intents: CommandIntent[] = !aircraft
-      ? []
-      : tower
-        ? tower.actionOptions(aircraft)
-        : available(aircraft)
-            .filter((action) => action !== 'land' || aircraft.clear !== 'land')
-            .map((action) => ({ action }));
+    const aircraft = selected ? shift.planes[selected] : undefined;
+    const intents = aircraft ? tower.actionOptions(aircraft) : [];
     const signature = JSON.stringify([
       selected,
       started,
       paused,
       shift.finished,
-      leads,
       intents,
       planes.map((p) => [
         p.id,
         p.phase,
         p.clear,
-        p.follow,
         p.controller,
         p.holdShortRunway,
         p.nextCrossingRunway,
@@ -248,7 +252,7 @@ export function createFlightPanel(
 
     const board = flightBoard(shift);
     strips.replaceChildren();
-    boardDate.textContent = tower?.mission.boardDate ?? '';
+    boardDate.textContent = tower.mission.boardDate;
     for (const [kind, title] of [
       ['arrival', 'Arrivals'],
       ['departure', 'Departures'],
@@ -272,7 +276,7 @@ export function createFlightPanel(
     commands.dataset.selected = selected ?? '';
     commands.replaceChildren();
     selectedLabel.textContent = aircraft
-      ? (aircraft.callsign ?? selected) +
+      ? (aircraft.callsign ?? aircraft.id) +
         (aircraft.controller === 'ground' && aircraft.crossingRequest
           ? ' · Ground requests crossing runway ' + aircraft.crossingRequest
           : ' · click controls')
@@ -286,25 +290,16 @@ export function createFlightPanel(
       const button = append(parent, 'button', '', label);
       button.disabled = disabled;
       button.type = 'button';
-      button.onclick = () => onIssue(selected, intent);
+      button.onclick = () => {
+        if (aircraft) onIssue(aircraft.id, intent);
+      };
     }
     const compound = intents.filter(
       (intent) => 'actions' in intent && intent.actions.length > 1,
     );
     for (const intent of intents)
       if (!compound.includes(intent)) commandButton(commands, intent);
-    for (const lead of leads) {
-      for (const action of aircraft.clear === 'land'
-        ? ['follow']
-        : ['follow', 'followLand']) {
-        commandButton(
-          commands,
-          { action, destination: lead },
-          'Follow ' + lead + (action === 'follow' ? '' : ' & clear to land'),
-        );
-      }
-    }
-    if (started && aircraft && selected !== OPS && !shift.finished) {
+    if (started && aircraft && !aircraft.vehicle && !shift.finished) {
       append(commands, 'button', '', 'Inspect 3D').onclick = () =>
         onInspect(aircraft);
     }
@@ -315,7 +310,7 @@ export function createFlightPanel(
       const choices = append(menu, 'div', 'compound-choices');
       for (const intent of compound) commandButton(choices, intent);
     }
-    if (aircraft && !intents.length && !leads.length)
+    if (aircraft && !intents.length)
       append(
         commands,
         'span',

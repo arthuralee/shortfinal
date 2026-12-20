@@ -1,5 +1,5 @@
 import type { GroundNetwork } from '../types.ts';
-import type { Point } from '../../game/types.ts';
+import type { Point } from '../../simulation/types.ts';
 
 // Simulation stands and centerlines traced against the checked-in NAIP apron
 // and FAA surface geometry. Distances are metres east and south of the SFO origin.

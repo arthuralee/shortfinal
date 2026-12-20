@@ -4,7 +4,7 @@ import {
   radioPair,
   sayCall,
   spokenTaxiway,
-} from '../radio/radio-performance.ts';
+} from '../radio/phraseology/radio-performance.ts';
 
 export interface ReadbackContext {
   callsign: string;

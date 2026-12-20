@@ -16,3 +16,12 @@ export function append<K extends keyof HTMLElementTagNameMap>(
   parent.append(element);
   return element;
 }
+
+export function requiredElement<T extends Element = HTMLElement>(
+  selector: string,
+  root: ParentNode = document,
+): T {
+  const element = root.querySelector<T>(selector);
+  if (!element) throw new Error('Missing element ' + selector);
+  return element;
+}

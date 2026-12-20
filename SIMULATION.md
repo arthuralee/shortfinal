@@ -8,7 +8,7 @@ For the same mission and simulation revision, `replayShift(tower, shift.recordin
 
 ## Aircraft performance
 
-Tower looks up the scheduled type in `src/game/aircraft-performance.ts`. Each type inherits representative dry-runway speeds and rates, with variant overrides and dimensions in metres. A missing type uses the mission's fallback approach speed and generic narrowbody handling. A substitute mesh or livery never supplies performance. Brookhaven keeps its authored training parameters.
+Tower looks up the scheduled type in `src/aircraft/performance.ts`. Each type inherits representative dry-runway speeds and rates, with variant overrides and dimensions in metres. A missing type uses the mission's fallback approach speed and generic narrowbody handling. A substitute mesh or livery never supplies performance. Brookhaven keeps its authored training parameters.
 
 A turnoff is reachable when the remaining distance is sufficient to brake to the lower of the aircraft's exit speed and the turn limit from the taxiway trace. The pilot can refuse an unreachable exit without replacing the active clearance. A reachable turnoff can still be blocked by traffic. If no turnoff remains, the aircraft brakes straight ahead.
 
@@ -19,3 +19,9 @@ ICAO wake categories are descriptive only. They have no effect on spacing, clear
 Brookhaven permits line-up behind a rolling arrival because its departure entry lies upstream of the arrival rollout. Other runway operations still use the occupied-runway rules. The allowance depends on Brookhaven’s layout.
 
 The simulator uses simplified clearance limits and separation distances. Operational rules also account for traffic, wake category, and facility procedures. [FAA departure and separation rules](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_9.html)
+
+## Shift ownership
+
+The browser submits click intents and final speech to the same local [shift host](src/session/shift-host.ts). It advances the simulation at 20 Hz, keeps the fractional remainder and ignores elapsed time while paused. The Tower seat handles runway clearances. An optional Ground seat can hold or release a departure before pushback. Solo Ground runs automatically. Disconnecting Ground releases outstanding holds in stable order.
+
+Each submission carries a seat connection, increasing command ID and expected tick. Reconnecting invalidates the old connection. Accepting a handoff transfers the seat and preserves pending aircraft instructions. The host sequences accepted changes and exposes a detached snapshot for a reconnect. Its replay uses the same mission and rules, tick cadence and accepted intents, including automated releases. Speech playback, rejected inputs and controller identity are outside the physical replay. Actor names are local labels. The host has no network transport or account authentication.

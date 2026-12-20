@@ -1,0 +1,111 @@
+{
+  "strict": {
+    "src/airports/geometry.ts": 31,
+    "src/airports/sfo/radio-check.ts": 7,
+    "src/airports/sfo/scenarios/full-day.scenario.ts": 5,
+    "src/airports/sfo/scenarios/recorded-appearance.ts": 1,
+    "src/airports/sfo/scenery/field.ts": 41,
+    "src/airports/sfo/scenery/terrain/sfo-surface.ts": 7,
+    "src/airports/sfo/scenery/terrain/sfo-terminals.ts": 1,
+    "src/airports/sfo/scenery/terrain/sfo-terrain.ts": 7,
+    "src/airports/sfo/scenery/world.ts": 80,
+    "src/debug/airport-plan.ts": 5,
+    "src/debug/radio-tests.ts": 14,
+    "src/debug/scenarios.ts": 15,
+    "src/debug/workbench.ts": 46,
+    "src/radio/playback/radio-tempo.ts": 5,
+    "src/radio/playback/vhf.ts": 6,
+    "src/render/aircraft-art.ts": 53,
+    "src/render/radar-style.ts": 16,
+    "src/render/tower-3d.ts": 18,
+    "src/render/view-math.ts": 21,
+    "src/render/views.ts": 3,
+    "src/server/cloudflare.ts": 2,
+    "src/server/radio-usage.ts": 3,
+    "src/server/readback-validation.ts": 2,
+    "src/simulation/commands/authority.ts": 1,
+    "src/simulation/commands/clearances.ts": 18,
+    "src/simulation/commands/surface-plans.ts": 2,
+    "src/simulation/commands/transmissions.ts": 15,
+    "src/simulation/conflicts/detection.ts": 3,
+    "src/simulation/ground/maneuvers.ts": 17,
+    "src/simulation/ground/spacing.ts": 10,
+    "src/simulation/ground/traffic.ts": 32,
+    "src/simulation/movement/snapshot.ts": 6,
+    "src/simulation/movement/step-aircraft.ts": 22,
+    "src/simulation/runway-operations/exits.ts": 7,
+    "src/simulation/runway-operations/occupancy.ts": 1,
+    "src/simulation/runway-operations/rollout.ts": 13,
+    "src/simulation/tower-events.ts": 1,
+    "src/simulation/tower.ts": 5
+  },
+  "decisions": {
+    "src/airports/sfo/scenery/world.ts": {
+      "buildings": 33
+    },
+    "src/debug/airport-plan.ts": {
+      "draw": 26
+    },
+    "src/debug/radio-tests.ts": {
+      "<anonymous>": 26
+    },
+    "src/debug/workbench.ts": {
+      "showPlane": 25
+    },
+    "src/radio/phraseology/controller-radio.ts": {
+      "surfaceInstruction": 28,
+      "controllerMessage": 22
+    },
+    "src/radio/phraseology/surface-clearance.ts": {
+      "parseSurface": 24
+    },
+    "src/render/aircraft-art.ts": {
+      "aircraftMesh": 27,
+      "drawAircraft": 28
+    },
+    "src/render/tower-3d.ts": {
+      "render": 31
+    },
+    "src/render/views.ts": {
+      "renderCab": 27,
+      "renderRadar": 35
+    },
+    "src/scenarios/scenario.ts": {
+      "defineScenario": 41
+    },
+    "src/server/radio-cue.ts": {
+      "dialogueRequest": 27
+    },
+    "src/server/voice.ts": {
+      "voiceAPI": 33
+    },
+    "src/simulation/commands/clearances.ts": {
+      "commandError": 23,
+      "applyCommand": 39
+    },
+    "src/simulation/commands/surface-plans.ts": {
+      "surfacePlanError": 39
+    },
+    "src/simulation/ground/maneuvers.ts": {
+      "stepGround": 39
+    },
+    "src/simulation/ground/traffic.ts": {
+      "plane": 25
+    },
+    "src/ui/flight-panel.ts": {
+      "render": 30
+    },
+    "src/ui/workstation.ts": {
+      "<anonymous>": 30
+    }
+  },
+  "lines": {
+    "src/airports/sfo/ground-routes.ts": 509,
+    "src/airports/sfo/scenery/world.ts": 765,
+    "src/debug/workbench.ts": 751,
+    "src/render/aircraft-art.ts": 645,
+    "src/render/tower-3d.ts": 523,
+    "src/render/views.ts": 516
+  },
+  "airportLiterals": {}
+}

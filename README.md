@@ -38,10 +38,11 @@ Open [the local debug workbench](http://localhost:4173/debug/) for SFO pavement 
 ## Testing
 
 ```sh
-npm test
 npx playwright install chromium
-npm run test:smoke
+npm run verify
 ```
+
+The same verification runs on pull requests and pushes to `main`. It runs the architecture checks, typecheck, Sites build, Node tests, smoke test, a temporary fictional airport in Chromium, desktop and touch WebGL checks, and the Cloudflare build. It requires no provider credentials. For a shorter cycle, `npm test` runs through the Node tests, including automatic certification of the discovered content.
 
 The smoke test picks a custom SFO shift against a loopback build. Use
 `npm run test:e2e` for desktop and touch coverage, SFO WebGL, and the aircraft
@@ -52,19 +53,37 @@ verification and the checks required before pushing.
 A standalone Sites Worker deployment requires static routes for `/models/equipment/`,
 `/models/liveries/`, and `/models/previews/` under the same access protection.
 
+## Code ownership
+
+| Area | Responsibility |
+| --- | --- |
+| [Airports](src/airports/) and [scenarios](src/scenarios/) | Geometry, routes, authored traffic and scenario validation |
+| [Aircraft](src/aircraft/) | Actual type performance and a separate visual catalog |
+| [Simulation](src/simulation/) | Command rules, fixed-step movement, runway use, Ground, conflicts and replay |
+| [Session](src/session/) | Mission selection, live clock, controller seats, ordered inputs and snapshots |
+| [Radio](src/radio/) and [server](src/server/) | Phraseology, capture, scheduling and playback on the client, cue authorization and metered provider calls on the server |
+| [UI](src/ui/) and [render](src/render/) | Interaction and presentation of the host view |
+| [Legacy](src/legacy/) | Isolated Brookhaven history and regression tests |
+
+[Shift ownership](SIMULATION.md#shift-ownership) describes reconnect and replay behavior. `npm run check:architecture` blocks forbidden imports, nondeterministic simulation APIs, unauthorized state writes, provider bypasses and increases in strict TypeScript diagnostics. File growth, complex functions and suspect airport literals produce review warnings. The [baseline](scripts/architecture-baseline.json) records existing exceptions.
+
+### Measuring a change
+
+Run `npm run benchmark` on a quiet machine or use `npm run benchmark -- --node-only` for simulation only. The runner measures 10, 50 and 100 active aircraft and readback preview cost. Its full-day heap sample walks recorded admissions, immediately retiring flights to isolate retained state. The browser samples live Canvas frames after warmup, asset transfers and mocked radio calls over Practice. Use `npm run benchmark -- --json` for machine-readable output. Compare repeated runs on similar hardware before updating a baseline. Timing and cost changes are advisory. Broken workloads fail.
+
 ## Adding airports, scenarios, and aircraft
 
 | To add | Where to define it |
 | --- | --- |
 | An airport | `src/airports/<airport>/airport.ts` |
 | A scenario | `src/airports/<airport>/scenarios/<name>.scenario.ts` |
-| Aircraft performance and dimensions | [Aircraft performance catalog](src/game/aircraft-performance.ts) |
+| Aircraft performance and dimensions | [Aircraft performance catalog](src/aircraft/performance.ts) |
 | Aircraft models and liveries | `src/aircraft/<type>.json` |
 
 The next build discovers airport, scenario and visual definition files automatically. A new airport appears in the debug plan as soon as it has a definition. Add its first scenario to make it playable.
 
 - Default-export an [Airport](src/airports/types.ts) from `airport.ts`. Define each physical runway once and point both directions at that pavement, using `reverse` for the opposite end. The shared renderer uses the airport geometry for the tower, radar, and debug plan. Add `scenery/index.ts` for custom tower and radar rendering or `scenery/plan.ts` for workbench imagery. The [SFO package](src/airports/sfo/) shows both options.
-- Default-export the result of [defineScenario](src/game/scenario.ts) from each `.scenario.ts` file. Import the airport from its package and supply the traffic list. Each flight has a callsign (`id`), runway (`rwy`), and spawn time in seconds (`due`). See [SFO Practice](src/airports/sfo/scenarios/practice.scenario.ts).
+- Default-export the result of [defineScenario](src/scenarios/scenario.ts) from each `.scenario.ts` file. Import the airport from its package and supply the traffic list. Each flight has a callsign (`id`), runway (`rwy`), and spawn time in seconds (`due`). See [SFO Practice](src/airports/sfo/scenarios/practice.scenario.ts).
 - Set the flight’s `type` to the actual aircraft designator. Choose a performance profile, length, wingspan and any type-specific overrides in the catalog. If art is unavailable, select a stand-in through `appearance` and keep the original `type`.
 - In the aircraft JSON, give the type its airframe class and list equipment and optional liveries by ID. Put the GLB in `public/models/equipment/<id>.glb` and the WebP in `public/models/liveries/<id>.webp`. Matching `uv` values allow a livery to be used with an equipment variant. Use those IDs in a flight's `appearance`. See [Boeing 737-800](src/aircraft/b738.json) and the [asset generator](scripts/fleet/README.md).
 

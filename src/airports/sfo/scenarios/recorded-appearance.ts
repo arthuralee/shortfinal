@@ -2,7 +2,7 @@ import {
   representativeAppearance,
   requireAppearance,
   type Appearance,
-} from '../../../game/fleet.ts';
+} from '../../../aircraft/catalog.ts';
 import hour from './sfo-busy-hour.json' with { type: 'json' };
 import assignments from './sfo-bank-assets.json' with { type: 'json' };
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { session } from '../../game/session.ts';
+import { session } from '../../session/registry.ts';
 import { voiceAPI, wav } from '../voice.ts';
 
 const origin = 'https://usage.shortfinal.example';

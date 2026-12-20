@@ -1,41 +1,22 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { execFile } from 'node:child_process';
+import { launchPreview } from './preview.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, devices, type Browser, type Page } from 'playwright';
 import { wav } from '../src/server/voice.ts';
-import { session } from '../src/game/session.ts';
+import { session } from '../src/session/registry.ts';
 import { practice } from '../src/airports/sfo/scenarios/practice.scenario.ts';
-import { performanceFor } from '../src/game/aircraft-performance.ts';
+import { performanceFor } from '../src/aircraft/performance.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const smoke = process.argv.includes('--smoke');
 const liveRadio = process.argv.includes('--live-radio');
 const radioLeadInMs = 4_000;
 const radioHoldMs = 10_000;
-
-async function waitForServer(server) {
-  const output = createInterface({ input: server.stdout });
-  const timeout = setTimeout(() => output.close(), 20_000);
-  try {
-    for await (const line of output) {
-      const ready = line.match(
-        /^Short Final preview listening at (http:\/\/127\.0\.0\.1:\d+)$/,
-      );
-      if (ready) return ready[1];
-    }
-    throw new Error('The Short Final test server did not start.');
-  } finally {
-    clearTimeout(timeout);
-    output.close();
-    server.stdout.resume();
-  }
-}
 
 const strip = (page, callsign) =>
   page.locator('#strips .strip').filter({ hasText: callsign });
@@ -992,23 +973,10 @@ async function radioWorkbench(browser, url) {
 }
 
 async function main() {
-  const env = { ...process.env };
-  if (liveRadio && !env.OPENAI_API_KEY?.trim())
-    throw new Error(
-      'Set OPENAI_API_KEY in the environment for the live radio test.',
-    );
-  if (!liveRadio) delete env.OPENAI_API_KEY;
-
-  const server = spawn(process.execPath, ['scripts/dev.mjs', '--port', '0'], {
-    cwd: root,
-    env,
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  const exited = once(server, 'exit');
+  const { url, close } = await launchPreview(root, liveRadio);
   let browser;
   let tempDir;
   try {
-    const url = await waitForServer(server);
     const args = smoke
       ? [
           '--disable-webgl',
@@ -1044,7 +1012,7 @@ async function main() {
       );
     }
     browser = await chromium.launch({
-      executablePath: env.CHROMIUM_PATH || undefined,
+      executablePath: process.env.CHROMIUM_PATH || undefined,
       args,
     });
     if (liveRadio) {
@@ -1092,8 +1060,7 @@ async function main() {
     try {
       await browser?.close();
     } finally {
-      server.kill();
-      await exited;
+      await close();
       if (tempDir) await rm(tempDir, { recursive: true, force: true });
     }
   }

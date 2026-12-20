@@ -1,5 +1,5 @@
 import type { Airport } from './types.ts';
-import type { Point } from '../game/types.ts';
+import type { Point } from '../simulation/types.ts';
 
 function pathLength(path: Point[]) {
   return path.slice(1).reduce((total, [x, z], i) => {
@@ -49,13 +49,23 @@ export function createAirportGeometry(airport: Airport) {
     -(x - r.x) * r.uz + (z - r.z) * r.ux,
   ];
   const lanes = new Map(Object.keys(directions).map((rwy) => [rwy, lane(rwy)]));
-  const runway = (rwy: string) => lanes.get(rwy);
+  function runway(rwy: string) {
+    const direction = lanes.get(rwy);
+    if (!direction)
+      throw new Error('Unknown runway ' + rwy + ' at ' + airport.code);
+    return direction;
+  }
   const pavements = new Map<string, ReturnType<typeof lane>>();
   for (const r of lanes.values()) {
     const existing = pavements.get(r.pavement);
     if (!existing || existing.clear < r.clear) pavements.set(r.pavement, r);
   }
-  const protectedArea = (rwy: string) => pavements.get(runway(rwy).pavement);
+  function protectedArea(rwy: string) {
+    const area = pavements.get(runway(rwy).pavement);
+    if (!area)
+      throw new Error('Missing pavement for ' + rwy + ' at ' + airport.code);
+    return area;
+  }
   const onRunway = (r: ReturnType<typeof lane>, point: Point) => {
     const [x, z] = worldToLocal(r, point);
     const tolerance = 1e-7;
