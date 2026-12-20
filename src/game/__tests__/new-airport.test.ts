@@ -23,7 +23,7 @@ const sampleDefinition = {
     frequency: '120.300',
     departure: 'Lakeside Departure',
     pavements: { '09': { start: [3000, 80], end: [0, 80] } },
-    directions: { '09': { pavement: '09', axis: '09' } },
+    directions: { '09': { pavement: '09' } },
     taxi: {
       hold: 90,
       queue: 160,
@@ -145,6 +145,7 @@ test('another airport can route departures from one stand without SFO data', () 
             [220, -250],
             [190, -200],
             [130, -100],
+            [90, -10],
           ],
         },
         stands: {
@@ -172,4 +173,112 @@ test('another airport can route departures from one stand without SFO data', () 
     /Lake Tower.*holding short.*zero nine/,
   );
   assert(tower.command(shift, lead.id, 'takeoff').text);
+});
+
+test('arrival radio uses the crossing target and validates consecutive hold limits on the same exit', () => {
+  const arrival = { ...sampleDefinition.traffic[0], rwy: '09R' };
+  const scenario = defineScenario({
+    ...sampleDefinition,
+    airport: {
+      ...sampleDefinition.airport,
+      pavements: {
+        south: sampleDefinition.airport.pavements['09'],
+        middle: { start: [3000, -120], end: [0, -120] },
+        north: { start: [3000, -320], end: [0, -320] },
+      },
+      directions: {
+        '09R': {
+          pavement: 'south',
+          routes: {
+            entry: {
+              queue: [[2700, 90]],
+              feed: [[2910, 90]],
+              line: [[2872, 0]],
+            },
+            exits: {
+              A: {
+                exit: [
+                  [1500, 0],
+                  [1450, 90],
+                ],
+                crossings: [
+                  { runway: '09C', points: [[1450, 280]] },
+                  { runway: '09L', points: [[1450, 480]] },
+                ],
+                ground: [[1300, 480]],
+              },
+            },
+          },
+        },
+        '09C': { pavement: 'middle' },
+        '09L': { pavement: 'north' },
+      },
+    },
+    active: ['09R', '09C', '09L'],
+    traffic: [arrival],
+  });
+  const registry = register([scenario]);
+  const target = { id: arrival.id, scenario: scenario.id, rwy: '09L' };
+  const tower = { ...target, station: 'tower', action: 'cross' };
+  assert.match(
+    controllerCue(tower, registry).text,
+    /cross runway zero nine left/,
+  );
+  assert.match(
+    controllerCue({ ...tower, action: 'hold' }, registry).text,
+    /hold short of runway zero nine left/,
+  );
+  assert.equal(controllerCue({ ...tower, rwy: '09R' }, registry), null);
+  assert.equal(controllerCue({ ...tower, action: 'land' }, registry), null);
+  assert.match(
+    pilotCue({ ...target, radio: 'cross' }, registry).text,
+    /zero nine left/,
+  );
+  const combined = {
+    ...target,
+    radio: 'crossHold',
+    rwy: '09C',
+    holdRunway: '09L',
+  };
+  assert.match(
+    pilotCue(combined, registry).text,
+    /Cross zero nine center hold short zero nine left/,
+  );
+  assert.equal(
+    pilotCue({ ...combined, rwy: '09L', holdRunway: '09C' }, registry),
+    null,
+  );
+  assert.equal(pilotCue({ ...combined, holdRunway: '09R' }, registry), null);
+
+  const engine = createSessions(registry)(scenario.id);
+  const shift = engine.fresh();
+  const plane = shift.planes[arrival.id];
+  const waitForHold = (runway: string) => {
+    while (!shift.finished && plane.phase !== 'holdingCross')
+      engine.step(shift, 0.05);
+    assert.equal(plane.phase, 'holdingCross');
+    assert.equal(plane.nextCrossingRunway, runway);
+    assert(!engine.occupied(shift, runway));
+  };
+  assert(engine.command(shift, arrival.id, 'land').text);
+  waitForHold('09C');
+  assert(engine.command(shift, arrival.id, 'cross', '09L').error);
+  const plan = engine.parse(
+    'United 1243 cross runway 09C and hold short of runway 09L',
+    shift.planes,
+  );
+  assert(!plan.error, plan.error);
+  assert(engine.clearance(shift, arrival.id, plan.actions).text);
+  assert.equal(shift.events.at(-1)?.radio, 'crossHold');
+  waitForHold('09L');
+  assert(engine.command(shift, arrival.id, 'cross', '09C').error);
+  assert(engine.command(shift, arrival.id, 'cross', '09L').text);
+  while (!shift.finished && plane.phase === 'crossing')
+    engine.step(shift, 0.05);
+  assert.equal(plane.nextCrossingRunway, undefined);
+  assert(!engine.available(plane).includes('cross'));
+  assert(engine.command(shift, arrival.id, 'handoffGround').text);
+  while (!shift.finished) engine.step(shift, 0.05);
+  assert.equal(shift.moved, 1);
+  assert.equal(shift.conflicts, 0);
 });

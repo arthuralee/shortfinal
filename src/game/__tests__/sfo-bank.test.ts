@@ -458,9 +458,16 @@ test('shared exits keep arrivals separated with a named clearance or when both e
 
 test('a full shift can complete with player-sequenced runway clearances', () => {
   const s = sfoFresh();
-  const { lane } = createAirportGeometry(sfo);
-  const transverse = (a, b) =>
-    sfo.directions[a].axis !== sfo.directions[b].axis;
+  const { lane, worldToLocal } = createAirportGeometry(sfo);
+  function transverse(a: string, b: string) {
+    if (lane(a).pavement === lane(b).pavement) return false;
+    const { start, end } = sfo.pavements[lane(a).pavement];
+    const [x0, z0] = worldToLocal(lane(b), start);
+    const [x1, z1] = worldToLocal(lane(b), end);
+    if (z0 * z1 > 0 || z0 === z1) return false;
+    const x = x0 + ((x1 - x0) * z0) / (z0 - z1);
+    return x >= 0 && x <= lane(b).len;
+  }
   function waitForTraffic(p, planes) {
     const rwy = p.holdShortRunway ?? p.rwy;
     if (sfoOccupied(s, rwy)) return true;

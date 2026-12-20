@@ -14,6 +14,7 @@ const perimeter = [...alpha, 'L2', 'L', 'limaNorth'];
 const golf = ['gStart', 'gWest', 'g01L', 'gMid', 'g01R', 'gEast', 'limaNorth'];
 const foxtrotEast = ['fWestEnd', 'f01L', 'fMid', 'f01R', 'fEast'];
 const foxtrot = ['gStart', 'fWest', ...foxtrotEast];
+const foxtrotHold: Point = [510.28, 579.9];
 const charlie = ['F-south', 'F-to-C', 'C28L'];
 
 // Apron positions are representative (not surveyed individual gate centers).
@@ -26,7 +27,7 @@ const northDepartures = (
 ): GroundNetwork['stands'][string]['departures'] => ({
   '01L': [[...toE, 'E-to-D', 'D-to-C', 'gStart', 'G-to-M']],
   '01R': [[...toE, 'E-to-D', 'D-to-C', 'jetBlueApron', ...alpha, 'A1']],
-  '28L': [[...toE, 'E-to-F', ...foxtrotEast, 'F']],
+  '28L': [[...toE, 'E-to-F', ...foxtrotEast, 'F', 'F-to-hold']],
   '28R': [[...toE, 'E-to-F', ...foxtrotEast, 'F', ...charlie]],
 });
 const southDepartures = (
@@ -35,7 +36,9 @@ const southDepartures = (
 ): GroundNetwork['stands'][string]['departures'] => ({
   '01L': [[...toM]],
   '01R': [[...toA, 'A-south', 'A-to-A1', 'A1']],
-  '28L': [[...toA, 'A-south', 'A-to-A1', 'L2', 'L', 'limaNorth', 'F']],
+  '28L': [
+    [...toA, 'A-south', 'A-to-A1', 'L2', 'L', 'limaNorth', 'F', 'F-to-hold'],
+  ],
   '28R': [
     [...toA, 'A-south', 'A-to-A1', 'L2', 'L', 'limaNorth', 'F', ...charlie],
   ],
@@ -387,6 +390,7 @@ export const SFO_GROUND: GroundNetwork = {
       [-849, 1349],
       [-829, 1329],
       [-804, 1320],
+      [-782.96, 1318.96],
     ],
     C28L: [
       [1234, 804],
@@ -394,9 +398,10 @@ export const SFO_GROUND: GroundNetwork = {
       [1279, 733],
       [1309, 694],
     ],
+    'F-to-hold': [[479, 565], foxtrotHold],
     'F-south': [
       [479, 565],
-      [510.2806437733654, 579.9039431816484],
+      foxtrotHold,
       [687, 673],
       [864, 767],
       [952, 814],
@@ -439,7 +444,7 @@ export const SFO_GROUND: GroundNetwork = {
       departures: {
         '01L': [['unitedApron', 'apron-to-M']],
         '01R': [['unitedApron', ...alpha, 'A1']],
-        '28L': [['unitedApron', ...perimeter, 'F']],
+        '28L': [['unitedApron', ...perimeter, 'F', 'F-to-hold']],
         '28R': [['unitedApron', ...perimeter, 'F', ...charlie]],
       },
     },
@@ -452,7 +457,7 @@ export const SFO_GROUND: GroundNetwork = {
       departures: {
         '01L': [['D-to-C', 'gStart', 'G-to-M']],
         '01R': [['D-to-C', 'jetBlueApron', ...alpha, 'A1']],
-        '28L': [['D-to-F', ...foxtrotEast, 'F']],
+        '28L': [['D-to-F', ...foxtrotEast, 'F', 'F-to-hold']],
         '28R': [['D-to-F', ...foxtrotEast, 'F', ...charlie]],
       },
     },
@@ -475,7 +480,7 @@ export const SFO_GROUND: GroundNetwork = {
       pushback: 'unitedPushback',
       departures: {
         '01R': [['unitedApron', ...alpha, 'A1']],
-        '28L': [['unitedApron', ...perimeter, 'F']],
+        '28L': [['unitedApron', ...perimeter, 'F', 'F-to-hold']],
         '28R': [['unitedApron', ...perimeter, 'F', ...charlie]],
       },
     },
@@ -485,9 +490,9 @@ export const SFO_GROUND: GroundNetwork = {
         '01L': [['gStart', 'G-to-M']],
         '01R': [['jetBlueApron', ...alpha, 'A1']],
         '28L': [
-          [...golf, 'F'],
-          [...foxtrot, 'F'],
-          ['jetBlueApron', ...perimeter, 'F'],
+          [...golf, 'F', 'F-to-hold'],
+          [...foxtrot, 'F', 'F-to-hold'],
+          ['jetBlueApron', ...perimeter, 'F', 'F-to-hold'],
         ],
         '28R': [
           [...golf, 'F', ...charlie],

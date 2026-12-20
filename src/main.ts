@@ -427,15 +427,15 @@ function update() {
   }
   renderFlightPanel(s, { selected, started, paused });
   if (lastHUD !== Math.floor(s.t)) {
-    const { active, airport } = tower.mission;
+    const { active } = tower.mission;
     const busy = active.filter((r) => tower.occupied(s, r)),
       occupied = busy.length > 0;
-    const axes = [...new Set(active.map((r) => airport.directions[r].axis))];
+    const runwayNumbers = [...new Set(active.map((r) => r.slice(0, 2)))];
     $('runwayread').textContent =
       active.length > 2
         ? occupied
           ? 'BUSY ' + busy.join(' ')
-          : axes.join(' / ') + ' CLEAR'
+          : runwayNumbers.join(' / ') + ' CLEAR'
         : active
             .map((r) => r + ' ' + (busy.includes(r) ? 'BUSY' : 'CLR'))
             .join(' / ');

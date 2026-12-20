@@ -1,14 +1,23 @@
 import type { Point } from '../game/types.ts';
 
 export interface TaxiExit {
+  resource?: string;
   exit: Point[];
-  cross?: Point[];
+  crossings?: { runway: string; points: Point[] }[];
   ground: Point[];
 }
 
 export interface TaxiRoutes {
   entry: { queue: Point[]; feed: Point[]; line: Point[] };
   exits?: Record<string, TaxiExit>;
+}
+
+export interface RunwayLayout {
+  threshold: number;
+  entry: number;
+  exit: number;
+  lateExit: number;
+  clear: number;
 }
 
 export interface GroundNetwork {
@@ -38,9 +47,10 @@ export interface Airport {
       pavement: string;
       reverse?: boolean;
       side?: 1 | -1;
+      exitSide?: 1 | -1;
+      layout?: Partial<RunwayLayout>;
       taxiIn?: boolean;
       cross?: string;
-      axis: string;
       routes?: TaxiRoutes;
     }
   >;
@@ -51,13 +61,7 @@ export interface Airport {
     turnoff: Point[];
     apron: Point[];
   };
-  layout: {
-    threshold: number;
-    entry: number;
-    exit: number;
-    lateExit: number;
-    clear: number;
-  };
+  layout: RunwayLayout;
   view: {
     x: number;
     z: number;

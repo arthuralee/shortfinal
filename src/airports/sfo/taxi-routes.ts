@@ -1,9 +1,9 @@
 // Centerlines traced within the FAA pavement and checked against the NAIP imagery.
 // Coordinates are [along, across] in the assigned runway's simulation frame.
 import type { TaxiRoutes } from '../types.ts';
-// For a 28R arrival, "cross" joins the exit to the south side of 28L.
 export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
   '01L': {
+    exits: {},
     entry: {
       queue: [
         [2140, 121],
@@ -29,6 +29,7 @@ export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
     },
   },
   '01R': {
+    exits: {},
     // Approach the south end from A1 on the terminal side.
     entry: {
       queue: [[2631.3, 79.3]],
@@ -66,6 +67,7 @@ export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
     },
     exits: {
       T: {
+        resource: 'T',
         exit: [
           [1605, 0],
           [1550, 6],
@@ -81,11 +83,16 @@ export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
           [1277, 154],
           [1264, 170],
         ],
-        cross: [
-          [1258, 187],
-          [1257, 229],
-          [1253, 261],
-          [1250, 290],
+        crossings: [
+          {
+            runway: '28L',
+            points: [
+              [1258, 187],
+              [1257, 229],
+              [1253, 261],
+              [1250, 290],
+            ],
+          },
         ],
         ground: [
           [1249, 315],
@@ -96,6 +103,7 @@ export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
         ],
       },
       D: {
+        resource: 'D',
         exit: [
           [1190, 0],
           [1170, 8],
@@ -105,11 +113,16 @@ export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
           [1149, 150],
           [1151, 170],
         ],
-        cross: [
-          [1152, 193],
-          [1153, 226],
-          [1150, 255],
-          [1150, 289],
+        crossings: [
+          {
+            runway: '28L',
+            points: [
+              [1152, 193],
+              [1153, 226],
+              [1150, 255],
+              [1150, 289],
+            ],
+          },
         ],
         ground: [
           [1153, 315],
@@ -168,6 +181,7 @@ export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
         ],
       },
       T: {
+        resource: 'T',
         exit: [
           [1144, 0],
           [1128, 9],
@@ -184,6 +198,7 @@ export const SFO_TAXI_ROUTES: Record<string, TaxiRoutes> = {
         ],
       },
       D: {
+        resource: 'D',
         exit: [
           [1045, 0],
           [1022, 12],

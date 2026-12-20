@@ -1,6 +1,12 @@
 import type { Airport } from '../airports/types.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
-import type { TrafficSeed, FlightStrip } from './types.ts';
+import type { TrafficSeed, FlightStrip, Point } from './types.ts';
+
+const validPath = (path: Point[], minLength = 1) =>
+  path.length >= minLength &&
+  path.every(
+    (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
+  );
 
 export type ScenarioFlight = FlightStrip & {
   rwy: string;
@@ -53,45 +59,96 @@ export function defineScenario({ traffic, ...config }: Scenario) {
   const { airport, active } = config;
   const seeds: TrafficSeed[] = [];
   const assignments = new Map<string, string>();
-  if (
-    !airport.taxi.turnoff.length ||
-    !airport.taxi.entry.length ||
-    !active.length
-  )
+  if (!active.length)
     throw new Error('Incomplete airport geometry ' + airport.code);
   for (const [id, { start, end, width }] of Object.entries(airport.pavements)) {
     if (
-      ![...start, ...end].every(Number.isFinite) ||
+      !validPath([start, end], 2) ||
       (start[0] === end[0] && start[1] === end[1]) ||
       (width !== undefined && (!Number.isFinite(width) || width <= 0))
     )
       throw new Error(`Invalid runway pavement ${airport.code} ${id}`);
   }
   for (const [rwy, lane] of Object.entries(airport.directions)) {
+    const crosses = [
+      ...(lane.cross ? [lane.cross] : []),
+      ...Object.values(lane.routes?.exits ?? {}).flatMap(({ crossings = [] }) =>
+        crossings.map(({ runway }) => runway),
+      ),
+    ];
+    const entry = lane.routes?.entry;
     if (
       !/^(?:0[1-9]|[12]\d|3[0-6])[LRC]?$/.test(rwy) ||
       !Object.hasOwn(airport.pavements, lane.pavement) ||
-      (lane.cross && !Object.hasOwn(airport.directions, lane.cross)) ||
-      (Object.values(lane.routes?.exits ?? {}).some((route) => route.cross) &&
-        !lane.cross)
+      (lane.side !== undefined && Math.abs(lane.side) !== 1) ||
+      (lane.exitSide !== undefined && Math.abs(lane.exitSide) !== 1) ||
+      crosses.some(
+        (target) =>
+          !Object.hasOwn(airport.directions, target) ||
+          airport.directions[target].pavement === lane.pavement,
+      ) ||
+      (entry
+        ? !validPath(entry.queue) ||
+          !validPath(entry.feed) ||
+          !validPath(entry.line)
+        : !validPath(airport.taxi.entry)) ||
+      (lane.routes?.exits
+        ? Object.values(lane.routes.exits).some(
+            ({ exit, crossings = [], ground }) =>
+              !validPath(exit, 2) ||
+              !validPath(ground, 0) ||
+              crossings.some(({ points }) => !validPath(points)),
+          )
+        : !validPath(airport.taxi.turnoff) || !validPath(airport.taxi.apron, 0))
     )
       throw new Error(`Invalid runway layout ${airport.code} ${rwy}`);
   }
   const activeRunways = new Set(active);
   if (activeRunways.size !== active.length)
     throw new Error('Duplicate active runway in ' + config.id);
-  for (const rwy of active) {
-    const lane = airport.directions[rwy];
-    if (
-      !Object.hasOwn(airport.directions, rwy) ||
-      (lane.cross && !activeRunways.has(lane.cross))
-    )
+  for (const rwy of active)
+    if (!Object.hasOwn(airport.directions, rwy))
       throw new Error(`Invalid active runway ${rwy} in ${config.id}`);
+  const geometry = createAirportGeometry(airport);
+  const arrivalCrossings = new Map<string, string[][]>();
+  for (const [rwy, direction] of Object.entries(airport.directions)) {
+    const r = geometry.lane(rwy);
+    const exits = geometry.arrivalExits(rwy);
+    const inRunway = (x: number) => x >= 0 && x <= r.len;
+    const entry = geometry.lineEntry(r);
+    const [entryX, entryZ] = entry.at(-1);
+    const area = geometry.protectedArea(rwy);
+    const onRunway = (local: Point) =>
+      geometry.onRunway(area, geometry.localToWorld(r, local));
+    if (
+      !inRunway(r.threshold) ||
+      !inRunway(entryX) ||
+      Math.abs(entryZ) > 0.1 ||
+      !Number.isFinite(r.clear) ||
+      r.clear < r.halfWidth ||
+      (!direction.routes && !inRunway(r.entry)) ||
+      exits.some(({ exit }, i) => {
+        const [x, z] = exit[0];
+        return (
+          !inRunway(x) ||
+          x >= r.threshold ||
+          Math.abs(z) > 0.1 ||
+          (i > 0 && x >= exits[i - 1].exit[0][0]) ||
+          onRunway(exit.at(-1))
+        );
+      })
+    )
+      throw new Error(`Invalid runway positions at ${airport.code} ${rwy}`);
+    const paths = exits.map(({ crossings }) =>
+      crossings.map(({ runway }) => runway),
+    );
+    arrivalCrossings.set(rwy, paths);
   }
   const flights = traffic.map(({ id, rwy, due, ...flight }) => {
     if (
       !id.trim() ||
       !activeRunways.has(rwy) ||
+      (flight.arrival && !arrivalCrossings.get(rwy).length) ||
       assignments.has(id) ||
       !Number.isFinite(due) ||
       due < 0 ||
@@ -114,16 +171,40 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     ReturnType<ReturnType<typeof createAirportGeometry>['groundDeparture']>
   >();
   if (airport.ground) {
-    const { groundDeparture } = createAirportGeometry(airport);
+    const { groundDeparture } = geometry;
     for (const [id, runway] of seeds) {
       if (fleet[id].arrival) continue;
       const route = groundDeparture(fleet[id].departureStand, runway);
       if (route) groundRoutes.set(id, route);
     }
   }
-  return { ...config, seeds, fleet, assignments, groundRoutes };
+  return {
+    ...config,
+    seeds,
+    fleet,
+    assignments,
+    groundRoutes,
+    arrivalCrossings,
+  };
 }
 export type Mission = ReturnType<typeof defineScenario>;
+
+export function isArrivalCrossing(
+  mission: Mission,
+  assigned: string,
+  runway: string,
+  followingHold?: string,
+) {
+  return mission.arrivalCrossings
+    .get(assigned)
+    ?.some((route) =>
+      route.some(
+        (target, index) =>
+          target === runway &&
+          (followingHold === undefined || route[index + 1] === followingHold),
+      ),
+    );
+}
 
 export function isDepartureCrossing(
   mission: Mission,

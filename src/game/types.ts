@@ -42,6 +42,7 @@ export interface FlightStrip {
   clear?: string | null;
   groundHandoff?: boolean;
   holdShortRunway?: string;
+  nextCrossingRunway?: string;
   follow?: string | null;
   rwy?: string;
   from?: string;
@@ -82,6 +83,7 @@ export interface Aircraft
   goal?: string;
   previous?: string;
   crossedRunway?: string;
+  arrivalCrossingIndex?: number;
   crossingRunway?: string;
   acknowledgedHold?: string;
   missedApproach?: boolean;

@@ -1,6 +1,7 @@
 import { radioPerformance, sayCall } from './radio-performance.ts';
 import { missions } from '../game/missions.ts';
 import {
+  isArrivalCrossing,
   isDepartureCrossing,
   resolveScenario,
   type Mission,
@@ -276,10 +277,13 @@ export function pilotMessage(
     if (!assigned || !rwy) return null;
     const arrival = !!mission.fleet[id].arrival;
     if (arrival) {
-      const crossing = ['cross', 'crossGround', 'hold'].includes(key);
+      const crossing = ['cross', 'crossGround', 'crossHold', 'hold'].includes(
+        key,
+      );
       if (
-        (crossing ? mission.airport.directions[assigned].cross : assigned) !==
-        rwy
+        crossing
+          ? !isArrivalCrossing(mission, assigned, rwy, holdRunway)
+          : assigned !== rwy
       )
         return null;
     } else if (key === 'crossHold') {
@@ -311,6 +315,7 @@ export function pilotMessage(
           'missedDeparture',
           'cross',
           'crossGround',
+          'crossHold',
           'hold',
           'again',
         ]

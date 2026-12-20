@@ -4,6 +4,7 @@ import { session } from '../session.ts';
 import { practice } from '../../airports/sfo/scenarios/practice.scenario.ts';
 import { flightBoard } from '../flight-board.ts';
 import { fresh } from '../sim.ts';
+import { controllerTransmission } from '../../radio/controller-radio.ts';
 import { authorizeCue } from '../../server/voice.ts';
 const sfoFresh = (id) => session(id).fresh();
 const sfoParse = session(practice.id).parse;
@@ -146,6 +147,10 @@ function simulateSfoCrossing(utterance, then) {
     sfoStep(game, 0.05);
   const p = game.planes[id];
   assert.equal(p.phase, 'holdingCross');
+  const click = controllerTransmission(p, 'cross', undefined, game.mode);
+  assert.equal(click.cue.rwy, '28L');
+  assert.match(click.text, /cross runway two eight left/);
+  assert.equal(authorizeCue(click.cue).text, click.text);
   assert(
     game.events.some(
       (e) => e.id === id && e.text === 'Holding short of runway 28L.',

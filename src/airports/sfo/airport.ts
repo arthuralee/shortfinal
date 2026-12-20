@@ -20,23 +20,16 @@ export const sfo: Airport = {
     '19R': { start: [-882, 1187], end: [203, -878], width: 61 },
   },
   directions: {
-    '28L': { pavement: '28L', axis: '28', routes: SFO_TAXI_ROUTES['28L'] },
-    '28R': {
-      pavement: '28R',
-      axis: '28',
-      cross: '28L',
-      routes: SFO_TAXI_ROUTES['28R'],
-    },
+    '28L': { pavement: '28L', routes: SFO_TAXI_ROUTES['28L'] },
+    '28R': { pavement: '28R', routes: SFO_TAXI_ROUTES['28R'] },
     '01L': {
       pavement: '19R',
-      axis: '01',
       reverse: true,
       taxiIn: true,
       routes: SFO_TAXI_ROUTES['01L'],
     },
     '01R': {
       pavement: '19L',
-      axis: '01',
       reverse: true,
       taxiIn: true,
       side: -1,

@@ -16,6 +16,12 @@ Run the live radio end-to-end check for changes to radio, the shift controller, 
 
 Keep application code in `src/`, tests beside their modules in `__tests__/`, and static assets in `public/`. Browser tests live in `e2e/`.
 
+## Airport geometry
+
+Keep airport coordinates, taxiways and shared exit resources in the airport package. Set runway-end offsets in `directions[runway].layout` when the airport defaults do not fit. Offsets are measured from the approach end and clearance is measured sideways from centerline. Reciprocal directions share a pavement ID and the larger clearance protects the pavement in both directions.
+
+Use runway-local coordinates for traced entry and arrival routes, and world coordinates for departure ground segments. Give each arrival exit its own ordered crossing connectors, using an explicit trace for transverse or complex geometry. An empty traced exit map marks a departure-only direction. Ground segments must meet each other and a modeled runway queue or hold point. Mark each segment that crosses a runway. Exercise takeoff, signed exits, reciprocal occupancy and crossing holds with the Valley fixtures before generalizing from SFO.
+
 ## Scripts
 
 Use Node.js for all repository scripts, including temporary utilities, asset generators, and skill helpers. Use `.mjs` or Node-compatible `.ts` and document commands with `node` or an npm script.

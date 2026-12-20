@@ -71,8 +71,12 @@ const phases = {
 
 function stripPhase(aircraft: FlightStrip, active: boolean) {
   if (!active) return ['Scheduled', 'SCH'];
-  if (aircraft.holdShortRunway)
-    return ['HOLD SHORT OF ' + aircraft.holdShortRunway, 'HOLD'];
+  const hold =
+    aircraft.holdShortRunway ??
+    (aircraft.phase === 'holdingCross'
+      ? aircraft.nextCrossingRunway
+      : undefined);
+  if (hold) return ['HOLD SHORT OF ' + hold, 'HOLD'];
   if (aircraft.phase === 'final' && aircraft.clear === 'land')
     return ['Land cleared', 'LAND'];
   if (aircraft.phase === 'rolling' && aircraft.kind !== 'landing')
@@ -198,6 +202,7 @@ export function createFlightPanel(
         p.follow,
         p.controller,
         p.holdShortRunway,
+        p.nextCrossingRunway,
         p.groundHandoff,
         p.phase === 'rolling' && p.kind === 'landing' ? controls(p) : null,
       ]),
@@ -249,8 +254,7 @@ export function createFlightPanel(
         '',
         tower && action === 'cross'
           ? 'Cross runway ' +
-              (aircraft.holdShortRunway ??
-                tower.mission.airport.directions[aircraft.rwy].cross)
+              (aircraft.holdShortRunway ?? aircraft.nextCrossingRunway)
           : labels[action],
       );
       button.disabled = disabled;
