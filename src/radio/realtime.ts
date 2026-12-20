@@ -12,6 +12,7 @@ interface Transmission {
   started?: number;
   releasedAt?: number;
   timer?: Timer;
+  scenario?: string;
 }
 
 interface TransmissionTiming {
@@ -112,6 +113,7 @@ const cueKey = (q: RadioCue) =>
     q.station ?? '',
     q.id,
     q.radio ?? q.action ?? '',
+    q.actions ?? [],
     q.rwy ?? '',
     q.holdRunway ?? '',
     q.cause ?? '',
@@ -300,10 +302,14 @@ export function createTowerRadio({
     onStatus('error', msg);
     playNext();
   }
-  function start(sound = false) {
+  function start(sound = false, scenario?: string) {
     if (!enabled || !capable || active || !mic) return false;
     silence();
-    const t: Transmission = { abort: new AbortController(), released: false };
+    const t: Transmission = {
+      abort: new AbortController(),
+      released: false,
+      scenario,
+    };
     active = t;
     try {
       t.track = mic.getAudioTracks()[0];
@@ -379,6 +385,7 @@ export function createTowerRadio({
         headers: {
           'Content-Type': blob.type,
           Accept: 'text/event-stream, application/json',
+          ...(t.scenario ? { 'X-Short-Final-Scenario': t.scenario } : {}),
         },
         body: blob,
         signal: t.abort.signal,

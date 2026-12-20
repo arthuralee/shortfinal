@@ -1,59 +1,20 @@
 import type { Aircraft, ParsedClearance, SurfaceAction } from './types.ts';
-import { radioCallPattern } from '../radio/radio-performance.ts';
+import {
+  radioCallPattern,
+  radioDigitWords,
+  taxiwayId,
+  taxiwayPattern,
+} from '../radio/radio-performance.ts';
+import { runwayId, runwayLexeme } from './runways.ts';
 
-const direction = {
-  left: 'L',
-  l: 'L',
-  right: 'R',
-  r: 'R',
-  center: 'C',
-  c: 'C',
-};
-const digitNames = 'zero one two three four five six seven eight nine'.split(
-  ' ',
-);
-const spoken = '(?:' + [...digitNames, 'oh'].join('|') + ')';
-const runway =
-  '(?:(?:runway|rwy) )?([0-3][0-9]|' +
-  spoken +
-  ' ' +
-  spoken +
-  '|(?:twenty|thirty) ' +
-  spoken +
-  ') *(left|right|center|l|r|c)?\\b';
+const runway = '(?:(?:runway|rwy) )?' + runwayLexeme;
 const surfaceVerb =
   /\b(?:cross|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
-const phonetic = {
-  alpha: 'A',
-  alfa: 'A',
-  bravo: 'B',
-  charlie: 'C',
-  delta: 'D',
-  echo: 'E',
-  foxtrot: 'F',
-  golf: 'G',
-  hotel: 'H',
-  kilo: 'K',
-  lima: 'L',
-  mike: 'M',
-  november: 'N',
-  papa: 'P',
-  quebec: 'Q',
-  romeo: 'R',
-  sierra: 'S',
-  tango: 'T',
-  uniform: 'U',
-  victor: 'V',
-  whiskey: 'W',
-  yankee: 'Y',
-  zulu: 'Z',
-};
-const number = { one: '1', two: '2', three: '3', four: '4', five: '5' };
 const exitName = new RegExp(
   '^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? ' +
     '(when able|' +
-    Object.keys(phonetic).join('|') +
-    '|[a-z])(?: ?([1-5]|one|two|three|four|five))?\\b',
+    taxiwayPattern +
+    ')',
 );
 const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
   [
@@ -71,25 +32,10 @@ const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
     exitName,
     (m) => ({
       action: 'exit',
-      exit:
-        m[1] === 'when able'
-          ? m[1]
-          : (phonetic[m[1]] ?? m[1].toUpperCase()) +
-            (number[m[2]] ?? m[2] ?? ''),
+      exit: m[1] === 'when able' ? m[1] : taxiwayId(m[1]),
     }),
   ],
 ];
-function runwayId(m) {
-  const n = m[1]
-    .split(' ')
-    .map(
-      (word) =>
-        ({ oh: '0', twenty: '2', thirty: '3' })[word] ??
-        (digitNames.includes(word) ? digitNames.indexOf(word) : word),
-    )
-    .join('');
-  return n + (direction[m[2]] ?? '');
-}
 // A controller can front the runway before a surface verb. Keep the
 // qualifier attached to that clause; never discard a disagreeing repeat.
 const preposedRunway = new RegExp(
@@ -98,6 +44,17 @@ const preposedRunway = new RegExp(
 const bareRunwayVerb =
   /^(hold short|cross)(?=$| +(?:and|then|contact ground|switch to ground|go over to ground|over to ground)\b)/;
 const join = /^(?:(?:and then|then|and) +)/;
+
+export function isSurfaceAction(step: unknown): step is SurfaceAction {
+  if (!step || typeof step !== 'object' || !('action' in step)) return false;
+  const fields = Object.keys(step).length;
+  if (step.action === 'exit')
+    return fields === 2 && 'exit' in step && typeof step.exit === 'string';
+  if (step.action === 'cross' || step.action === 'hold')
+    return fields === 2 && 'runway' in step && typeof step.runway === 'string';
+  return step.action === 'handoffGround' && fields === 1;
+}
+
 export function parseSurface(
   raw: string,
   planes: Record<string, Aircraft>,
@@ -117,7 +74,7 @@ export function parseSurface(
     .filter(
       (p) =>
         !['departed', 'resequence', 'parked'].includes(p.phase) &&
-        !(p.callsign && p.groundHandoff),
+        (!p.callsign || !p.groundHandoff || !!p.nextCrossingRunway),
     )
     .flatMap((p) =>
       [...s.matchAll(radioCallPattern(p.callsign ?? p.id))].map((hit) => ({
@@ -138,15 +95,14 @@ export function parseSurface(
   // An optional frequency must match the local ground channel, including
   // the abbreviated decimal-only form used on the tower frequency.
   const [whole, fraction] = groundFrequency?.split('.') ?? [];
-  const words = (n) => [...n].map((d) => digitNames[d]).join(' ');
   const frequency =
     whole && fraction
       ? '(?: (?:on )?(?:(?:' +
-        words(whole) +
+        radioDigitWords(whole) +
         '|' +
         whole +
         ') )?(?:point|decimal) (?:' +
-        words(fraction) +
+        radioDigitWords(fraction) +
         '|' +
         fraction +
         '0{0,2}))?'

@@ -16,6 +16,13 @@ export function discoverContent(root = repositoryRoot): Plugin {
   return {
     name: 'short-final-content',
     enforce: 'pre',
+    async configResolved(config) {
+      if (
+        config.command === 'build' &&
+        resolve(root) === resolve(repositoryRoot)
+      )
+        await import('./src/game/missions.ts');
+    },
     resolveId(id) {
       if (id.startsWith(prefix) && isContentKind(id.slice(prefix.length)))
         return virtualPrefix + id.slice(prefix.length);

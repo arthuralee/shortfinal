@@ -2,7 +2,7 @@ import type { FlightStrip, Shift } from './types.ts';
 
 export type StripGroup = 'arrival' | 'departure' | 'vehicle';
 export const hasFlightStrip = (p: FlightStrip) =>
-  !!p && p.phase !== 'departed' && !p.groundHandoff;
+  !!p && p.phase !== 'departed' && (!p.groundHandoff || !!p.nextCrossingRunway);
 
 export function flightBoard(s: Shift) {
   const rollingBoard = s.rollingBoard;

@@ -38,6 +38,7 @@ export interface Airport {
   frequency: string;
   departure: string;
   departureAliases?: string[];
+  departureFrequency?: string;
   groundFrequency?: string;
   ground?: GroundNetwork;
   pavements: Record<string, { start: Point; end: Point; width?: number }>;

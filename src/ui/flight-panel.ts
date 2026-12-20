@@ -1,4 +1,10 @@
-import type { Aircraft, FlightStrip, Shift } from '../game/types.ts';
+import type {
+  Aircraft,
+  CommandIntent,
+  FlightStrip,
+  Shift,
+} from '../game/types.ts';
+import { spokenTaxiway } from '../radio/radio-performance.ts';
 
 interface StripOptions {
   active: boolean;
@@ -17,7 +23,7 @@ interface FlightPanelElements {
 
 interface FlightPanelActions {
   onSelect(id: string): void;
-  onIssue(id: string, action: string, lead?: string): void;
+  onIssue(id: string, intent: CommandIntent): void;
   onInspect(aircraft: Aircraft): void;
 }
 import { append } from './dom.ts';
@@ -176,6 +182,21 @@ export function createFlightPanel(
   { onSelect, onIssue, onInspect }: FlightPanelActions,
 ) {
   let previousSignature;
+  function commandLabel(intent: CommandIntent) {
+    if ('action' in intent) return labels[intent.action];
+    const line = intent.actions
+      .map(({ action, runway, exit }) => {
+        if (action === 'exit')
+          return exit === 'when able'
+            ? 'exit when able'
+            : 'exit at ' + spokenTaxiway(exit);
+        if (action === 'cross') return 'cross runway ' + runway;
+        if (action === 'hold') return 'hold short of runway ' + runway;
+        return labels[action].toLowerCase();
+      })
+      .join(', ');
+    return line[0].toUpperCase() + line.slice(1);
+  }
   return function render(
     shift: Shift,
     {
@@ -185,16 +206,23 @@ export function createFlightPanel(
     }: { selected: string | null; started: boolean; paused: boolean },
   ) {
     const tower = shift.airport ? session(shift.mode) : null;
-    const controls = tower ? tower.available : available;
     const planes = Object.values(shift.planes);
     const aircraft = shift.planes[selected];
     const leads = aircraft && !tower ? followChoices(shift, selected) : [];
+    const intents: CommandIntent[] = !aircraft
+      ? []
+      : tower
+        ? tower.actionOptions(aircraft)
+        : available(aircraft)
+            .filter((action) => action !== 'land' || aircraft.clear !== 'land')
+            .map((action) => ({ action }));
     const signature = JSON.stringify([
       selected,
       started,
       paused,
       shift.finished,
       leads,
+      intents,
       planes.map((p) => [
         p.id,
         p.phase,
@@ -204,7 +232,7 @@ export function createFlightPanel(
         p.holdShortRunway,
         p.nextCrossingRunway,
         p.groundHandoff,
-        p.phase === 'rolling' && p.kind === 'landing' ? controls(p) : null,
+        p.crossingRequest,
       ]),
     ]);
     if (
@@ -212,6 +240,10 @@ export function createFlightPanel(
       previousSignature.value === signature
     )
       return;
+    const compoundWasOpen =
+      previousSignature?.shift === shift &&
+      commands.dataset.selected === selected &&
+      commands.querySelector('details')?.open;
     previousSignature = { shift, value: signature };
 
     const board = flightBoard(shift);
@@ -237,55 +269,62 @@ export function createFlightPanel(
       if (!board[kind].length) append(group, 'p', 'strip-empty', 'None');
     }
 
+    commands.dataset.selected = selected ?? '';
     commands.replaceChildren();
     selectedLabel.textContent = aircraft
-      ? (aircraft.callsign ?? selected) + ' · click controls'
+      ? (aircraft.callsign ?? selected) +
+        (aircraft.controller === 'ground' && aircraft.crossingRequest
+          ? ' · Ground requests crossing runway ' + aircraft.crossingRequest
+          : ' · click controls')
       : '';
-    const actions = aircraft
-      ? controls(aircraft).filter(
-          (action) => action !== 'land' || aircraft.clear !== 'land',
-        )
-      : [];
     const disabled = !started || paused || shift.finished;
-    for (const action of actions) {
-      const button = append(
-        commands,
-        'button',
-        '',
-        tower && action === 'cross'
-          ? 'Cross runway ' +
-              (aircraft.holdShortRunway ?? aircraft.nextCrossingRunway)
-          : labels[action],
-      );
+    function commandButton(
+      parent: HTMLElement,
+      intent: CommandIntent,
+      label = commandLabel(intent),
+    ) {
+      const button = append(parent, 'button', '', label);
       button.disabled = disabled;
-      button.onclick = () => onIssue(selected, action);
+      button.type = 'button';
+      button.onclick = () => onIssue(selected, intent);
     }
+    const compound = intents.filter(
+      (intent) => 'actions' in intent && intent.actions.length > 1,
+    );
+    for (const intent of intents)
+      if (!compound.includes(intent)) commandButton(commands, intent);
     for (const lead of leads) {
       for (const action of aircraft.clear === 'land'
         ? ['follow']
         : ['follow', 'followLand']) {
-        const button = append(
+        commandButton(
           commands,
-          'button',
-          '',
+          { action, destination: lead },
           'Follow ' + lead + (action === 'follow' ? '' : ' & clear to land'),
         );
-        button.disabled = disabled;
-        button.onclick = () => onIssue(selected, action, lead);
       }
     }
     if (started && aircraft && selected !== OPS && !shift.finished) {
       append(commands, 'button', '', 'Inspect 3D').onclick = () =>
         onInspect(aircraft);
     }
-    if (aircraft && !actions.length && !leads.length)
+    if (compound.length) {
+      const menu = append(commands, 'details', 'compound-clearances');
+      menu.open = !!compoundWasOpen;
+      append(menu, 'summary', '', 'Compound clearances');
+      const choices = append(menu, 'div', 'compound-choices');
+      for (const intent of compound) commandButton(choices, intent);
+    }
+    if (aircraft && !intents.length && !leads.length)
       append(
         commands,
         'span',
         'unit',
         aircraft.controller === 'ground'
           ? 'With Ground'
-          : 'No clearance available',
+          : aircraft.phase === 'goaround'
+            ? 'Contact departure once clear of the runway'
+            : 'No clearance available',
       );
     trafficCount.textContent =
       planes.filter((p) => !['parked', 'crossed', 'departed'].includes(p.phase))

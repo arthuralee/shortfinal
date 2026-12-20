@@ -23,6 +23,7 @@ export interface RadioCue {
   station?: string;
   radio?: string;
   action?: string;
+  actions?: import('../game/types.ts').SurfaceAction[];
   rwy?: string;
   holdRunway?: string;
   cause?: string;

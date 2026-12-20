@@ -52,6 +52,8 @@
   <div class="brief">
    <h1>SHORT<br>FINAL<span>.</span></h1><div class="brief-rule"></div>
    <label class="airport-selector">Airport <select id="shift-airport"></select></label>
+   <span class="setup-label" id="scenario-label">Scenario</span>
+   <div id="shift-scenarios" role="group" aria-labelledby="scenario-label"></div>
    <div id="shift-window" hidden>
     <div id="traffic-presets" role="group" aria-label="Traffic presets"></div>
     <div id="traffic-histogram" aria-hidden="true"></div>
@@ -62,7 +64,11 @@
     </div>
    </div>
    <p id="missionbrief" aria-live="polite">Loading aircraft…</p>
-   <button class="primary" id="start">Take the tower <span aria-hidden="true">▸</span></button>
+   <p id="shift-timing" aria-live="polite"></p>
+   <div class="shift-start-actions">
+    <button type="button" class="primary" id="start" disabled>Take the tower <span aria-hidden="true">▸</span></button>
+    <button type="button" id="next-traffic" hidden>Next traffic</button>
+   </div>
   </div>
  </section>
  <div id="paused-banner" class="paused-banner" hidden><span>SIMULATION PAUSED</span><strong>On hold</strong><button id="resume" class="primary" type="button">Resume shift</button></div>

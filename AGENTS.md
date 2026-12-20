@@ -22,6 +22,12 @@ Keep airport coordinates, taxiways and shared exit resources in the airport pack
 
 Use runway-local coordinates for traced entry and arrival routes, and world coordinates for departure ground segments. Give each arrival exit its own ordered crossing connectors, using an explicit trace for transverse or complex geometry. An empty traced exit map marks a departure-only direction. Ground segments must meet each other and a modeled runway queue or hold point. Mark each segment that crosses a runway. Exercise takeoff, signed exits, reciprocal occupancy and crossing holds with the Valley fixtures before generalizing from SFO.
 
+## Scenarios and simulation
+
+Keep scenario IDs independent of airport codes. Reserve `@start+minutes` for recorded windows. Use the same admission rules at startup and on later ticks. Include a non-SFO fixture when changing airport-dependent parsing or traffic behavior.
+
+Read other aircraft from the tick snapshot when choosing movement or resolving contention. Use a stable tie-break for simultaneous requests. Verify changes against reversed aircraft order and replay. Route player actions through `tower.execute` once. Deferred actions and automated Ground movement must not add a second player command. A transfer changes responsibility, while an outstanding runway crossing still requires Tower clearance.
+
 ## Scripts
 
 Use Node.js for all repository scripts, including temporary utilities, asset generators, and skill helpers. Use `.mjs` or Node-compatible `.ts` and document commands with `node` or an npm script.

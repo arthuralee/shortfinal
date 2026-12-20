@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Airport } from '../../airports/types.ts';
 import { defineScenario, type Scenario } from '../scenario.ts';
+import { pathsConflict } from '../traffic.ts';
 import { createTower } from '../tower.ts';
 
 function airport(): Airport {
@@ -253,6 +254,41 @@ test('arrival holds before each configured crossing and follows a compound plan 
     ['Runway 26 crossed and clear.', 'Runway 25 crossed and clear.'],
   );
   assert.deepEqual([p.x, p.z], [720, -490]);
+
+  const groundShift = tower.fresh();
+  const taxiing = groundShift.planes[arrival.id];
+  assert(tower.command(groundShift, taxiing.id, 'land').text);
+  while (!groundShift.finished && taxiing.phase !== 'vacated')
+    tower.step(groundShift, 0.05);
+  assert(tower.command(groundShift, taxiing.id, 'handoffGround').text);
+  for (const runway of ['26', '25']) {
+    while (!groundShift.finished && taxiing.crossingRequest !== runway)
+      tower.step(groundShift, 0.05);
+    assert.equal(taxiing.crossingRequest, runway);
+    assert.equal(taxiing.controller, 'ground');
+    assert.equal(taxiing.phase, 'holdingCross');
+    assert(!tower.occupied(groundShift, runway));
+    const hold = [taxiing.x, taxiing.z];
+    for (let i = 0; i < 80; i++) tower.step(groundShift, 0.05);
+    assert.deepEqual([taxiing.x, taxiing.z], hold);
+    assert.equal(groundShift.moved, 0);
+    if (runway === '26') {
+      assert(
+        tower.transmit(
+          groundShift,
+          'United 55 cross runway 26 then cross runway 25',
+        ).error,
+      );
+      assert.equal(taxiing.phase, 'holdingCross');
+    }
+    assert(tower.command(groundShift, taxiing.id, 'cross', runway).text);
+    assert(tower.occupied(groundShift, runway));
+  }
+  while (!groundShift.finished) tower.step(groundShift, 0.05);
+  assert.equal(taxiing.phase, 'parked');
+  assert.deepEqual([taxiing.x, taxiing.z], [720, -490]);
+  assert.equal(groundShift.moved, 1);
+  assert.equal(groundShift.score, 100);
 });
 
 test('ground validation rejects missing joins and unmarked or unreachable crossings', () => {
@@ -321,6 +357,10 @@ test('reciprocal directions reserve before lineup and score one shared pavement 
   ];
   const tower = createTower(scenario(airport(), departures));
   const shift = tower.fresh();
+  const lead = shift.planes[departures[0].id];
+  assert.equal(lead.phase, 'taxiIn');
+  while (!shift.finished && lead.phase === 'taxiIn') tower.step(shift, 0.05);
+  assert.equal(lead.phase, 'holding');
   assert(!tower.occupied(shift, '09'));
   assert(tower.command(shift, departures[0].id, 'lineup').text);
   assert(tower.occupied(shift, '09'));
@@ -378,4 +418,30 @@ test('a traced connector can cross a perpendicular runway after leaving the arri
   while (!shift.finished && p.crossingRunway) tower.step(shift, 0.05);
   assert.equal(p.crossedRunway, '18');
   assert(!tower.occupied(shift, '18'));
+});
+
+test('crossing requests account for the space between waypoints on apron routes', () => {
+  const path: [number, number][] = [
+    [-200, 0],
+    [200, 0],
+  ];
+  assert(
+    pathsConflict(path, [
+      [0, -200],
+      [0, 200],
+    ]),
+  );
+  assert(pathsConflict(path, [[0, 78]]));
+  assert(
+    !pathsConflict(path, [
+      [0, 80],
+      [0, 200],
+    ]),
+  );
+  assert(
+    !pathsConflict(path, [
+      [300, 0],
+      [400, 0],
+    ]),
+  );
 });

@@ -64,6 +64,7 @@ try {
           origin: from,
           'content-type': 'audio/webm',
           'x-radio-retry': 'empty_buffer',
+          'X-Short-Final-Scenario': 'sfoPacific',
         },
       }),
       fake,
@@ -79,7 +80,8 @@ try {
     assert.equal(init.body.get('model'), 'gpt-4o-transcribe');
     assert.equal(init.body.get('language'), 'en');
     assert.match(init.body.get('prompt'), /JetBlue/);
-    assert(!/\b217\b|\b2083\b|\b27\b/.test(init.body.get('prompt')));
+    assert.match(init.body.get('prompt'), /San Francisco Tower/);
+    assert(!/Porter|\d/.test(init.body.get('prompt')));
     assert.deepEqual(
       new Uint8Array(await init.body.get('file').arrayBuffer()),
       audioData,

@@ -1,5 +1,8 @@
 // Motion only. This module does not know clearance names, runway rules, or dialogue.
 // Integrate a private draft; committing it is the world's responsibility.
+export const GLIDESLOPE = 0.052;
+export const SURFACE_SPACING = 80;
+export const MIN_SEPARATION = 45;
 export const GATE_WAIT = 4;
 export const PUSHBACK_SPEED = 4;
 export const TAXI_SPEED = 12;

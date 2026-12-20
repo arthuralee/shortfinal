@@ -174,8 +174,10 @@ export default buildScheduleWindow(
     airport: sfo,
     title: 'SFO · Full Day',
     brief: '',
+    objective:
+      'Manage recorded arrivals and departures in a window you choose.',
     guide:
-      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures push back from representative concourse stands (or simulated fallback stands) and request clearance at each runway crossing and before takeoff.',
+      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures push back from representative concourse stands (or simulated fallback stands) and request clearance at each runway crossing and before takeoff. Ground also needs your clearance to take arrivals across a runway after handoff.',
     intro: 'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s.',
     active: ['01L', '01R', '28L', '28R'],
     date: day.date,

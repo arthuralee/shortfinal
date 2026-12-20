@@ -282,3 +282,108 @@ test('arrival radio uses the crossing target and validates consecutive hold limi
   assert.equal(shift.moved, 1);
   assert.equal(shift.conflicts, 0);
 });
+
+test('a single hold admits the next departure only when free, including at tick zero', () => {
+  for (const due of [0, 5]) {
+    const lead = { ...sampleDefinition.traffic[1], due };
+    const next = { ...lead, id: 'UAL 88' };
+    const mission = defineScenario({
+      ...sampleDefinition,
+      traffic: [lead, next],
+    });
+    const tower = createSessions(register([mission]))(mission.id);
+    const s = tower.fresh();
+    tower.activate(s);
+    while (s.t < due) tower.step(s, 0.05);
+    assert.equal(s.planes[lead.id].phase, 'holding');
+    assert.equal(s.planes[next.id], undefined);
+    assert.deepEqual(s.queue, [[next.id, '09', due]]);
+    tower.step(s, 0.05);
+    assert(!s.separationFailure);
+    assert(tower.command(s, lead.id, 'takeoff').text);
+    while (!s.finished && !s.planes[next.id]) tower.step(s, 0.05);
+    assert.equal(s.planes[next.id].phase, 'holding');
+    assert.deepEqual(
+      s.events.filter((e) => e.radio === 'departureCheckIn').map((e) => e.id),
+      [lead.id, next.id],
+    );
+    assert(!s.separationFailure);
+  }
+});
+
+test('traced queue capacity and taxi-in checks also apply before activation', () => {
+  const lead = sampleDefinition.traffic[1];
+  const scenario = defineScenario({
+    ...sampleDefinition,
+    airport: {
+      ...sampleDefinition.airport,
+      directions: {
+        '09': {
+          pavement: '09',
+          taxiIn: true,
+          routes: {
+            entry: {
+              queue: [
+                [2790, 90],
+                [2690, 90],
+              ],
+              feed: [[2910, 90]],
+              line: [[2872, 0]],
+            },
+          },
+        },
+      },
+    },
+    traffic: [lead, { ...lead, id: 'UAL 88' }, { ...lead, id: 'UAL 99' }],
+  });
+  const tower = createSessions(register([scenario]))(scenario.id);
+  const s = tower.fresh();
+  tower.activate(s);
+  assert.deepEqual(
+    Object.values(s.planes).map((p) => p.departureSlot),
+    [0, 1],
+  );
+  assert.deepEqual(s.queue, [['UAL 99', '09', 0]]);
+  assert(!s.events.some((e) => e.radio === 'departureCheckIn'));
+  while (!s.finished && s.planes[lead.id].phase === 'taxiIn')
+    tower.step(s, 0.05);
+  assert.equal(s.planes[lead.id].phase, 'holding');
+  assert.equal(
+    s.events.filter((e) => e.radio === 'departureCheckIn').length,
+    1,
+  );
+  assert(!s.separationFailure);
+});
+
+test('coincident arrivals are rejected when authoring the scenario', () => {
+  const first = sampleDefinition.traffic[0];
+  for (const due of [0, 10]) {
+    assert.throws(
+      () =>
+        defineScenario({
+          ...sampleDefinition,
+          traffic: [
+            { ...first, due },
+            { ...first, id: 'UAL 88', due },
+          ],
+        }),
+      /Overlapping arrival UAL 88/,
+    );
+  }
+});
+
+test('departure frequency comes from the station and is optional in a handoff', () => {
+  const tower = createSessions(register([sample]))(sample.id);
+  const planes = tower.fresh().planes;
+  const call = 'United 77 contact Lakeside Departure';
+  assert.equal(tower.parse(call, planes).action, 'handoff');
+  assert(tower.parse(call + ' 124.7', planes).error);
+  const configured = defineScenario({
+    ...sampleDefinition,
+    airport: { ...sampleDefinition.airport, departureFrequency: '126.350' },
+  });
+  const local = createSessions(register([configured]))(configured.id);
+  for (const frequency of ['126.35', 'one two six decimal three five zero'])
+    assert.equal(local.parse(call + ' ' + frequency, planes).action, 'handoff');
+  assert(local.parse(call + ' 126.3', planes).error);
+});

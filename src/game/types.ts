@@ -41,6 +41,7 @@ export interface FlightStrip {
   arrival?: boolean;
   clear?: string | null;
   groundHandoff?: boolean;
+  crossingRequest?: string;
   holdShortRunway?: string;
   nextCrossingRunway?: string;
   follow?: string | null;
@@ -103,6 +104,7 @@ export interface ShiftEvent {
 }
 
 export interface Shift {
+  recording?: import('./replay.ts').Recording;
   mode: string;
   airport?: string;
   rollingBoard?: boolean;
@@ -131,17 +133,21 @@ export interface Shift {
   separationFailure?: { airplanes: string[]; distance: number };
 }
 
-export interface SurfaceAction {
-  action: string;
-  runway?: string;
-  exit?: string;
-}
+export type SurfaceAction =
+  | { action: 'exit'; exit: string; runway?: never }
+  | { action: 'cross' | 'hold'; runway: string; exit?: never }
+  | { action: 'handoffGround'; runway?: never; exit?: never };
+
+export type CommandIntent =
+  | { action: string; destination?: string; runway?: string }
+  | { actions: SurfaceAction[] };
 
 export interface ParsedClearance {
   id?: string;
   action?: string;
   actions?: SurfaceAction[];
   destination?: string;
+  runway?: string;
   then?: string;
   error?: string;
   dialogue?: boolean;

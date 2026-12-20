@@ -95,7 +95,7 @@ assert.ok(
       if (p.holdShortRunway) assert(sfoCommand(game, p.id, 'cross').text);
       if (p.phase === 'vacated') {
         assert(p.motion.z >= 58);
-        assert.equal(p.exitName, 'T');
+        assert.equal(p.exitName, p.id === 'SINGAPORE 32' ? 'T' : 'D');
         assert(sfoCommand(game, p.id, 'handoffGround').text);
       }
       if (p.phase === 'airborne')
@@ -128,6 +128,127 @@ assert(notCleared.events.some((e) => e.cause === 'no-landing-clearance'));
 console.log(
   'PASS: Practice, exact runway parsing, departure hold and readbacks, rollout/ground handoff, all four movements and uncleared go-around.',
 );
+
+{
+  const game = sfoFresh('sfoPacific');
+  game.queue = [];
+  delete game.planes['UNITED 234'];
+  const p = game.planes['SINGAPORE 32'];
+  p.callsign = 'SIA 32';
+  const tower = session(game.mode);
+  assert(tower.command(game, p.id, 'land').text);
+  stepToPhase(game, p.id, 'vacated');
+  assert.equal(p.exitName, 'T');
+  const runway = '28L';
+  const crossing = 'Singapore three two, cross runway two eight left';
+  assert(tower.command(game, p.id, 'handoffGround').text);
+  assert.equal(p.controller, 'ground');
+  assert.equal(p.phase, 'taxi');
+  assert(flightBoard(game).arrival.includes(p));
+  assert(!tower.available(p).includes('cross'));
+  assert(tower.transmit(game, crossing).error, 'wait for a Ground request');
+  stepToPhase(game, p.id, 'holdingCross');
+  tower.step(game, 0.05);
+  assert.equal(p.crossingRequest, runway);
+  assert.equal(tower.pilotSituation(p)?.holdingShort, runway);
+  assert.equal(tower.addressedPilot(crossing, game.planes), p.id);
+  assert(tower.available(p).includes('cross'));
+  assert.match(
+    tower.command(game, p.id, 'handoffGround').error,
+    /ground frequency/,
+  );
+  assert.match(
+    tower.transmit(game, 'Singapore 32 contact NorCal departure').error,
+    /still with Ground/,
+  );
+  assert(tower.transmit(game, crossing + ', then contact ground').error);
+  const holding = [p.motion.x, p.motion.z];
+  for (let i = 0; i < 200; i++) tower.step(game, 0.05);
+  assert.deepEqual([p.motion.x, p.motion.z], holding);
+  assert(!tower.occupied(game, runway));
+  assert.equal(game.moved, 0);
+  assert.equal(game.score, 0);
+  assert.equal(
+    game.events.filter(
+      (e) => e.text === 'Ground requests crossing runway 28L for SIA 32.',
+    ).length,
+    1,
+  );
+
+  const click = controllerTransmission(p, 'cross', undefined, game.mode);
+  assert.equal(click.cue.rwy, runway);
+  assert(authorizeCue(click.cue));
+  const clickIntent = tower
+    .actionOptions(p)
+    .find(
+      (intent) =>
+        'actions' in intent &&
+        intent.actions.length === 1 &&
+        intent.actions[0].action === 'cross',
+    );
+  assert(clickIntent);
+  const voiceGame = structuredClone(game);
+  assert(tower.transmit(voiceGame, crossing).text);
+  assert(tower.execute(game, p.id, clickIntent).text);
+  assert.deepEqual(voiceGame, game);
+  assert.equal(p.controller, 'ground');
+  assert.equal(p.phase, 'crossing');
+  assert(tower.occupied(game, runway));
+  stepToPhase(game, p.id, 'taxi');
+  assert.equal(p.controller, 'ground');
+  assert(!tower.occupied(game, runway));
+  assert.equal(game.score, 0);
+  stepToPhase(game, p.id, 'parked');
+  assert.deepEqual(
+    [p.motion.x, p.motion.z],
+    sfo.directions['28R'].routes.exits.T.ground.at(-1),
+  );
+  assert.equal(game.moved, 1);
+  assert.equal(game.score, 100);
+  tower.step(game, 0.05);
+  assert.equal(game.score, 100);
+  assert.deepEqual(
+    game.events
+      .filter((e) => ['ground', 'cross'].includes(e.radio))
+      .map((e) => e.radio),
+    ['ground', 'cross'],
+  );
+}
+
+{
+  const game = sfoFresh('sfoPacific');
+  const tower = session(game.mode);
+  const lead = game.planes['SINGAPORE 32'];
+  const followerId = 'UNITED 876';
+  while (!game.finished && game.planes[followerId]?.phase !== 'holdingCross') {
+    for (const p of Object.values(game.planes)) {
+      if (p.arrival && p.phase === 'final' && !p.clear)
+        assert(tower.command(game, p.id, 'land').text);
+      if (p.phase === 'vacated')
+        assert(tower.command(game, p.id, 'handoffGround').text);
+    }
+    tower.step(game, 0.05);
+  }
+  const follower = game.planes[followerId];
+  assert.equal(lead.exitName, 'T');
+  assert.equal(follower.exitName, 'D');
+  assert.equal(follower.phase, 'holdingCross');
+  const hold = [follower.x, follower.z];
+  assert.equal(lead.crossingRequest, '28L');
+  assert(tower.command(game, lead.id, 'cross', '28L').text);
+  stepToPhase(game, lead.id, 'taxi');
+  tower.step(game, 0.05);
+  assert.equal(follower.crossingRequest, undefined);
+  assert(!tower.available(follower).includes('cross'));
+  assert.deepEqual([follower.x, follower.z], hold);
+  stepToPhase(game, lead.id, 'parked');
+  tower.step(game, 0.05);
+  assert.equal(follower.crossingRequest, '28L');
+  assert(tower.command(game, follower.id, 'cross', '28L').text);
+  stepToPhase(game, follower.id, 'parked');
+  assert.equal(game.moved, 2);
+  assert.equal(game.conflicts, 0);
+}
 
 function simulateSfoCrossing(utterance, then) {
   const game = sfoFresh('sfoPacific'),
@@ -403,7 +524,8 @@ for (const [runway, holdRunway] of [
 ]) {
   stepToPhase(depSeq, back.id, 'holdingCross');
   assert.equal(back.holdShortRunway, runway);
-  assert.equal(back.controller, 'tower');
+  assert.equal(back.crossingRequest, runway);
+  assert.equal(back.controller, 'ground');
   const position = [back.x, back.z];
   const end = depSeq.t + 5;
   while (depSeq.t < end) sfoStep(depSeq, 0.05);
@@ -435,9 +557,9 @@ for (const [runway, holdRunway] of [
   assert(!authorizeCue({ ...cue, holdRunway: runway }));
   assert(!authorizeCue({ ...cue, holdRunway: undefined }));
   assert(sfoOccupied(depSeq, runway));
-  assert.equal(back.controller, 'tower');
+  assert.equal(back.controller, 'ground');
   stepToPhase(depSeq, back.id, 'taxiIn');
-  assert.equal(back.controller, 'tower');
+  assert.equal(back.controller, 'ground');
   if (holdRunway !== back.rwy) {
     stepToPhase(depSeq, back.id, 'holdingCross');
     assert(
@@ -465,7 +587,7 @@ assert.deepEqual(
     .map((e) => e.id),
   [front.id],
 );
-assert.equal(back.controller, 'tower');
+assert.equal(back.controller, 'ground');
 assert(sfoCommand(depSeq, front.id, 'lineup').text);
 stepToPhase(depSeq, front.id, 'lined');
 stepToPhase(depSeq, back.id, 'holding');
@@ -504,7 +626,7 @@ assert.deepEqual(
     'Singapore 32 runway 28 right cleared to land, correction, United 234 runway 28 left line up and wait',
     correction.planes,
   ),
-  { id: united, action: 'lineup' },
+  { id: united, action: 'lineup', runway: '28L' },
 );
 assert.deepEqual(
   sfoParse(
@@ -551,6 +673,7 @@ const namedTower = sfoFresh('sfoPacific'),
 assert.deepEqual(sfoParse(exactCall, namedTower.planes), {
   id: 'SINGAPORE 32',
   action: 'land',
+  runway: '28R',
 });
 assert.match(
   voice(exactCall, namedTower).text,
@@ -565,7 +688,7 @@ for (const wording of [
 ])
   assert.deepEqual(
     sfoParse(wording, namedTower.planes),
-    { id: 'SINGAPORE 32', action: 'land' },
+    { id: 'SINGAPORE 32', action: 'land', runway: '28R' },
     wording,
   );
 assert.deepEqual(

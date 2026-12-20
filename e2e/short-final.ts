@@ -43,7 +43,13 @@ const singaporeCheckIn =
 
 async function openGame(browser, url, options, testClock = false) {
   const page = await browser.newPage(options);
-  if (testClock) await page.clock.install();
+  if (testClock) {
+    await page.clock.install();
+    // On software WebGL a running virtual clock can queue new draws faster
+    // than the GPU finishes them. Drive the scene one frame at a time.
+    if (!smoke && !liveRadio)
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
+  }
   const errors = [];
   const resources: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -120,6 +126,101 @@ async function presetCheckIns(browser, url) {
   console.log(
     'PASS Easy, Medium, and Hard send the first check-in within five seconds.',
   );
+}
+
+async function lateGoAround(browser, url) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    devices['iPhone 13'],
+    true,
+  );
+  try {
+    await namedButton(page, 'Practice').tap();
+    await page.clock.pauseAt(
+      new Date((await page.evaluate(() => Date.now())) + 1000),
+    );
+    await page.locator('#start').tap();
+    const arrival = strip(page, 'SIA32');
+    await arrival.tap();
+    await namedButton(page, 'Clear to land').tap();
+    await advanceShift(page, 57_500);
+    await namedButton(page, 'Go around').tap();
+    const departure = namedButton(page, 'Contact departure');
+    assert.equal(await departure.count(), 0);
+    await advanceShift(page, 1_500);
+    await departure.tap();
+    assert.equal(await arrival.count(), 0);
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS mobile Practice go-around enables departure handoff as the aircraft climbs.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
+async function practiceCrossing(browser, url) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 1280, height: 720 } },
+    true,
+  );
+  try {
+    const start = page.locator('#start');
+    const scenarios = page.getByRole('group', { name: 'Scenario' });
+    const practice = scenarios.getByRole('button', {
+      name: 'Practice',
+      exact: true,
+    });
+    await chooseWindow(page, '02:00', 1);
+    assert(await start.isDisabled());
+    assert.match(
+      await page.locator('#missionbrief').innerText(),
+      /No recorded traffic/,
+    );
+    await namedButton(page, 'Next traffic').click();
+    const next = await page.locator('#shift-start-time').inputValue();
+    assert.notEqual(next, '02:00');
+    await page.locator('#start:enabled').waitFor();
+    await practice.click();
+    assert(await page.locator('#shift-window').isHidden());
+    await namedButton(page, 'SFO · Full Day').click();
+    assert.equal(await page.locator('#shift-start-time').inputValue(), next);
+    await practice.click();
+    await start.click();
+    assert.equal(await page.locator('#strips .strip').count(), 4);
+    const arrival = strip(page, 'SIA32');
+    await arrival.click();
+    await namedButton(page, 'Clear to land').click();
+    await advanceShift(page, 62_000);
+    const menu = page.locator('#commands summary');
+    await menu.click();
+    await namedButton(
+      page,
+      'Exit at Tango, cross runway 28L, contact ground',
+    ).waitFor();
+    assert((await page.locator('#strips').boundingBox()).height >= 55);
+    await menu.click();
+    await namedButton(page, 'Exit at Tango').click();
+    await advanceShift(page, 52_000);
+    await namedButton(page, 'Contact ground').click();
+    await advanceShift(page, 25_000);
+    await arrival.getByText('HOLD', { exact: true }).waitFor();
+    assert.equal(await page.locator('#moves').innerText(), '00');
+    await namedButton(page, 'Cross runway 28L').click();
+    await arrival.getByText('XING', { exact: true }).waitFor();
+    await advanceShift(page, 45_000);
+    assert.equal(await arrival.count(), 0);
+    assert.equal(await page.locator('#moves').innerText(), '01');
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS empty window recovery, scenario selection, named exit, and Ground waiting for Tower at 28L.',
+    );
+  } finally {
+    await page.close();
+  }
 }
 
 async function departureCrossing(browser, url) {
@@ -298,7 +399,10 @@ async function fullDay(
       await brief.textContent(),
       /13:30–14:00 PDT · 22 recorded movements/,
     );
-    assert.equal(await page.locator('#startscreen [data-mission]').count(), 0);
+    assert.equal(
+      await namedButton(page, 'SFO · Full Day').getAttribute('aria-pressed'),
+      'true',
+    );
     await presets.getByRole('button', { name: /Easy.*11 flights/ }).click();
     assert.match(
       await brief.textContent(),
@@ -348,9 +452,11 @@ async function fullDay(
       await page.locator('#pause').click();
       await page.locator('#paused-banner').waitFor();
       const clock = await page.locator('#viewclock').innerText();
-      await page.clock.runFor(1100);
+      if (smoke) await page.clock.runFor(1_100);
+      else await advanceShift(page, 1_100);
       assert.equal(await page.locator('#viewclock').innerText(), clock);
       await page.locator('#resume').click();
+      if (!smoke) await advanceShift(page, 1_100);
       await page.waitForFunction(
         (time) => document.querySelector('#viewclock').textContent !== time,
         clock,
@@ -379,6 +485,10 @@ async function sfo(browser, url) {
   try {
     await chooseWindow(page, '17:00', 60);
     const tower = page.locator('#cab3d.ready');
+    await page.locator('#start:enabled').waitFor();
+    for (let frame = 0; frame < 30 && !(await tower.isVisible()); frame++) {
+      await page.clock.runFor(105);
+    }
     await tower.waitFor({ timeout: 30_000 });
     await page.locator('#start').click();
     await page.getByText('SEP 30 · PDT', { exact: true }).waitFor();
@@ -395,6 +505,7 @@ async function sfo(browser, url) {
     await page.keyboard.press('r');
     assert.equal(await page.locator('#bearing').innerText(), bearing);
     await advanceShift(page, 82_000);
+    await page.clock.runFor(64);
     await tower.waitFor({ timeout: 30_000 });
     const arrival = strip(page, 'UAL1243');
     await arrival.click();
@@ -772,6 +883,8 @@ async function main() {
       );
       await presetCheckIns(browser, url);
       await clickRadio(browser, url);
+      await practiceCrossing(browser, url);
+      await lateGoAround(browser, url);
       await departureCrossing(browser, url);
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);

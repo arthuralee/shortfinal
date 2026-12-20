@@ -161,7 +161,7 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
         sayCall(row.callsign) + ' ' + towerInstruction(row, action, sfo),
         planes,
       ),
-      { id, action },
+      { id, action, runway: row.rwy },
     );
   }
   assert(sfoParse('United 751J runway 01R cleared for takeoff', planes).error);
@@ -292,7 +292,8 @@ test('a departure for 28R checks in at Charlie and crosses only on a tower clear
   assert(sfoCommand(s, arrival, 'land').text);
   until(s, s.t + 4, 0.05);
   assert.equal(p.phase, 'holdingCross');
-  assert.equal(p.controller, 'tower');
+  assert.equal(p.controller, 'ground');
+  assert.equal(p.crossingRequest, '28L');
   assert.equal(p.holdShortRunway, '28L');
   assert(worldToLocal(runway, [p.x, p.z])[1] >= sfo.layout.clear);
   assert(!sfoOccupied(s, '28L'));
@@ -488,12 +489,17 @@ test('a full shift can complete with player-sequenced runway clearances', () => 
     });
   }
   while (!s.finished) {
-    const planes = Object.values(s.planes);
+    const planes = Object.values(s.planes).sort(
+      (a, b) =>
+        Number(b.arrival && !!b.crossingRequest) -
+        Number(a.arrival && !!a.crossingRequest),
+    );
     for (const p of planes) {
       const action = {
         final: 'land',
         holding: 'takeoff',
-        holdingCross: p.arrival ? undefined : 'cross',
+        holdingCross:
+          p.controller === 'tower' || p.crossingRequest ? 'cross' : undefined,
         vacated: 'handoffGround',
         airborne: 'handoff',
         goaround: 'handoff',
@@ -505,7 +511,7 @@ test('a full shift can complete with player-sequenced runway clearances', () => 
     }
     for (let i = 0; i < 10; i++) sfoStep(s, 0.05);
   }
-  assert(!s.separationFailure);
+  assert.equal(s.separationFailure, undefined);
   assert.equal(s.conflicts, 0);
   assert.equal(s.moved, s.total);
   assert(

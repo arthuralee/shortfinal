@@ -1,12 +1,14 @@
 import { resolveScenario } from '../game/scenario.ts';
-import { missions } from '../game/missions.ts';
+import { defaultMission, missions } from '../game/missions.ts';
 import { spokenRunway } from '../game/runways.ts';
 import type { RadioEnv } from './env.ts';
 import { controllerCue } from '../radio/controller-radio.ts';
 import {
   radioCallPattern,
+  radioCarrierName,
   radioPerformance,
   sayCall,
+  spokenTaxiway,
 } from '../radio/radio-performance.ts';
 import { parse, mostlyNonLatin } from '../game/phraseology.ts';
 import { pilotCue, pilotFleet } from '../radio/pilot-radio.ts';
@@ -14,17 +16,29 @@ const endpoint = 'https://api.openai.com/v1';
 const transcribeModel = 'gpt-4o-transcribe';
 // Bias uncommon spellings, not the actual aircraft or runway numbers.
 // Supplying expected digits could turn an unclear or wrong call into a clearance.
-const stations = [
-  ...new Set(
-    [...missions.values()].map(
-      ({ airport }) => airport.city + ' Tower, ' + airport.departure,
+function towerVocabulary(scenario: string | null) {
+  const { airport, fleet } =
+    (scenario && resolveScenario(missions, scenario)) || defaultMission;
+  const vocabulary = new Set([
+    airport.city + ' Tower',
+    airport.code + ' Tower',
+    airport.departure,
+    ...(airport.departureAliases ?? []),
+    ...Object.entries(fleet).map(([id, flight]) =>
+      radioCarrierName((flight.callsign ?? id).split(' ')[0]),
     ),
-  ),
-].join(', ');
-const towerVocabulary =
-  'English speech on a simulated U.S. airport tower frequency. Vocabulary and spellings: JetBlue, United, Delta, American, Singapore, Air Canada, Scandinavian, SkyWest, Southwest, Alaska, Condor, Flair, Air Premia, Vietnam Airlines, Lufthansa, Copa, Emirates, Shamrock, Frontier, ' +
-  stations +
-  ', Juliett, Papa, niner, runway, correction, hold short, line up and wait, clear to land, cleared for takeoff. Transcribe what was actually spoken. Airline flight numbers are sometimes spoken as two fast groups. Preserve both groups separately, with every digit and any zero, rather than merging number words into a different number. Preserve runway numbers too. Do not correct, add, or complete an uncertain number. Use English letters, digits and punctuation.';
+    ...Object.values(airport.directions).flatMap(({ routes }) =>
+      Object.keys(routes?.exits ?? {}).map((exit) =>
+        spokenTaxiway(exit.replace(/\d+$/, '')),
+      ),
+    ),
+  ]);
+  return (
+    'English speech on a simulated U.S. airport tower frequency. Vocabulary and spellings: ' +
+    [...vocabulary].filter((word) => word && !/\d/.test(word)).join(', ') +
+    ', Juliett, Papa, niner, runway, correction, hold short, line up and wait, clear to land, cleared for takeoff. Transcribe what was actually spoken. Airline flight numbers are sometimes spoken as two fast groups. Preserve both groups separately, with every digit and any zero, rather than merging number words into a different number. Preserve runway numbers too. Do not correct, add, or complete an uncertain number. Use English letters, digits and punctuation.'
+  );
+}
 
 const speakModel = 'gpt-audio-1.5';
 const dialogueModel = 'gpt-4.1-mini';
@@ -545,7 +559,10 @@ export async function voiceAPI(
       );
       body.set('model', transcribeModel);
       body.set('language', 'en');
-      body.set('prompt', towerVocabulary);
+      body.set(
+        'prompt',
+        towerVocabulary(req.headers.get('X-Short-Final-Scenario')),
+      );
       const streaming = req.headers
         .get('accept')
         ?.split(',')

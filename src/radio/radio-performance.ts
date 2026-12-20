@@ -71,7 +71,7 @@ const splitNumber = (number: string) => {
     suffix.toUpperCase(),
   ] as const;
 };
-const RADIO_DIGITS = [
+export const RADIO_DIGITS = [
   'zero',
   'one',
   'two',
@@ -107,7 +107,61 @@ const RADIO_TENS = [
   'eighty',
   'ninety',
 ];
-const radioDigitWords = (n) => [...n].map((d) => RADIO_DIGITS[d]).join(' ');
+export const radioDigitWords = (n: string) =>
+  [...n].map((d) => RADIO_DIGITS[d]).join(' ');
+const spokenLetters = Object.fromEntries(
+  Object.entries(phonetic).map(([letter, word]) => [
+    word.toLowerCase().replace('-', ' '),
+    letter,
+  ]),
+);
+const letterAliases = { ...spokenLetters, alpha: 'A', juliet: 'J', xray: 'X' };
+const taxiwayLetter = '(?:' + Object.keys(letterAliases).join('|') + '|[a-z])';
+const taxiwayLetters =
+  '(?:' + taxiwayLetter + '(?: ' + taxiwayLetter + ')*|[a-z]+)';
+const digitWord = '(?:' + RADIO_DIGITS.join('|') + ')';
+const taxiwayNumber =
+  '(?:(?:' +
+  RADIO_TENS.slice(2).join('|') +
+  ')(?: ' +
+  digitWord +
+  ')?|(?:' +
+  RADIO_TEENS.join('|') +
+  ')|' +
+  digitWord +
+  '(?: ' +
+  digitWord +
+  ')*)';
+const taxiwaySuffix = '(?: *[0-9]+| ' + taxiwayNumber + ')?';
+export const taxiwayPattern = taxiwayLetters + taxiwaySuffix + '\\b';
+const taxiwayParts = new RegExp(
+  '^(' + taxiwayLetters + ')(?: *([0-9]+)| (' + taxiwayNumber + '))?$',
+);
+export function taxiwayId(words: string) {
+  const [, letters, digits, number] = words.match(taxiwayParts);
+  const prefix = letters
+    .replaceAll('x ray', 'xray')
+    .split(' ')
+    .map((letter) => letterAliases[letter] ?? letter.toUpperCase())
+    .join('');
+  if (digits || !number) return prefix + (digits ?? '');
+  const [first, next] = number.split(' ');
+  const teen = RADIO_TEENS.indexOf(first);
+  if (teen >= 0) return prefix + (10 + teen);
+  const tens = RADIO_TENS.indexOf(first);
+  if (tens >= 2)
+    return prefix + (10 * tens + (next ? RADIO_DIGITS.indexOf(next) : 0));
+  return (
+    prefix +
+    number
+      .split(' ')
+      .map((word) => RADIO_DIGITS.indexOf(word))
+      .join('')
+  );
+}
+export function spokenTaxiway(id: string) {
+  return [...id].map((ch) => phonetic[ch] ?? RADIO_DIGITS[ch]).join(' ');
+}
 const radioPair = (s) => {
   const n = Number(s);
   if (n < 10) return radioDigitWords(s); // Keep leading zero(es), e.g. "three zero five".
@@ -116,14 +170,14 @@ const radioPair = (s) => {
     RADIO_TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + RADIO_DIGITS[n % 10] : '')
   );
 };
+export function radioCarrierName(carrier: string) {
+  if (carrier === 'JETBLUE') return 'JetBlue';
+  return operators[carrier] ?? carrier[0] + carrier.slice(1).toLowerCase();
+}
 export function sayCall(id) {
   const [carrier, number] = id.split(' ');
   const [n, letters] = splitNumber(number);
   const suffix = [...letters].map((letter) => phonetic[letter]).join(' ');
-  const name =
-    carrier === 'JETBLUE'
-      ? 'JetBlue'
-      : carrier[0] + carrier.slice(1).toLowerCase();
   const spoken =
     n.length <= 2
       ? radioPair(n)
@@ -131,7 +185,7 @@ export function sayCall(id) {
         ? radioPair(n.slice(0, -2)) + ' ' + radioPair(n.slice(-2))
         : radioDigitWords(n);
   return (
-    (operators[carrier] || name) + ' ' + spoken + (suffix ? ' ' + suffix : '')
+    radioCarrierName(carrier) + ' ' + spoken + (suffix ? ' ' + suffix : '')
   );
 }
 export function radioCallPattern(id) {

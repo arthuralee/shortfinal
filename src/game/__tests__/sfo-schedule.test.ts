@@ -350,7 +350,7 @@ test('repeated and alphanumeric callsigns resolve to the current operation', () 
       'SkyWest six two seven seven runway zero one left cleared for takeoff',
       aircraft,
     ),
-    { id: departure.id, action: 'takeoff' },
+    { id: departure.id, action: 'takeoff', runway: '01L' },
   );
   aircraft[arrival.id].phase = 'final';
   aircraft[arrival.id].groundHandoff = false;

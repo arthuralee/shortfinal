@@ -1,19 +1,11 @@
 import type { FlightStrip, ParsedClearance } from './types.ts';
 import { OPS } from '../airports/brookhaven/layout.ts';
-import { radioCallPattern } from '../radio/radio-performance.ts';
+import {
+  RADIO_DIGITS as N,
+  radioCallPattern,
+} from '../radio/radio-performance.ts';
+import { runwayId, runwayLexeme } from './runways.ts';
 export { sayCall } from '../radio/radio-performance.ts';
-const N = [
-  'zero',
-  'one',
-  'two',
-  'three',
-  'four',
-  'five',
-  'six',
-  'seven',
-  'eight',
-  'nine',
-];
 export function mostlyNonLatin(text: string) {
   const letters = text.match(/\p{L}/gu) || [];
   return (
@@ -129,8 +121,12 @@ export function resolveRadioCorrection(
   raw: string,
   planes: Record<
     string,
-    Pick<FlightStrip, 'phase' | 'callsign' | 'groundHandoff'>
+    Pick<
+      FlightStrip,
+      'phase' | 'callsign' | 'groundHandoff' | 'nextCrossingRunway'
+    >
   >,
+  towerCrossings = false,
 ): { text?: string; error?: string } {
   const marker = /\b(?:correction|make that)\b/gi,
     marks = [...raw.matchAll(marker)];
@@ -150,7 +146,8 @@ export function resolveRadioCorrection(
       .filter(
         (id) =>
           !['departed', 'resequence', 'parked'].includes(planes[id].phase) &&
-          !(planes[id].callsign && planes[id].groundHandoff),
+          (!(planes[id].callsign && planes[id].groundHandoff) ||
+            (towerCrossings && planes[id].nextCrossingRunway)),
       )
       .flatMap((id) =>
         [...words.matchAll(radioCallPattern(planes[id].callsign ?? id))].map(
@@ -183,7 +180,10 @@ export function radioAddress(
   raw: string,
   planes: Record<
     string,
-    Pick<FlightStrip, 'callsign' | 'phase' | 'groundHandoff'>
+    Pick<
+      FlightStrip,
+      'callsign' | 'phase' | 'groundHandoff' | 'nextCrossingRunway'
+    >
   >,
 ) {
   const words = raw
@@ -194,7 +194,7 @@ export function radioAddress(
   const ids = Object.entries(planes)
     .filter(
       ([, plane]) =>
-        !plane.groundHandoff &&
+        (!plane.groundHandoff || plane.nextCrossingRunway) &&
         !['departed', 'resequence', 'parked'].includes(plane.phase),
     )
     .filter(([id, plane]) =>
@@ -205,14 +205,14 @@ export function radioAddress(
   return ids.length === 1 ? ids[0][0] : undefined;
 }
 
-const runwayQualifier =
-  '(?:runway|rwy) ?(?:[0-9]{1,2}|(?:twenty|thirty) [0-9])(?: ?(?:[lrc]|left|right|center))?';
+const runwayQualifier = '(?:runway|rwy) *' + runwayLexeme;
 const windReport =
   'wind (?:calm|(?:[0-9]{3}|variable) at [0-9]{1,2}(?: (?:gusts?|gusting) [0-9]{1,2})?(?: knots)?)';
 const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
 const qualifiedCommand = new RegExp(
-  '^(?:' + qualifier + ' )*(.+?)(?: ' + qualifier + ')*$',
+  '^(?:' + qualifier + ' )*(?<instruction>.+?)(?: ' + qualifier + ')*$',
 );
+const runwayMention = new RegExp('\\b' + runwayQualifier, 'g');
 const towerCommands: [RegExp, string][] = [
   [/^go around(?: go around)?$/, 'around'],
   [/^continue(?: approach)?$/, 'continue'],
@@ -229,9 +229,13 @@ export function parse(
   raw: string,
   planes: Record<
     string,
-    Pick<FlightStrip, 'phase' | 'callsign' | 'groundHandoff'>
+    Pick<
+      FlightStrip,
+      'phase' | 'callsign' | 'groundHandoff' | 'nextCrossingRunway'
+    >
   >,
   scope?: 'tower',
+  departureFrequency?: string,
 ): ParsedClearance {
   if (mostlyNonLatin(raw))
     return {
@@ -241,6 +245,7 @@ export function parse(
   const corrected = resolveRadioCorrection(
     normalizeTowerAddress(raw, planes),
     planes,
+    scope === 'tower',
   );
   if (corrected.error) return corrected;
   raw = normalizeTowerAddress(corrected.text, planes);
@@ -260,9 +265,9 @@ export function parse(
       error:
         'Say again. Conditional, negative, and cancelled instructions are not supported on this frequency.',
     };
-  s = s
-    .replace(/\brunway twenty[- ]seven\b/g, 'runway 27')
-    .replace(/\b(?:wun|wonn)\b/g, 'one');
+  if (scope !== 'tower')
+    s = s.replace(/\brunway twenty[- ]seven\b/g, 'runway 27');
+  s = s.replace(/\b(?:wun|wonn)\b/g, 'one');
   // Expand aliases before the existing digit-by-digit parser, without consuming
   // the command or translating numbers anywhere else in the transmission.
   for (const id of Object.keys(planes)) {
@@ -293,7 +298,9 @@ export function parse(
       const p = planes[k];
       if (
         ['departed', 'resequence'].includes(p.phase) ||
-        (p.callsign && (p.groundHandoff || p.phase === 'parked'))
+        (p.callsign &&
+          (p.phase === 'parked' ||
+            (p.groundHandoff && (scope !== 'tower' || !p.nextCrossingRunway))))
       )
         return [];
       const [w, n] = (p.callsign ?? k).toLowerCase().split(' ');
@@ -373,7 +380,7 @@ export function parse(
     s = s.slice(0, hit.index) + ' ' + s.slice(hit.index + hit[0].length);
   s = s.replace(/\s+/g, ' ').trim();
   if (scope === 'tower') {
-    const body = s.match(qualifiedCommand)?.[1];
+    const body = s.match(qualifiedCommand)?.groups.instruction;
     const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
     if (!action)
       return {
@@ -381,13 +388,23 @@ export function parse(
         error: 'Say again. That instruction or combination is not supported.',
         dialogue: true,
       };
-    if (
-      action === 'handoff' &&
-      /\b(?:point|decimal)\b/.test(body) &&
-      !/\b124 (?:point|decimal) 7(?:0{0,2})$/.test(body)
-    )
-      return { id, error: 'Say again departure frequency.' };
-    return { id, action };
+    if (action === 'handoff') {
+      const frequency = body.match(/(\d{3}) (?:point|decimal) (\d{1,3})$/);
+      if (
+        frequency &&
+        (!departureFrequency ||
+          Number(frequency[1] + '.' + frequency[2]) !==
+            Number(departureFrequency))
+      )
+        return { id, error: 'Say again departure frequency.' };
+    }
+    const runways = [...new Set([...s.matchAll(runwayMention)].map(runwayId))];
+    if (runways.length > 1)
+      return {
+        id,
+        error: 'Say again which runway: ' + runways.join(' or ') + '.',
+      };
+    return runways.length ? { id, action, runway: runways[0] } : { id, action };
   }
   if (/\b(?:confirm|verify|say again|repeat)\b/.test(s))
     return { id, error: 'Say again. State the instruction directly.' };

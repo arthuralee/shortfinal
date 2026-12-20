@@ -1,4 +1,4 @@
-import type { Aircraft, ShiftEvent } from './game/types.ts';
+import type { Aircraft, CommandIntent, ShiftEvent } from './game/types.ts';
 import type { RadioCue } from './radio/types.ts';
 import { session } from './game/session.ts';
 import { defaultMission } from './game/missions.ts';
@@ -8,7 +8,7 @@ import { append, byId as $ } from './ui/dom.ts';
 import { hasFlightStrip } from './game/flight-board.ts';
 import { aircraftDescription, createFlightPanel } from './ui/flight-panel.ts';
 import { bindShiftSetup } from './ui/shift-setup.ts';
-import { controllerTransmission } from './radio/controller-radio.ts';
+import { controllerIntentTransmission } from './radio/controller-radio.ts';
 import { createTowerRadio, readbackCue } from './radio/realtime.ts';
 import { bindSurfaceGestures } from './ui/surface-gestures.ts';
 import {
@@ -337,7 +337,7 @@ function previewVoiceCue(tx) {
   // unsupported partials alone. This simulation clone cannot touch live state.
   const parsed = tower.parse(tx, s.planes);
   if (parsed.error) return null;
-  const copy = structuredClone({ ...s, events: [] });
+  const copy = structuredClone({ ...s, events: [], recording: undefined });
   const result = tower.transmit(copy, tx, parsed);
   const e = copy.events.find(
     (e) => e.radio && e.id === result.id && e.kind === 'clearance',
@@ -392,17 +392,17 @@ function transmit(tx) {
   if (!parsed.error) selected = id;
   update();
 }
-function issue(id: string, a: string, destination?: string) {
+function issue(id: string, intent: CommandIntent) {
   if (!started || paused || s.finished) return;
-  const tx = controllerTransmission(s.planes[id], a, destination, s.mode);
-  if (tx) {
+  const aircraft = s.planes[id];
+  const tx = aircraft && controllerIntentTransmission(aircraft, intent, s.mode);
+  const o = tower.execute(s, id, intent);
+  if (o.error) event(s, 'advisory', o.error, id);
+  else if (tx) {
     const e = { kind: 'tx', text: 'TOWER · ' + tx.text, id, t: s.t };
     if (sound) radio.unlock();
-    // Queue the tower call before command() emits the pilot readback.
     if (!sound || !playRadio(tx.cue, e)) displayRadio(e);
   }
-  const o = tower.command(s, id, a, destination);
-  if (o.error) event(s, 'advisory', o.error, id);
   selected = id;
   update();
 }
@@ -510,9 +510,7 @@ const renderFlightPanel = createFlightPanel(
       selected = id;
       update();
     },
-    onIssue(id, action, lead) {
-      issue(id, action, lead);
-    },
+    onIssue: issue,
     onInspect: openInspect,
   },
 );
@@ -755,7 +753,7 @@ function start() {
     void radio.arm();
     return;
   }
-  if (radio.start(sound)) {
+  if (radio.start(sound, s.mode)) {
     pressed = true;
     txAllowed = true;
   }

@@ -1,3 +1,4 @@
+import { MIN_SEPARATION } from './aircraft-dynamics.ts';
 import type { Airport } from '../airports/types.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { TrafficSeed, FlightStrip, Point } from './types.ts';
@@ -36,6 +37,7 @@ export interface Scenario {
   airport: Airport;
   title: string;
   brief: string;
+  objective?: string;
   guide: string;
   intro: string;
   summary?: string;
@@ -144,6 +146,7 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     );
     arrivalCrossings.set(rwy, paths);
   }
+  const arrivals = new Map<number, Point[]>();
   const flights = traffic.map(({ id, rwy, due, ...flight }) => {
     if (
       !id.trim() ||
@@ -161,6 +164,23 @@ export function defineScenario({ traffic, ...config }: Scenario) {
         !airport.ground?.stands[flight.departureStand]?.departures[rwy])
     )
       throw new Error(`Invalid departure stand for ${id} in ${config.id}`);
+    if (flight.arrival) {
+      const lane = geometry.lane(rwy);
+      const position = geometry.localToWorld(lane, [
+        lane.threshold + config.checkIn,
+        0,
+      ]);
+      const simultaneous = arrivals.get(due) ?? [];
+      if (
+        simultaneous.some(
+          ([x, z]) =>
+            Math.hypot(x - position[0], z - position[1]) < MIN_SEPARATION,
+        )
+      )
+        throw new Error(`Overlapping arrival ${id} at ${due}s in ${config.id}`);
+      simultaneous.push(position);
+      arrivals.set(due, simultaneous);
+    }
     assignments.set(id, rwy);
     seeds.push([id, rwy, due]);
     return [id, flight] as const;
@@ -218,6 +238,9 @@ export function isDepartureCrossing(
 
 export const MINUTES_PER_DAY = 24 * 60;
 const WINDOW_PADDING = 240;
+const scenarioIdPattern = '[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*';
+const scenarioId = new RegExp(`^${scenarioIdPattern}$`);
+const windowId = new RegExp(`^(${scenarioIdPattern})@(\\d{1,4})\\+(\\d{1,4})$`);
 export const isScheduleWindow = (start: number, minutes: number) =>
   Number.isInteger(start) &&
   Number.isInteger(minutes) &&
@@ -286,7 +309,7 @@ export function resolveScenario(
 ) {
   const existing = registry.get(id);
   if (existing || typeof id !== 'string') return existing;
-  const window = /^([a-zA-Z0-9]+)@(\d{1,4})\+(\d{1,4})$/.exec(id);
+  const window = windowId.exec(id);
   if (!window) return;
   const [, base, from, duration] = window;
   const start = Number(from),
@@ -309,6 +332,8 @@ export function register(missions: Mission[]) {
   const registry = new Map<string, Mission>();
   const airports = new Map<string, Airport>();
   for (const m of missions) {
+    if (typeof m.id !== 'string' || !scenarioId.test(m.id))
+      throw new Error(`Invalid scenario ID ${JSON.stringify(m.id)}`);
     if (registry.has(m.id)) throw new Error('Duplicate scenario ' + m.id);
     const airport = airports.get(m.airport.code);
     if (airport && airport !== m.airport)

@@ -357,7 +357,7 @@ export function createRadioTests() {
     }
     clearPreview();
     if (!radio.armed) await radio.arm();
-    if (visible && radio.armed) radio.start();
+    if (visible && radio.armed) radio.start(false, state.mode);
   });
   scenario.addEventListener('change', reset);
   aircraft.addEventListener('change', renderAircraft);

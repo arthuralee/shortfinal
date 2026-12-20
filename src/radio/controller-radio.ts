@@ -1,8 +1,14 @@
 import { missions } from '../game/missions.ts';
-import { isArrivalCrossing, isDepartureCrossing } from '../game/scenario.ts';
+import {
+  isArrivalCrossing,
+  isDepartureCrossing,
+  type Mission,
+} from '../game/scenario.ts';
 import type { Airport } from '../airports/types.ts';
+import type { Aircraft, CommandIntent, SurfaceAction } from '../game/types.ts';
 import { spokenRunway as controllerRunway } from '../game/runways.ts';
-import { sayCall } from './radio-performance.ts';
+import { isSurfaceAction } from '../game/surface-clearance.ts';
+import { sayCall, spokenTaxiway } from './radio-performance.ts';
 import { legacyRadio, radioMission } from './pilot-radio.ts';
 
 // Speak the existing, fixed game clearance text; never synthesize caller-supplied text.
@@ -51,6 +57,67 @@ const towerActions = [
   'handoff',
   'handoffGround',
 ];
+function surfaceInstruction(
+  mission: Mission,
+  id: string,
+  actions: SurfaceAction[],
+) {
+  if (
+    !Array.isArray(actions) ||
+    !actions.length ||
+    !actions.every(isSurfaceAction)
+  )
+    return;
+  const assigned = mission.assignments.get(id);
+  const arrival = mission.fleet[id].arrival;
+  const clauses: string[] = [];
+  const runways: string[] = [];
+  let routes = arrival
+    ? mission.arrivalCrossings.get(assigned)
+    : [
+        mission.groundRoutes.get(id)?.crossings.map(({ runway }) => runway) ??
+          [],
+      ];
+  let requiresFirstCrossing = false;
+  for (const [index, step] of actions.entries()) {
+    const { action, runway, exit } = step;
+    const last = index === actions.length - 1;
+    if (action === 'exit' && arrival && index === 0) {
+      requiresFirstCrossing = true;
+      if (exit === 'when able') clauses.push('exit when able');
+      else {
+        const exits = mission.airport.directions[assigned].routes?.exits ?? {};
+        if (!/^[A-Z]+\d*$/.test(exit) || !Object.hasOwn(exits, exit)) return;
+        routes = [exits[exit].crossings?.map(({ runway }) => runway) ?? []];
+        clauses.push('exit at ' + spokenTaxiway(exit));
+      }
+    } else if (action === 'cross' || (action === 'hold' && last)) {
+      if (!Object.hasOwn(mission.airport.directions, runway)) return;
+      if (!arrival && action === 'hold')
+        routes = routes.map((route) => [...route, assigned]);
+      runways.push(runway);
+      clauses.push(
+        (action === 'cross' ? 'cross runway ' : 'hold short of runway ') +
+          controllerRunway(runway),
+      );
+    } else if (action === 'handoffGround' && arrival && last) {
+      clauses.push('contact ground');
+    } else return;
+  }
+  if (
+    runways.length &&
+    !routes.some((route) =>
+      route.some(
+        (_, offset) =>
+          (!requiresFirstCrossing || offset === 0) &&
+          runways.every((runway, i) => runway === route[offset + i]),
+      ),
+    )
+  )
+    return;
+  return clauses.join(', ');
+}
+
 export function controllerCue(payload, registry = missions) {
   if (
     !payload ||
@@ -63,6 +130,7 @@ export function controllerCue(payload, registry = missions) {
           'scenario',
           'id',
           'action',
+          'actions',
           'rwy',
           'lead',
           'taxiTo',
@@ -70,12 +138,24 @@ export function controllerCue(payload, registry = missions) {
     )
   )
     return null;
-  const { station, id, action, rwy, lead, taxiTo } = payload;
-  if (station !== 'tower' || typeof action !== 'string') return null;
+  const { station, id, action, actions, rwy, lead, taxiTo } = payload;
+  if (station !== 'tower') return null;
   const mission = radioMission(id, payload.scenario, registry);
   if (!mission && !legacyRadio(id, payload.scenario)) return null;
   let line;
-  if (mission) {
+  if (actions !== undefined) {
+    if (
+      !mission ||
+      mission.assignments.get(id) !== rwy ||
+      action !== undefined ||
+      lead !== undefined ||
+      taxiTo !== undefined
+    )
+      return null;
+    line = surfaceInstruction(mission, id, actions);
+    if (!line) return null;
+  } else if (typeof action !== 'string') return null;
+  else if (mission) {
     const arrival = !!mission.fleet[id].arrival;
     const assigned = mission.assignments.get(id);
     const surface = action === 'cross' || action === 'hold';
@@ -138,6 +218,29 @@ export function controllerCue(payload, registry = missions) {
     direction:
       'Clear, clipped controller cadence. Keep the callsign attached to the clearance. Separate the clauses lightly without inserting dead air.',
   };
+}
+
+export function controllerIntentTransmission(
+  p: Aircraft,
+  intent: CommandIntent,
+  scenario: string,
+) {
+  if ('action' in intent)
+    return controllerTransmission(
+      p,
+      intent.action,
+      intent.destination,
+      scenario,
+    );
+  const cue = {
+    station: 'tower',
+    scenario,
+    id: p.id,
+    rwy: p.rwy,
+    actions: intent.actions,
+  };
+  const line = controllerCue(cue);
+  return line ? { cue, text: line.text } : null;
 }
 export function controllerTransmission(p, action, lead, scenario?: string) {
   const scoped = radioMission(p.id, scenario);
