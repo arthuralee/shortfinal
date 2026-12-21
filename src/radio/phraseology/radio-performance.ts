@@ -233,11 +233,11 @@ const RADIO_DELIVERY = {
   readback:
     'Matter-of-fact, brisk and nearly level. Keep the instruction, runway and callsign together in one breath.',
   clarification:
-    'Measured and direct. Briefly slow on the detail being checked, then return to the same pace.',
+    'Direct and level. Articulate the detail being checked clearly at the same pace.',
   unable:
     'Firm and level, not alarmed. Attach the callsign without a separate beat.',
   goAround:
-    'Prompt and level, not a shout. Say the maneuver without an extra pause. Do not rush the callsign.',
+    'Prompt and level. Keep the maneuver and callsign together in one breath.',
 };
 export type RadioStyle = keyof typeof RADIO_DELIVERY;
 

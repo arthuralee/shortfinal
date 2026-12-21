@@ -17,12 +17,23 @@ export interface SynthesisLine {
 }
 
 export function synthesisInstructions(line: SynthesisLine) {
-  return (
-    'Perform one ' +
-    (line.station === 'tower' ? 'tower controller' : 'pilot') +
-    ' radio transmission for a fictional aviation game. Read the supplied words exactly once, in order. The flight number is already written in its intended groups: do not regroup or spell it out. Do not add words or describe your delivery. Use a level, restrained working radio voice, not an actor or announcer. Keep pitch in a narrow range and pace even. No dramatic rises, sing-song cadence, drawled vowels, or theatrical pauses. Start the first word immediately and stop as soon as the last word ends. Give one connected transmission at a steady conversational pace. No deliberate pause before or after the callsign or between a clearance and its runway. Keep each word and digit crisp, not rushed. Delivery: ' +
-    line.direction
-  );
+  const tower = line.station === 'tower';
+  return [
+    `Perform one ${tower ? 'tower controller' : 'pilot'} radio transmission for a fictional aviation game.`,
+    'Read the supplied words exactly once, in order. The flight number is already written in its intended groups: do not regroup or spell it out. Do not add words or describe your delivery.',
+    tower
+      ? 'Use a level, restrained working radio voice, not an actor or announcer. Keep pitch in a narrow range and pace even. No dramatic rises, sing-song cadence, drawled vowels, or theatrical pauses.'
+      : 'Sound like a pilot on a busy frequency. Use a dry, almost monotone voice. Keep pitch in a very narrow range, even at the ends of phrases.',
+    'Start the first word immediately and stop as soon as the last word ends.',
+    tower
+      ? 'Give one connected transmission at a steady conversational pace.'
+      : 'Speak a little faster than conversation, in one continuous breath. Run phrases together with barely a beat between them. Keep every digit distinct at the same brisk pace.',
+    'No deliberate pause before or after the callsign or between a clearance and its runway.',
+    tower
+      ? 'Keep each word and digit crisp, not rushed.'
+      : 'Keep consonants crisp and vowels short.',
+    'Delivery: ' + line.direction,
+  ].join(' ');
 }
 
 export function synthesize(request: PaidRadioRequest, line: SynthesisLine) {
