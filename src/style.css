@@ -279,3 +279,8 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 #radio-stats dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px}
 #radio-stats dd{margin:0;text-align:right}
 #radio-history>div{max-height:30dvh;overflow:auto;overscroll-behavior:contain}
+
+.preflight .viewport{inset:0;background:#243748 var(--menu-image,linear-gradient(165deg,#415669,#8c9895 48%,#354440 49%,#151d19)) center/cover no-repeat}
+.preflight .viewport>*,.preflight .desk,.preflight .compass{visibility:hidden}
+#startscreen[aria-busy=true] .brief{cursor:progress}
+#startscreen[aria-busy=true] #start{cursor:progress}

@@ -15,9 +15,14 @@ import { radioDebrief } from './radio-debrief.ts';
 import { createRadioLog } from './radio-log.ts';
 
 export function bindRadio(
-  host: () => ShiftHost,
+  current: () => ShiftHost | undefined,
   transmit: (text: string) => void,
 ) {
+  function host() {
+    const active = current();
+    if (!active) throw new Error('Radio outside a shift');
+    return active;
+  }
   const log = createRadioLog(host);
   let muted = false,
     txAllowed = false,
@@ -61,8 +66,8 @@ export function bindRadio(
         ? 'PILOTS'
         : 'VOICE';
     $<HTMLButtonElement>('ptt').disabled =
-      !host().started ||
-      host().paused ||
+      !current()?.started ||
+      current()?.paused ||
       host().view.finished ||
       textOnly() ||
       !radio.supported;
@@ -83,14 +88,15 @@ export function bindRadio(
     timing.hidden = false;
   }
   function logRadioError(text: string) {
-    if (!host().started || host().view.finished || lastError === text) return;
+    if (!current()?.started || host().view.finished || lastError === text)
+      return;
     lastError = text;
     log.show({ kind: 'radio-error', text, t: host().view.t });
   }
   const radio = createTowerRadio({
     onTiming: showRadioTiming,
     onMetric(name, value) {
-      if (host().started) stats.add(name, value);
+      if (current()?.started) stats.add(name, value);
     },
     onVoiceSource(source, reason) {
       if (reason === 'radio_budget_exhausted') {
@@ -139,8 +145,8 @@ export function bindRadio(
     onTranscript(tx) {
       if (
         !txAllowed ||
-        host().paused ||
-        !host().started ||
+        current()?.paused ||
+        !current()?.started ||
         host().view.finished
       )
         return;
@@ -173,8 +179,8 @@ export function bindRadio(
     if (
       !audibleRadio() ||
       !txAllowed ||
-      host().paused ||
-      !host().started ||
+      current()?.paused ||
+      !current()?.started ||
       host().view.finished
     )
       return null;
@@ -194,13 +200,13 @@ export function bindRadio(
     radio.say(
       cue,
       (audible, replyText) => {
-        if (host() !== shift || !host().started) return;
+        if (current() !== shift || !current()?.started) return;
         if (!audible) {
           if (replyText) deliver(true, replyText);
           log.stop(e);
           return;
         }
-        if (!audibleRadio() || host().paused) return;
+        if (!audibleRadio() || current()?.paused) return;
         deliver(false, replyText);
         log.speech(e, replyText);
       },
@@ -208,7 +214,11 @@ export function bindRadio(
         measure,
         priority: radioPriority(cue),
         onState(state) {
-          if (host() === shift && host().started && state !== 'generating')
+          if (
+            current() === shift &&
+            current()?.started &&
+            state !== 'generating'
+          )
             deliver(true);
         },
       },
@@ -233,8 +243,8 @@ export function bindRadio(
   document.addEventListener('visibilitychange', () => {
     if (
       !document.hidden &&
-      host().started &&
-      !host().paused &&
+      current()?.started &&
+      !current()?.paused &&
       !host().view.finished &&
       audibleRadio()
     )
@@ -242,8 +252,8 @@ export function bindRadio(
   });
   function start() {
     if (
-      !host().started ||
-      host().paused ||
+      !current()?.started ||
+      current()?.paused ||
       host().view.finished ||
       pressed ||
       textOnly() ||
@@ -290,6 +300,13 @@ export function bindRadio(
     start,
     closeLog: () => log.toggleLog(false),
     setSpeed: radio.setSpeed,
+    unlock() {
+      if (
+        $<HTMLSelectElement>('radio-mode').value !== 'text' &&
+        serviceAvailable
+      )
+        radio.unlock();
+    },
     activate() {
       radio.resetShift();
       log.clear();

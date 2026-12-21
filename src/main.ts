@@ -1,6 +1,5 @@
-import { session } from './session/registry.ts';
-import { createShiftHost } from './session/shift-host.ts';
-import { defaultMission } from './scenarios/missions.ts';
+import { createShiftHost, type ShiftHost } from './session/shift-host.ts';
+import { setScenery } from './render/scenery.ts';
 import type { CommandIntent } from './simulation/types.ts';
 import { controllerIntentTransmission } from './radio/controller-transmission.ts';
 import { byId as $, requiredElement } from './ui/dom.ts';
@@ -13,15 +12,19 @@ import { bindWorkstation } from './ui/workstation.ts';
 import { bindShiftSetup } from './ui/shift-setup.ts';
 import { createHud, debrief } from './ui/hud.ts';
 
-let host = createShiftHost(session(defaultMission.id));
-let controller = host.connect('tower', 'local');
+let tower: Parameters<typeof createShiftHost>[0];
+let host: ShiftHost | undefined;
+let controller: ReturnType<ShiftHost['connect']>;
 let selected: string | null = null;
-const current = () => host;
+function current() {
+  if (!host) throw new Error('No active shift');
+  return host;
+}
 const hud = createHud();
 const view = createTowerView(current, () => selected);
 const openInspect = bindInspector(current, pause);
-const radio = bindRadio(current, transmit);
-const controls = bindWorkstation(current, view, radio, pause);
+const radio = bindRadio(() => host, transmit);
+const controls = bindWorkstation(() => host, view, radio, pause);
 const renderFlightPanel = createFlightPanel(
   {
     strips: $('strips'),
@@ -40,16 +43,19 @@ const renderFlightPanel = createFlightPanel(
   },
 );
 
-const shiftSetup = bindShiftSetup({
-  canChoose: () => !host.started,
-  onChoose(id) {
-    host = createShiftHost(session(id));
-    void view.prepare();
-    update();
-  },
-  onModelFailure: view.fallback,
+const shiftSetup = bindShiftSetup(async (entry, window) => {
+  radio.unlock();
+  const [{ loadShift }, config, scene] = await Promise.all([
+    import('./session/load-shift.ts'),
+    entry.load(),
+    entry.scenery?.().catch(() => undefined),
+  ]);
+  setScenery(config.airport, scene);
+  tower = loadShift(config, window);
+  host = createShiftHost(tower);
+  await view.prepare();
+  activate(host);
 });
-
 function transmit(transcript: string) {
   const result = controller.send({ transcript });
   if (result.id && result.parsed && !result.parsed.error) selected = result.id;
@@ -57,6 +63,7 @@ function transmit(transcript: string) {
   if (result.dialogue && result.id) radio.dialogue(result.id, result.dialogue);
 }
 function issue(id: string, intent: CommandIntent) {
+  if (!host) return;
   const aircraft = host.view.planes[id];
   if (!aircraft || !host.started || host.paused || host.view.finished) return;
   const tx = controllerIntentTransmission(aircraft, intent, host.mission);
@@ -66,6 +73,7 @@ function issue(id: string, intent: CommandIntent) {
   update();
 }
 function update() {
+  if (!host?.started) return;
   const { view: s, started, paused } = host;
   radio.update();
   if (selected && !hasFlightStrip(s.planes[selected])) {
@@ -78,8 +86,8 @@ function update() {
     debrief(host, radio.finish);
 }
 
-function activate() {
-  host = createShiftHost(session(host.mission.id));
+function activate(shift: ShiftHost) {
+  host = shift;
   controller = host.connect('tower', 'local');
   selected = null;
   $('summary').replaceChildren();
@@ -95,11 +103,14 @@ function activate() {
   $<HTMLButtonElement>('pause').textContent = 'Pause';
   update();
   $<HTMLButtonElement>('start').blur();
+  last = performance.now();
+  cancelAnimationFrame(animation);
+  animation = requestAnimationFrame(frame);
+  if (document.hidden) pause(true);
 }
-$<HTMLButtonElement>('start').onclick = activate;
 $('restart').onclick = () => {
   $<HTMLDialogElement>('debrief').close();
-  activate();
+  activate(createShiftHost(tower));
 };
 
 $('choose-again').onclick = () => {
@@ -107,7 +118,9 @@ $('choose-again').onclick = () => {
   radio.reset();
   $('summary').replaceChildren();
   $<HTMLDialogElement>('debrief').close();
-  host = createShiftHost(session(host.mission.id));
+  cancelAnimationFrame(animation);
+  host = undefined;
+  view.fallback();
   $('startscreen').hidden = false;
   document.body.classList.remove('desk-off');
   document.body.classList.add('preflight');
@@ -119,21 +132,24 @@ $('choose-again').onclick = () => {
 };
 
 function pause(v: boolean) {
-  if (!host.started || host.view.finished) return;
+  if (!host?.started || host.view.finished) return;
   host.pause(v);
   radio.pause(v);
   $('paused-banner').hidden = !v;
   $<HTMLButtonElement>('pause').textContent = v ? 'Resume' : 'Pause';
   update();
 }
-let last = performance.now();
+let last = 0,
+  animation = 0;
 function frame(now: number) {
+  if (!host?.started) return;
   const dt = Math.min(0.12, (now - last) / 1000);
   last = now;
-  host.advance(dt * controls.speed);
-  update();
+  if (!host.paused) {
+    host.advance(dt * controls.speed);
+    update();
+  }
   view.paint(now);
-  requestAnimationFrame(frame);
+  if (!host.view.finished) animation = requestAnimationFrame(frame);
 }
 shiftSetup.choose();
-requestAnimationFrame(frame);

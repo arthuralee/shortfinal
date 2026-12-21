@@ -10,8 +10,6 @@ const prefix = '#content/';
 // Vite's dev server treats "#" in a resolved module ID as a URL fragment.
 const virtualPrefix = '\0short-final-content:';
 
-// Keep filesystem discovery in Vite and Node. Deployed browsers and Workers
-// receive ordinary static imports for the content available at build time.
 export function discoverContent(root = repositoryRoot): Plugin {
   return {
     name: 'short-final-content',
@@ -24,15 +22,74 @@ export function discoverContent(root = repositoryRoot): Plugin {
         await import('./src/scenarios/missions.ts');
     },
     resolveId(id) {
-      if (
-        id === '#content/radio' ||
-        (id.startsWith(prefix) && isContentKind(id.slice(prefix.length)))
-      )
-        return virtualPrefix + id.slice(prefix.length);
+      if (id.startsWith(prefix)) {
+        const key = id.slice(prefix.length);
+        if (
+          isContentKind(key) ||
+          ['radio', 'menu'].includes(key) ||
+          /^(shift|timing)\/\d+$/.test(key)
+        )
+          return virtualPrefix + key;
+      }
     },
     async load(id) {
       if (!id.startsWith(virtualPrefix)) return;
       const kind = id.slice(virtualPrefix.length);
+      if (
+        kind === 'menu' ||
+        kind.startsWith('shift/') ||
+        kind.startsWith('timing/')
+      ) {
+        const { missions } = await import('./src/scenarios/missions.ts');
+        const { menuEntry, scenarioData, timetable } =
+          await import('./src/content/compile-menu.ts');
+        const scenarios = [...missions.values()];
+        const path = (file: string) =>
+          JSON.stringify(normalizePath(resolve(root, file)));
+        const { default: airports } =
+          await import('./src/content/discovery/airports.ts');
+        const { default: scenery } =
+          await import('./src/content/discovery/scenery.ts');
+        const files = contentFiles('airports', root);
+        const scenes = contentFiles('scenery', root);
+        if (kind === 'menu') {
+          const entries = scenarios.map((m, i) => {
+            const scene = scenery.findIndex(
+              (v) => v.airport.code === m.airport.code,
+            );
+            const loader = (url: string) =>
+              '()=>import(' + url + ').then(m=>m.default)';
+            const timing = m.recordedSchedule
+              ? ',timing:' + loader(JSON.stringify('#content/timing/' + i))
+              : '';
+            const art =
+              scene < 0 ? '' : ',scenery:' + loader(path(scenes[scene]!));
+            return (
+              '{...' +
+              JSON.stringify(menuEntry(m)) +
+              ',load:' +
+              loader(JSON.stringify('#content/shift/' + i)) +
+              timing +
+              art +
+              '}'
+            );
+          });
+          return 'export default [' + entries.join(',') + ']';
+        }
+        const m = scenarios[Number(kind.split('/')[1])]!;
+        if (kind.startsWith('timing/'))
+          return 'export default ' + JSON.stringify(timetable(m));
+        const airport = path(
+          files[airports.findIndex((a) => a.code === m.airport.code)]!,
+        );
+        return (
+          'import airport from ' +
+          airport +
+          ';export default {...' +
+          JSON.stringify(scenarioData(m)) +
+          ',airport}'
+        );
+      }
       if (kind === 'radio') {
         const { missions } = await import('./src/scenarios/missions.ts');
         const { radioManifests } =

@@ -36,6 +36,7 @@ export interface Airport {
   name: string;
   city: string;
   frequency: string;
+  menuImage?: string;
   departure: string;
   departureAliases?: string[];
   departureFrequency?: string;

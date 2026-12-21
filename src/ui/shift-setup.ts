@@ -1,15 +1,14 @@
-import { missions, defaultMission } from '../scenarios/missions.ts';
-import type { Appearance } from '../aircraft/catalog.ts';
+import entries from '#content/menu';
 import {
-  resolveScenario,
+  windowPreview,
+  type Timetable,
+  type MenuEntry,
+} from '../content/menu.ts';
+import {
   isScheduleWindow,
   MINUTES_PER_DAY,
-  scheduleFlights,
   scheduleTime,
-  scheduleWindowId,
-  type Mission,
-  type RecordedSchedule,
-} from '../scenarios/scenario.ts';
+} from '../scenarios/window.ts';
 import { append, byId, requiredElement } from './dom.ts';
 
 const flightCount = (count: number) =>
@@ -24,15 +23,12 @@ function flightDuration(seconds: number) {
     : `${remainder}s`;
 }
 
-export function bindShiftSetup({
-  canChoose,
-  onChoose,
-  onModelFailure,
-}: {
-  canChoose: () => boolean;
-  onChoose: (id: string) => void;
-  onModelFailure: () => void;
-}) {
+export function bindShiftSetup(
+  onStart: (
+    entry: MenuEntry,
+    window?: { start: number; minutes: number },
+  ) => Promise<void>,
+) {
   const airportSelect = byId<HTMLSelectElement>('shift-airport');
   const scenarios = byId('shift-scenarios');
   const start = byId<HTMLButtonElement>('start');
@@ -44,17 +40,18 @@ export function bindShiftSetup({
   const duration = byId<HTMLInputElement>('shift-duration');
   const presets = byId('traffic-presets');
   const histogram = byId('traffic-histogram');
-  let selected = defaultMission;
-
-  let request = 0;
+  let selected = entries.find((entry) => entry.default) ?? entries[0]!;
+  let schedule: Timetable | undefined;
   let nextStart: number | undefined;
+  let loading = false;
+  const canChoose = () => !loading && !byId('startscreen').hidden;
   const pickedWindows = new Map<
     string,
-    NonNullable<Mission['scheduleWindow']>
+    NonNullable<MenuEntry['scheduleWindow']>
   >();
 
-  const airports = new Map<string, Mission[]>([[selected.airport.code, []]]);
-  for (const mission of missions.values()) {
+  const airports = new Map<string, MenuEntry[]>([[selected.airport.code, []]]);
+  for (const mission of entries) {
     const code = mission.airport.code;
     const choices = airports.get(code);
     if (choices) choices.push(mission);
@@ -70,15 +67,13 @@ export function bindShiftSetup({
     if (!choices || !canChoose()) return;
     selected =
       choices.find((mission) => mission.default) ??
-      choices.find((mission) => mission.recordedSchedule) ??
-      choices[0];
+      choices.find((mission) => mission.timing) ??
+      choices[0]!;
     choose();
   });
 
-  function show(mission: Mission) {
-    const ticket = ++request;
-
-    const { airport, title, guide, brief: description, fleet } = mission;
+  function show(mission: MenuEntry, description = mission.brief) {
+    const { airport, title, guide } = mission;
     requiredElement('.placard strong').textContent = airport.city.toUpperCase();
     byId('guide-station').textContent =
       airport.city.toUpperCase() + ' TOWER · ' + airport.frequency;
@@ -86,36 +81,10 @@ export function bindShiftSetup({
     byId('shift-guide').textContent = guide;
     byId('shiftlabel').textContent = title.toUpperCase();
     airportSelect.value = airport.code;
-    const assets = new Map<string, Appearance>();
-    for (const { appearance } of Object.values(fleet))
-      if (appearance)
-        assets.set(
-          appearance.equipment + '/' + (appearance.livery ?? ''),
-          appearance,
-        );
-    start.disabled = assets.size > 0;
-    brief.textContent =
-      description + (start.disabled ? ' · Loading aircraft…' : '');
-    if (assets.size) {
-      void import('../render/tower-3d.ts')
-        .then((g) => g.prepareFleet([...assets.values()]))
-        .catch(() => false)
-        .then((ok) => {
-          if (request !== ticket) return;
-          start.disabled = false;
-          if (!ok) onModelFailure();
-          brief.textContent =
-            description +
-            (ok
-              ? ''
-              : ' · Aircraft model unavailable. Using the 2D tower view.');
-        });
-    }
-    onChoose(mission.id);
+    brief.textContent = description;
+    start.disabled = false;
   }
-
   function notice(message: string, detail = '', next?: number) {
-    request++;
     start.disabled = true;
     brief.textContent = message;
     timing.textContent = detail;
@@ -124,8 +93,8 @@ export function bindShiftSetup({
   }
 
   function adjustWindow() {
-    const schedule = selected.recordedSchedule;
     if (!schedule || !canChoose()) return;
+    const activeSchedule = schedule;
     const [hour, minute] = startTime.value.split(':').map(Number);
     const from = hour * 60 + minute;
     const minutes = duration.valueAsNumber;
@@ -134,7 +103,7 @@ export function bindShiftSetup({
     );
     const valid = isScheduleWindow(from, minutes);
     [...presets.querySelectorAll('button')].forEach((button, index) => {
-      const preset = schedule.presets[index];
+      const preset = activeSchedule.presets[index]!;
       button.setAttribute(
         'aria-pressed',
         String(valid && preset.start === from && preset.minutes === minutes),
@@ -149,15 +118,13 @@ export function bindShiftSetup({
       return;
     }
     pickedWindows.set(selected.id, { start: from, minutes });
-    if (!scheduleFlights(schedule, from, minutes).length) {
-      const second = schedule.flights.reduce(
-        (next, flight) =>
-          flight.second >= to * 60 ? Math.min(next, flight.second) : next,
-        Infinity,
-      );
-      const next = Number.isFinite(second)
-        ? Math.floor(second / 60)
-        : undefined;
+    const {
+      count,
+      first,
+      brief: description,
+      next,
+    } = windowPreview(schedule, from, minutes);
+    if (!count) {
       notice(
         'No recorded traffic in this window.',
         next === undefined
@@ -169,22 +136,18 @@ export function bindShiftSetup({
     }
     nextStart = undefined;
     nextTraffic.hidden = true;
-    const mission = resolveScenario(
-      missions,
-      scheduleWindowId(selected.id, from, minutes),
-    );
-    if (!mission) return notice('Invalid schedule window.');
-    const { seeds, fleet } = mission;
-    const firstArrival = seeds.find(([id]) => fleet[id].arrival);
-    timing.textContent = firstArrival
-      ? firstArrival[2] < 1
-        ? 'First arrival checks in at opening.'
-        : `First arrival checks in about ${flightDuration(firstArrival[2])} after opening.`
-      : 'Departures call Tower at their first runway hold point.';
-    show(mission);
-  }
 
-  function showSchedule(schedule: RecordedSchedule | undefined) {
+    timing.textContent =
+      first === undefined
+        ? 'Departures call Tower at their first runway hold point.'
+        : first < 1
+          ? 'First arrival checks in at opening.'
+          : 'First arrival checks in about ' +
+            flightDuration(first) +
+            ' after opening.';
+    show(selected, description);
+  }
+  function showSchedule(schedule: Timetable | undefined) {
     presets.replaceChildren();
     histogram.replaceChildren();
     panel.hidden = !schedule;
@@ -192,7 +155,7 @@ export function bindShiftSetup({
     byId('shift-zone').textContent = schedule.timeZoneLabel;
     const counts = Array.from(
       { length: 48 },
-      (_, i) => scheduleFlights(schedule, i * 30, 30).length,
+      (_, i) => windowPreview(schedule, i * 30, 30).count,
     );
     const peak = Math.max(1, ...counts);
     for (const count of counts)
@@ -201,11 +164,7 @@ export function bindShiftSetup({
         `${(100 * count) / peak}%`,
       );
     for (const preset of schedule.presets) {
-      const count = scheduleFlights(
-        schedule,
-        preset.start,
-        preset.minutes,
-      ).length;
+      const count = windowPreview(schedule, preset.start, preset.minutes).count;
       const button = append(presets, 'button');
       button.type = 'button';
       append(button, 'strong', '', preset.label);
@@ -223,18 +182,31 @@ export function bindShiftSetup({
     }
   }
 
-  function chooseScenario(mission: Mission) {
+  async function chooseScenario(mission: MenuEntry) {
     selected = mission;
     for (const button of scenarios.querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.value === mission.id));
     nextTraffic.hidden = true;
     nextStart = undefined;
     timing.textContent = '';
-    showSchedule(mission.recordedSchedule);
-    if (mission.recordedSchedule) {
+    schedule = undefined;
+    showSchedule(undefined);
+    if (mission.timing) {
+      notice('Loading timetable…');
+      try {
+        const result = await mission.timing();
+        if (selected !== mission || !canChoose()) return;
+        schedule = result;
+        showSchedule(result);
+      } catch {
+        if (selected === mission)
+          notice('Timetable unavailable. Select the scenario to retry.');
+        return;
+      }
+
       const window = pickedWindows.get(mission.id) ??
         mission.scheduleWindow ??
-        mission.recordedSchedule.presets[0] ?? {
+        schedule.presets[0] ?? {
           start: 0,
           minutes: MINUTES_PER_DAY,
         };
@@ -248,11 +220,16 @@ export function bindShiftSetup({
 
   function choose() {
     if (!canChoose()) return;
-    const code = selected.airport.code;
+    const { code, menuImage } = selected.airport;
+    byId('viewport').style.setProperty(
+      '--menu-image',
+      menuImage ? 'url(' + JSON.stringify(menuImage) + ')' : '',
+    );
+
     airportSelect.value = code;
     scenarios.replaceChildren();
     for (const mission of airports.get(code) ?? []) {
-      const { id, title, recordedSchedule, objective } = mission;
+      const { id, title, timing: recordedSchedule, objective } = mission;
       const button = append(scenarios, 'button');
       button.type = 'button';
       button.value = id;
@@ -264,15 +241,19 @@ export function bindShiftSetup({
         'small',
         '',
         recordedSchedule
-          ? `${flightCount(recordedSchedule.flights.length)} · Custom`
-          : `${flightCount(mission.seeds.length)} · Up to ${flightDuration(mission.duration)}`,
+          ? `${flightCount(mission.flights)} · Custom`
+          : `${flightCount(mission.flights)} · Up to ${flightDuration(mission.duration)}`,
       );
       details.id = `scenario-traffic-${id}`;
       const goal = append(button, 'span', '', objective ?? mission.intro);
       goal.id = `scenario-objective-${id}`;
       button.setAttribute('aria-describedby', `${details.id} ${goal.id}`);
       button.onclick = () => {
-        if (mission !== selected && canChoose()) chooseScenario(mission);
+        if (
+          canChoose() &&
+          (mission !== selected || (mission.timing && !schedule))
+        )
+          chooseScenario(mission);
       };
     }
     chooseScenario(selected);
@@ -289,5 +270,27 @@ export function bindShiftSetup({
   });
   startTime.addEventListener('input', adjustWindow);
   duration.addEventListener('input', adjustWindow);
+  start.onclick = async () => {
+    if (!canChoose() || start.disabled) return;
+    loading = true;
+    const screen = byId('startscreen');
+    screen.setAttribute('aria-busy', 'true');
+    const controls = screen.querySelectorAll<
+      HTMLButtonElement | HTMLInputElement | HTMLSelectElement
+    >('input,select,button');
+    for (const control of controls) control.disabled = true;
+    brief.textContent = 'Loading ' + selected.airport.name + '…';
+    try {
+      await onStart(selected, pickedWindows.get(selected.id));
+    } catch (error) {
+      console.error('Unable to start shift', error);
+      brief.textContent =
+        'Could not load this shift. Try again or choose a different scenario.';
+    } finally {
+      loading = false;
+      for (const control of controls) control.disabled = false;
+      screen.removeAttribute('aria-busy');
+    }
+  };
   return { choose };
 }

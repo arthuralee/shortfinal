@@ -35,6 +35,8 @@ export function createTowerView(
   function fallback() {
     generation++;
     world3d = null;
+    $('tags3d').hidden = true;
+    $('cab3d').classList.remove('ready');
     $<HTMLCanvasElement>('cab3d').hidden = true;
   }
   async function prepare() {

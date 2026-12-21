@@ -115,7 +115,10 @@ async function exerciseAirport(
       '120.300',
     );
     await page.getByRole('button', { name: 'Take the tower' }).click();
-    assert(assetMissing, `Expected unavailable ${unavailable} asset: ${path}`);
+    assert(
+      !assetMissing,
+      'The menu should not preload models for the inspector',
+    );
     const arrival = page.getByRole('button', { name: /^UAL 1243,/ });
     await arrival.click();
     await page.clock.resume();
@@ -125,6 +128,8 @@ async function exerciseAirport(
     if (unavailable === 'paint')
       await page.locator('#inspect-webgl.ready').waitFor();
     else await page.locator('#inspect-canvas').waitFor();
+    await page.waitForLoadState('networkidle');
+    assert(assetMissing, `Expected unavailable ${unavailable} asset: ${path}`);
     await page.locator('#inspect-close').click();
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500));
     await page.getByRole('button', { name: 'Clear to land' }).click();

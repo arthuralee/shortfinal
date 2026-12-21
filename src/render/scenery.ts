@@ -1,4 +1,3 @@
-import content from '#content/scenery';
 import type { Scene, WebGLRenderer } from 'three';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
@@ -46,12 +45,15 @@ export interface AirportScenery {
   ): Promise<boolean>;
 }
 
-const scenery = new Map(content.map((entry) => [entry.airport.code, entry]));
+const scenery = new WeakMap<Airport, AirportScenery>();
+export function setScenery(airport: Airport, scene?: AirportScenery) {
+  if (scene?.airport === airport) scenery.set(airport, scene);
+}
 
 const basicScenes = new WeakMap<Airport, ReturnType<typeof basicScenery>>();
 
 export function sceneryFor(airport: Airport): AirportScenery {
-  const custom = scenery.get(airport.code);
+  const custom = scenery.get(airport);
   if (custom) return custom;
   const cached = basicScenes.get(airport);
   if (cached) return cached;

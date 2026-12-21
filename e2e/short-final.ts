@@ -112,6 +112,7 @@ async function presetCheckIns(browser, url) {
       await page.goto(url);
       await page.getByRole('button', { name: new RegExp('^' + label) }).click();
       await page.locator('#start').click();
+      await page.locator('#startscreen').waitFor({ state: 'hidden' });
       await advanceShift(page, 4000);
       assert.equal(calls[0]?.radio, 'visual', `${label} first check-in`);
     } finally {
@@ -189,6 +190,7 @@ async function practiceCrossing(browser, url) {
     assert.equal(await page.locator('#shift-start-time').inputValue(), next);
     await practice.click();
     await start.click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#strips .strip').count(), 4);
     const arrival = strip(page, 'SIA32');
     await arrival.click();
@@ -232,6 +234,7 @@ async function departureCrossing(browser, url) {
   try {
     await chooseWindow(page, '10:30', 1);
     await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
     const departure = strip(page, 'UAL573');
     await departure.getByText('GATE', { exact: true }).waitFor();
     await departure.getByText('F11', { exact: true }).waitFor();
@@ -267,6 +270,7 @@ async function unsafeLanding(browser, url) {
   try {
     await chooseWindow(page, '12:09', 7);
     await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await advanceShift(page, 60_000);
     const departure = strip(page, 'SIA31');
     await departure.click();
@@ -320,6 +324,7 @@ async function clickRadio(browser, url) {
     await page.goto(url);
     await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
     const caption = page.locator('#caption');
@@ -473,6 +478,7 @@ async function practiceRadioFallbacks(browser: Browser, url: string) {
       if (fixture === 'pilot' || fixture === 'text')
         await page.locator('#radio-mode').selectOption(fixture);
       await page.locator('#start').click();
+      await page.locator('#startscreen').waitFor({ state: 'hidden' });
       await page.locator('#log-toggle').click();
       const log = page.locator('#log');
       const tx = (line: RegExp) => log.locator('.tx').getByText(line);
@@ -577,6 +583,7 @@ async function fullDay(
     assert.equal(await presets.locator('[aria-pressed=true]').count(), 0);
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
+
     assert.match(await page.locator('#viewclock').innerText(), /^16:56:/);
     assert.equal(
       await page.locator('#shiftlabel').textContent(),
@@ -645,11 +652,19 @@ async function sfo(browser, url) {
     await chooseWindow(page, '17:00', 60);
     const tower = page.locator('#cab3d.ready');
     await page.locator('#start:enabled').waitFor();
+    assert.equal(
+      resources.some(
+        (path) => path.startsWith('/models/') || path.startsWith('/terrain/'),
+      ),
+      false,
+    );
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await page.waitForLoadState('networkidle');
     for (let frame = 0; frame < 30 && !(await tower.isVisible()); frame++) {
       await page.clock.runFor(105);
     }
     await tower.waitFor({ timeout: 30_000 });
-    await page.locator('#start').click();
     await page.getByText('SEP 30 · PDT', { exact: true }).waitFor();
     await page
       .locator('#runwayread')
@@ -675,15 +690,12 @@ async function sfo(browser, url) {
     await page.locator('#inspect-right').click();
     await page.locator('#inspect-close').click();
     await page.locator('#paused-banner').waitFor({ state: 'hidden' });
-    for (const folder of ['equipment', 'liveries']) {
-      const requests = resources.filter((path) =>
-        path.startsWith('/models/' + folder + '/'),
-      );
-      assert.ok(
-        new Set(requests).size >= 20,
-        'The selected hour loads a varied fleet.',
-      );
-    }
+    assert(resources.includes('/models/equipment/b738-scimitar.glb'));
+    assert(resources.includes('/models/liveries/ual-b738.webp'));
+    assert(
+      !resources.includes('/models/liveries/ual-b753.webp'),
+      'Later aircraft should not load with the first arrival',
+    );
     assert.ok(
       resources.includes('/terrain/sfo-airfield-update.webp'),
       'The updated SFO airfield texture must load in the tower view.',
@@ -797,6 +809,7 @@ async function radio(browser, url) {
   try {
     await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
     await page
@@ -927,6 +940,7 @@ async function pilotDialogue(browser, url) {
     await page.goto(url);
     await chooseWindow(page, '09:12', 1);
     await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
     await page.locator('#ptt').click();

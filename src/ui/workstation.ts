@@ -4,14 +4,14 @@ import type { ShiftHost } from '../session/shift-host.ts';
 import type { createTowerView } from './tower-view.ts';
 import type { bindRadio } from './radio-panel.ts';
 export function bindWorkstation(
-  host: () => ShiftHost,
+  host: () => ShiftHost | undefined,
   view: ReturnType<typeof createTowerView>,
   radio: ReturnType<typeof bindRadio>,
   pause: (value: boolean) => void,
 ) {
   let simulationSpeed = 1;
   function toggleDesk() {
-    if (!host().started || host().view.finished) return;
+    if (!host()?.started || host()?.view.finished) return;
     const hidden = document.body.classList.toggle('desk-off');
     const desk = requiredElement('.desk');
     if (
@@ -31,7 +31,7 @@ export function bindWorkstation(
         $('fullscreen').title = 'Fullscreen is not available in this browser.';
     } catch {}
   }
-  $<HTMLButtonElement>('pause').onclick = () => pause(!host().paused);
+  $<HTMLButtonElement>('pause').onclick = () => pause(!host()?.paused);
   $('resume').onclick = () => pause(false);
   const speedControls = $('simulation-speed');
   const speedButtons =
@@ -61,14 +61,14 @@ export function bindWorkstation(
   });
   let wasPaused = false;
   $('help').onclick = () => {
-    wasPaused = host().paused;
-    if (host().started && !host().paused) pause(true);
+    wasPaused = !!host()?.paused;
+    if (host()?.started && !host()?.paused) pause(true);
     $<HTMLDialogElement>('guide').showModal();
   };
   requiredElement<HTMLButtonElement>('.close', $('guide')).onclick = () =>
     $<HTMLDialogElement>('guide').close();
   $<HTMLDialogElement>('guide').addEventListener('close', () => {
-    if (host().started && !wasPaused && !host().view.finished) pause(false);
+    if (host()?.started && !wasPaused && !host()?.view.finished) pause(false);
   });
   $<HTMLDialogElement>('debrief').addEventListener('cancel', (e) =>
     e.preventDefault(),
@@ -86,10 +86,10 @@ export function bindWorkstation(
       )
     )
       return;
+    if (!host()?.started && e.code !== 'KeyF') return;
     if (
       e.code === 'Space' &&
-      host().started &&
-      !host().paused &&
+      !host()?.paused &&
       e.target !== $('log-toggle') &&
       e.target !== $('log') &&
       !speedControls.contains(document.activeElement)
@@ -110,19 +110,18 @@ export function bindWorkstation(
     } else if (
       !e.repeat &&
       e.code === 'Escape' &&
-      host().started &&
-      !host().view.finished &&
+      !host()?.view.finished &&
       !document.fullscreenElement
     ) {
-      pause(!host().paused);
+      pause(!host()?.paused);
     }
   });
   document.addEventListener('visibilitychange', () => {
     if (
       document.hidden &&
-      host().started &&
-      !host().paused &&
-      !host().view.finished
+      host()?.started &&
+      !host()?.paused &&
+      !host()?.view.finished
     )
       pause(true);
   });
