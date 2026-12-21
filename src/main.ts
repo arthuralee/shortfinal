@@ -146,8 +146,9 @@ function frame(now: number) {
   const dt = Math.min(0.12, (now - last) / 1000);
   last = now;
   if (!host.paused) {
+    const tick = host.tick;
     host.advance(dt * controls.speed);
-    update();
+    if (tick !== host.tick) update();
   }
   view.paint(now);
   if (!host.view.finished) animation = requestAnimationFrame(frame);

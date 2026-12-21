@@ -1,3 +1,4 @@
+import { createAdmissions } from './admission.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
 import type { Aircraft, Point, Shift } from '../types.ts';
@@ -37,7 +38,14 @@ export function createTraffic(
       }
       legs.push({ points: taxi.slice(last + 1) });
       const spawnArea = paths.pushback.length ? paths.pushback : [start];
-      return [id, { spawnArea, parkedAt, reverse, legs }] as const;
+      const firstTaxiPath = [
+        spawnArea.at(-1),
+        ...legs[0].points.map((p) => localToWorld(r, p)),
+      ];
+      return [
+        id,
+        { spawnArea, parkedAt, reverse, legs, firstTaxiPath },
+      ] as const;
     }),
   );
 
@@ -153,12 +161,12 @@ export function createTraffic(
     admitTraffic(shift);
     return shift;
   }
+  const admitDue = createAdmissions();
   function admitTraffic(s: Shift) {
     const checkIns: Aircraft[] = [];
     if (!s.queue.length) return checkIns;
-    s.queue = s.queue.filter((seed) => {
-      const [id, rwy, due] = seed;
-      if (due > s.t) return true;
+    s.queue = admitDue(s.queue, s.t, (seed) => {
+      const [id, rwy] = seed;
       if (groundDepartures.has(id)) {
         if (groundStartBlocked(s.planes, id)) return true;
         s.planes[id] = plane(...seed, -1, s.t);
@@ -216,14 +224,6 @@ export function createTraffic(
   // an approaching taxi aircraft and a newly pushing aircraft stop each other
   // indefinitely where their paths meet. Test the actual remaining taxi leg,
   // not the assigned runway or airport-specific stand names.
-  function firstTaxiPath(id: string): Point[] {
-    const route = groundDepartures.get(id);
-    const r = lane(mission.assignments.get(id));
-    return [
-      route.spawnArea.at(-1),
-      ...route.legs[0].points.map((p) => localToWorld(r, p)),
-    ];
-  }
   function groundStartBlocked(planes: Shift['planes'], id: string) {
     const route = groundDepartures.get(id);
     if (!route) return false;
@@ -245,8 +245,8 @@ export function createTraffic(
       const otherRoute = groundDepartures.get(p.id);
       if (pushing && otherRoute)
         return (
-          pathNearPoints(firstTaxiPath(p.id), route.spawnArea) ||
-          pathNearPoints(firstTaxiPath(id), otherRoute.spawnArea)
+          pathNearPoints(otherRoute.firstTaxiPath, route.spawnArea) ||
+          pathNearPoints(route.firstTaxiPath, otherRoute.spawnArea)
         );
       if (['taxiIn', 'crossing', 'taxi', 'exiting'].includes(p.phase))
         return pathNearPoints(
