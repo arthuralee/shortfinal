@@ -110,7 +110,7 @@ export function providerErrorCode(error: unknown) {
   return (error instanceof VoiceError ? error : transport(error)).code;
 }
 
-interface OpenAIRequestOptions {
+export interface OpenAIRequestOptions {
   key: string;
   player: string;
   signal: AbortSignal;
@@ -198,4 +198,118 @@ export function createOpenAIRequest({
     }
   }
   return request;
+}
+
+export type RealtimeSocket = Pick<
+  WebSocket,
+  | 'send'
+  | 'close'
+  | 'addEventListener'
+  | 'removeEventListener'
+  | 'readyState'
+  | 'binaryType'
+>;
+
+async function connectWorker(
+  url: string,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+) {
+  const response = await fetch(url.replace(/^wss:/, 'https:'), {
+    headers: { ...headers, Upgrade: 'websocket' },
+    signal,
+    redirect: 'manual',
+  });
+  const socket = (
+    response as Response & { webSocket?: RealtimeSocket & { accept(): void } }
+  ).webSocket;
+  if (response.status !== 101 || !socket) {
+    await response.body?.cancel();
+    if (response.status === 401) throw new VoiceError('provider_key_rejected');
+    if (response.status === 429) throw new VoiceError('provider_rate_limit');
+    if (response.status === 403 || response.status === 404)
+      throw new VoiceError('provider_model_access');
+    throw new VoiceError('provider_upgrade_failed');
+  }
+  socket.accept();
+  return socket;
+}
+
+// Each connection is scoped to one metered turn. A disconnected consumer
+// must release its concurrency slot even if the upstream never sends a final.
+export async function withRealtime<T>(
+  { env, key, player, signal, usage }: OpenAIRequestOptions,
+  operation: 'transcription' | 'synthesis',
+  model: string,
+  timeoutMs: number,
+  consume: (
+    socket: RealtimeSocket,
+    attempt: RadioAttempt,
+    signal: AbortSignal,
+  ) => Promise<T>,
+): Promise<T> {
+  signal.throwIfAborted();
+  const lease = await reserveRadio(env, player, operation);
+  if ('code' in lease) throw new VoiceError(lease.code);
+  let attempt: RadioAttempt | undefined, socket: RealtimeSocket | undefined;
+  const lifecycle = new AbortController();
+  const cancelled = () => lifecycle.abort(signal.reason);
+  const disconnected = () =>
+    lifecycle.abort(new VoiceError('provider_disconnected'));
+  const timer = setTimeout(
+    () => lifecycle.abort(new VoiceError('provider_timeout')),
+    timeoutMs,
+  );
+  signal.addEventListener('abort', cancelled, { once: true });
+  try {
+    signal.throwIfAborted();
+    const input = operation === 'transcription';
+    attempt = usage.start(
+      operation,
+      input ? 'liveTranscription' : 'realtimeSynthesis',
+    );
+    const query = input
+      ? 'intent=transcription'
+      : 'model=' + encodeURIComponent(model);
+    const connect = env.connectRealtime ?? connectWorker;
+    socket = await connect(
+      'wss://api.openai.com/v1/realtime?' + query,
+      {
+        Authorization: 'Bearer ' + key,
+        'OpenAI-Safety-Identifier': player,
+      },
+      lifecycle.signal,
+    );
+    lifecycle.signal.throwIfAborted();
+    if (socket.readyState !== 1) throw new VoiceError('provider_disconnected');
+    socket.addEventListener('close', disconnected);
+    socket.addEventListener('error', disconnected);
+    const closed = new Promise<never>((_, reject) => {
+      lifecycle.signal.addEventListener(
+        'abort',
+        () => reject(lifecycle.signal.reason),
+        { once: true },
+      );
+    });
+    return await Promise.race([
+      closed,
+      consume(socket, attempt, lifecycle.signal),
+    ]);
+  } catch (error) {
+    if (attempt) attempt.failed = true;
+    if (lifecycle.signal.aborted) throw lifecycle.signal.reason;
+    if (!socket && !(error instanceof VoiceError))
+      throw new VoiceError('provider_upgrade_failed');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancelled);
+    socket?.removeEventListener('close', disconnected);
+    socket?.removeEventListener('error', disconnected);
+    lifecycle.abort();
+    try {
+      socket?.close(1000);
+    } catch {}
+    await lease.release();
+  }
 }

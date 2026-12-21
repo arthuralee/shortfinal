@@ -7,6 +7,7 @@ interface ProviderUsage {
   input_token_details?: { audio_tokens?: number; text_tokens?: number };
   prompt_tokens?: number;
   completion_tokens?: number;
+  output_token_details?: { audio_tokens?: number; text_tokens?: number };
   prompt_tokens_details?: { audio_tokens?: number };
   completion_tokens_details?: { audio_tokens?: number };
 }
@@ -28,7 +29,8 @@ type RateUnit =
   | 'micMinute'
   | 'speechMinute';
 
-type Rates = Partial<Record<RadioKind, Partial<Record<RateUnit, number>>>>;
+type PriceGroup = RadioKind | 'liveTranscription' | 'realtimeSynthesis';
+type Rates = Partial<Record<PriceGroup, Partial<Record<RateUnit, number>>>>;
 type Summary = Quantities & {
   attempts: number;
   failures?: number;
@@ -72,7 +74,9 @@ export class RadioAttempt {
   readonly quantities: Quantities = {};
   failed = false;
 
-  constructor(operation: RadioKind) {
+  readonly priceGroup: PriceGroup;
+  constructor(operation: RadioKind, priceGroup: PriceGroup = operation) {
+    this.priceGroup = priceGroup;
     this.operation = operation;
   }
 
@@ -92,7 +96,9 @@ export class RadioAttempt {
       ),
       audioOutputTokens: modalityCount(
         outputTokens,
-        usage?.completion_tokens_details?.audio_tokens,
+        usage?.output_token_details?.audio_tokens ??
+          usage?.completion_tokens_details?.audio_tokens,
+        usage?.output_token_details?.text_tokens,
       ),
     });
     if (this.operation === 'transcription')
@@ -104,7 +110,7 @@ export class RadioAttempt {
 
   estimate(rates: Rates): number | undefined {
     const price = (unit: RateUnit) =>
-      boundedNumber(rates?.[this.operation]?.[unit], 1_000_000);
+      boundedNumber(rates?.[this.priceGroup]?.[unit], 1_000_000);
     const {
       inputTokens,
       outputTokens,
@@ -164,8 +170,8 @@ export class RadioUsage {
     } catch {}
   }
 
-  start(operation: RadioKind) {
-    const attempt = new RadioAttempt(operation);
+  start(operation: RadioKind, priceGroup: PriceGroup = operation) {
+    const attempt = new RadioAttempt(operation, priceGroup);
     this.#attempts.push(attempt);
     return attempt;
   }

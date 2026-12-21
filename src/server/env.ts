@@ -1,3 +1,4 @@
+import type { RealtimeSocket } from './providers/openai/request.ts';
 export interface RadioBudgetNamespace {
   getByName(name: string): {
     fetch(request: Request): Promise<Response>;
@@ -10,6 +11,15 @@ export interface RadioEnv {
   RADIO_GLOBAL_DAILY_LIMIT?: string;
   RADIO_PLAYER_CONCURRENCY?: string;
   RADIO_SPECULATIVE?: string;
+  RADIO_LIVE_TRANSCRIPTION?: string;
+  RADIO_REALTIME_VOICE?: string;
+  RADIO_STREAM_PLAYBACK?: string;
+  connectRealtime?(
+    url: string,
+    headers: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<RealtimeSocket>;
+  acceptRealtime?(start: (socket: RealtimeSocket) => void): Response;
   RADIO_PRICE_USD?: string;
   RADIO_BUDGET?: RadioBudgetNamespace;
   radioBudgetRequired?: boolean;
