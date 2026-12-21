@@ -17,7 +17,7 @@ Open [localhost:4173](http://localhost:4173) for click controls. To opt into Ope
 node --env-file=.env.local scripts/dev.mjs
 ```
 
-The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. The local server sends each completed recording to OpenAI for transcription. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
+The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. While Space is held, the browser streams microphone audio through the server to OpenAI. Releasing Space finalizes the transmission. If live capture or transport is unavailable, the browser can upload the completed recording instead. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
 
 The simulator parses standard clearances locally. For questions and calls that need a conversational reply, the radio sends the transcript and the addressed pilot's simulated aircraft state to OpenAI.
 
@@ -29,7 +29,9 @@ Each provider attempt consumes one unit, including an unsuccessful attempt. A sp
 
 Set the optional `RADIO_*` values listed in [the example environment](.env.example) in the local server environment or at Cloudflare build time. Set a daily limit to zero to disable paid operations. Cloudflare uses one SQLite Durable Object to reserve the shared allowance across Workers, retaining daily counts by hashed player and short-lived concurrency leases. A missing or unavailable binding blocks paid requests. Local development and standalone Sites use in-memory limits per process or isolate, which reset on restart.
 
-Partial transcripts use cached audio by default. `RADIO_SPECULATIVE=true` permits one paid prediction per transmission. Only the final transcript can apply a command. Compare prediction use and discarded work against key-up latency in the debrief before enabling this.
+Live transcription (`gpt-live-transcribe`) and speech (`gpt-realtime-2.1-mini`) default on in the voice-enabled preview and on Workers. Arming the mic opens a connection to the game server. Paid transcription starts with a transmission. A partial transcript can trigger one early readback request. Only the final transcript can apply a command, and only a matching cue can use that prediction. Discarded predictions and transport fallbacks can cost extra units. Compare prediction use and discarded work against key-up latency in the debrief.
+
+The server checks the complete generated transcript against the authorized line before sending any speech. If verification fails, the player gets text. For standard calls the browser can start playing verified PCM while the rest downloads. Set `RADIO_LIVE_TRANSCRIPTION=false` for recording uploads, `RADIO_REALTIME_VOICE=false` for the previous speech model, `RADIO_STREAM_PLAYBACK=false` for complete WAV files, or `RADIO_SPECULATIVE=false` to restrict predictions to reused audio. By default, paid prediction follows live transcription.
 
 The server emits `radio_provider_usage` counts by operation without radio text, recordings or user identifiers. Configure `RADIO_PRICE_USD` with model-specific rates to estimate costs. The debrief uses usage reports received by the browser and unpaused wall time. Missing rates or incomplete usage can make estimates unavailable, and interrupted requests may be absent. Reconcile against provider billing for actual spend.
 
