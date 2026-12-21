@@ -1,3 +1,4 @@
+import { readbackResponse } from './readback-response.ts';
 import { acceptLiveMic, radioFeatures } from './realtime.ts';
 import {
   radioCallPattern,
@@ -209,13 +210,16 @@ export async function voiceAPI(
         );
       }
       const audio = await provider.synthesize(line);
-      return new Response(audio, {
-        headers: {
+      return readbackResponse(
+        audio,
+        {
           ...headers,
           ...usage.headers(),
-          'Content-Type': 'audio/wav',
+          'X-Radio-Voice-Model': provider.speechModel,
         },
-      });
+        req.headers.get('accept'),
+        features.streamPlayback,
+      );
     }
   } catch (error) {
     const code = providerErrorCode(error);

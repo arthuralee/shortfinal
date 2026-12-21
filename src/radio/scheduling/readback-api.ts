@@ -1,9 +1,11 @@
 import type { ShiftEvent } from '../../simulation/types.ts';
 import { radioFailure } from '../http.ts';
 import type { RadioCue } from '../types.ts';
+import { readReadbackPcm, type ReadbackPcm } from './readback-pcm.ts';
 
 export interface ReadbackResult {
   wav?: ArrayBuffer;
+  pcm?: ReadbackPcm;
   failure?: string;
   replyText?: string;
 }
@@ -23,19 +25,29 @@ export async function requestReadback(
   signal: AbortSignal,
   api = './api/radio',
   onResponse?: (headers: Headers) => void,
+  onPcm?: (pcm: ReadbackPcm) => void,
 ): Promise<ReadbackResult> {
+  const progressive = !cue.dialogue && onPcm;
   const response = await fetch(api + (cue.dialogue ? '/reply' : '/readback'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(progressive ? { Accept: 'audio/pcm, audio/wav' } : {}),
+    },
     body: JSON.stringify(cue),
     signal,
   });
   onResponse?.(response.headers);
   if (!response.ok) return { failure: await radioFailure(response) };
+  const contentType = response.headers.get('content-type');
   if (
-    cue.dialogue &&
-    response.headers.get('content-type')?.includes('application/json')
+    progressive &&
+    contentType?.split(';', 1)[0].trim().toLowerCase() === 'audio/pcm'
   ) {
+    const pcm = await readReadbackPcm(response, signal, progressive);
+    return pcm ? { pcm } : { failure: 'playback_failed' };
+  }
+  if (cue.dialogue && contentType?.includes('application/json')) {
     const result = await response.json();
     return { replyText: result.text, failure: result.code };
   }

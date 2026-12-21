@@ -124,3 +124,32 @@ test('transport upgrade failure takes a separately budgeted fallback, but a quot
   assert.equal(JSON.parse(fallback.headers.get('x-radio-usage')).synthesis, 2);
   assert.equal(attempts, 1);
 });
+
+test('PCM clients receive complete ordered 24 kHz samples in chunks while WAV clients retain their container', async () => {
+  const { readbackResponse } = await import('../readback-response.ts');
+  const { wav } = await import('../providers/openai/wav.ts');
+  const samples = Uint8Array.from({ length: 96002 }, (_, index) => index % 239);
+  const audio = wav([samples], samples.length);
+  const response = readbackResponse(audio, {}, 'audio/pcm, audio/wav', true);
+  assert.equal(response.headers.get('x-pcm-bytes'), String(samples.length));
+  const reader = response.body.getReader();
+  let cursor = 0,
+    frames = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    assert.equal(value.length % 2, 0);
+    assert.deepEqual(value, samples.subarray(cursor, cursor + value.length));
+    cursor += value.length;
+    frames++;
+  }
+  assert.equal(cursor, samples.length);
+  assert(frames > 1);
+  for (const result of [
+    readbackResponse(audio, {}, 'audio/pcm', false),
+    readbackResponse(audio, {}, 'audio/wav', true),
+  ]) {
+    assert.equal(result.headers.get('content-type'), 'audio/wav');
+    assert.deepEqual(new Uint8Array(await result.arrayBuffer()), audio);
+  }
+});

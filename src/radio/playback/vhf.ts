@@ -1,3 +1,24 @@
+interface VoiceOptions {
+  filtered?: boolean;
+  onSpeech?: (audible: boolean) => void;
+}
+
+function outputTime(context: AudioContext) {
+  // The source's render clock can run ahead of the speakers on Bluetooth.
+  const heard = context.getOutputTimestamp?.().contextTime;
+  return heard !== undefined && Number.isFinite(heard)
+    ? heard
+    : context.currentTime -
+        (context.baseLatency ?? 0) -
+        (context.outputLatency ?? 0);
+}
+
+function stopSource(source: AudioBufferSourceNode) {
+  try {
+    source.stop();
+  } catch {}
+}
+
 export function createVhfRadio(
   onContextState?: (state: AudioContextState) => void,
 ) {
@@ -137,90 +158,108 @@ export function createVhfRadio(
     }
     bursts.clear();
   }
+  function voiceOutput(context: AudioContext, effect: AudioNode[]) {
+    const eq = (type: BiquadFilterType, hz: number, q: number, db = 0) => {
+      const node = context.createBiquadFilter();
+      node.type = type;
+      node.frequency.value = hz;
+      node.Q.value = q;
+      if (db) node.gain.value = db;
+      effect.push(node);
+      return node;
+    };
+    const high = eq('highpass', 520, 0.72),
+      low = eq('lowpass', 2580, 0.71);
+    const chest = eq('peaking', 680, 0.92, -3.5),
+      presence = eq('peaking', 1450, 1.25, 5);
+    const compressor = context.createDynamicsCompressor(),
+      clip = context.createWaveShaper(),
+      gain = context.createGain();
+    effect.push(compressor, clip, gain);
+    compressor.threshold.value = -29;
+    compressor.knee.value = 8;
+    compressor.ratio.value = 6.5;
+    compressor.attack.value = 0.0025;
+    compressor.release.value = 0.07;
+    clip.curve = curve;
+    clip.oversample = '2x';
+    gain.gain.value = 0.6;
+    // Strip the high harmonics added by the receiver saturation. The
+    // second low-pass is deliberately gentler to preserve consonants.
+    const speaker = eq('lowpass', 2840, 0.72);
+    high
+      .connect(low)
+      .connect(chest)
+      .connect(presence)
+      .connect(compressor)
+      .connect(clip)
+      .connect(speaker)
+      .connect(gain)
+      .connect(context.destination);
+    return high;
+  }
+  function openChannel(now: number) {
+    key('down', { at: now + 0.005, receive: true });
+    squelch(0.041, now + 0.022, 0.23);
+  }
+  function closeChannel(end: number) {
+    key('up', { at: end + 0.007, receive: true });
+    squelch(0.089, end + 0.015, 0.25);
+  }
+  function createCarrier(context: AudioContext, effect: AudioNode[]) {
+    const source = context.createBufferSource(),
+      band = context.createBiquadFilter(),
+      hiss = context.createGain();
+    band.type = 'bandpass';
+    band.frequency.value = 2050;
+    band.Q.value = 0.82;
+    effect.push(source, band, hiss);
+    source.buffer = noiseBuffer(context);
+    source.loop = true;
+    hiss.gain.value = 0;
+    source.connect(band).connect(hiss).connect(context.destination);
+    let release = 0;
+    function envelope(start: number, end: number, extend = false) {
+      if (extend) hiss.gain.cancelScheduledValues(release);
+      else {
+        hiss.gain.setValueAtTime(0, start);
+        hiss.gain.linearRampToValueAtTime(
+          0.041,
+          start + Math.min(0.012, (end - start) / 4),
+        );
+      }
+      release = end - Math.min(0.016, (end - start) / 4);
+      hiss.gain.setValueAtTime(0.041, release);
+      hiss.gain.linearRampToValueAtTime(0, end);
+    }
+    return { source, envelope };
+  }
   function play(
     buffer: AudioBuffer,
-    {
-      filtered = true,
-      onSpeech,
-    }: { filtered?: boolean; onSpeech?: (audible: boolean) => void } = {},
+    { filtered = true, onSpeech }: VoiceOptions = {},
   ) {
+    if (!audio) throw new Error('Radio playback requires an audio context');
     const context = audio;
-    if (!context) throw new Error('Radio playback requires an audio context');
     const src = context.createBufferSource(),
       effect: AudioNode[] = [src];
     src.buffer = buffer;
+    src.connect(filtered ? voiceOutput(context, effect) : context.destination);
     const now = context.currentTime,
       leadTime = filtered ? 0.074 : 0.014,
       start = now + leadTime,
       end = start + buffer.duration;
-    let carrier: AudioBufferSourceNode | null = null;
+    let carrier: AudioBufferSourceNode | undefined;
     if (filtered) {
-      const eq = (type: BiquadFilterType, hz: number, q: number, db = 0) => {
-        const node = context.createBiquadFilter();
-        node.type = type;
-        node.frequency.value = hz;
-        node.Q.value = q;
-        if (db) node.gain.value = db;
-        effect.push(node);
-        return node;
-      };
-      const high = eq('highpass', 520, 0.72),
-        low = eq('lowpass', 2580, 0.71);
-      const chest = eq('peaking', 680, 0.92, -3.5),
-        presence = eq('peaking', 1450, 1.25, 5);
-      const compressor = context.createDynamicsCompressor(),
-        clip = context.createWaveShaper(),
-        gain = context.createGain();
-      effect.push(compressor, clip, gain);
-      compressor.threshold.value = -29;
-      compressor.knee.value = 8;
-      compressor.ratio.value = 6.5;
-      compressor.attack.value = 0.0025;
-      compressor.release.value = 0.07;
-      clip.curve = curve;
-      clip.oversample = '2x';
-      gain.gain.value = 0.6;
-      // Strip the high harmonics added by the receiver saturation. The
-      // second low-pass is deliberately gentler to preserve consonants.
-      const speaker = eq('lowpass', 2840, 0.72);
-      src
-        .connect(high)
-        .connect(low)
-        .connect(chest)
-        .connect(presence)
-        .connect(compressor)
-        .connect(clip)
-        .connect(speaker)
-        .connect(gain)
-        .connect(context.destination);
-      key('down', { at: now + 0.005, receive: true });
-      squelch(0.041, now + 0.022, 0.23);
-      key('up', { at: end + 0.007, receive: true });
-      squelch(0.089, end + 0.015, 0.25);
-      carrier = context.createBufferSource();
-      const hissBand = eq('bandpass', 2050, 0.82),
-        hiss = context.createGain();
-      effect.push(carrier, hiss);
-      carrier.buffer = noiseBuffer(context);
-      carrier.loop = true;
-      hiss.gain.setValueAtTime(0, start);
-      hiss.gain.linearRampToValueAtTime(
-        0.041,
-        start + Math.min(0.012, buffer.duration / 4),
-      );
-      hiss.gain.setValueAtTime(
-        0.041,
-        end - Math.min(0.016, buffer.duration / 4),
-      );
-      hiss.gain.linearRampToValueAtTime(0, end);
-      carrier.connect(hissBand).connect(hiss).connect(context.destination);
-    } else {
-      src.connect(context.destination);
+      openChannel(now);
+      closeChannel(end);
+      const hiss = createCarrier(context, effect);
+      hiss.envelope(start, end);
+      carrier = hiss.source;
     }
     let stopped = false,
       audible = false,
       speechTimer: ReturnType<typeof setTimeout>;
-    let finishPlayback: () => void;
+    let finishPlayback: () => void = () => {};
     const done = new Promise<void>((resolve) => (finishPlayback = resolve));
     function setAudible(value: boolean) {
       if (audible === value) return;
@@ -228,15 +267,7 @@ export function createVhfRadio(
       onSpeech?.(value);
     }
     function followOutput() {
-      // The render clock and the source's ended event can run ahead of the
-      // samples reaching the speakers, including on Bluetooth devices.
-      const outputTime = context.getOutputTimestamp?.().contextTime;
-      const heard =
-        outputTime !== undefined && Number.isFinite(outputTime)
-          ? outputTime
-          : context.currentTime -
-            (context.baseLatency ?? 0) -
-            (context.outputLatency ?? 0);
+      const heard = outputTime(context);
       const finished = context.state === 'closed' || heard >= end;
       setAudible(context.state === 'running' && heard >= start && !finished);
       if (finished) finishPlayback();
@@ -257,20 +288,128 @@ export function createVhfRadio(
         clearTimeout(speechTimer);
         setAudible(false);
         finishPlayback();
-        try {
-          carrier?.stop();
-        } catch {}
-        try {
-          src.stop();
-        } catch {}
+        if (carrier) stopSource(carrier);
+        stopSource(src);
       },
     };
+  }
+  function stream({ filtered = true, onSpeech }: VoiceOptions) {
+    if (!audio) throw new Error('Radio playback requires an audio context');
+    const clock = audio;
+    const effect: AudioNode[] = [];
+    const output = filtered ? voiceOutput(clock, effect) : clock.destination;
+    const carrier = filtered ? createCarrier(clock, effect) : undefined;
+    const sources = new Set<AudioBufferSourceNode>();
+    const intervals: { start: number; end: number }[] = [];
+    let end: number | undefined;
+    let finished = false;
+    let tailPending = filtered;
+    let stopped = false;
+    let audible = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let resolveDone: () => void = () => {};
+    const done = new Promise<void>((resolve) => (resolveDone = resolve));
+
+    function setAudible(value: boolean) {
+      if (audible === value) return;
+      audible = value;
+      onSpeech?.(value);
+    }
+
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(timer);
+      for (const source of sources) stopSource(source);
+      if (carrier) stopSource(carrier.source);
+      for (const node of effect) node.disconnect();
+      setAudible(false);
+      resolveDone();
+    }
+
+    function followOutput() {
+      playTail();
+      const heard = outputTime(clock);
+      while (intervals.length && intervals[0].end <= heard) intervals.shift();
+      if (
+        clock.state === 'closed' ||
+        (finished && !tailPending && !intervals.length)
+      ) {
+        stop();
+        return;
+      }
+      setAudible(
+        clock.state === 'running' &&
+          !!intervals.length &&
+          intervals[0].start <= heard,
+      );
+      if (!stopped) timer = setTimeout(followOutput, 12);
+    }
+
+    // Leave enough lead time to safely reuse the carrier's fade across chunks.
+    function needsBuffer() {
+      return end === undefined || end < clock.currentTime + 0.022;
+    }
+
+    function append(buffers: AudioBuffer[]) {
+      if (!buffers.length || stopped) return;
+      const now = clock.currentTime;
+      const previousEnd = end;
+      const first = previousEnd === undefined;
+      const start = first
+        ? now + (filtered ? 0.074 : 0.014)
+        : Math.max(previousEnd, now + 0.022);
+      let at = start;
+      for (const buffer of buffers) {
+        const source = clock.createBufferSource();
+        source.buffer = buffer;
+        source.connect(output);
+        sources.add(source);
+        source.onended = () => {
+          sources.delete(source);
+          source.disconnect();
+        };
+        source.start(at);
+        at += buffer.duration;
+      }
+      const previous = intervals.at(-1);
+      if (previous?.end === start) previous.end = at;
+      else intervals.push({ start, end: at });
+      carrier?.envelope(start, at, previousEnd === start);
+      end = at;
+      if (first) {
+        if (filtered) openChannel(now);
+        carrier?.source.start(start);
+        timer = setTimeout(followOutput, (start - now) * 1000);
+      }
+    }
+
+    function finish() {
+      finished = true;
+      if (end === undefined) stop();
+      else playTail();
+    }
+
+    function playTail() {
+      if (
+        !finished ||
+        !tailPending ||
+        end === undefined ||
+        clock.state !== 'running'
+      )
+        return;
+      tailPending = false;
+      closeChannel(Math.max(end, clock.currentTime));
+    }
+
+    return { done, stop, needsBuffer, append, finish };
   }
   return {
     unlock,
     key,
     silence,
     play,
+    stream,
     get context() {
       return audio;
     },

@@ -5,6 +5,8 @@ import {
   withRadioTempo,
 } from './radio-tempo.ts';
 import type { RadioCue, TowerRadioCallbacks } from '../types.ts';
+import type { ReadbackPcm } from '../scheduling/readback-pcm.ts';
+import { feedPcm, pcmDuration } from './pcm.ts';
 
 export interface DecodeAttempt {
   context: AudioContext;
@@ -122,6 +124,45 @@ export function createRadioPlayback({
     const tempo = filtered ? pilotRadioTempo(cue.id) : DEFAULT_RADIO_TEMPO;
     const playable = withRadioTempo(context, buffer, tempo);
     const audio = vhf.play(playable, { filtered, onSpeech });
+    trackPlayback(context, audio, complete, filtered, playable.duration);
+  }
+
+  function playPcm(
+    cue: RadioCue,
+    context: AudioContext,
+    pcm: ReadbackPcm,
+    complete: Playback['complete'],
+    onSpeech: (audible: boolean) => void,
+  ) {
+    const filtered = cue.station !== 'tower';
+    const tempo = filtered ? pilotRadioTempo(cue.id) : DEFAULT_RADIO_TEMPO;
+    const audio = vhf.stream({ filtered, onSpeech });
+    const feed = feedPcm(context, pcm, tempo, audio);
+    const playback = trackPlayback(
+      context,
+      audio,
+      complete,
+      filtered,
+      pcmDuration(pcm),
+    );
+    return () => {
+      if (playing !== playback) return;
+      try {
+        feed();
+      } catch {
+        stop('playback_failed');
+        onReady();
+      }
+    };
+  }
+
+  function trackPlayback(
+    context: AudioContext,
+    audio: Playback['audio'],
+    complete: Playback['complete'],
+    filtered: boolean,
+    duration: number,
+  ) {
     audioNotice = false;
     const playback: Playback = (playing = {
       audio,
@@ -131,7 +172,7 @@ export function createRadioPlayback({
           stop('playback_timeout');
           onReady();
         },
-        5000 + Math.max(playable.duration * 1000, 20_000),
+        5000 + Math.max(duration * 1000, 20_000),
       ),
     });
     void audio.done.then(() => {
@@ -151,6 +192,7 @@ export function createRadioPlayback({
       );
       complete();
     });
+    return playback;
   }
 
   return {
@@ -166,6 +208,7 @@ export function createRadioPlayback({
     silence,
     stop,
     play,
+    playPcm,
     decode,
     waitingForAudio,
   };

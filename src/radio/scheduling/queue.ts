@@ -1,4 +1,5 @@
 import type { createRadioPlayback, DecodeAttempt } from '../playback/audio.ts';
+import { canPlayPcm } from '../playback/pcm.ts';
 import type {
   RadioCue,
   RadioDeliveryOptions,
@@ -67,12 +68,18 @@ export function createRadioQueue({
 }: QueueOptions) {
   const speechQueue: QueuedReadback[] = [];
   let prepared: Prediction | null = null;
+  let streaming: { work: ReadbackWork; update(): void } | null = null;
+  let applyingFinal = false;
   let completing: TransmissionTiming | null = null;
   let queueTimer: Timer = 0;
   let speed = 1;
   const readbacks = createReadbacks({
     api,
     onMetric,
+    onProgress(work) {
+      if (streaming?.work === work) streaming.update();
+      else playNext();
+    },
     onComplete(work, cue, result) {
       if (result.failure === 'radio_budget_exhausted') {
         exhaustBudget();
@@ -81,7 +88,7 @@ export function createRadioQueue({
       const textOnly = cue.dialogue?.textOnly;
       const responseFailure =
         result.failure ??
-        ((textOnly ? !result.replyText : !result.wav?.byteLength)
+        ((textOnly ? !result.replyText : !result.pcm && !result.wav?.byteLength)
           ? 'playback_failed'
           : undefined);
       const calls = speechQueue.filter((call) => call.work === work);
@@ -89,7 +96,10 @@ export function createRadioQueue({
         if (responseFailure) finish(call, 'unavailable', responseFailure);
         else if (textOnly) finish(call, 'completed');
       }
-      if (calls.length && responseFailure)
+      if (streaming?.work === work) {
+        if (responseFailure) playback.stop(responseFailure);
+        else streaming.update();
+      } else if (calls.length && responseFailure)
         onVoiceSource?.('unavailable', responseFailure);
       if (prepared?.work === work) decodePrediction(prepared);
       playNext();
@@ -97,12 +107,14 @@ export function createRadioQueue({
   });
 
   function finishTranscript(timing: TransmissionTiming, apply: () => void) {
+    applyingFinal = true;
     completing = timing;
     try {
       apply();
     } finally {
       completing = null;
       discardPrepared();
+      applyingFinal = false;
       playNext();
     }
   }
@@ -232,6 +244,7 @@ export function createRadioQueue({
       return false;
     }
     if (
+      applyingFinal &&
       key &&
       prepared?.key === key &&
       prepared.work &&
@@ -282,7 +295,8 @@ export function createRadioQueue({
 
   function playNext() {
     expireWaiting();
-    if (capturing() || !speechQueue.length || !enabled()) return;
+    if (applyingFinal || capturing() || !speechQueue.length || !enabled())
+      return;
     const context = playback.context,
       running = context?.state === 'running',
       ordered = orderWaiting(),
@@ -294,6 +308,14 @@ export function createRadioQueue({
       call.work ??= readbacks.acquire(call.cue, call.key);
     const call = ready[0];
     if (playback.playing || !running || !call || call.terminal) return;
+    const work = call.work;
+    if (work?.pcm) {
+      if (canPlayPcm(work.pcm)) play(call, context, { work, pcm: work.pcm });
+      return;
+    }
+    playWav(call, context);
+  }
+  function playWav(call: QueuedReadback, context: AudioContext) {
     const result = call.work?.result;
     if (!result?.wav) return;
     const decoded = call.decoded;
@@ -305,15 +327,20 @@ export function createRadioQueue({
       onVoiceSource?.('unavailable', 'playback_failed');
       playNext();
     } else if (decoded.buffer)
-      play(call, context, decoded.buffer, decoded.readyAt, result.replyText);
+      play(call, context, {
+        buffer: decoded.buffer,
+        readyAt: decoded.readyAt,
+        replyText: result.replyText,
+      });
   }
   function play(
     call: QueuedReadback,
     context: AudioContext,
-    buffer: AudioBuffer,
-    readyAt: number | undefined,
-    replyText?: string,
+    source:
+      | { buffer: AudioBuffer; readyAt?: number; replyText?: string }
+      | { work: ReadbackWork; pcm: NonNullable<ReadbackWork['pcm']> },
   ) {
+    const replyText = 'buffer' in source ? source.replyText : undefined;
     const onSpeech = (audible: boolean) => {
       if (audible) {
         call.heard = true;
@@ -334,14 +361,40 @@ export function createRadioQueue({
       call.onSpeech?.(audible, audible ? replyText : undefined);
     };
 
+    function complete(reason?: string) {
+      if ('pcm' in source) {
+        streaming = null;
+        const failure =
+          source.work.result?.failure ??
+          (reason === 'playback_failed' ? reason : undefined);
+        if (failure) {
+          finish(call, call.heard ? 'interrupted' : 'unavailable', failure);
+          onVoiceSource?.('unavailable', failure);
+          return;
+        }
+      }
+      finish(call, reason ? 'interrupted' : 'completed', reason);
+    }
+
     try {
-      playback.play(
-        call.cue,
-        context,
-        buffer,
-        (reason) => finish(call, reason ? 'interrupted' : 'completed', reason),
-        call.onSpeech || call.timing ? onSpeech : undefined,
-      );
+      if ('pcm' in source) {
+        const update = playback.playPcm(
+          call.cue,
+          context,
+          source.pcm,
+          complete,
+          onSpeech,
+        );
+        streaming = { work: source.work, update };
+      } else {
+        playback.play(
+          call.cue,
+          context,
+          source.buffer,
+          complete,
+          call.onSpeech || call.timing ? onSpeech : undefined,
+        );
+      }
     } catch {
       playback.silence('playback_failed');
       finish(call, 'unavailable', 'playback_failed');
@@ -350,12 +403,14 @@ export function createRadioQueue({
       return;
     }
     speechQueue.splice(speechQueue.indexOf(call), 1);
+    const readyAt = 'pcm' in source ? source.work.pcmReadyAt : source.readyAt;
     if (call.prediction && readyAt !== undefined) {
       const { matchedAt, startedAt } = call.prediction;
       const saved = Math.min(matchedAt, readyAt) - startedAt;
       onMetric?.('prediction_saved_ms', Math.max(0, saved));
     }
     onVoiceSource?.('openai');
+    if ('pcm' in source) streaming?.update();
     playNext();
   }
 

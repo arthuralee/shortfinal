@@ -13,10 +13,10 @@ import type { Mission } from '../../../scenarios/scenario.ts';
 import type { RadioUpload } from '../../radio-input.ts';
 import { generateReply, type DialogueContext } from './dialogue.ts';
 import { createOpenAIRequest } from './request.ts';
-import { synthesize, type SynthesisLine } from './synthesis.ts';
+import { speakModel, synthesize, type SynthesisLine } from './synthesis.ts';
 import { transcribe } from './transcription.ts';
 
-export { speakModel } from './synthesis.ts';
+export { speakModel };
 export { transcribeModel } from './transcription.ts';
 export { providerErrorCode } from './request.ts';
 
@@ -24,13 +24,19 @@ export function createOpenAIRadio(
   options: Parameters<typeof createOpenAIRequest>[0],
 ) {
   const request = createOpenAIRequest(options);
+  let speechModel = speakModel;
   return {
+    get speechModel() {
+      return speechModel;
+    },
     generateReply: (context: DialogueContext) =>
       generateReply(request, context),
     async synthesize(line: SynthesisLine) {
       if (radioFeatures(options.env).realtimeVoice) {
         try {
-          return await synthesizeRealtime(options, line);
+          const audio = await synthesizeRealtime(options, line);
+          speechModel = realtimeSpeakModel;
+          return audio;
         } catch (error) {
           // Only retry when the upgrade failed before the model could speak.
           if (
@@ -40,6 +46,7 @@ export function createOpenAIRadio(
             throw error;
         }
       }
+      speechModel = speakModel;
       return synthesize(request, line);
     },
     transcribe: (upload: RadioUpload, mission: Mission, stream: boolean) =>
