@@ -29,6 +29,16 @@
       "scheme": "ASA",
       "uv": "b738-v1",
       "recipe": "ASA"
+    },
+    "dal-b738": {
+      "scheme": "DAL",
+      "uv": "b738-v1",
+      "recipe": "DAL"
+    },
+    "scx-b738": {
+      "scheme": "SCX",
+      "uv": "b738-v1",
+      "recipe": "SCX"
     }
   }
 }

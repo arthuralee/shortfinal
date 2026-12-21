@@ -21,6 +21,36 @@
       "scheme": "APZ",
       "uv": "b789-v1",
       "recipe": "APZ"
+    },
+    "ual-b789": {
+      "scheme": "UAL",
+      "uv": "b789-v1",
+      "recipe": "UAL"
+    },
+    "eva-b789": {
+      "scheme": "EVA",
+      "uv": "b789-v1",
+      "recipe": "EVA"
+    },
+    "jal-b789": {
+      "scheme": "JAL",
+      "uv": "b789-v1",
+      "recipe": "JAL"
+    },
+    "kal-b789": {
+      "scheme": "KAL",
+      "uv": "b789-v1",
+      "recipe": "KAL"
+    },
+    "klm-b789": {
+      "scheme": "KLM",
+      "uv": "b789-v1",
+      "recipe": "KLM"
+    },
+    "lot-b789": {
+      "scheme": "LOT",
+      "uv": "b789-v1",
+      "recipe": "LOT"
     }
   }
 }

@@ -12,6 +12,31 @@
       "scheme": "DAL",
       "uv": "b763-v1",
       "recipe": "DAL"
+    },
+    "ual-b763": {
+      "scheme": "UAL",
+      "uv": "b763-v1",
+      "recipe": "UAL"
+    },
+    "abx-b763": {
+      "scheme": "ABX",
+      "uv": "b763-v1",
+      "recipe": "ABX"
+    },
+    "atn-b763": {
+      "scheme": "ATN",
+      "uv": "b763-v1",
+      "recipe": "ATN"
+    },
+    "csb-b763": {
+      "scheme": "CSB",
+      "uv": "b763-v1",
+      "recipe": "CSB"
+    },
+    "fdx-b763": {
+      "scheme": "FDX",
+      "uv": "b763-v1",
+      "recipe": "FDX"
     }
   }
 }

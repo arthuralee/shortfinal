@@ -26,6 +26,46 @@
       "scheme": "HVN",
       "uv": "a359-v1",
       "recipe": "HVN"
+    },
+    "sia-a359": {
+      "scheme": "SIA",
+      "uv": "a359-v1",
+      "recipe": "SIA"
+    },
+    "aar-a359": {
+      "scheme": "AAR",
+      "uv": "a359-v1",
+      "recipe": "AAR"
+    },
+    "cal-a359": {
+      "scheme": "CAL",
+      "uv": "a359-v1",
+      "recipe": "CAL"
+    },
+    "fbu-a359": {
+      "scheme": "FBU",
+      "uv": "a359-v1",
+      "recipe": "FBU"
+    },
+    "pal-a359": {
+      "scheme": "PAL",
+      "uv": "a359-v1",
+      "recipe": "PAL"
+    },
+    "sjx-a359": {
+      "scheme": "SJX",
+      "uv": "a359-v1",
+      "recipe": "SJX"
+    },
+    "thy-a359": {
+      "scheme": "THY",
+      "uv": "a359-v1",
+      "recipe": "THY"
+    },
+    "vir-a359": {
+      "scheme": "VIR",
+      "uv": "a359-v1",
+      "recipe": "VIR"
     }
   }
 }

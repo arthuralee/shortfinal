@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
+import { liveries } from '../../aircraft/catalog.ts';
 import { aircraftMesh, drawAircraft } from '../aircraft-art.ts';
+for (const { scheme } of Object.values(liveries)) {
+  const { labels } = aircraftMesh(scheme);
+  assert.ok(labels.length && labels.every((label) => label.word), scheme);
+}
+assert.equal(aircraftMesh('UnitedExpress').labels[0].word, 'UNITED');
+assert.equal(aircraftMesh('DAL').labels[0].word, 'DELTA');
+assert.equal(aircraftMesh('NEUTRAL').labels[0].word, '');
 const carriers = [
   'UNITED',
   'JETBLUE',

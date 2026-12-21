@@ -12,6 +12,16 @@
       "scheme": "EIN",
       "uv": "a333-v1",
       "recipe": "EIN"
+    },
+    "asa-a333": {
+      "scheme": "ASA",
+      "uv": "a333-v1",
+      "recipe": "ASA"
+    },
+    "fji-a333": {
+      "scheme": "FJI",
+      "uv": "a333-v1",
+      "recipe": "FJI"
     }
   }
 }

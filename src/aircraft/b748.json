@@ -12,6 +12,16 @@
       "scheme": "DLH",
       "uv": "b748-v1",
       "recipe": "DLH"
+    },
+    "kal-b748": {
+      "scheme": "KAL",
+      "uv": "b748-v1",
+      "recipe": "KAL"
+    },
+    "aih-b748": {
+      "scheme": "AIH",
+      "uv": "b748-v1",
+      "recipe": "AIH"
     }
   }
 }

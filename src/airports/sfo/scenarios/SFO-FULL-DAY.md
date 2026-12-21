@@ -25,4 +25,8 @@ The simulator spaces same-runway arrivals by at least 60 seconds. This delays 64
 
 DataSF defines `flight_date_time` as the date and time of the flight operation. The data dictionary leaves the method for determining the arrival timestamp unspecified. SKW5831 and UAL1668 passed the same Big Sur Two analysis gate at 10:17:53 and 10:19:16 PDT, 83 seconds apart. Those measurements are upstream of the airport. The public records contain neither touchdown tracks nor runway-vacated times for these two flights. [DataSF field definitions](https://data.sf.gov/api/views/43zc-xw3x)
 
+### Representative liveries
+
+The feed identifies the operator, without a tail number or marketing carrier. Substitute aircraft keep the same paint scheme. Horizon and Jazz use Alaska and Air Canada colors. SkyWest defaults to United Express, with operation-specific Alaska, Delta and American assignments inferred from flight numbers, routes and departure gates. Cargo colors are illustrative too. None of these paint choices change callsigns, aircraft performance or runway assignments.
+
 Regenerate the manifest with `node scripts/export-sfo-day.mjs`. Use `--input` to reproduce it from the original response.

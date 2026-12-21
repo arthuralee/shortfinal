@@ -18,6 +18,31 @@
       "scheme": "AAL",
       "uv": "a321-v1",
       "recipe": "AAL"
+    },
+    "ual-a321": {
+      "scheme": "UAL",
+      "uv": "a321-v1",
+      "recipe": "UAL"
+    },
+    "dal-a321": {
+      "scheme": "DAL",
+      "uv": "a321-v1",
+      "recipe": "DAL"
+    },
+    "jbu-a321": {
+      "scheme": "JBU",
+      "uv": "a321-v1",
+      "recipe": "JBU"
+    },
+    "fft-a321": {
+      "scheme": "FFT",
+      "uv": "a321-v1",
+      "recipe": "FFT"
+    },
+    "asa-a321": {
+      "scheme": "ASA",
+      "uv": "a321-v1",
+      "recipe": "ASA"
     }
   }
 }

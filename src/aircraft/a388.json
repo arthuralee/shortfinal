@@ -12,6 +12,16 @@
       "scheme": "UAE",
       "uv": "a388-v1",
       "recipe": "UAE"
+    },
+    "baw-a388": {
+      "scheme": "BAW",
+      "uv": "a388-v1",
+      "recipe": "BAW"
+    },
+    "dlh-a388": {
+      "scheme": "DLH",
+      "uv": "a388-v1",
+      "recipe": "DLH"
     }
   }
 }

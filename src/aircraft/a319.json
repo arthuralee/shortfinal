@@ -12,6 +12,21 @@
       "scheme": "UAL",
       "uv": "a319-v1",
       "recipe": "UAL"
+    },
+    "dal-a319": {
+      "scheme": "DAL",
+      "uv": "a319-v1",
+      "recipe": "DAL"
+    },
+    "aca-a319": {
+      "scheme": "ACA",
+      "uv": "a319-v1",
+      "recipe": "ACA"
+    },
+    "mxy-a319": {
+      "scheme": "MXY",
+      "uv": "a319-v1",
+      "recipe": "MXY"
     }
   }
 }
