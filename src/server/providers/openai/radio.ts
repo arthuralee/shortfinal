@@ -1,3 +1,14 @@
+import { radioFeatures } from '../../realtime.ts';
+import {
+  synthesizeRealtime,
+  realtimeSpeakModel,
+} from './realtime-synthesis.ts';
+import { VoiceError } from './request.ts';
+export { realtimeSpeakModel };
+export {
+  serveLiveTranscription,
+  liveTranscribeModel,
+} from './live-transcription.ts';
 import type { Mission } from '../../../scenarios/scenario.ts';
 import type { RadioUpload } from '../../radio-input.ts';
 import { generateReply, type DialogueContext } from './dialogue.ts';
@@ -16,7 +27,21 @@ export function createOpenAIRadio(
   return {
     generateReply: (context: DialogueContext) =>
       generateReply(request, context),
-    synthesize: (line: SynthesisLine) => synthesize(request, line),
+    async synthesize(line: SynthesisLine) {
+      if (radioFeatures(options.env).realtimeVoice) {
+        try {
+          return await synthesizeRealtime(options, line);
+        } catch (error) {
+          // Only retry when the upgrade failed before the model could speak.
+          if (
+            !(error instanceof VoiceError) ||
+            error.code !== 'provider_upgrade_failed'
+          )
+            throw error;
+        }
+      }
+      return synthesize(request, line);
+    },
     transcribe: (upload: RadioUpload, mission: Mission, stream: boolean) =>
       transcribe(request, upload, mission, stream),
   };

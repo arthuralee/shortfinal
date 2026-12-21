@@ -19,7 +19,13 @@ const token = (aud = audience, type = 'app', expiry = '5m') =>
     .setExpirationTime(expiry)
     .sign(privateKey);
 const authenticated = await token();
-for (const p of ['/', '/debug/', '/assets/game.js', '/api/radio/status']) {
+for (const p of [
+  '/',
+  '/debug/',
+  '/assets/game.js',
+  '/api/radio/status',
+  '/api/radio/live',
+]) {
   assert.equal(
     (
       await worker.fetch(

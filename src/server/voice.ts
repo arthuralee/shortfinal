@@ -1,3 +1,4 @@
+import { acceptLiveMic, radioFeatures } from './realtime.ts';
 import {
   radioCallPattern,
   radioPerformance,
@@ -10,6 +11,9 @@ import {
   createOpenAIRadio,
   providerErrorCode,
   speakModel,
+  realtimeSpeakModel,
+  liveTranscribeModel,
+  serveLiveTranscription,
   transcribeModel,
 } from './providers/openai/radio.ts';
 import { authorizeCue, dialogueRequest } from './radio-cue.ts';
@@ -31,24 +35,33 @@ function json(body: unknown, status = 200, extraHeaders = {}) {
   });
 }
 
-export async function voiceAPI(
+function checkRadioRequest(
   req: Request,
-  env: RadioEnv,
-  owner = req.headers.get('oai-authenticated-user-id'),
+  url: URL,
+  key: string,
+  features: ReturnType<typeof radioFeatures>,
+  live: boolean,
 ) {
-  const url = new URL(req.url);
-  if (!owner) return json({ error: 'Sign in to use this private radio.' }, 401);
-  const key = String(env.OPENAI_API_KEY ?? '').trim();
   const enabled = key.length > 0;
   const keyFormatOK = /^[\x21-\x7e]+$/.test(key) && !/["'=]/.test(key);
   if (url.pathname === '/api/radio/status' && req.method === 'GET')
     return json({
       enabled,
-      transcription: transcribeModel,
-      voice: speakModel,
-      speculative: env.RADIO_SPECULATIVE === 'true',
+      transcription: features.liveTranscription
+        ? liveTranscribeModel
+        : transcribeModel,
+      voice: features.realtimeVoice ? realtimeSpeakModel : speakModel,
+      ...features,
     });
-  if (req.method !== 'POST') return json({ error: 'Unsupported request' }, 405);
+  if (
+    live &&
+    (!features.liveTranscription ||
+      req.method !== 'GET' ||
+      req.headers.get('upgrade')?.toLowerCase() !== 'websocket')
+  )
+    return json({ code: 'live_unavailable' }, 400);
+  if (!live && req.method !== 'POST')
+    return json({ error: 'Unsupported request' }, 405);
   if (
     req.headers.get('origin') !== url.origin ||
     req.headers.get('sec-fetch-site') === 'cross-site'
@@ -67,6 +80,20 @@ export async function voiceAPI(
       },
       503,
     );
+}
+
+export async function voiceAPI(
+  req: Request,
+  env: RadioEnv,
+  owner = req.headers.get('oai-authenticated-user-id'),
+) {
+  const url = new URL(req.url);
+  if (!owner) return json({ error: 'Sign in to use this private radio.' }, 401);
+  const key = String(env.OPENAI_API_KEY ?? '').trim();
+  const features = radioFeatures(env);
+  const live = url.pathname === '/api/radio/live';
+  const response = checkRadioRequest(req, url, key, features, live);
+  if (response) return response;
   const player = [
     ...new Uint8Array(
       await crypto.subtle.digest(
@@ -78,6 +105,16 @@ export async function voiceAPI(
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
   const usage = new RadioUsage(env.RADIO_PRICE_USD);
+  if (live)
+    return acceptLiveMic(env, (socket) =>
+      serveLiveTranscription(socket, {
+        env,
+        key,
+        player,
+        signal: req.signal,
+        usage,
+      }),
+    );
   const billedJson = (body: unknown, status = 200) =>
     json(body, status, usage.headers());
   const provider = createOpenAIRadio({

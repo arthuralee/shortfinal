@@ -7,7 +7,7 @@ import type { PaidRadioRequest } from './request.ts';
 export const transcribeModel = 'gpt-4o-transcribe';
 
 // Supplying expected digits could turn an unclear or wrong call into a clearance.
-function towerVocabulary({ airport, fleet }: Mission) {
+export function towerVocabulary({ airport, fleet }: Mission) {
   const vocabulary = new Set([
     airport.city + ' Tower',
     airport.code + ' Tower',
