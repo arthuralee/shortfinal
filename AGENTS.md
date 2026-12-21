@@ -26,6 +26,12 @@ New production modules must pass strict TypeScript. Fix new violations at their 
 
 Run `npm run verify` for structural or cross-layer changes. Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
 
+## Loading and performance
+
+Keep the full content registry in build tools, certification and the debug workbench. The player menu uses summaries and the selected timetable. Load airport geometry, scenery and normalized traffic after Start. Keep radio permissions limited to the fields used to validate the selected window. Extend the menu and radio equivalence tests when adding scenario fields.
+
+Measure both menu and Start costs when moving work between them. Test an unavailable model and a later flight that should stay unloaded. For traffic optimizations, compare with the unoptimized decisions at boundaries and preserve ordering.
+
 ## Airport geometry
 
 Keep airport coordinates, taxiways and shared exit resources in the airport package. Set runway-end offsets in `directions[runway].layout` when the airport defaults do not fit. Offsets are measured from the approach end and clearance is measured sideways from centerline. Reciprocal directions share a pavement ID and the larger clearance protects the pavement in both directions.
