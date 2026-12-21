@@ -12,7 +12,7 @@ import {
 } from '../../scenarios/scenario.ts';
 import { authorizeCue } from '../../server/voice.ts';
 import { equipment, resolveAppearance } from '../../aircraft/catalog.ts';
-import { controllerTransmission } from '../../radio/authorization.ts';
+import { controllerTransmission } from '../../radio/controller-transmission.ts';
 
 const base = session('sfoSchedule').mission;
 const hard = session('sfoSchedule@630+30');
@@ -226,7 +226,7 @@ test('the recorded UAL573 departure waits for Tower at Charlie', () => {
       .map((e) => e.radio),
     ['crossHold'],
   );
-  const { cue, text } = controllerTransmission(p, 'cross', hard.mission.id);
+  const { cue, text } = controllerTransmission(p, 'cross', hard.mission);
   assert.match(text, /cross runway two eight left/);
   assert(authorizeCue(cue));
   const clearance = hard.parse(

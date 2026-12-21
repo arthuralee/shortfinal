@@ -2,7 +2,7 @@ import {
   isArrivalCrossing,
   isDepartureCrossing,
 } from '../../scenarios/crossings.ts';
-import type { Mission } from '../../scenarios/scenario.ts';
+import type { RadioMission as Mission } from '../../scenarios/radio.ts';
 import type { Airport } from '../../airports/types.ts';
 import type { SurfaceAction } from '../../simulation/types.ts';
 import { spokenRunway as controllerRunway } from './runways.ts';
@@ -12,7 +12,7 @@ import { sayCall, spokenTaxiway } from './radio-performance.ts';
 export function towerInstruction(
   p: { rwy?: string; holdShortRunway?: string; nextCrossingRunway?: string },
   a: string,
-  airport: Airport,
+  airport: Pick<Airport, 'departure'>,
 ) {
   if (!p.rwy) return;
   const target = p.holdShortRunway ?? p.nextCrossingRunway;

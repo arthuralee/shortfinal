@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { controllerIntentTransmission } from '../../radio/authorization.ts';
+import { controllerIntentTransmission } from '../../radio/controller-transmission.ts';
 import { authorizeCue } from '../../server/voice.ts';
 import { readbackCue } from '../../radio/realtime.ts';
 import { session } from '../../session/registry.ts';
@@ -30,7 +30,7 @@ test('rollout buttons and voice apply the same ordered clearance', () => {
     );
   assert(intent && 'actions' in intent);
   assert.deepEqual(parsed.actions, intent.actions);
-  const radio = controllerIntentTransmission(aircraft, intent, click.mode);
+  const radio = controllerIntentTransmission(aircraft, intent, tower.mission);
   assert.match(
     radio.text,
     /exit at Tango, cross runway two eight left, contact ground/i,

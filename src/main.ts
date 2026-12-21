@@ -2,7 +2,7 @@ import { session } from './session/registry.ts';
 import { createShiftHost } from './session/shift-host.ts';
 import { defaultMission } from './scenarios/missions.ts';
 import type { CommandIntent } from './simulation/types.ts';
-import { controllerIntentTransmission } from './radio/authorization.ts';
+import { controllerIntentTransmission } from './radio/controller-transmission.ts';
 import { byId as $, requiredElement } from './ui/dom.ts';
 import { createFlightPanel } from './ui/flight-panel.ts';
 import { hasFlightStrip } from './ui/flight-board.ts';
@@ -59,7 +59,7 @@ function transmit(transcript: string) {
 function issue(id: string, intent: CommandIntent) {
   const aircraft = host.view.planes[id];
   if (!aircraft || !host.started || host.paused || host.view.finished) return;
-  const tx = controllerIntentTransmission(aircraft, intent, host.mission.id);
+  const tx = controllerIntentTransmission(aircraft, intent, host.mission);
   const result = controller.send({ id, intent });
   if (!result.error && tx) radio.controller(tx.cue, id, tx.text);
   selected = id;

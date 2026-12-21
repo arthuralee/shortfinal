@@ -24,12 +24,28 @@ export function discoverContent(root = repositoryRoot): Plugin {
         await import('./src/scenarios/missions.ts');
     },
     resolveId(id) {
-      if (id.startsWith(prefix) && isContentKind(id.slice(prefix.length)))
+      if (
+        id === '#content/radio' ||
+        (id.startsWith(prefix) && isContentKind(id.slice(prefix.length)))
+      )
         return virtualPrefix + id.slice(prefix.length);
     },
-    load(id) {
+    async load(id) {
       if (!id.startsWith(virtualPrefix)) return;
       const kind = id.slice(virtualPrefix.length);
+      if (kind === 'radio') {
+        const { missions } = await import('./src/scenarios/missions.ts');
+        const { radioManifests } =
+          await import('./src/content/radio-manifest.ts');
+        const runtime = normalizePath(resolve(root, 'src/scenarios/radio.ts'));
+        return (
+          'import {radioRegistry} from ' +
+          JSON.stringify(runtime) +
+          '; export default radioRegistry(' +
+          JSON.stringify(radioManifests(missions)) +
+          ');'
+        );
+      }
       if (!isContentKind(kind)) return;
       const entries = contentFiles(kind, root).map((file, index) => {
         const path = normalizePath(resolve(root, file));

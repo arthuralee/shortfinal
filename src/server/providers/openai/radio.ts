@@ -9,7 +9,7 @@ export {
   serveLiveTranscription,
   liveTranscribeModel,
 } from './live-transcription.ts';
-import type { Mission } from '../../../scenarios/scenario.ts';
+import type { RadioMission as Mission } from '../../../scenarios/radio.ts';
 import type { RadioUpload } from '../../radio-input.ts';
 import { generateReply, type DialogueContext } from './dialogue.ts';
 import { createOpenAIRequest } from './request.ts';

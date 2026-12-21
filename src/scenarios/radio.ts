@@ -1,0 +1,91 @@
+import type { Airport } from '../airports/types.ts';
+import { parseWindow } from './window.ts';
+
+type Crossing = { runway: string };
+type Direction = {
+  routes?: { exits?: Record<string, { crossings?: Crossing[] }> };
+};
+export interface RadioMission {
+  airport: Pick<Airport, 'code' | 'city' | 'departure' | 'departureAliases'> & {
+    directions: Record<string, Direction>;
+  };
+  assignments: ReadonlyMap<string, string>;
+  fleet: Record<
+    string,
+    { callsign: string; arrival?: boolean; voiceIndex?: number }
+  >;
+  groundRoutes: ReadonlyMap<string, { crossings: Crossing[] } | undefined>;
+  arrivalCrossings: ReadonlyMap<string, string[][]>;
+}
+export type RadioRegistry = { get(id: string): RadioMission | undefined };
+export type RadioFlight = [
+  id: string,
+  callsign: string,
+  voice: number,
+  runway: string,
+  arrival: boolean,
+  crossings: string[],
+  second?: number,
+];
+export interface RadioManifest {
+  airport: RadioMission['airport'];
+  arrivals: [string, string[][]][];
+  base: RadioFlight[];
+  schedule?: RadioFlight[];
+}
+
+// Decode one scenario at a time. A custom window must never authorize a
+// callsign or runway assignment from the rest of the recorded day.
+export function radioRegistry(records: [string, string][]): RadioRegistry {
+  const sources = new Map(records);
+  let decoded: { base: string; data: RadioManifest } | undefined;
+  let last: { id: string; mission: RadioMission } | undefined;
+  return {
+    get(id) {
+      if (!id || typeof id !== 'string') return;
+      if (last?.id === id) return last.mission;
+      const window = parseWindow(id);
+      const base = window?.base ?? id;
+      const source = sources.get(base);
+      if (!source) return;
+      if (decoded?.base !== base) decoded = { base, data: JSON.parse(source) };
+      const { airport, arrivals, base: initial, schedule } = decoded.data;
+      if (window && !schedule) return;
+      const assignments = new Map<string, string>();
+      const groundRoutes = new Map<string, { crossings: Crossing[] }>();
+      const fleet: RadioMission['fleet'] = Object.create(null);
+      for (const [
+        flight,
+        callsign,
+        voiceIndex,
+        rwy,
+        arrival,
+        crossings,
+        second,
+      ] of window ? schedule! : initial) {
+        if (
+          window &&
+          (second === undefined ||
+            second < window.start * 60 ||
+            second >= (window.start + window.minutes) * 60)
+        )
+          continue;
+        assignments.set(flight, rwy);
+        fleet[flight] = { callsign, voiceIndex, arrival };
+        if (crossings.length)
+          groundRoutes.set(flight, {
+            crossings: crossings.map((runway) => ({ runway })),
+          });
+      }
+      const mission = {
+        airport,
+        assignments,
+        groundRoutes,
+        fleet,
+        arrivalCrossings: new Map(arrivals),
+      };
+      last = { id, mission };
+      return mission;
+    },
+  };
+}

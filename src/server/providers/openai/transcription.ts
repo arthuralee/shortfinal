@@ -1,5 +1,5 @@
 import { parseCallsign, radioCarrierName } from '../../../aircraft/identity.ts';
-import type { Mission } from '../../../scenarios/scenario.ts';
+import type { RadioMission as Mission } from '../../../scenarios/radio.ts';
 import { spokenTaxiway } from '../../../radio/phraseology/radio-performance.ts';
 import { readLimited, type RadioUpload } from '../../radio-input.ts';
 import type { PaidRadioRequest } from './request.ts';

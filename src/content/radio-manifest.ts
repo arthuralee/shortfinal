@@ -1,0 +1,65 @@
+import { buildScheduleWindow, type Mission } from '../scenarios/scenario.ts';
+import { MINUTES_PER_DAY } from '../scenarios/window.ts';
+import type { RadioFlight, RadioManifest } from '../scenarios/radio.ts';
+
+export function radioManifests(
+  missions: ReadonlyMap<string, Mission>,
+): [string, string][] {
+  const voices = new Map<string, number>();
+  for (const mission of missions.values())
+    for (const flight of mission.recordedSchedule?.flights ??
+      Object.values(mission.fleet)) {
+      const name =
+        'id' in flight ? (flight.callsign ?? flight.id) : flight.callsign;
+      if (!voices.has(name)) voices.set(name, voices.size);
+    }
+  function rows(mission: Mission): RadioFlight[] {
+    return mission.seeds.map(([id, runway]) => {
+      const { callsign, arrival } = mission.fleet[id]!;
+      const crossings =
+        mission.groundRoutes.get(id)?.crossings.map((c) => c.runway) ?? [];
+      return [
+        id,
+        callsign,
+        voices.get(callsign) ?? 0,
+        runway,
+        !!arrival,
+        crossings,
+      ];
+    });
+  }
+  return [...missions.values()].map((m) => {
+    const { code, city, departure, departureAliases, directions } = m.airport;
+    const manifest: RadioManifest = {
+      airport: {
+        code,
+        city,
+        departure,
+        departureAliases,
+        directions: Object.fromEntries(
+          Object.entries(directions).map(([name, d]) => {
+            const exits = Object.entries(d.routes?.exits ?? {}).map(
+              ([exit, route]) => [
+                exit,
+                {
+                  crossings: route.crossings?.map(({ runway }) => ({ runway })),
+                },
+              ],
+            );
+            return [name, { routes: { exits: Object.fromEntries(exits) } }];
+          }),
+        ),
+      },
+      arrivals: [...m.arrivalCrossings],
+      base: rows(m),
+    };
+    if (m.recordedSchedule) {
+      const times = new Map(
+        m.recordedSchedule.flights.map((f) => [f.id, f.second]),
+      );
+      manifest.schedule = rows(buildScheduleWindow(m, 0, MINUTES_PER_DAY));
+      for (const row of manifest.schedule) row[6] = times.get(row[0]);
+    }
+    return [m.id, JSON.stringify(manifest)];
+  });
+}

@@ -1,5 +1,4 @@
-import { missions } from '../scenarios/missions.ts';
-import { resolveScenario } from '../scenarios/scenario.ts';
+import missions from '#content/radio';
 import { controllerCue, pilotCue } from '../radio/authorization.ts';
 import type { DialogueContext } from './providers/openai/dialogue.ts';
 
@@ -106,7 +105,7 @@ export function dialogueRequest(cue: unknown): DialogueRequest | null {
     !validDistance(distanceFinalNm)
   )
     return null;
-  const mission = resolveScenario(missions, scenario);
+  const mission = missions.get(scenario);
   const assignedRunway = mission?.assignments.get(id);
   if (!mission || !assignedRunway) return null;
   const voice = authorizeCue({

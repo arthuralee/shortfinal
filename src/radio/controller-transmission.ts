@@ -1,0 +1,37 @@
+import type { Aircraft, CommandIntent } from '../simulation/types.ts';
+import type { Mission } from '../scenarios/scenario.ts';
+import { controllerMessage } from './phraseology/controller-radio.ts';
+export function controllerIntentTransmission(
+  p: Aircraft,
+  intent: CommandIntent,
+  mission: Mission,
+) {
+  if ('action' in intent)
+    return controllerTransmission(p, intent.action, mission);
+  const cue = {
+    station: 'tower' as const,
+    scenario: mission.id,
+    id: p.id,
+    rwy: p.rwy,
+    actions: intent.actions,
+  };
+  const line = controllerMessage(cue, mission);
+  return line ? { cue, text: line.text } : null;
+}
+export function controllerTransmission(
+  p: Aircraft,
+  action: string,
+  mission: Mission,
+) {
+  const cue = {
+    station: 'tower' as const,
+    scenario: mission.id,
+    id: p.id,
+    action,
+    rwy: ['cross', 'hold'].includes(action)
+      ? (p.holdShortRunway ?? p.nextCrossingRunway ?? p.rwy)
+      : p.rwy,
+  };
+  const line = controllerMessage(cue, mission);
+  return line ? { cue, text: line.text } : null;
+}

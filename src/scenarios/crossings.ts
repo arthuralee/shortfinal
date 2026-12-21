@@ -1,4 +1,4 @@
-import type { Mission } from './scenario.ts';
+import type { RadioMission as Mission } from './radio.ts';
 
 export function isArrivalCrossing(
   mission: Mission,

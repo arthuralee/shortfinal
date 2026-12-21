@@ -3,7 +3,7 @@ import {
   sayCall,
   type RadioStyle,
 } from './radio-performance.ts';
-import type { Mission } from '../../scenarios/scenario.ts';
+import type { RadioMission as Mission } from '../../scenarios/radio.ts';
 import {
   isArrivalCrossing,
   isDepartureCrossing,

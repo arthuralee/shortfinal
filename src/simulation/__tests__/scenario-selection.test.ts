@@ -1,3 +1,5 @@
+import { radioManifests } from '../../content/radio-manifest.ts';
+import { radioRegistry } from '../../scenarios/radio.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { controllerCue } from '../../radio/authorization.ts';
@@ -38,16 +40,17 @@ test('a hyphenated schedule ID works across sessions and scoped radio cues', () 
   const day = { ...missions.get('sfoSchedule'), id: 'sfo-day' };
   const registry = register([day]);
   const lookup = createSessions(registry);
+  const radio = radioRegistry(radioManifests(registry));
   const scenario = scheduleWindowId(day.id, 810, 30);
   const tower = lookup(scenario);
   const shift = tower.fresh();
   assert.equal(shift.mode, 'sfo-day@810+30');
   const { id, rwy } = shift.schedule.find(({ arrival }) => arrival);
-  assert(pilotCue({ scenario, id, rwy, radio: 'visual' }, registry));
+  assert(pilotCue({ scenario, id, rwy, radio: 'visual' }, radio));
   assert(
     controllerCue(
       { station: 'tower', scenario, id, rwy, action: 'land' },
-      registry,
+      radio,
     ),
   );
   for (const invalid of [
@@ -60,7 +63,7 @@ test('a hyphenated schedule ID works across sessions and scoped radio cues', () 
     assert.equal(resolveScenario(registry, invalid), undefined);
     assert.throws(() => lookup(invalid), /Unknown scenario/);
     assert.equal(
-      pilotCue({ scenario: invalid, id, rwy, radio: 'visual' }, registry),
+      pilotCue({ scenario: invalid, id, rwy, radio: 'visual' }, radio),
       null,
     );
   }

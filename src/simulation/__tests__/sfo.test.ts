@@ -3,7 +3,7 @@ import { sfo } from '../../airports/sfo/airport.ts';
 import { session } from '../../session/registry.ts';
 import { practice } from '../../airports/sfo/scenarios/practice.scenario.ts';
 import { flightBoard } from '../../ui/flight-board.ts';
-import { controllerTransmission } from '../../radio/authorization.ts';
+import { controllerTransmission } from '../../radio/controller-transmission.ts';
 import { authorizeCue } from '../../server/voice.ts';
 const sfoFresh = (id) => session(id).fresh();
 const sfoParse = session(practice.id).parse;
@@ -197,7 +197,7 @@ console.log(
     1,
   );
 
-  const click = controllerTransmission(p, 'cross', game.mode);
+  const click = controllerTransmission(p, 'cross', session(game.mode).mission);
   assert.equal(click.cue.rwy, runway);
   assert(authorizeCue(click.cue));
   const clickIntent = tower
@@ -290,7 +290,7 @@ function simulateSfoCrossing(utterance, then) {
     sfoStep(game, 0.05);
   const p = game.planes[id];
   assert.equal(p.phase, 'holdingCross');
-  const click = controllerTransmission(p, 'cross', game.mode);
+  const click = controllerTransmission(p, 'cross', session(game.mode).mission);
   assert.equal(click.cue.rwy, '28L');
   assert.match(click.text, /cross runway two eight left/);
   assert.equal(authorizeCue(click.cue).text, click.text);

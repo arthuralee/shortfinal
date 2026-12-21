@@ -1,5 +1,5 @@
-import { missions } from '../../../scenarios/missions.ts';
-import { resolveScenario, type Mission } from '../../../scenarios/scenario.ts';
+import missions from '#content/radio';
+import type { RadioMission as Mission } from '../../../scenarios/radio.ts';
 import type { RadioAttempt } from '../../radio-usage.ts';
 import {
   providerErrorCode,
@@ -343,8 +343,7 @@ export function serveLiveTranscription(
     const event = message(data, 1_024);
     if (!started && event?.type === 'start') {
       const mission =
-        typeof event.scenario === 'string' &&
-        resolveScenario(missions, event.scenario);
+        typeof event.scenario === 'string' && missions.get(event.scenario);
       if (!mission) {
         fail('invalid_scenario');
         return;
