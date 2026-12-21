@@ -13,7 +13,6 @@
     "src/debug/scenarios.ts": 12,
     "src/debug/workbench.ts": 46,
     "src/radio/playback/radio-tempo.ts": 5,
-    "src/radio/playback/vhf.ts": 6,
     "src/render/aircraft-art.ts": 53,
     "src/render/radar-style.ts": 16,
     "src/render/tower-3d.ts": 18,

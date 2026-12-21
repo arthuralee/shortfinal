@@ -1,3 +1,4 @@
+import { exerciseLiveMic } from './live-mic.ts';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { launchPreview } from './preview.ts';
@@ -16,7 +17,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const smoke = process.argv.includes('--smoke');
 const liveRadio = process.argv.includes('--live-radio');
 const radioLeadInMs = 4_000;
-const radioHoldMs = 10_000;
+// The reference recording lasts 4.12 s. Release promptly after speech so
+// predictions cannot hide behind two seconds of artificial trailing silence.
+const radioHoldMs = radioLeadInMs + 4_350;
 
 const strip = (page, callsign) =>
   page.locator('#strips .strip').filter({ hasText: callsign });
@@ -748,9 +751,48 @@ async function radio(browser, url) {
     true,
   );
   const uploads = [];
+  let speechModel: string | undefined, wireFormat: string | undefined;
+  let speculative = false;
+  page.on('response', (response) => {
+    if (
+      new URL(response.url()).pathname !== '/api/radio/readback' ||
+      !response.ok()
+    )
+      return;
+    if (response.request().postDataJSON()?.radio !== 'land') return;
+    speechModel = response.headers()['x-radio-voice-model'];
+    wireFormat = response.headers()['content-type'];
+  });
+  const live = process.env.RADIO_LIVE_TRANSCRIPTION !== 'false';
+  let pcmFrames = 0,
+    commits = 0,
+    finals = 0,
+    partialBeforeRelease = false,
+    released = false;
+  let liveFailure: string | undefined;
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).pathname !== '/api/radio/live') return;
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload !== 'string') pcmFrames++;
+      else if (JSON.parse(payload).type === 'commit') commits++;
+    });
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      const event = JSON.parse(payload);
+      if (event.type === 'partial' && !released) partialBeforeRelease = true;
+      if (event.type === 'final') finals++;
+      if (event.type === 'error') liveFailure = event.code;
+    });
+  });
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/radio/transcribe')
-      uploads.push(request);
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/radio/transcribe') uploads.push(request);
+    if (
+      path === '/api/radio/readback' &&
+      request.postDataJSON()?.radio === 'land' &&
+      finals === 0
+    )
+      speculative = true;
   });
   try {
     await chooseWindow(page, '09:12', 1);
@@ -768,18 +810,58 @@ async function radio(browser, url) {
     await page.getByText('Transmitting', { exact: true }).waitFor();
     // Keep recording through the lead-in and the complete four-second call.
     await delay(radioHoldMs);
-    assert.equal(uploads.length, 0, 'Push-to-talk must upload on release.');
+    assert.equal(uploads.length, 0, 'No fallback upload before release');
+    assert.equal(commits, 0);
+    assert.equal(finals, 0);
+    if (live) assert(pcmFrames > 0, 'No live microphone frames before release');
+    released = true;
     await page.keyboard.up('Space');
 
     await strip(page, 'SIA32').getByText('LAND', { exact: true }).waitFor();
-    assert.equal(uploads.length, 1);
-    const transcription = await uploads[0].response();
-    assert.equal(transcription?.status(), 200);
-    assert.match(transcription.headers()['content-type'], /text\/event-stream/);
+    if (live) {
+      assert.equal(
+        uploads.length,
+        0,
+        'Unexpected transcription fallback: ' + (liveFailure ?? 'disconnected'),
+      );
+      assert.equal(commits, 1);
+      assert.equal(finals, 1);
+      console.log(
+        'Realtime microphone frames',
+        pcmFrames,
+        'partial before release',
+        partialBeforeRelease,
+      );
+    } else {
+      assert.equal(uploads.length, 1);
+      const transcription = await uploads[0].response();
+      assert.equal(transcription?.status(), 200);
+      assert.match(
+        transcription.headers()['content-type'],
+        /text\/event-stream/,
+      );
+    }
     const timing = page
       .locator('#radio-timing')
       .filter({ hasText: /^Last readback / });
     await timing.waitFor({ state: 'attached', timeout: 25_000 });
+    assert.equal(
+      speechModel,
+      process.env.RADIO_REALTIME_VOICE === 'false'
+        ? 'gpt-audio-1.5'
+        : 'gpt-realtime-2.1-mini',
+    );
+    assert.equal(
+      wireFormat,
+      process.env.RADIO_STREAM_PLAYBACK === 'false' ? 'audio/wav' : 'audio/pcm',
+    );
+    console.log(
+      'Landing readback',
+      speechModel,
+      wireFormat,
+      'requested before live final',
+      live && speculative,
+    );
     const log = await page.locator('#log').innerText();
     assert.match(log, /YOU.+Singapore/i);
     assert.match(log, /SIA 32.+cleared to land/i);
@@ -1032,6 +1114,7 @@ async function main() {
       await departureCrossing(browser, url);
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);
+      await exerciseLiveMic(browser, url);
       await radioWorkbench(browser, url);
     } else {
       for (const [width, height] of [
