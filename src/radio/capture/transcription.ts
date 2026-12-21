@@ -71,7 +71,9 @@ export function createTowerTranscription(api: string, onMetric?: RadioMetric) {
       scenario,
       micSeconds,
       onPartial,
-    }: TranscriptionUpload) {
+    }: TranscriptionUpload): Promise<
+      { text: string } | { failure: string } | undefined
+    > {
       const epoch = metricEpoch;
       let usage: Record<string, number> = {};
       onMetric?.('radio_request');

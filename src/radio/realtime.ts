@@ -20,6 +20,7 @@ export function createTowerRadio({
   let enabled: boolean | null = null;
   let unavailableReason: 'missing_key' | 'status_unavailable' = 'missing_key';
   let speculative = false;
+  let liveTranscription = false;
   let budgetExhausted = false;
   let budgetNotice = false;
   const playback = createRadioPlayback({
@@ -46,6 +47,7 @@ export function createTowerRadio({
   const microphone = createMicrophone({
     api,
     enabled: () => !!enabled && !budgetExhausted,
+    liveEnabled: () => liveTranscription,
     key: playback.key,
     onCapture(cold) {
       queue.silence('push_to_talk');
@@ -121,6 +123,7 @@ export function createTowerRadio({
       clearTimeout(statusTimer);
       enabled = !!status?.enabled;
       speculative = status?.speculative === true;
+      liveTranscription = status?.liveTranscription === true;
       onAvailability?.(
         enabled,
         microphone.capable,
