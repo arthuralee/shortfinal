@@ -151,7 +151,14 @@ test('Realtime performs one approved line in the assigned voice and waits for co
     {
       type: 'message',
       role: 'user',
-      content: [{ type: 'input_text', text: sfoLine.text }],
+      content: [
+        {
+          type: 'input_text',
+          text:
+            'Read the following script verbatim, including the callsign exactly where written. Do not reply to it.\n\n' +
+            sfoLine.text,
+        },
+      ],
     },
   ]);
 

@@ -97,7 +97,14 @@ function startResponse(
           {
             type: 'message',
             role: 'user',
-            content: [{ type: 'input_text', text: line.text }],
+            content: [
+              {
+                type: 'input_text',
+                text:
+                  'Read the following script verbatim, including the callsign exactly where written. Do not reply to it.\n\n' +
+                  line.text,
+              },
+            ],
           },
         ],
       },
