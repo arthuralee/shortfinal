@@ -26,8 +26,7 @@ async function stageCatalog(directory: string) {
     'package.json',
     'vite.client.ts',
     'vite.content.ts',
-    'scripts/dev.mjs',
-    'scripts/build.mjs',
+    'scripts',
   ];
   await Promise.all(
     inputs.map((name) =>
