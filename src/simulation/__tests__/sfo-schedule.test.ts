@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import hashes from '../../../scripts/fleet/sha256.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { session } from '../../session/registry.ts';
@@ -180,7 +183,41 @@ test('recorded equipment and compatible paint use the fleet catalog across the f
     equipment: 'b738-scimitar',
     livery: 'asa-b738',
   });
-  assert.deepEqual(appearance('SKW6404'), { equipment: 'e75l' });
+  const paints = new Set<string>();
+  for (const row of flights) {
+    const paint = resolveAppearance(row.appearance)?.livery;
+    assert.ok(paint, row.flight);
+    paints.add(paint);
+  }
+  for (const paint of paints) {
+    const file = 'liveries/' + paint + '.webp';
+    const bytes = readFileSync('dist/client/models/' + file);
+    assert.equal(
+      createHash('sha256').update(bytes).digest('hex'),
+      hashes[file],
+      file,
+    );
+  }
+  assert.deepEqual(appearance('SKW6404'), {
+    equipment: 'e75l',
+    livery: 'aal-e75l',
+  });
+  assert.deepEqual(appearance('SKW4632'), {
+    equipment: 'e75l',
+    livery: 'unitedexpress-e75l',
+  });
+  assert.deepEqual(appearance('DAL977'), {
+    equipment: 'a321',
+    livery: 'dal-a321',
+  });
+  assert.deepEqual(appearance('DAL1053'), {
+    equipment: 'a319',
+    livery: 'dal-a319',
+  });
+  assert.deepEqual(appearance('UAL189'), {
+    equipment: 'b772-ge90',
+    livery: 'ual-b772',
+  });
   assert.deepEqual(appearance('UAL853'), {
     equipment: 'b772-ge90',
     livery: 'ual-b772',
@@ -188,7 +225,10 @@ test('recorded equipment and compatible paint use the fleet catalog across the f
 
   const replacement = flights.find((row) => row.flight === 'CSN658');
   assert.equal(replacement.type, 'B77W');
-  assert.deepEqual(replacement.appearance, { equipment: 'b772-ge90' });
+  assert.deepEqual(replacement.appearance, {
+    equipment: 'b772-ge90',
+    livery: 'csn-b772',
+  });
   assert.equal(equipment[replacement.appearance.equipment].type, 'B772');
   const tower = session('sfoSchedule@36+1');
   const { motion, type } = tower.fresh().planes[replacement.id];

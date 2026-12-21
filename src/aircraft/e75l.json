@@ -13,6 +13,26 @@
       "scheme": "UnitedExpress",
       "uv": "e75l-v1",
       "recipe": "SKW"
+    },
+    "asa-e75l": {
+      "scheme": "ASA",
+      "uv": "e75l-v1",
+      "recipe": "ASA"
+    },
+    "poe-e75l": {
+      "scheme": "POE",
+      "uv": "e75l-v1",
+      "recipe": "POE"
+    },
+    "dal-e75l": {
+      "scheme": "DAL",
+      "uv": "e75l-v1",
+      "recipe": "DAL"
+    },
+    "aal-e75l": {
+      "scheme": "AAL",
+      "uv": "e75l-v1",
+      "recipe": "AAL"
     }
   }
 }

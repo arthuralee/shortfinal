@@ -7,6 +7,11 @@ import overrides from './day-appearance-overrides.json' with { type: 'json' };
 
 // Only operation-specific variants that differ from the catalog default.
 const variants: Record<number, Appearance> = overrides;
+const partnerPaint: Record<string, string> = {
+  SKW: 'UnitedExpress',
+  QXE: 'ASA',
+  JZA: 'ACA',
+};
 const standIn: Record<string, string> = {
   A21N: 'A321',
   A332: 'A333',
@@ -25,12 +30,13 @@ export function recordedAppearance(
   carrier: string,
   type: string,
 ) {
+  const scheme = partnerPaint[carrier] ?? carrier;
   const appearance =
     (Object.hasOwn(variants, operation)
       ? requireAppearance(type, variants[operation])
       : undefined) ??
-    representativeAppearance(type, carrier) ??
-    representativeAppearance(standIn[type]);
+    representativeAppearance(type, scheme) ??
+    representativeAppearance(standIn[type], scheme);
   if (!appearance) throw new Error('Missing aircraft model for ' + type);
   return appearance;
 }

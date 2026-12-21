@@ -12,6 +12,11 @@
       "scheme": "UnitedExpress",
       "uv": "crj2-v1",
       "recipe": "SKW"
+    },
+    "aca-crj2": {
+      "scheme": "ACA",
+      "uv": "crj2-v1",
+      "recipe": "ACA"
     }
   }
 }

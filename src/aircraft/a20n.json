@@ -12,6 +12,11 @@
       "scheme": "FFT",
       "uv": "a20n-v1",
       "recipe": "FFT"
+    },
+    "tai-a20n": {
+      "scheme": "TAI",
+      "uv": "a20n-v1",
+      "recipe": "TAI"
     }
   }
 }

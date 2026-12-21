@@ -12,6 +12,11 @@
       "scheme": "UAL",
       "uv": "b788-v1",
       "recipe": "UAL"
+    },
+    "tzp-b788": {
+      "scheme": "TZP",
+      "uv": "b788-v1",
+      "recipe": "TZP"
     }
   }
 }

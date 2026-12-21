@@ -1,4 +1,5 @@
-import { radioCarrierName } from '../aircraft/identity.ts';
+import { paints } from '../aircraft/paint.ts';
+import { operatorCode } from '../aircraft/identity.ts';
 import {
   equipment,
   drawingProfileFor,
@@ -7,97 +8,18 @@ import {
 } from '../aircraft/catalog.ts';
 import type { WorldPoint } from './types.ts';
 // Original facet meshes in aircraft-local coordinates: forward, starboard, up.
-const palette = {
-  UNITED: {
-    word: 'UNITED',
-    body: '#f1f2f4',
-    belly: '#c1c7ce',
-    fin: '#1049a1',
-    ink: '#123878',
-    engine: '#154ba0',
-    motif: 'globe',
-  },
-  JETBLUE: {
-    word: 'jetBlue',
-    body: '#f1f4f5',
-    belly: '#172f56',
-    fin: '#153a69',
-    ink: '#174783',
-    engine: '#17386a',
-    motif: 'tiles',
-  },
-  DELTA: {
-    word: 'DELTA',
-    body: '#f3f2f2',
-    belly: '#243753',
-    fin: '#172b54',
-    ink: '#1d355a',
-    engine: '#283c5c',
-    motif: 'delta',
-  },
-  AMERICAN: {
-    word: 'American',
-    body: '#dae0e5',
-    belly: '#adb9c6',
-    fin: '#dde5e8',
-    ink: '#233b57',
-    engine: '#b1bcc8',
-    motif: 'flag',
-  },
-  ALASKA: {
-    word: 'Alaska',
-    body: '#eef2f4',
-    belly: '#c7cfd7',
-    fin: '#164761',
-    ink: '#163952',
-    engine: '#f3f3ed',
-    motif: 'alaska',
-  },
-  SINGAPORE: {
-    word: 'SINGAPORE AIRLINES',
-    body: '#f5f3ef',
-    belly: '#d9e0e6',
-    fin: '#172e56',
-    ink: '#183856',
-    engine: '#e1e5e7',
-    motif: 'bird',
-  },
-  SOUTHWEST: {
-    word: 'Southwest',
-    body: '#285bbd',
-    belly: '#1b46a4',
-    fin: '#2b55a7',
-    ink: '#f0f5ff',
-    engine: '#2351b2',
-    motif: 'sunset',
-  },
-  SPEEDBIRD: {
-    word: 'BRITISH AIRWAYS',
-    body: '#f4f4f5',
-    belly: '#203961',
-    fin: '#f2f3f5',
-    ink: '#1f3150',
-    engine: '#223d65',
-    motif: 'flag',
-  },
-  LUFTHANSA: {
-    word: 'Lufthansa',
-    body: '#f6f5f1',
-    belly: '#c1c7ce',
-    fin: '#152c4c',
-    ink: '#152c4c',
-    engine: '#d3d9df',
-    motif: 'gold',
-  },
-  CATHAY: {
-    word: 'CATHAY PACIFIC',
-    body: '#eff2f1',
-    belly: '#becdd0',
-    fin: '#136a69',
-    ink: '#217470',
-    engine: '#e3eae9',
-    motif: 'brush',
-  },
+const motifs: Record<string, string> = {
+  UAL: 'globe',
+  SKW: 'globe',
+  JBU: 'tiles',
+  DAL: 'delta',
+  AAL: 'flag',
+  ASA: 'alaska',
+  SIA: 'bird',
+  SWA: 'sunset',
+  BAW: 'flag',
+  DLH: 'gold',
+  CPA: 'brush',
 };
 const defaults = {
   word: '',
@@ -107,7 +29,25 @@ const defaults = {
   ink: '#24456c',
   engine: '#bcc8d0',
   motif: 'none',
+  stripe: '',
 };
+function schemePalette(scheme: string) {
+  const code =
+    scheme === 'UnitedExpress' ? 'SKW' : (operatorCode(scheme) ?? scheme);
+  const paint = paints[code];
+  if (!paint) return defaults;
+  const [word, fin, ink, engine, belly, body = 'f7f9fb'] = paint;
+  return {
+    word,
+    fin: '#' + fin,
+    ink: '#' + ink,
+    engine: '#' + engine,
+    belly: '#' + belly,
+    body: '#' + body,
+    motif: motifs[code] ?? 'stripe',
+    stripe: fin === ink ? '#d6e3ec' : '#' + ink,
+  };
+}
 const profiles = {
   regional: [30, 25, 1.5],
   narrow: [39, 35.8, 1.93],
@@ -150,7 +90,7 @@ export function aircraftMesh(carrier, type = marks[carrier] ?? 'narrow') {
   type = drawingProfileFor(type) ?? type;
   const key = carrier + '|' + type;
   if (cache.has(key)) return cache.get(key);
-  const l = palette[carrier] ?? defaults,
+  const l = schemePalette(carrier),
     [length, span, radius] = profiles[type] ?? profiles.narrow;
   const f = length / 39,
     r = span / 35.8,
@@ -345,11 +285,12 @@ export function aircraftMesh(carrier, type = marks[carrier] ?? 'narrow') {
         3,
       );
     }
+    const titleHeight = l.motif === 'bird' ? 3.95 : 3.2;
     labels.push({
       word: l.word,
       color: l.ink,
-      from: Q(-0.7, s * 1.945, l.motif === 'bird' ? 3.95 : 3.2),
-      to: Q(12.85, s * 1.945, l.motif === 'bird' ? 3.95 : 3.2),
+      from: Q(-0.7, s * 1.945, titleHeight),
+      to: Q(12.85, s * 1.945, titleHeight),
       side: s,
     });
     const a = s * 0.19;
@@ -489,6 +430,17 @@ export function aircraftMesh(carrier, type = marks[carrier] ?? 'narrow') {
         '#edbd69',
         3,
       );
+    } else if (l.motif === 'stripe') {
+      F(
+        [
+          [-13.7, a, 5.1],
+          [-17.42, a, 8.25],
+          [-18.16, a, 8.25],
+          [-15.55, a, 5.1],
+        ],
+        l.stripe,
+        2,
+      );
     } else if (l.motif === 'gold') {
       F(
         [
@@ -534,8 +486,7 @@ export function aircraftMesh(carrier, type = marks[carrier] ?? 'narrow') {
 function paintName(appearance?: import('../aircraft/catalog.ts').Appearance) {
   const paint = appearance && resolveAppearance(appearance);
   if (!paint) return 'NEUTRAL';
-  if (paint.livery)
-    return radioCarrierName(liveries[paint.livery].scheme).toUpperCase();
+  if (paint.livery) return liveries[paint.livery].scheme;
   return equipment[paint.equipment].embedded?.operator ?? 'NEUTRAL';
 }
 export function drawAircraft(g, plane, { project, depth, polygon, dot, time }) {

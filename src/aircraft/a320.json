@@ -26,6 +26,21 @@
       "scheme": "DAL",
       "uv": "a320-v1",
       "recipe": "DAL"
+    },
+    "aal-a320": {
+      "scheme": "AAL",
+      "uv": "a320-v1",
+      "recipe": "AAL"
+    },
+    "aca-a320": {
+      "scheme": "ACA",
+      "uv": "a320-v1",
+      "recipe": "ACA"
+    },
+    "tai-a320": {
+      "scheme": "TAI",
+      "uv": "a320-v1",
+      "recipe": "TAI"
     }
   }
 }

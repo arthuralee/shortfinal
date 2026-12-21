@@ -12,6 +12,11 @@
       "scheme": "UAL",
       "uv": "b752-v1",
       "recipe": "UAL"
+    },
+    "dal-b752": {
+      "scheme": "DAL",
+      "uv": "b752-v1",
+      "recipe": "DAL"
     }
   }
 }

@@ -12,7 +12,7 @@
     "src/debug/scenarios.ts": 12,
     "src/debug/workbench.ts": 46,
     "src/radio/playback/radio-tempo.ts": 5,
-    "src/render/aircraft-art.ts": 53,
+    "src/render/aircraft-art.ts": 52,
     "src/render/radar-style.ts": 16,
     "src/render/tower-3d.ts": 9,
     "src/render/view-math.ts": 21,
@@ -49,7 +49,7 @@
       "parseSurface": 24
     },
     "src/render/aircraft-art.ts": {
-      "aircraftMesh": 27,
+      "aircraftMesh": 26,
       "drawAircraft": 25
     },
     "src/render/tower-3d.ts": {
@@ -91,7 +91,7 @@
     "src/airports/sfo/ground-routes.ts": 509,
     "src/airports/sfo/scenery/world.ts": 662,
     "src/debug/workbench.ts": 744,
-    "src/render/aircraft-art.ts": 644
+    "src/render/aircraft-art.ts": 595
   },
   "airportLiterals": {}
 }

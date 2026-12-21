@@ -27,6 +27,26 @@
       "scheme": "ASA",
       "uv": "b38m-v1",
       "recipe": "ASA"
+    },
+    "aal-b38m": {
+      "scheme": "AAL",
+      "uv": "b38m-v1",
+      "recipe": "AAL"
+    },
+    "wja-b38m": {
+      "scheme": "WJA",
+      "uv": "b38m-v1",
+      "recipe": "WJA"
+    },
+    "amx-b38m": {
+      "scheme": "AMX",
+      "uv": "b38m-v1",
+      "recipe": "AMX"
+    },
+    "rou-b38m": {
+      "scheme": "ROU",
+      "uv": "b38m-v1",
+      "recipe": "ROU"
     }
   }
 }

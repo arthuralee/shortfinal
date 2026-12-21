@@ -1,54 +1,198 @@
 {
-  "46157355": {
+  "46154206": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "aal-e75l"
   },
-  "46157463": {
+  "46154374": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "asa-e75l"
   },
-  "46157485": {
+  "46154471": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "asa-e75l"
   },
-  "46157495": {
-    "equipment": "crj2",
-    "livery": "unitedexpress-crj2"
-  },
-  "46157619": {
+  "46154771": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "asa-e75l"
   },
-  "46157707": {
-    "equipment": "crj2",
-    "livery": "unitedexpress-crj2"
-  },
-  "46157731": {
+  "46154805": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "asa-e75l"
   },
-  "46157786": {
+  "46154827": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "asa-e75l"
   },
-  "46157791": {
+  "46154847": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "aal-e75l"
+  },
+  "46154884": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46154955": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155122": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155198": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46155294": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155352": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46155418": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46155738": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155747": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155761": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155811": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155883": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46155916": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46155927": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46156119": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46156220": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46156439": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46156446": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46156812": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46156840": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46157083": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46157117": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46157127": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46157128": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46157282": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46157345": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46157392": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46157430": {
+    "equipment": "e75l",
+    "livery": "dal-e75l"
   },
   "46157842": {
     "equipment": "b772-pw4000",
     "livery": "ual-b772"
   },
-  "46157946": {
+  "46157857": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "dal-e75l"
   },
-  "46157948": {
+  "46158089": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "asa-e75l"
   },
-  "46157979": {
+  "46158126": {
     "equipment": "e75l",
-    "livery": "unitedexpress-e75l"
+    "livery": "asa-e75l"
+  },
+  "46158181": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46158197": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46158222": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46158248": {
+    "equipment": "e75l",
+    "livery": "dal-e75l"
+  },
+  "46158278": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46158371": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46158392": {
+    "equipment": "e75l",
+    "livery": "dal-e75l"
+  },
+  "46158410": {
+    "equipment": "e75l",
+    "livery": "aal-e75l"
+  },
+  "46158425": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
+  },
+  "46158464": {
+    "equipment": "e75l",
+    "livery": "asa-e75l"
   }
 }

@@ -12,6 +12,16 @@
       "scheme": "CFG",
       "uv": "a339-v1",
       "recipe": "CFG"
+    },
+    "ity-a339": {
+      "scheme": "ITY",
+      "uv": "a339-v1",
+      "recipe": "ITY"
+    },
+    "tap-a339": {
+      "scheme": "TAP",
+      "uv": "a339-v1",
+      "recipe": "TAP"
     }
   }
 }

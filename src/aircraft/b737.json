@@ -21,6 +21,11 @@
       "scheme": "SWA",
       "uv": "b737-v1",
       "recipe": "SWA"
+    },
+    "wja-b737": {
+      "scheme": "WJA",
+      "uv": "b737-v1",
+      "recipe": "WJA"
     }
   }
 }

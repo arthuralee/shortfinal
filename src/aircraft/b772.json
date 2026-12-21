@@ -18,6 +18,66 @@
       "scheme": "UAL",
       "uv": "b772-v1",
       "recipe": "UAL"
+    },
+    "eva-b772": {
+      "scheme": "EVA",
+      "uv": "b772-v1",
+      "recipe": "EVA"
+    },
+    "ana-b772": {
+      "scheme": "ANA",
+      "uv": "b772-v1",
+      "recipe": "ANA"
+    },
+    "baw-b772": {
+      "scheme": "BAW",
+      "uv": "b772-v1",
+      "recipe": "BAW"
+    },
+    "cpa-b772": {
+      "scheme": "CPA",
+      "uv": "b772-v1",
+      "recipe": "CPA"
+    },
+    "jal-b772": {
+      "scheme": "JAL",
+      "uv": "b772-v1",
+      "recipe": "JAL"
+    },
+    "afr-b772": {
+      "scheme": "AFR",
+      "uv": "b772-v1",
+      "recipe": "AFR"
+    },
+    "aic-b772": {
+      "scheme": "AIC",
+      "uv": "b772-v1",
+      "recipe": "AIC"
+    },
+    "anz-b772": {
+      "scheme": "ANZ",
+      "uv": "b772-v1",
+      "recipe": "ANZ"
+    },
+    "cca-b772": {
+      "scheme": "CCA",
+      "uv": "b772-v1",
+      "recipe": "CCA"
+    },
+    "pal-b772": {
+      "scheme": "PAL",
+      "uv": "b772-v1",
+      "recipe": "PAL"
+    },
+    "swr-b772": {
+      "scheme": "SWR",
+      "uv": "b772-v1",
+      "recipe": "SWR"
+    },
+    "csn-b772": {
+      "scheme": "CSN",
+      "uv": "b772-v1",
+      "recipe": "CSN"
     }
   }
 }
