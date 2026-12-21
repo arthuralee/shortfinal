@@ -1,4 +1,5 @@
-import {previewHeaders} from './preview-headers.mjs';
+import {localPreviewHosts,previewHeaders,previewURL} from './preview-headers.mjs';
+import {attachPreviewRealtime,connectRealtime} from './preview-realtime.mjs';
 import {readFile} from 'node:fs/promises';
 import http from 'node:http';
 import {once} from 'node:events';
@@ -13,18 +14,20 @@ const env = {
  RADIO_PLAYER_DAILY_LIMIT: process.env.RADIO_PLAYER_DAILY_LIMIT,
  RADIO_GLOBAL_DAILY_LIMIT: process.env.RADIO_GLOBAL_DAILY_LIMIT,
  RADIO_PLAYER_CONCURRENCY: process.env.RADIO_PLAYER_CONCURRENCY,
+ RADIO_LIVE_TRANSCRIPTION: process.env.RADIO_LIVE_TRANSCRIPTION,
+ RADIO_REALTIME_VOICE: process.env.RADIO_REALTIME_VOICE,
+ RADIO_STREAM_PLAYBACK: process.env.RADIO_STREAM_PLAYBACK,
  RADIO_SPECULATIVE: process.env.RADIO_SPECULATIVE,
  RADIO_PRICE_USD: process.env.RADIO_PRICE_USD,
+ connectRealtime,
 };
-const local=new Set(['localhost','127.0.0.1','[::1]','::1']);
-if(env.OPENAI_API_KEY&&!local.has(host))throw new Error('Voice-enabled local development must bind to localhost.');
+if(env.OPENAI_API_KEY&&!localPreviewHosts.has(host))throw new Error('Voice-enabled local development must bind to localhost.');
 const server=http.createServer(async(req,res)=>{
  const method=req.method, isPost=method==='POST';
  if(method!=='GET'&&method!=='HEAD'&&!isPost){res.writeHead(405);res.end();return;}
  try{
-  const hostOrigin=new URL('http://'+(req.headers.host||('localhost:'+port)));
-  const url=new URL(req.url,hostOrigin);
-  if(url.origin!==hostOrigin.origin||(env.OPENAI_API_KEY&&!local.has(url.hostname))){res.writeHead(403);res.end();return;}
+  const url=previewURL(req,port,env.OPENAI_API_KEY);
+  if(!url){res.writeHead(403);res.end();return;}
   if(isPost&&!['/api/radio/transcribe','/api/radio/readback','/api/radio/reply'].includes(url.pathname)){res.writeHead(405);res.end();return;}
   if (!isPost && /^\/models\/(?:equipment\/[a-z0-9_-]+\.glb|(?:liveries|previews)\/[a-z0-9_-]+\.webp)$/.test(url.pathname)) {
    const bytes=await readFile(new URL('../dist/client'+url.pathname,import.meta.url)).catch(()=>null);
@@ -55,6 +58,7 @@ const server=http.createServer(async(req,res)=>{
   if(!res.headersSent)res.writeHead(500);res.end('Preview error');
  }
 });
+attachPreviewRealtime(server,worker,env,port);
 server.listen(port,host);
 await once(server,'listening');
 console.log('Short Final preview listening at http://'+(host==='::1'?'[::1]':host)+':'+server.address().port);
