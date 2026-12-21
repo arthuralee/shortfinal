@@ -12,7 +12,8 @@ import { sceneryFor, type AirportScenery } from './scenery.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import { drawAircraft } from './aircraft-art.ts';
 import { radarProjection } from './view-math.ts';
-import { scopeInk, trackMetrics, drawScopeGrid } from './radar-style.ts';
+import { radarBackground } from './radar-background.ts';
+import { scopeInk, trackMetrics } from './radar-style.ts';
 const frac = (x: number) => x - Math.floor(x),
   rng = (x: number) => frac(Math.sin(x * 778.1) * 43758.545);
 function size(
@@ -290,22 +291,10 @@ export function renderRadar(
   const [g, w, h] = size(canvas);
   if (!w || !h) return;
   const ink = scopeInk;
-  g.fillStyle = ink.back;
-  g.fillRect(0, 0, w, h);
-  const { sx, sz } = radarProjection(w, h, bounds, view);
-  const sceneryView = {
-    g,
-    sx,
-    sz,
-    w,
-    h,
-    edge: ink.edge,
-    secondary: ink.secondary,
-  };
-  scenery.radarTerrain?.(sceneryView);
-  const compact = w < 220 || h < 105,
-    legend = drawScopeGrid(g, w, h, { sx, sz }, compact);
-  scenery.radar(sceneryView);
+  const projection = radarProjection(w, h, bounds, view);
+  const { sx, sz } = projection;
+  const compact = w < 220 || h < 105;
+  const legend = radarBackground(canvas, g, w, h, projection, scenery);
   const markers = [];
   for (const a of Object.values(s.planes)) {
     if (['departed', 'parked'].includes(a.phase)) continue;
