@@ -3,56 +3,10 @@ import type { Airport } from '../airports/types.ts';
 import * as T from 'three';
 import { aircraftInstance, loadAircraft } from './fleet.ts';
 import { sceneryFor } from './scenery.ts';
-export { prepareFleet } from './fleet.ts';
+import { standIn } from './stand-in.ts';
+export { planFleet } from './fleet.ts';
 
-function renderer(canvas: HTMLCanvasElement, alpha = false) {
-  const r = new T.WebGLRenderer({
-    canvas,
-    alpha,
-    antialias: true,
-    powerPreference: 'high-performance',
-  });
-  r.outputColorSpace = T.SRGBColorSpace;
-  r.toneMapping = T.ACESFilmicToneMapping;
-  r.toneMappingExposure = 1.11;
-  return r;
-}
-function lighting(s, site) {
-  const hemi = new T.HemisphereLight(
-    site ? 0xc5dbfa : 0xe7f2ff,
-    site ? 0x55504a : 0x697783,
-    site ? 1.62 : 2.3,
-  );
-  s.add(hemi);
-  const sun = new T.DirectionalLight(
-    site ? 0xffd6a8 : 0xffebd5,
-    site ? 2.58 : 2.8,
-  );
-  sun.position.set(site ? -600 : 40, site ? 335 : 60, site ? 550 : -75);
-  s.add(sun);
-  const bounce = new T.DirectionalLight(0xb5daff, site ? 0.46 : 1.3);
-  bounce.position.set(85, 25, 60);
-  s.add(bounce);
-}
-function resize(
-  r: T.WebGLRenderer,
-  el: HTMLCanvasElement,
-  pixelBudget: number,
-): Point | null {
-  const w = el.clientWidth,
-    h = el.clientHeight;
-  if (!w || !h) return null;
-  const a = r.getSize(new T.Vector2());
-  // Never downsample a normal desktop canvas below CSS resolution. Retina is
-  // capped by pixel area to leave room for antialiasing and the rest of the desk.
-  const dpr = Math.max(
-    1,
-    Math.min(devicePixelRatio || 1, 2, Math.sqrt(pixelBudget / (w * h))),
-  );
-  if (r.getPixelRatio() !== dpr) r.setPixelRatio(dpr);
-  if (a.x !== w || a.y !== h) r.setSize(w, h, false);
-  return [w, h];
-}
+import { renderer, resize, lighting } from './webgl.ts';
 function texture(draw, size = 256) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -108,26 +62,43 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
     return unavailable();
   }
   let lost = false;
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    lost = true;
-  });
-  canvas.addEventListener('webglcontextrestored', () => {
-    lost = false;
-  });
+  let disposed = false;
+  const events = new AbortController();
+  const fallback = standIn();
+
+  canvas.addEventListener(
+    'webglcontextlost',
+    (e) => {
+      e.preventDefault();
+      lost = true;
+    },
+    { signal: events.signal },
+  );
+  canvas.addEventListener(
+    'webglcontextrestored',
+    () => {
+      lost = false;
+    },
+    { signal: events.signal },
+  );
   const s = new T.Scene(),
     c = new T.PerspectiveCamera(42, 1, 3, 46000),
     objects = new Map();
   let mapsReady = false;
-  scene.world(s, r, { runways: airport.pavements }).then((ok) => {
-    mapsReady = ok;
-  });
+  scene
+    .world(s, r, { runways: airport.pavements })
+    .then((ok) => {
+      mapsReady = ok;
+    })
+    .catch(() => {
+      mapsReady = false;
+    });
   lighting(s, true);
   const shadows = softShadow(),
     lights = lampTexture();
   for (const [equipment, x, z, heading] of scene.exhibits ?? []) {
     loadAircraft({ appearance: { equipment } }).then((asset) => {
-      if (!asset) return;
+      if (disposed || !asset) return;
       const a = asset.clone(true),
         floor = new T.Mesh(
           new T.PlaneGeometry(67, 45),
@@ -185,8 +156,8 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
       appearance: p.appearance,
     };
     objects.set(p.id, item);
-    loadAircraft(p).then((asset) => {
-      if (!asset || !objects.has(p.id) || objects.get(p.id) !== item) return;
+    function install(asset: T.Group) {
+      if (item.mesh) moving.remove(item.mesh);
       const { mesh, bounds: b } = aircraftInstance(asset, p.motion?.perf);
       item.mesh = mesh;
       item.bounds = b;
@@ -196,12 +167,23 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
       nav[2].position.set(b.max.x * 0.83, 2.5, 0);
       nav[3].position.set(1, b.min.y + 5.2, 0);
       for (const l of nav) l.scale.setScalar(5);
+    }
+    install(fallback);
+    loadAircraft(p).then((asset) => {
+      if (asset && objects.get(p.id) === item) install(asset);
     });
     return item;
   }
   let paneCamera = null;
   return {
     ready: true as const,
+    dispose() {
+      disposed = true;
+      events.abort();
+      objects.clear();
+      r.dispose();
+      s.clear();
+    },
     paneCamera: () => paneCamera,
     tag(p: Aircraft): Point | null {
       const { x, y, z } = labelProjector.set(p.x, p.y + 19, p.z).project(c);

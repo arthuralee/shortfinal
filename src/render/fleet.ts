@@ -1,3 +1,4 @@
+import { limitRequests, createFleetPlan } from './fleet-plan.ts';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
@@ -9,10 +10,20 @@ import {
 } from '../aircraft/catalog.ts';
 import type { FlightStrip } from '../simulation/types.ts';
 
-function cached<T>(load: (id: string) => Promise<T>) {
+function cached<T>(
+  load: (id: string) => Promise<T>,
+  reusable: (value: T, id: string) => boolean = () => true,
+) {
   const pending = new Map<string, Promise<T>>();
   return (id: string) => {
-    if (!pending.has(id)) pending.set(id, load(id));
+    if (!pending.has(id)) {
+      const task = load(id);
+      pending.set(id, task);
+      const forget = () => pending.delete(id);
+      void task.then((value) => {
+        if (!reusable(value, id)) forget();
+      }, forget);
+    }
     return pending.get(id)!;
   };
 }
@@ -37,38 +48,49 @@ export function createFleetLoader(
   loadMesh = (id: string) => geometry(equipmentUrl(id)),
   loadPaint = (id: string) => images.loadAsync(liveryUrl(id)),
 ) {
-  const mesh = cached(loadMesh);
+  const run = limitRequests(4);
+  const mesh = cached((id) =>
+    run(async () => {
+      const base = await loadMesh(id);
+      if (new T.Box3().setFromObject(base).isEmpty())
+        throw Error('Empty aircraft mesh');
+      return base;
+    }),
+  );
   const paint = cached(async (id) => {
-    const texture = await loadPaint(id);
+    const texture = await run(() => loadPaint(id));
     texture.flipY = false;
     texture.colorSpace = T.SRGBColorSpace;
     texture.anisotropy = 12;
     return texture;
   });
-  const template = cached(async (key) => {
-    const [id, skin] = key.split('/');
-    const [base, map] = await Promise.all([
-      mesh(id),
-      skin ? paint(skin).catch(() => null) : null,
-    ]);
-    const model = base.clone(true);
-    if (equipment[id].embedded) return model;
-    // Instances share immutable buffers. Materials belong to one paint only.
-    model.traverse((o) => {
-      if (!(o instanceof T.Mesh)) return;
-      const tint = (m: T.MeshStandardMaterial) => {
-        const copy = m.clone();
-        copy.map = map;
-        if (!map) copy.color.set(0xbac2c9);
-        return copy;
-      };
-      o.material = Array.isArray(o.material)
-        ? o.material.map(tint)
-        : tint(o.material);
-    });
-    model.userData.livery = map ? skin : null;
-    return model;
-  });
+  const template = cached(
+    async (key) => {
+      const [id, skin] = key.split('/');
+      const [base, map] = await Promise.all([
+        mesh(id),
+        skin ? paint(skin).catch(() => null) : null,
+      ]);
+      const model = base.clone(true);
+      if (equipment[id].embedded) return model;
+      // Instances share immutable buffers. Materials belong to one paint only.
+      model.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return;
+        const tint = (m: T.MeshStandardMaterial) => {
+          const copy = m.clone();
+          copy.map = map;
+          if (!map) copy.color.set(0xbac2c9);
+          return copy;
+        };
+        o.material = Array.isArray(o.material)
+          ? o.material.map(tint)
+          : tint(o.material);
+      });
+      model.userData.livery = map ? skin : null;
+      return model;
+    },
+    (model, key) => key.endsWith('/') || !!model.userData.livery,
+  );
   return (asset: Appearance) => {
     const choice = resolveAppearance(asset);
     if (!choice) return Promise.resolve(null);
@@ -102,13 +124,5 @@ export function aircraftInstance(
   return { mesh, bounds };
 }
 
-export async function prepareFleet(assets: Appearance[]) {
-  return (
-    await Promise.all(
-      assets.map(async (asset) => {
-        const model = await resolve(asset);
-        return model && !new T.Box3().setFromObject(model).isEmpty();
-      }),
-    )
-  ).every(Boolean);
-}
+export const planFleet = (mission: Parameters<typeof createFleetPlan>[0]) =>
+  createFleetPlan(mission, resolve);

@@ -1,3 +1,4 @@
+import { sceneryFor } from '../render/scenery.ts';
 import { append, byId as $, requiredElement } from './dom.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
 
@@ -29,11 +30,14 @@ export function createTowerView(
   };
   const scopeView = { zoom: 1, dx: 0, dy: 0 };
   type TowerWorld = ReturnType<GraphicsModule['createTower3D']>;
-  const airportWorlds = new Map<string, TowerWorld>();
+  let plan: ReturnType<GraphicsModule['planFleet']> | undefined;
   let world3d: TowerWorld | null = null;
   let generation = 0;
   function fallback() {
     generation++;
+    plan?.close();
+    plan = undefined;
+    if (world3d?.ready) world3d.dispose();
     world3d = null;
     $('tags3d').hidden = true;
     $('cab3d').classList.remove('ready');
@@ -44,18 +48,25 @@ export function createTowerView(
     centerView();
     resetScope();
     const token = generation;
+    const canvas = $<HTMLCanvasElement>('cab3d');
+    const mission = host().mission;
+    if (
+      !sceneryFor(mission.airport).world ||
+      !canvas.getContext('webgl2', {
+        antialias: true,
+        powerPreference: 'high-performance',
+      })
+    )
+      return;
     const api = await get3d();
     if (!api || generation !== token) return;
-    const canvas = $<HTMLCanvasElement>('cab3d');
-    const { airport, fleet } = host().mission;
-    if (!Object.values(fleet).every((flight) => flight.appearance)) {
-      world3d = null;
-      canvas.hidden = true;
+    plan = api.planFleet(mission);
+    plan.advance(0);
+    world3d = api.createTower3D(canvas, mission.airport);
+    if (!world3d.ready) {
+      fallback();
       return;
     }
-    if (!airportWorlds.has(airport.code))
-      airportWorlds.set(airport.code, api.createTower3D(canvas, airport));
-    world3d = airportWorlds.get(airport.code)!;
     canvas.hidden = !world3d.ready;
   }
   const tagNodes = new Map();
@@ -311,6 +322,7 @@ export function createTowerView(
       cam.tracking = false;
     },
     paint(now: number) {
+      plan?.advance(host().view.t);
       renderScene(now);
       const tower = host();
       radar(scope, tower.view, selection(), scopeView, tower.mission);

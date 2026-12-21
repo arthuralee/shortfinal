@@ -92,3 +92,94 @@ test('equipment with built-in paint shares its template and retains its original
   assert.equal(await load({ equipment, livery: 'ual-a320' }), first);
   assert.equal(loads, 1);
 });
+
+test('failed mesh and degraded paint can recover on the next request', async () => {
+  const asset = bankAssets.UAL1243;
+  let meshes = 0,
+    paints = 0;
+  const load = createFleetLoader(
+    async () => {
+      if (++meshes === 1) throw new Error('temporary geometry failure');
+      const result = new T.Group();
+      result.add(new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()));
+      return result;
+    },
+    async () => {
+      if (++paints <= 2) throw new Error('temporary paint failure');
+      return new T.Texture();
+    },
+  );
+  assert.equal(await load(asset), null);
+  const neutral = await load(asset);
+  assert.equal(neutral.userData.livery, null);
+  const recovered = await load(asset);
+  assert.equal(recovered.userData.livery, asset.livery);
+  assert.equal(await load(asset), recovered);
+  assert.equal(meshes, 2);
+  assert.equal(paints, 3);
+});
+
+test('fleet prefetch follows first usage, bounds concurrent work and drops queued loads when closed', async () => {
+  const { createFleetPlan } = await import('../fleet-plan.ts');
+  const fleet = Object.fromEntries(
+    ['a', 'b', 'c', 'late', 'd', 'e', 'f'].map((id) => [
+      id,
+      { appearance: { equipment: id } },
+    ]),
+  );
+  const loaded = [];
+  const pending = [];
+  const plan = createFleetPlan(
+    {
+      fleet,
+      seeds: [
+        ['late', '09', 800],
+        ['b', '09', 80],
+        ['c', '09', 90],
+        ['a', '09', 0],
+        ['a', '09', 70],
+        ['d', '09', 121],
+        ['e', '09', 125],
+        ['f', '09', 126],
+      ],
+    },
+    ({ equipment }) => {
+      loaded.push(equipment);
+      return new Promise((resolve) => pending.push(resolve));
+    },
+  );
+  plan.advance(0);
+  assert.deepEqual(loaded, ['a', 'b']);
+  pending.shift()();
+  await Promise.resolve();
+  assert.deepEqual(loaded, ['a', 'b', 'c']);
+  pending.splice(0).forEach((resolve) => resolve());
+  await Promise.resolve();
+  assert.deepEqual(loaded, ['a', 'b', 'c']);
+  plan.advance(10);
+  assert.deepEqual(loaded, ['a', 'b', 'c', 'd', 'e']);
+  plan.close();
+  pending.splice(0).forEach((resolve) => resolve());
+  await Promise.resolve();
+  plan.advance(900);
+  assert.deepEqual(loaded, ['a', 'b', 'c', 'd', 'e']);
+});
+
+test('the network pool hands back slots after failures', async () => {
+  const { limitRequests } = await import('../fleet-plan.ts');
+  const run = limitRequests(4);
+  let count = 0,
+    peak = 0;
+  const results = await Promise.allSettled(
+    Array.from({ length: 30 }, (_, i) =>
+      run(async () => {
+        peak = Math.max(peak, ++count);
+        await Promise.resolve();
+        count--;
+        if (i < 4) throw new Error('offline');
+      }),
+    ),
+  );
+  assert.equal(peak, 4);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 26);
+});
