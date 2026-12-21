@@ -226,12 +226,7 @@ test('the recorded UAL573 departure waits for Tower at Charlie', () => {
       .map((e) => e.radio),
     ['crossHold'],
   );
-  const { cue, text } = controllerTransmission(
-    p,
-    'cross',
-    undefined,
-    hard.mission.id,
-  );
+  const { cue, text } = controllerTransmission(p, 'cross', hard.mission.id);
   assert.match(text, /cross runway two eight left/);
   assert(authorizeCue(cue));
   const clearance = hard.parse(

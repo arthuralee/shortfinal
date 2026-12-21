@@ -63,7 +63,6 @@ A standalone Sites Worker deployment requires static routes for `/models/equipme
 | [Session](src/session/) | Mission selection, live clock, controller seats, ordered inputs and snapshots |
 | [Radio](src/radio/) and [server](src/server/) | Phraseology, capture, scheduling and playback on the client, cue authorization and metered provider calls on the server |
 | [UI](src/ui/) and [render](src/render/) | Interaction and presentation of the host view |
-| [Legacy](src/legacy/) | Isolated Brookhaven history and regression tests |
 
 [Shift ownership](SIMULATION.md#shift-ownership) describes reconnect and replay behavior. `npm run check:architecture` blocks forbidden imports, nondeterministic simulation APIs, unauthorized state writes, provider bypasses and increases in strict TypeScript diagnostics. File growth, complex functions and suspect airport literals produce review warnings. The [baseline](scripts/architecture-baseline.json) records existing exceptions.
 
@@ -84,8 +83,9 @@ The next build discovers airport, scenario and visual definition files automatic
 
 - Default-export an [Airport](src/airports/types.ts) from `airport.ts`. Define each physical runway once and point both directions at that pavement, using `reverse` for the opposite end. The shared renderer uses the airport geometry for the tower, radar, and debug plan. Add `scenery/index.ts` for custom tower and radar rendering or `scenery/plan.ts` for workbench imagery. The [SFO package](src/airports/sfo/) shows both options.
 - Default-export the result of [defineScenario](src/scenarios/scenario.ts) from each `.scenario.ts` file. Import the airport from its package and supply the traffic list. Each flight has a callsign (`id`), runway (`rwy`), and spawn time in seconds (`due`). See [SFO Practice](src/airports/sfo/scenarios/practice.scenario.ts).
+- Use a unique flight `id` for commands and replay. Supply a `callsign` when the ID is opaque, for example `arrival-1` with `N123AB` or `AIR LAKE 15`. A speakable ID can serve as the callsign. Operator names and aliases live in [aircraft identity](src/aircraft/identity.ts).
 - Set the flight’s `type` to the actual aircraft designator. Choose a performance profile, length, wingspan and any type-specific overrides in the catalog. If art is unavailable, select a stand-in through `appearance` and keep the original `type`.
-- In the aircraft JSON, give the type its airframe class and list equipment and optional liveries by ID. Put the GLB in `public/models/equipment/<id>.glb` and the WebP in `public/models/liveries/<id>.webp`. Matching `uv` values allow a livery to be used with an equipment variant. Use those IDs in a flight's `appearance`. See [Boeing 737-800](src/aircraft/b738.json) and the [asset generator](scripts/fleet/README.md).
+- In the aircraft JSON, give the type its airframe class and list equipment and optional liveries by ID. Put the GLB in `public/models/equipment/<id>.glb` and the WebP in `public/models/liveries/<id>.webp`. For a GLB with paint built into the mesh, set `embedded` on the equipment and select it explicitly. Matching `uv` values allow a livery to be used with an equipment variant. Use those IDs in a flight's `appearance`. See [Boeing 737-800](src/aircraft/b738.json) and the [asset generator](scripts/fleet/README.md).
 
 ## Credits and limits
 

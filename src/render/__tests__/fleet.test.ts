@@ -71,3 +71,24 @@ test('two lengths of aircraft can share a mesh without resizing the cached model
   }
   assert.deepEqual(template.scale.toArray(), [1, 1, 1]);
 });
+
+test('equipment with built-in paint shares its template and retains its original textures', async () => {
+  const map = new T.Texture();
+  let loads = 0;
+  const load = createFleetLoader(
+    async () => {
+      loads++;
+      const group = new T.Group();
+      group.add(
+        new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial({ map })),
+      );
+      return group;
+    },
+    async () => assert.fail('unexpected external paint'),
+  );
+  const equipment = 'jetblue-a320';
+  const first = await load({ equipment });
+  assert.equal(first.children[0].material.map, map);
+  assert.equal(await load({ equipment, livery: 'ual-a320' }), first);
+  assert.equal(loads, 1);
+});

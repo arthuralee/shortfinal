@@ -6,6 +6,14 @@
     "a359": {
       "uv": "a359-v1",
       "shape": "A359"
+    },
+    "singapore-a350": {
+      "uv": "singapore-a350-embedded",
+      "embedded": {
+        "name": "Airbus A350-900",
+        "operator": "SINGAPORE",
+        "carrier": "Singapore Airlines"
+      }
     }
   },
   "liveries": {
@@ -18,13 +26,6 @@
       "scheme": "HVN",
       "uv": "a359-v1",
       "recipe": "HVN"
-    }
-  },
-  "legacyModels": {
-    "singapore-a350": {
-      "name": "Airbus A350-900",
-      "operator": "SINGAPORE",
-      "carrier": "Singapore Airlines"
     }
   }
 }

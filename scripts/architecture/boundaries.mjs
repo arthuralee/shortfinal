@@ -89,7 +89,7 @@ export function isTest(path) {
 }
 
 export function isProduction(path) {
-  return path.startsWith('src/') && !isTest(path) && !isLegacy(path);
+  return path.startsWith('src/') && !isTest(path);
 }
 
 export function isPhysics(path) {

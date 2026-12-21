@@ -15,7 +15,7 @@ export const scopeInk = {
   selected: '#a8edff',
   alert: '#ff9b83',
 };
-const airbornePhases = new Set(['final', 'airborne', 'goaround', 'resequence']);
+const airbornePhases = new Set(['final', 'airborne', 'goaround']);
 const movingGroundPhases = new Set([
   'rolling',
   'crossing',
@@ -24,7 +24,7 @@ const movingGroundPhases = new Set([
   'vacated',
   'taxi',
   'turning',
-  'braking',
+  'taxiIn',
 ]);
 export function trackMetrics(a) {
   const y = Math.max(0, Number.isFinite(a.y) ? a.y : 0);

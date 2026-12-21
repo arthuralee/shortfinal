@@ -8,10 +8,11 @@ Use the following references to review U.S. tower phraseology for the simulation
 - The FAA/Volpe [tower-local study](https://rosap.ntl.bts.gov/view/dot/8652/dot_8652_DS1.pdf#page=9) counted 11,234 controller-to-pilot transmissions, of which 8,444 were substantive. The [ground study](https://rosap.ntl.bts.gov/view/dot/8641/dot_8641_DS1.pdf#page=14) examined 23,224 busy-period transmissions; 6,841 of 10,208 controller-to-pilot transmissions were taxi instructions. Historical context, not modern frequencies. Keep the normal shift primarily taxi, takeoff, landing, handoff; use separate challenge shifts for less common patterns.
 - Mark McAndrews (2025), [CABank English ATC Corpus](https://talkbank.org/ca/access/ATC.html), DOI 10.21415/2SPQ-VF14, catalogs 20 randomized regular KLAX/KEWR sessions. The transcript download requires sign-in. Not counted as read. [LDC ATC0](https://catalog.ldc.upenn.edu/LDC94S14A) catalogs about 70 hours at DFW/BOS/DCA; full data not read. [CMU TartanAviation](https://theairlab.org/tartanaviation/) is a future real-audio option: select KAGC tower only, not KBTP advisory traffic, and review any generated transcripts before drawing conclusions.
 
-## Scenario sources
+## Retired scenario sources
 
-- **Field Check** draws on routine ground vehicle traffic in the Anchorage transcript.
-- **Runway Not Clear** combines the missed exit in the Midway transcript with the go-around and return in the Bloomington transcript.
+- **Field Check** drew on routine ground vehicle traffic in the Anchorage transcript.
+- **Runway Not Clear** combined the missed exit in the Midway transcript with the go-around and return in the Bloomington transcript.
+- The retired traffic-following exchange used the TF293 traffic-in-sight response on page 1 of the [Deer Valley transcript](https://data.ntsb.gov/Docket/Document/docBLOB?ID=40369362#page=1).
 
 ## Reviewing pilot speech
 

@@ -1,3 +1,4 @@
+import {previewHeaders} from './preview-headers.mjs';
 import {readFile} from 'node:fs/promises';
 import http from 'node:http';
 import {once} from 'node:events';
@@ -31,11 +32,7 @@ const server=http.createServer(async(req,res)=>{
    res.end(method==='HEAD'?undefined:bytes);
    return;
   }
-  const headers=new Headers();
-  for(const name of ['content-type','content-length','origin','sec-fetch-site','accept']){
-   if(typeof req.headers[name]==='string')headers.set(name,req.headers[name]);
-  }
-  headers.set('oai-authenticated-user-id','local-preview');
+  const headers=previewHeaders(req.headers);
   const abort = new AbortController();
   res.once('close', () => {
    if (!res.writableFinished) abort.abort();

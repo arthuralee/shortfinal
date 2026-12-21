@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { controllerCue as brookhavenController } from '../../legacy/brookhaven/controller-radio.ts';
 import { createOpenAIRadio } from '../providers/openai/radio.ts';
 import { RadioUsage } from '../radio-usage.ts';
 import { session } from '../../session/registry.ts';
@@ -63,6 +62,19 @@ const original = globalThis.fetch;
 try {
   const audioData = new Uint8Array(24);
   audioData.set([26, 69, 223, 163]);
+  for (const value of [undefined, 'unknown']) {
+    const headers = { origin, 'content-type': 'audio/webm' };
+    if (value) headers['X-Short-Final-Scenario'] = value;
+    assert.equal(
+      (
+        await voiceAPI(
+          req('/api/radio/transcribe', { body: audioData, headers }),
+          fake,
+        )
+      ).status,
+      422,
+    );
+  }
   const recovery = (body = audioData, from = origin) =>
     voiceAPI(
       req('/api/radio/transcribe', {
@@ -119,6 +131,7 @@ try {
       headers: {
         origin,
         'content-type': 'audio/webm',
+        'X-Short-Final-Scenario': scenario,
         accept: 'text/event-stream, application/json',
       },
     }),
@@ -316,9 +329,14 @@ try {
     /tower controller/,
   );
   assert.equal((await rb(norcal)).status, 200);
-  const brook = { station: 'tower', id: 'JETBLUE 217', action: 'land' };
-  assert.equal((await rb(brook)).status, 422);
-  const brookLine = { ...brookhavenController(brook), voice: 'alloy' };
+  const unscoped = { ...landCue, scenario: undefined };
+  assert.equal((await rb(unscoped)).status, 422);
+  const windLine = {
+    text: 'JetBlue two seventeen, wind two six zero at eight, runway two seven, cleared to land.',
+    readbackContext: { callsign: 'JBU 217' },
+    voice: 'alloy',
+    direction: 'Tower controller.',
+  };
   const provider = createOpenAIRadio({
     key: fake.OPENAI_API_KEY,
     player: 'b'.repeat(64),
@@ -328,18 +346,18 @@ try {
   });
   globalThis.fetch = speakTest(
     'JetBlue 217, wind 260 at 8, runway 27, cleared to land.',
-    brookLine.text,
+    windLine.text,
     'alloy',
     /controller/,
   );
-  assert.equal((await provider.synthesize(brookLine)).byteLength, 46);
+  assert.equal((await provider.synthesize(windLine)).byteLength, 46);
   globalThis.fetch = speakTest(
     'JetBlue 217, wind 260 at 8, runway 28, cleared to land.',
-    brookLine.text,
+    windLine.text,
     'alloy',
     /controller/,
   );
-  await assert.rejects(provider.synthesize(brookLine), {
+  await assert.rejects(provider.synthesize(windLine), {
     code: 'provider_readback_mismatch',
   });
 

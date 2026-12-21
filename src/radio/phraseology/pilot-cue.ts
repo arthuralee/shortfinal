@@ -4,7 +4,7 @@ interface PilotCue {
   cause?: string;
   rwy?: string;
   holdRunway?: string;
-  scenario?: string;
+  scenario: string;
 }
 
 export function pilotCuePayload(payload: unknown): PilotCue | null {
@@ -21,8 +21,9 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
   const cue = payload as PilotCue;
   if (
     typeof cue.id !== 'string' ||
+    typeof cue.scenario !== 'string' ||
     typeof cue.radio !== 'string' ||
-    [cue.scenario, cue.cause, cue.rwy, cue.holdRunway].some(
+    [cue.cause, cue.rwy, cue.holdRunway].some(
       (value) => value !== undefined && typeof value !== 'string',
     )
   )

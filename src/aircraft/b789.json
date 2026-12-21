@@ -6,6 +6,14 @@
     "b789": {
       "uv": "b789-v1",
       "shape": "B789"
+    },
+    "united-b787": {
+      "uv": "united-b787-embedded",
+      "embedded": {
+        "name": "Boeing 787-9",
+        "operator": "UNITED",
+        "carrier": "United Airlines"
+      }
     }
   },
   "liveries": {
@@ -13,13 +21,6 @@
       "scheme": "APZ",
       "uv": "b789-v1",
       "recipe": "APZ"
-    }
-  },
-  "legacyModels": {
-    "united-b787": {
-      "name": "Boeing 787-9",
-      "operator": "UNITED",
-      "carrier": "United Airlines"
     }
   }
 }

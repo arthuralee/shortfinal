@@ -105,7 +105,7 @@ function surfaceInstruction(
 
 export interface ControllerCue {
   station: 'tower';
-  scenario?: string;
+  scenario: string;
   id: string;
   action?: string;
   actions?: SurfaceAction[];
@@ -127,7 +127,8 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
   if (
     cue.station !== 'tower' ||
     typeof cue.id !== 'string' ||
-    [cue.scenario, cue.action, cue.rwy].some(
+    typeof cue.scenario !== 'string' ||
+    [cue.action, cue.rwy].some(
       (value) => value !== undefined && typeof value !== 'string',
     )
   )
@@ -174,17 +175,12 @@ export function controllerMessage(payload: ControllerCue, mission: Mission) {
   return controllerDelivery(id, callsign, line);
 }
 
-export function controllerDelivery(
-  id: string,
-  callsign: string,
-  line: string,
-  lead?: string,
-) {
+export function controllerDelivery(id: string, callsign: string, line: string) {
   return {
     station: 'tower',
     id,
     text: sayCall(callsign) + ', ' + line + '.',
-    readbackContext: { callsign, ...(lead === undefined ? {} : { lead }) },
+    readbackContext: { callsign },
     direction:
       'Clear, clipped controller cadence. Keep the callsign attached to the clearance. Separate the clauses lightly without inserting dead air.',
   };

@@ -3,11 +3,7 @@ import aircraftDefinitions from '#content/aircraft';
 import { airports } from '../airports/catalog.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
-import {
-  equipment,
-  legacyModels,
-  resolveAppearance,
-} from '../aircraft/catalog.ts';
+import { equipment, resolveAppearance } from '../aircraft/catalog.ts';
 import { performanceFor } from '../aircraft/performance.ts';
 import { missions } from '../scenarios/missions.ts';
 import type { Point } from '../simulation/types.ts';
@@ -220,11 +216,6 @@ export function certifyMission(mission: Mission) {
       );
       certifyAircraftType(equipment[appearance.equipment].type);
     }
-    if (flight.legacyModel)
-      assert(
-        Object.hasOwn(legacyModels, flight.legacyModel),
-        `${mission.id}: unknown legacy aircraft for ${id}`,
-      );
   }
   certifyTraffic(allFlights);
 }

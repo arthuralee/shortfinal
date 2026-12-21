@@ -10,18 +10,12 @@ import { pilotDelivery, pilotMessage } from './phraseology/pilot-radio.ts';
 
 export function radioMission(
   id: string,
-  scenario?: string,
+  scenario: string,
   registry = missions,
 ) {
-  if (scenario !== undefined) {
-    const mission = resolveScenario(registry, scenario);
-    return mission?.assignments.has(id) ? mission : null;
-  }
-  return (
-    [...registry.values()].find(
-      (m) => m.allowUnscopedRadio && m.assignments.has(id),
-    ) ?? null
-  );
+  if (!scenario) return null;
+  const mission = resolveScenario(registry, scenario);
+  return mission?.assignments.has(id) ? mission : null;
 }
 export function pilotCue(payload: unknown, registry = missions) {
   const cue = pilotCuePayload(payload);
@@ -47,7 +41,7 @@ const recordedCallsigns = new Set(
       ? mission.recordedSchedule.flights.map(
           (flight) => flight.callsign ?? flight.id,
         )
-      : [...mission.assignments.keys()],
+      : Object.values(mission.fleet).map((flight) => flight.callsign),
   ),
 );
 const voiceIndexes = new Map(
@@ -67,12 +61,7 @@ export function controllerIntentTransmission(
   scenario: string,
 ) {
   if ('action' in intent)
-    return controllerTransmission(
-      p,
-      intent.action,
-      intent.destination,
-      scenario,
-    );
+    return controllerTransmission(p, intent.action, scenario);
   const cue = {
     station: 'tower',
     scenario,
@@ -86,14 +75,13 @@ export function controllerIntentTransmission(
 export function controllerTransmission(
   p: Aircraft,
   action: string,
-  lead?: string,
-  scenario?: string,
+  scenario: string,
 ) {
   const mission = radioMission(p.id, scenario);
-  if (!mission || lead !== undefined) return null;
+  if (!mission) return null;
   const cue = {
     station: 'tower' as const,
-    ...(scenario ? { scenario } : {}),
+    scenario,
     id: p.id,
     action,
     rwy: ['cross', 'hold'].includes(action)

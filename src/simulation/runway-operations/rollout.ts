@@ -78,8 +78,7 @@ export function stepArrivalRollout(
   if (out.reachedWaypoint && open) {
     p.phase = 'exiting';
     p.nextCrossingRunway = route.crossings[0]?.runway;
-    q.transferGroundSpeed = true;
+    q.groundSpeed = q.spd;
     q.route = route.exit.slice(1);
-    if (!route.name) p.skipped = exit === r.lateExit;
   }
 }

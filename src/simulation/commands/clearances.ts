@@ -137,7 +137,7 @@ export function createClearances(
         };
     }
     const result = applyIntent(s, p, intent);
-    if (!result.error && s.recording) {
+    if (!result.error) {
       const log = s.recording;
       log.commands.push({
         tick: log.ticks,

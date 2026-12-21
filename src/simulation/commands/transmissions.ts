@@ -1,3 +1,5 @@
+import { towerCanAddress } from './authority.ts';
+import { newRecording } from '../replay/recording.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type {
   Aircraft,
@@ -40,8 +42,8 @@ export function createTowerTransmissions(
   function pilotSituation(p: Aircraft): PilotSituation | null {
     if (
       !p ||
-      (p.controller !== 'tower' && !p.crossingRequest) ||
-      ['departed', 'resequence', 'parked'].includes(p.phase)
+      !towerCanAddress(p) ||
+      (p.controller !== 'tower' && !p.crossingRequest)
     )
       return null;
     const nextExit =
@@ -84,7 +86,6 @@ export function createTowerTransmissions(
     const corrected = resolveRadioCorrection(
       normalizeTowerAddress(text, planes, address),
       planes,
-      true,
     );
     if (corrected.error) return corrected;
     text = normalizeTowerAddress(corrected.text, planes, address);
@@ -101,7 +102,7 @@ export function createTowerTransmissions(
     const p = planes[c.id];
     if (!p) return { error: 'Say again, with the full callsign.' };
     if (c.runway && c.runway !== p.rwy) {
-      return { error: p.id + ' is assigned runway ' + p.rwy + '.' };
+      return { error: p.callsign + ' is assigned runway ' + p.rwy + '.' };
     }
     if (['land', 'lineup', 'takeoff'].includes(c.action) && !c.runway)
       return { error: 'Say again with runway ' + p.rwy + '.' };
@@ -121,6 +122,14 @@ export function createTowerTransmissions(
       conflicts: s.conflicts,
       activeConflict: s.activeConflict,
       finished: s.finished,
+      airport: s.airport,
+      shiftDuration: s.shiftDuration,
+      scheduleDate: s.scheduleDate,
+      clockStart: s.clockStart,
+      total: s.total,
+      schedule: [],
+      queue: [],
+      recording: newRecording(s.mode),
       planes: { [id]: structuredClone(s.planes[id]) },
       events: [],
     };

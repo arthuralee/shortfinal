@@ -3,7 +3,7 @@ import {
   radioPerformance,
   sayCall,
 } from '../radio/phraseology/radio-performance.ts';
-import { defaultMission, missions } from '../scenarios/missions.ts';
+import { missions } from '../scenarios/missions.ts';
 import { resolveScenario } from '../scenarios/scenario.ts';
 import type { RadioEnv } from './env.ts';
 import {
@@ -132,8 +132,8 @@ export async function voiceAPI(
       const upload = await readRadioUpload(req);
       if ('code' in upload) return json({ code: upload.code }, upload.status);
       const scenario = req.headers.get('X-Short-Final-Scenario');
-      const mission =
-        (scenario && resolveScenario(missions, scenario)) || defaultMission;
+      const mission = scenario && resolveScenario(missions, scenario);
+      if (!mission) return json({ code: 'invalid_scenario' }, 422);
       const streaming = req.headers
         .get('accept')
         ?.split(',')

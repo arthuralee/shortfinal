@@ -1,17 +1,6 @@
 export type Point = [x: number, z: number];
 export type TrafficSeed = [id: string, runway: string, due: number];
 
-export interface Performance {
-  brake: number;
-  taxi: number;
-  approach?: number;
-  rotation?: number;
-  takeoffAccel?: number;
-  climb?: number;
-  exitSpeed?: number;
-  parking?: number;
-}
-
 export interface Motion {
   x: number;
   y: number;
@@ -21,31 +10,43 @@ export interface Motion {
   groundSpeed: number;
   route: Point[];
   perf: import('../aircraft/performance.ts').AircraftPerformance;
-  alignRunway?: boolean;
-  joinSpeed?: number;
-  transferGroundSpeed?: boolean;
-  stopMotion?: boolean;
-  rejoin?: { t: number; x: number; y: number };
 }
+
+export type Phase =
+  | 'gate'
+  | 'pushing'
+  | 'taxiIn'
+  | 'holding'
+  | 'turning'
+  | 'lined'
+  | 'rolling'
+  | 'airborne'
+  | 'final'
+  | 'goaround'
+  | 'exiting'
+  | 'vacated'
+  | 'crossing'
+  | 'holdingCross'
+  | 'taxi'
+  | 'parked'
+  | 'runwaystop'
+  | 'departed';
 
 export interface FlightStrip {
   id: string;
-  vehicle?: boolean;
   callsign?: string;
+  operator?: string;
   flight?: string;
   appearance?: import('../aircraft/catalog.ts').Appearance;
-  legacyModel?: string;
   operation?: number;
   second?: number;
-  phase?: string;
-  kind?: 'landing' | 'departure';
+  phase?: Phase;
   arrival?: boolean;
   clear?: string | null;
   groundHandoff?: boolean;
   crossingRequest?: string;
   holdShortRunway?: string;
   nextCrossingRunway?: string;
-  follow?: string | null;
   rwy?: string;
   from?: string;
   to?: string;
@@ -66,26 +67,23 @@ export interface Aircraft
   extends
     FlightStrip,
     Pick<Motion, 'x' | 'y' | 'z' | 'heading' | 'spd' | 'groundSpeed'> {
-  phase: string;
+  phase: Phase;
+  type: string;
+  rwy: string;
+  due: number;
+  callsign: string;
   color: string;
-  route?: Point[];
-  perf?: Performance;
-  motion?: Motion;
-  controller?: 'ground' | 'tower' | 'departure';
+  motion: Motion;
+  controller: 'ground' | 'tower' | 'departure';
   groundLeg?: number;
   pushbackAt?: number;
   pushbackHeld?: boolean;
   airframe?: string;
-  lineupBehind?: string | null;
   departureSlot?: number;
   requestedExit?: string;
   exitName?: string;
-  afterVacate?: string;
-  skipped?: string[] | boolean;
   runwayExit?: number;
   checked?: boolean;
-  goal?: string;
-  previous?: string;
   crossedRunway?: string;
   arrivalCrossingIndex?: number;
   crossingRunway?: string;
@@ -107,9 +105,9 @@ export interface ShiftEvent {
 }
 
 export interface Shift {
-  recording?: import('./replay/recording.ts').Recording;
+  recording: import('./replay/recording.ts').Recording;
   mode: string;
-  airport?: string;
+  airport: string;
   rollingBoard?: boolean;
   t: number;
   planes: Record<string, Aircraft>;
@@ -120,19 +118,12 @@ export interface Shift {
   activeConflict: boolean;
   runwayConflicts?: string[];
   finished: boolean;
-  seed?: {
-    arrival: Partial<Performance>;
-    nextAt: number;
-    vehicle?: boolean;
-    second?: boolean;
-  };
-  spawned?: boolean;
-  shiftDuration?: number;
-  scheduleDate?: string;
-  clockStart?: number;
-  total?: number;
-  schedule?: FlightStrip[];
-  queue?: TrafficSeed[];
+  shiftDuration: number;
+  scheduleDate: string;
+  clockStart: number;
+  total: number;
+  schedule: FlightStrip[];
+  queue: TrafficSeed[];
   separationFailure?: { airplanes: string[]; distance: number };
 }
 
@@ -151,7 +142,6 @@ export interface ParsedClearance {
   actions?: SurfaceAction[];
   destination?: string;
   runway?: string;
-  then?: string;
   error?: string;
   dialogue?: boolean;
 }

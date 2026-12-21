@@ -56,7 +56,7 @@ export async function readTowerTranscript(
 interface TranscriptionUpload {
   blob: Blob;
   signal: AbortSignal;
-  scenario?: string;
+  scenario: string;
   micSeconds?: number;
   onPartial(text: string): void;
 }
@@ -81,7 +81,7 @@ export function createTowerTranscription(api: string, onMetric?: RadioMetric) {
           headers: {
             'Content-Type': blob.type,
             Accept: 'text/event-stream, application/json',
-            ...(scenario ? { 'X-Short-Final-Scenario': scenario } : {}),
+            'X-Short-Final-Scenario': scenario,
           },
           body: blob,
           signal,

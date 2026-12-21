@@ -62,8 +62,7 @@ const unusual = (base: PilotPhrase, ...causes: string[]): PilotPhrase =>
 const anc = docket(40382822, 5),
   den = docket(40466706, 16),
   full = docket(40311942, 2),
-  bmi = docket(40221514, 2),
-  dvt = docket(40369362, 1);
+  bmi = docket(40221514, 2);
 const kagc =
   'https://huggingface.co/datasets/twangodev/tartanaviation-atc-labels';
 // Reviewed templates only. The closed slots are station, runway,
@@ -164,10 +163,6 @@ export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
         'user-requested-wording',
       ),
     ),
-    sight: line(
-      (c, runway) => 'Traffic in sight, ' + c + '.',
-      observed(dvt, 'Deer Valley PDF page 1, TF293 traffic-in-sight reply'),
-    ),
     ground: line(
       (c, runway) => 'Over to ground, ' + c + '.',
       observed(
@@ -260,7 +255,6 @@ export function pilotMessage(
         'goAround',
         'ground',
         'confirmLand',
-        'sight',
         'missedDeparture',
         'unableExit',
         'cross',

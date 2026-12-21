@@ -49,7 +49,8 @@ const g = {
   restore() {},
   translate() {},
   rotate() {},
-  fillText() {
+  fillText(word) {
+    assert.equal(word, 'UNITED', 'paint belongs to the equipment');
     labels++;
   },
   createRadialGradient() {
@@ -60,7 +61,9 @@ for (const heading of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
   drawAircraft(
     g,
     {
-      id: 'UNITED 2083',
+      id: 'arrival-1',
+      callsign: 'ACA 743',
+      appearance: { equipment: 'united-b787' },
       airframe: 'widebody',
       x: 0,
       y: 0,

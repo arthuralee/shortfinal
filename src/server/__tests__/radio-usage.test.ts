@@ -34,6 +34,7 @@ function mic(streaming = false, valid = true) {
     method: 'POST',
     headers: {
       ...headers,
+      'X-Short-Final-Scenario': shift.mission.id,
       'Content-Type': 'audio/webm',
       Accept: streaming ? 'text/event-stream' : 'application/json',
     },

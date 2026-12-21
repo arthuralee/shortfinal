@@ -1,4 +1,6 @@
-import type { FlightStrip, ParsedClearance } from '../../simulation/types.ts';
+import { towerCanAddress } from '../../simulation/commands/authority.ts';
+import { operators, radioCarrierAliases } from '../../aircraft/identity.ts';
+import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
 import { RADIO_DIGITS as N, radioCallPattern } from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
 export { sayCall } from './radio-performance.ts';
@@ -33,25 +35,21 @@ const spokenTeens = [
   'eighteen',
   'nineteen',
 ];
-function heardFlightNumber(text: string) {
-  const names: Record<string, string> = {
-    ual: 'United',
-    united: 'United',
-    jbu: 'JetBlue',
-    jetblue: 'JetBlue',
-    'jet blue': 'JetBlue',
-    delta: 'Delta',
-    dal: 'Delta',
-    aal: 'American',
-    american: 'American',
-    singapore: 'Singapore',
-    sia: 'Singapore',
-  };
-  const hits = [
-    ...text.matchAll(
-      /\b(united|ual|jet ?blue|jbu|delta|dal|american|aal|singapore|sia)(?: +flight)?(?= +|[0-9]) *(.*?)(?=\b(?:runway|rwy|cleared|clear|line|hold|taxi|contact|switch|continue|go|exit)\b|$)/g,
+const names = new Map(
+  Object.entries(operators).flatMap(([code, name]) =>
+    radioCarrierAliases(code).map(
+      (alias) => [alias.toLowerCase(), name] as const,
     ),
-  ];
+  ),
+);
+const flightFragment = new RegExp(
+  '\\b(' +
+    [...names.keys()].sort((a, b) => b.length - a.length).join('|') +
+    ')(?: +flight)?(?= +|[0-9]) *(.*?)(?=\\b(?:runway|rwy|cleared|clear|line|hold|taxi|contact|switch|continue|go|exit)\\b|$)',
+  'g',
+);
+function heardFlightNumber(text: string) {
+  const hits = [...text.matchAll(flightFragment)];
   if (hits.length !== 1) return null;
   const [, carrier, number] = hits[0],
     parts = number.trim().split(/ +/);
@@ -76,7 +74,7 @@ function heardFlightNumber(text: string) {
   // to match a supported callsign form before showing those digits to the player.
   // "twenty eight three" must not be presented as 283, nor repaired to 2083.
   if (digits.length > 5) return null;
-  const id = names[carrier] + ' ' + digits,
+  const id = names.get(carrier) + ' ' + digits,
     fragment = carrier + ' ' + number.trim();
   return fragment.match(radioCallPattern(id))?.[0] === fragment ? id : null;
 }
@@ -85,10 +83,7 @@ function heardFlightNumber(text: string) {
 // never as arbitrary filler inside the command or a contact instruction.
 export function normalizeTowerAddress(
   raw: string,
-  planes: Record<
-    string,
-    Pick<FlightStrip, 'phase' | 'callsign' | 'groundHandoff'>
-  >,
+  planes: Planes,
   airport?: string[],
 ) {
   const text = raw
@@ -103,6 +98,7 @@ export function normalizeTowerAddress(
   const leading = text.match(station);
   if (leading) return text.slice(leading[0].length);
   for (const id of Object.keys(planes)) {
+    if (!towerCanAddress(planes[id])) continue;
     const call = radioCallPattern(planes[id].callsign ?? id).exec(text);
     if (call?.index !== 0) continue;
     const rest = text.slice(call[0].length).replace(/^[ ,.;:]+/, '');
@@ -118,15 +114,7 @@ const towerCorrectionStart =
 
 export function resolveRadioCorrection(
   raw: string,
-  planes: Record<
-    string,
-    Pick<
-      FlightStrip,
-      'phase' | 'callsign' | 'groundHandoff' | 'nextCrossingRunway'
-    >
-  >,
-  towerCrossings: boolean,
-  instructionStart = towerCorrectionStart,
+  planes: Planes,
 ): { text: string; error?: never } | { text?: never; error: string } {
   const marker = /\b(?:correction|make that)\b/gi,
     marks = [...raw.matchAll(marker)];
@@ -143,14 +131,7 @@ export function resolveRadioCorrection(
       .replace(/\s+/g, ' ')
       .trim();
     return Object.keys(planes)
-      .filter(
-        (id) =>
-          !['departed', 'resequence', 'parked'].includes(
-            planes[id].phase ?? '',
-          ) &&
-          (!(planes[id].callsign && planes[id].groundHandoff) ||
-            (towerCrossings && planes[id].nextCrossingRunway)),
-      )
+      .filter((id) => towerCanAddress(planes[id]))
       .flatMap((id) =>
         [...words.matchAll(radioCallPattern(planes[id].callsign ?? id))].map(
           (hit) => ({
@@ -165,34 +146,21 @@ export function resolveRadioCorrection(
   if (explicit.some((x) => x.start || x.end)) return { text: after };
   // An omitted callsign is inherited only from a clearly addressed turn.
   // Require the replacement to start with an instruction, not another (unknown) address.
-  if (explicit.length || !instructionStart.test(after)) return { error };
+  if (explicit.length || !towerCorrectionStart.test(after)) return { error };
   const previous = addresses(before),
     first = previous.find((x) => x.start);
   if (!first || previous.some((x) => x.id !== first.id)) return { error };
   return { text: (planes[first.id].callsign ?? first.id) + ' ' + after };
 }
 
-export function radioAddress(
-  raw: string,
-  planes: Record<
-    string,
-    Pick<
-      FlightStrip,
-      'callsign' | 'phase' | 'groundHandoff' | 'nextCrossingRunway'
-    >
-  >,
-) {
+export function radioAddress(raw: string, planes: Planes) {
   const words = raw
     .toLowerCase()
     .replace(/[^a-z0-9 ]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();
   const ids = Object.entries(planes)
-    .filter(
-      ([, plane]) =>
-        (!plane.groundHandoff || plane.nextCrossingRunway) &&
-        !['departed', 'resequence', 'parked'].includes(plane.phase ?? ''),
-    )
+    .filter(([, p]) => towerCanAddress(p))
     .filter(([id, plane]) =>
       [...words.matchAll(radioCallPattern(plane.callsign ?? id))].some(
         (hit) => hit.index === 0 || hit.index + hit[0].length === words.length,
@@ -201,31 +169,36 @@ export function radioAddress(
   return ids.length === 1 ? ids[0][0] : undefined;
 }
 
-type Planes = Parameters<typeof radioAddress>[1];
+type Planes = Record<
+  string,
+  Pick<
+    Aircraft,
+    'callsign' | 'phase' | 'controller' | 'groundHandoff' | 'nextCrossingRunway'
+  >
+>;
 
-export function cleanInstruction(raw: string, keepQuestions: boolean) {
+function cleanInstruction(raw: string) {
   return raw
     .toLowerCase()
     .replace(/(\d{3})\.(\d{1,3})\b/g, '$1 point $2')
-    .replace(keepQuestions ? /[^a-z0-9 ?？]/g : /[^a-z0-9 ]/g, ' ')
+    .replace(/[^a-z0-9 ?？]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-export function matchRadioCallsigns(
-  words: string,
-  planes: Planes,
-  allowGroundCrossings: boolean,
-) {
-  let s = words;
-  s = s.replace(/\b(?:wun|wonn)\b/g, 'one');
-  // Expand aliases before the existing digit-by-digit parser, without consuming
-  // the command or translating numbers anywhere else in the transmission.
-  for (const id of Object.keys(planes)) {
-    const callsign = planes[id].callsign ?? id;
-    const [name, n] = callsign.toLowerCase().split(' ');
-    s = s.replace(radioCallPattern(callsign), name + ' ' + n);
-  }
+function matchRadioCallsigns(s: string, planes: Planes) {
+  const matches = Object.entries(planes)
+    .filter(([, p]) => towerCanAddress(p))
+    .flatMap(([id, p]) =>
+      [...s.matchAll(radioCallPattern(p.callsign ?? id))].map((hit) => ({
+        id,
+        hit,
+      })),
+    )
+    .sort((a, b) => a.hit.index - b.hit.index);
+  return { s, matches };
+}
+function commandNumbers(s: string) {
   const digitAliases: Record<string, string> = {
     niner: '9',
     fife: '5',
@@ -233,13 +206,7 @@ export function matchRadioCallsigns(
     too: '2',
     won: '1',
   };
-  const digitPatterns: Record<string, string> = {
-    2: '(?:2|to|too)',
-    4: '(?:4|for)',
-    1: '(?:1|won)',
-    8: '(?:8|ate)',
-  };
-  s = s
+  return s
     .split(' ')
     .map((w) => {
       const i = N.indexOf(w);
@@ -247,31 +214,6 @@ export function matchRadioCallsigns(
     })
     .join(' ')
     .replace(/(?<=\d) (?=\d)/g, '');
-  const aliases: Record<string, string> = {
-    united: 'united',
-    jetblue: 'jet[ -]?blue',
-    delta: 'delta',
-  };
-  const matches = Object.keys(planes)
-    .flatMap((k) => {
-      const p = planes[k];
-      if (
-        ['departed', 'resequence'].includes(p.phase ?? '') ||
-        (p.callsign &&
-          (p.phase === 'parked' ||
-            (p.groundHandoff &&
-              (!allowGroundCrossings || !p.nextCrossingRunway))))
-      )
-        return [];
-      const [w, n] = (p.callsign ?? k).toLowerCase().split(' ');
-      const names = aliases[w] ?? w;
-      const d = [...n].map((x) => digitPatterns[x] ?? x).join(' *');
-      return [
-        ...s.matchAll(new RegExp('\\b(?:' + names + ') +' + d + '\\b', 'g')),
-      ].map((hit) => ({ id: k, hit }));
-    })
-    .sort((a, b) => a.hit.index - b.hit.index);
-  return { s, matches };
 }
 
 export function unknownCallsign(raw: string): ParsedClearance {
@@ -289,7 +231,7 @@ export function unknownCallsign(raw: string): ParsedClearance {
   };
 }
 
-export function removeCallsigns(
+function removeCallsigns(
   s: string,
   matches: ReturnType<typeof matchRadioCallsigns>['matches'],
 ) {
@@ -328,18 +270,7 @@ export function parseTowerClearance(
       error: 'Say again. The transmission was not clear enough to read.',
     };
 
-  const corrected = resolveRadioCorrection(
-    normalizeTowerAddress(raw, planes),
-    planes,
-    true,
-  );
-  if (corrected.error !== undefined) return corrected;
-  raw = normalizeTowerAddress(corrected.text, planes);
-  const { s, matches } = matchRadioCallsigns(
-    cleanInstruction(raw, true),
-    planes,
-    true,
-  );
+  const { s, matches } = matchRadioCallsigns(cleanInstruction(raw), planes);
   if (!matches.length) return unknownCallsign(raw);
   if (new Set(matches.map((m) => m.id)).size > 1)
     return { error: 'Say again. More than one callsign was heard.' };
@@ -354,7 +285,7 @@ export function parseTowerClearance(
       error: 'Say again with the callsign at either end.',
       dialogue: true,
     };
-  const command = removeCallsigns(s, matches);
+  const command = commandNumbers(removeCallsigns(s, matches));
   const body = command.match(qualifiedCommand)?.groups?.instruction ?? '';
   const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
   if (!action)

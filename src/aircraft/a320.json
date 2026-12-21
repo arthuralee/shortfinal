@@ -6,6 +6,14 @@
     "a320": {
       "uv": "a320-v1",
       "shape": "A320"
+    },
+    "jetblue-a320": {
+      "uv": "jetblue-a320-embedded",
+      "embedded": {
+        "name": "Airbus A320",
+        "operator": "JETBLUE",
+        "carrier": "JetBlue"
+      }
     }
   },
   "liveries": {
@@ -18,13 +26,6 @@
       "scheme": "DAL",
       "uv": "a320-v1",
       "recipe": "DAL"
-    }
-  },
-  "legacyModels": {
-    "jetblue-a320": {
-      "name": "Airbus A320",
-      "operator": "JETBLUE",
-      "carrier": "JetBlue"
     }
   }
 }

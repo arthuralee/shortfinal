@@ -1,3 +1,4 @@
+import { replayShift } from '../replay/recording.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defineScenario, register } from '../../scenarios/scenario.ts';
@@ -348,4 +349,111 @@ test('departure frequency comes from the station and is optional in a handoff', 
   for (const frequency of ['126.35', 'one two six decimal three five zero'])
     assert.equal(local.parse(call + ' ' + frequency, planes).action, 'handoff');
   assert(local.parse(call + ' 126.3', planes).error);
+});
+
+test('opaque flight IDs route radio, commands and replay independently of callsign and paint', () => {
+  const id = 'arrival-1';
+  const flight = { ...sampleDefinition.traffic[0], id };
+  assert.throws(
+    () => defineScenario({ ...sampleDefinition, traffic: [flight] }),
+    /callsign/,
+  );
+  for (const [callsign, spoken, wrong] of [
+    ['N123AB', 'November one two three Alfa Bravo', 'N123AC'],
+    ['C-FXYZ', 'Charlie Foxtrot X-ray Yankee Zulu', 'C-FXYY'],
+    ['AIR LAKE 15', 'Air Lake fifteen', 'Air Lake 16'],
+    ['ACA 743', 'Air Canada seven forty three', 'Air Canada 744'],
+  ]) {
+    const mission = defineScenario({
+      ...sampleDefinition,
+      traffic: [{ ...flight, callsign }],
+    });
+    const registry = register([mission]);
+    const tower = createSessions(registry)(mission.id);
+    const s = tower.fresh();
+    tower.activate(s);
+    const p = s.planes[id];
+    assert.equal(p.callsign, callsign);
+    assert.equal(p.stripIdent, callsign === 'ACA 743' ? 'ACA743' : callsign);
+    assert.equal(p.appearance.livery, 'ual-b738');
+    assert(s.events.some((e) => e.id === id && e.text.includes(spoken)));
+    const request = {
+      scenario: mission.id,
+      station: 'tower',
+      id,
+      action: 'land',
+      rwy: '09',
+    };
+    const approved = controllerCue(request, registry);
+    assert(approved);
+    const matches = compileReadbackValidation(
+      approved.text,
+      approved.readbackContext,
+    );
+    assert(matches(approved.text));
+    assert(matches(approved.text.replace(spoken, callsign)));
+    assert(!matches(approved.text.replace(spoken, wrong)));
+    for (const address of [callsign, spoken]) {
+      assert.equal(
+        tower.parse(address + ' runway 09 cleared to land', s.planes).id,
+        id,
+      );
+      assert.equal(tower.parse('cross runway 09 ' + address, s.planes).id, id);
+      assert.equal(
+        tower.parse(
+          address + ' continue correction runway 09 cleared to land',
+          s.planes,
+        ).action,
+        'land',
+      );
+    }
+    assert(tower.parse(wrong + ' runway 09 cleared to land', s.planes).error);
+    assert(
+      tower.parse(approved.text, {
+        ...s.planes,
+        duplicate: { ...p, id: 'duplicate' },
+      }).error,
+    );
+    const before = structuredClone(s);
+    assert.equal(tower.previewReadback(s, approved.text)?.id, id);
+    assert.deepEqual(s, before);
+    assert(tower.transmit(s, approved.text).text);
+    assert.deepEqual(p.motion, before.planes[id].motion);
+    assert.equal(s.recording.commands[0].id, id);
+    tower.step(s, 0.05);
+    assert.deepEqual(replayShift(tower, s.recording), s);
+  }
+});
+
+test('Ground transfer and crossing eligibility do not depend on how a callsign was supplied', () => {
+  const tower = createSessions(register([sample]))(sample.id);
+  const id = 'UAL 1243';
+  for (const callsign of [undefined, id]) {
+    const p = {
+      ...tower.fresh().planes[id],
+      phase: 'taxi',
+      controller: 'ground',
+      groundHandoff: true,
+      callsign,
+    };
+    const planes = { [id]: p };
+    const text = 'United 1243 cross runway 09';
+    for (const command of [
+      text,
+      'United 1243 continue',
+      'United 1243 hold short runway 09 correction cross runway 09',
+    ]) {
+      assert(tower.parse(command, planes).error);
+      assert.equal(tower.addressedPilot(command, planes), undefined);
+    }
+    assert.equal(tower.pilotSituation(p), null);
+    Object.assign(p, {
+      phase: 'holdingCross',
+      nextCrossingRunway: '09',
+      crossingRequest: '09',
+    });
+    assert.equal(tower.addressedPilot(text, planes), id);
+    assert.equal(tower.parse(text, planes).id, id);
+    assert(tower.pilotSituation(p));
+  }
 });

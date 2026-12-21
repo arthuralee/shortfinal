@@ -3,7 +3,6 @@ import { sfo } from '../../airports/sfo/airport.ts';
 import { session } from '../../session/registry.ts';
 import { practice } from '../../airports/sfo/scenarios/practice.scenario.ts';
 import { flightBoard } from '../../ui/flight-board.ts';
-import { fresh } from '../../legacy/brookhaven/sim.ts';
 import { controllerTransmission } from '../../radio/authorization.ts';
 import { authorizeCue } from '../../server/voice.ts';
 const sfoFresh = (id) => session(id).fresh();
@@ -59,11 +58,17 @@ assert.match(
   /two eight left/i,
 );
 assert.equal(
-  authorizeCue({ id: 'SINGAPORE 32', radio: 'land', rwy: '28X' }),
+  authorizeCue({
+    scenario: practice.id,
+    id: 'SINGAPORE 32',
+    radio: 'land',
+    rwy: '28X',
+  }),
   null,
 );
 assert.equal(
   authorizeCue({
+    scenario: practice.id,
     id: 'SINGAPORE 32',
     radio: 'land',
     rwy: '28R',
@@ -72,15 +77,30 @@ assert.equal(
   null,
 );
 assert.equal(
-  authorizeCue({ id: 'SINGAPORE 32', radio: 'takeoff', rwy: '28R' }),
+  authorizeCue({
+    scenario: practice.id,
+    id: 'SINGAPORE 32',
+    radio: 'takeoff',
+    rwy: '28R',
+  }),
   null,
 );
 assert.equal(
-  authorizeCue({ id: 'UNITED 2083', radio: 'takeoff', rwy: '28R' }),
+  authorizeCue({
+    scenario: practice.id,
+    id: 'UNITED 2083',
+    radio: 'takeoff',
+    rwy: '28R',
+  }),
   null,
 );
 assert.ok(
-  authorizeCue({ id: 'SINGAPORE 32', radio: 'land', rwy: '28R' }).voice,
+  authorizeCue({
+    scenario: practice.id,
+    id: 'SINGAPORE 32',
+    radio: 'land',
+    rwy: '28R',
+  }).voice,
 );
 {
   const name = 'sfoPacific';
@@ -114,6 +134,7 @@ assert.ok(
   for (const e of game.events.filter((e) => e.radio))
     assert(
       authorizeCue({
+        scenario: game.mode,
         id: e.id,
         radio: e.radio,
         rwy: e.rwy,
@@ -176,7 +197,7 @@ console.log(
     1,
   );
 
-  const click = controllerTransmission(p, 'cross', undefined, game.mode);
+  const click = controllerTransmission(p, 'cross', game.mode);
   assert.equal(click.cue.rwy, runway);
   assert(authorizeCue(click.cue));
   const clickIntent = tower
@@ -269,7 +290,7 @@ function simulateSfoCrossing(utterance, then) {
     sfoStep(game, 0.05);
   const p = game.planes[id];
   assert.equal(p.phase, 'holdingCross');
-  const click = controllerTransmission(p, 'cross', undefined, game.mode);
+  const click = controllerTransmission(p, 'cross', game.mode);
   assert.equal(click.cue.rwy, '28L');
   assert.match(click.text, /cross runway two eight left/);
   assert.equal(authorizeCue(click.cue).text, click.text);
@@ -296,15 +317,38 @@ function simulateSfoCrossing(utterance, then) {
       : /^Crossing two eight left, Singapore thirty two\.$/,
   );
   assert.equal(readback.radio, then ? 'crossGround' : 'cross');
-  assert(authorizeCue({ id, radio: readback.radio, rwy: readback.rwy }));
+  assert(
+    authorizeCue({
+      scenario: practice.id,
+      id,
+      radio: readback.radio,
+      rwy: readback.rwy,
+    }),
+  );
   if (then) {
-    assert(!authorizeCue({ id, radio: 'crossGround', rwy: '28R' }));
     assert(
-      !authorizeCue({ id: 'UNITED 234', radio: 'crossGround', rwy: '28L' }),
+      !authorizeCue({
+        scenario: practice.id,
+        id,
+        radio: 'crossGround',
+        rwy: '28R',
+      }),
+    );
+    assert(
+      !authorizeCue({
+        scenario: practice.id,
+        id: 'UNITED 234',
+        radio: 'crossGround',
+        rwy: '28L',
+      }),
     );
   }
-  assert(authorizeCue({ id, radio: 'cross', rwy: '28L' }));
-  assert(!authorizeCue({ id, radio: 'cross', rwy: '28R' }));
+  assert(
+    authorizeCue({ scenario: practice.id, id, radio: 'cross', rwy: '28L' }),
+  );
+  assert(
+    !authorizeCue({ scenario: practice.id, id, radio: 'cross', rwy: '28R' }),
+  );
   assert(sfoOccupied(game, '28L'));
   assert(!sfoOccupied(game, '28R'));
   assert(!p.groundHandoff);
@@ -482,8 +526,7 @@ assert.deepEqual(
   ],
 );
 assert(!morn.arrival[1].phase, 'scheduled arrivals appear before checking in');
-assert.equal(flightBoard(fresh('sequence')).arrival.length, 2);
-assert.equal(flightBoard(fresh('field')).vehicle[0].id, 'AIRPORT 4');
+assert.equal(flightBoard(sfoFresh(practice.id)).arrival.length, 2);
 for (const b of [morn]) {
   const ids = [...b.arrival, ...b.departure].map((x) => x.id);
   for (const a of ids)
@@ -553,7 +596,13 @@ for (const [runway, holdRunway] of [
   assert.equal(readback.rwy, runway);
   assert.equal(readback.holdRunway, holdRunway);
   assert.match(readback.text, /Cross .+, hold short .+, JetBlue/);
-  const cue = { id: back.id, radio: readback.radio, rwy: runway, holdRunway };
+  const cue = {
+    scenario: depSeq.mode,
+    id: back.id,
+    radio: readback.radio,
+    rwy: runway,
+    holdRunway,
+  };
   assert(authorizeCue(cue));
   assert(!authorizeCue({ ...cue, holdRunway: runway }));
   assert(!authorizeCue({ ...cue, holdRunway: undefined }));
@@ -801,13 +850,13 @@ assert(!flightBoard(namedDeparture).departure.some((p) => p.id === U234));
 assert(
   flightBoard(namedDeparture).departure.some((p) => p.id === 'JETBLUE 2634'),
 );
-const brookBoard = fresh('evening');
-const [brookArrival] = flightBoard(brookBoard).arrival,
-  [brookDep] = flightBoard(brookBoard).departure;
-brookArrival.groundHandoff = true;
-brookDep.phase = 'departed';
-assert(!flightBoard(brookBoard).arrival.includes(brookArrival));
-assert(!flightBoard(brookBoard).departure.includes(brookDep));
+const initialBoard = sfoFresh(practice.id);
+const [initialArrival] = flightBoard(initialBoard).arrival,
+  [initialDep] = flightBoard(initialBoard).departure;
+initialArrival.groundHandoff = true;
+initialDep.phase = 'departed';
+assert(!flightBoard(initialBoard).arrival.includes(initialArrival));
+assert(!flightBoard(initialBoard).departure.includes(initialDep));
 console.log(
   'PASS: named NorCal departure handoff executes after takeoff and strips drop at both types of handoff.',
 );

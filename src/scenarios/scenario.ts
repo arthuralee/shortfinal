@@ -1,3 +1,4 @@
+import { flightIdentity } from '../aircraft/identity.ts';
 import { MIN_SEPARATION } from '../simulation/movement/aircraft-dynamics.ts';
 import { airframeFor, equipment } from '../aircraft/catalog.ts';
 import type { Airport } from '../airports/types.ts';
@@ -57,7 +58,6 @@ export interface Scenario {
   traffic: ScenarioFlight[];
   recordedSchedule?: RecordedSchedule;
   scheduleWindow?: { start: number; minutes: number };
-  allowUnscopedRadio?: boolean;
 }
 export function defineScenario({ traffic, ...config }: Scenario) {
   const { airport, active } = config;
@@ -185,7 +185,7 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     }
     assignments.set(id, rwy);
     seeds.push([id, rwy, due]);
-    return [id, flight] as const;
+    return [id, { ...flight, ...flightIdentity(id, flight) }] as const;
   });
   const fleet = Object.fromEntries(flights);
   const airframes = new Map(

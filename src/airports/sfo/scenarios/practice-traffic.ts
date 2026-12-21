@@ -8,10 +8,9 @@ export const sfoScheduleDate = '2026-12-16';
 export const practiceFlights: ScenarioFlight[] = [
   {
     id: 'SINGAPORE 32',
-    stripIdent: 'SIA32',
     rwy: '28R',
     due: 0,
-    legacyModel: 'singapore-a350',
+    appearance: { equipment: 'singapore-a350' },
     from: 'SIN',
     to: sfo.code,
     type: 'A359',
@@ -21,10 +20,9 @@ export const practiceFlights: ScenarioFlight[] = [
   },
   {
     id: 'UNITED 234',
-    stripIdent: 'UAL234',
     rwy: '28L',
     due: 0,
-    legacyModel: 'united-b787',
+    appearance: { equipment: 'united-b787' },
     departureStand: 'united-stand',
     from: sfo.code,
     to: 'CTS',
@@ -34,7 +32,6 @@ export const practiceFlights: ScenarioFlight[] = [
   },
   {
     id: 'UNITED 876',
-    stripIdent: 'UAL876',
     rwy: '28R',
     due: 68,
     appearance: representativeAppearance('B772', 'UAL'),
@@ -47,10 +44,9 @@ export const practiceFlights: ScenarioFlight[] = [
   },
   {
     id: 'JETBLUE 2634',
-    stripIdent: 'JBU2634',
     rwy: '28L',
     due: 145,
-    legacyModel: 'jetblue-a320',
+    appearance: { equipment: 'jetblue-a320' },
     departureStand: 'jetblue-stand',
     from: sfo.code,
     to: 'BOS',

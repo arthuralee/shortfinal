@@ -21,7 +21,6 @@ export const practice = defineScenario({
   approach: 64,
   checkIn: 3900,
   bounds: sfoBounds,
-  allowUnscopedRadio: true,
   traffic: practiceFlights,
 });
 

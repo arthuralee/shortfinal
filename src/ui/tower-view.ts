@@ -46,11 +46,7 @@ export function createTowerView(
     if (!api || generation !== token) return;
     const canvas = $<HTMLCanvasElement>('cab3d');
     const { airport, fleet } = host().mission;
-    if (
-      !Object.values(fleet).every(
-        (flight) => flight.appearance || flight.legacyModel,
-      )
-    ) {
+    if (!Object.values(fleet).every((flight) => flight.appearance)) {
       world3d = null;
       canvas.hidden = true;
       return;

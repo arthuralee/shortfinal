@@ -10,11 +10,7 @@ import type {
 } from '../runway-operations/exits.ts';
 import { RUNWAY_CLEAR_HEIGHT } from '../runway-operations/occupancy.ts';
 import { stepArrivalRollout } from '../runway-operations/rollout.ts';
-import {
-  advanceAircraft,
-  GLIDESLOPE,
-  resolveMotionTransitions,
-} from './aircraft-dynamics.ts';
+import { advanceAircraft, GLIDESLOPE } from './aircraft-dynamics.ts';
 import type { AircraftSnapshot } from './snapshot.ts';
 
 const LINEUP_SPEED = 9;
@@ -139,7 +135,6 @@ export function createAircraftStep(
       default:
         stepGround(s, p, dt, distance, planes, mergeLimit, resumeSurfacePlan);
     }
-    resolveMotionTransitions(q);
     sync(p);
   }
 

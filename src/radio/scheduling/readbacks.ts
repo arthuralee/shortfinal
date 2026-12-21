@@ -15,7 +15,7 @@ export interface ReadbackWork {
 export function readbackKey(q: RadioCue) {
   if (q.dialogue || !q.id) return null;
   return JSON.stringify([
-    q.scenario ?? '',
+    q.scenario,
     q.station ?? '',
     q.id,
     q.radio ?? q.action ?? '',
@@ -23,8 +23,6 @@ export function readbackKey(q: RadioCue) {
     q.rwy ?? '',
     q.holdRunway ?? '',
     q.cause ?? '',
-    q.lead ?? '',
-    q.taxiTo ?? '',
   ]);
 }
 
@@ -39,7 +37,7 @@ export function createReadbacks({
 }) {
   const pending = new Set<ReadbackWork>();
   const inFlight = new Map<string, ReadbackWork>();
-  const cache = new Map<string, { wav: ArrayBuffer; scenario?: string }>();
+  const cache = new Map<string, { wav: ArrayBuffer; scenario: string }>();
 
   function retire(work: ReadbackWork) {
     clearTimeout(work.timer);
@@ -119,10 +117,8 @@ export function createReadbacks({
     release,
     resetMetrics: () => metricEpoch++,
     clearCache: () => cache.clear(),
-    hasCache: (scenario?: string) =>
-      [...cache.values()].some(
-        (entry) => !scenario || entry.scenario === scenario,
-      ),
+    hasCache: (scenario: string) =>
+      [...cache.values()].some((entry) => entry.scenario === scenario),
     hasReusable: (key: string) => cache.has(key) || inFlight.has(key),
     canRequest: () => pending.size < 2,
     invalidate(key: string | null, wav: ArrayBuffer) {

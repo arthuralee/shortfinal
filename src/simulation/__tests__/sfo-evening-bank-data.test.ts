@@ -1,3 +1,5 @@
+import { recordedAppearance } from '../../airports/sfo/scenarios/recorded-appearance.ts';
+import assets from '../../airports/sfo/scenarios/sfo-bank-assets.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import hour from '../../airports/sfo/scenarios/sfo-busy-hour.json' with { type: 'json' };
@@ -42,4 +44,14 @@ test('evening bank fixture preserves the complete recorded airline-traffic scope
       '28R': { arrivals: 22, departures: 3 },
     },
   );
+});
+
+test('the full day independently reproduces every verified evening aircraft variant', () => {
+  for (const { operation, flight, carrier, type } of hour.operations) {
+    assert.deepEqual(
+      recordedAppearance(operation, carrier, type),
+      assets[flight],
+      flight,
+    );
+  }
 });

@@ -18,7 +18,7 @@ export interface PilotDialogue {
 }
 
 export interface RadioCue {
-  scenario?: string;
+  scenario: string;
   id: string;
   station?: string;
   radio?: string;
@@ -27,8 +27,6 @@ export interface RadioCue {
   rwy?: string;
   holdRunway?: string;
   cause?: string;
-  lead?: string;
-  taxiTo?: string;
   dialogue?: PilotDialogue;
 }
 

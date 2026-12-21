@@ -53,6 +53,10 @@ Object.defineProperty(globalThis, 'navigator', {
 globalThis.fetch = async (path, opts) => {
   if (path.endsWith('/status')) return Response.json({ enabled: true });
   assert.equal(path, './api/radio/transcribe');
+  assert.equal(
+    new Headers(opts.headers).get('X-Short-Final-Scenario'),
+    'sfoPacific',
+  );
   requests.push(opts);
   assert.equal(await opts.body.text(), 'test recording');
   return new Promise(
@@ -81,11 +85,15 @@ assert(captureOpts.audio.autoGainControl);
 assert.equal(recorderStarts, 0);
 assert.equal(requests.length, 0);
 const interruptions = [];
-radio.say({ id: 'UNITED 2083', radio: 'takeoff' }, undefined, {
-  onState: (...state) => interruptions.push(state),
-});
+radio.say(
+  { scenario: 'sfoPacific', id: 'UNITED 2083', radio: 'takeoff' },
+  undefined,
+  {
+    onState: (...state) => interruptions.push(state),
+  },
+);
 async function transmit() {
-  assert(radio.start());
+  assert(radio.start(false, 'sfoPacific'));
   await delay(10);
   assert.equal(states.at(-1), 'listening');
   await delay(170);
@@ -127,7 +135,12 @@ window.AudioContext = class {
     return new Promise(() => {});
   }
 };
-const exact = { id: 'SINGAPORE 32', rwy: '28L', radio: 'crossGround' };
+const exact = {
+  scenario: 'sfoPacific',
+  id: 'SINGAPORE 32',
+  rwy: '28L',
+  radio: 'crossGround',
+};
 const different = { ...exact, radio: 'cross' };
 const sent = [],
   applied = [];
@@ -285,9 +298,13 @@ function setupPrediction(speculative, respond) {
 }
 async function partialTransmission(radio) {
   assert(
-    radio.checkRecording(new Blob(['clip'], { type: 'audio/webm' }), {
-      cold: false,
-    }),
+    radio.checkRecording(
+      new Blob(['clip'], { type: 'audio/webm' }),
+      'sfoPacific',
+      {
+        cold: false,
+      },
+    ),
   );
   await delay(5);
   streamController.enqueue(

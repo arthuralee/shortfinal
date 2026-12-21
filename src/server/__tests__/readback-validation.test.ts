@@ -3,28 +3,11 @@ import { test } from 'node:test';
 import { missions } from '../../scenarios/missions.ts';
 import { resolveScenario } from '../../scenarios/scenario.ts';
 import { session } from '../../session/registry.ts';
-import {
-  instruction,
-  controllerCue as brookhavenController,
-} from '../../legacy/brookhaven/controller-radio.ts';
-import {
-  pilotPhrases,
-  pilotCue as brookhavenPilot,
-} from '../../legacy/brookhaven/pilot-radio.ts';
 import { compileReadbackValidation } from '../readback-validation.ts';
 import { authorizeCue, voiceAPI, wav } from '../voice.ts';
 
-const brookhavenCue = (cue) =>
-  cue.station === 'tower' ? brookhavenController(cue) : brookhavenPilot(cue);
-
-function check(
-  cue,
-  accepted: string[],
-  rejected: string[],
-  authorize = authorizeCue,
-) {
-  const line = authorize(cue);
-  assert.ok(line, JSON.stringify(cue));
+function check(line, accepted: string[], rejected: string[]) {
+  assert.ok(line);
   const matches = compileReadbackValidation(line.text, line.readbackContext);
   assert.ok(matches(line.text), line.text);
   for (const transcript of accepted) assert.ok(matches(transcript), transcript);
@@ -32,63 +15,32 @@ function check(
     assert.ok(!matches(transcript), transcript);
 }
 
-test('approved pilot and controller lines require every phrase', () => {
-  const legacy = [
-    'UNITED 2083',
-    'JETBLUE 217',
-    'DELTA 639',
-    'AMERICAN 305',
-    'AIRPORT 4',
-  ];
-  for (const [radio, entry] of Object.entries(pilotPhrases)) {
-    for (const id of legacy.filter((id) => entry.voices.includes(id))) {
-      for (const cause of 'causes' in entry ? entry.causes : [undefined]) {
-        const cue = { radio, id, ...(cause ? { cause } : {}) };
-        const line = brookhavenCue(cue);
-        assert.ok(line, JSON.stringify(cue));
-        check(cue, [], [`${line.text} Roger.`, 'Roger.'], brookhavenCue);
-      }
-    }
-  }
-  for (const action of Object.keys(instruction)) {
-    const cue = {
-      station: 'tower',
-      id: 'JETBLUE 217',
-      action,
-      ...(action === 'taxi' ? { taxiTo: 'hold' } : {}),
-    };
-    const line = brookhavenCue(cue);
-    assert.ok(line, action);
-    check(cue, [], [`${line.text} Roger.`, 'Roger.'], brookhavenCue);
-  }
-});
-
-test('only the addressed flight and the approved traffic lead match', () => {
+test('only the exact addressed flight and runway match', () => {
   check(
     {
-      station: 'tower',
-      id: 'JETBLUE 217',
-      action: 'followLand',
-      lead: 'AMERICAN 305',
+      text: 'JetBlue two seventeen, runway two seven, cleared to land.',
+      readbackContext: { callsign: 'JBU 217' },
     },
     [
-      'JBU217, follow AAL305, runway 27, cleared to land.',
-      'Jet Blue two 17, follow American three oh five, runway two seven, cleared to land.',
+      'JBU217, runway 27, cleared to land.',
+      'Jet Blue two 17, runway two seven, cleared to land.',
     ],
     [
       'American 305, follow JetBlue 217, runway 27, cleared to land.',
       'JetBlue 217, follow United 305, runway 27, cleared to land.',
-      'JetBlue 217, follow American 35, runway 27, cleared to land.',
-      'JetBlue 2170, follow American 305, runway 27, cleared to land.',
-      'JetBlue two one seven nine, follow American 305, runway 27, cleared to land.',
-      'JetBlue to one seven, follow American 305, runway 27, cleared to land.',
-      'JetBlue 217, follow American 305, runway 27L, cleared to land.',
-      'JetBlue 217, follow American 305, runway 28, cleared to land.',
+      'JetBlue 217, American 35, runway 27, cleared to land.',
+      'JetBlue 2170, runway 27, cleared to land.',
+      'JetBlue two one seven nine, runway 27, cleared to land.',
+      'JetBlue to one seven, runway 27, cleared to land.',
+      'JetBlue 217, runway 27L, cleared to land.',
+      'JetBlue 217, runway 28, cleared to land.',
     ],
-    brookhavenCue,
   );
   check(
-    { radio: 'takeoff', id: 'UNITED 2083' },
+    {
+      text: 'Two seven cleared for takeoff, United twenty eighty three.',
+      readbackContext: { callsign: 'UAL 2083' },
+    },
     [
       '27 cleared for takeoff, UAL2083.',
       'Two seven cleared for takeoff, United 20 eighty three.',
@@ -97,13 +49,14 @@ test('only the addressed flight and the approved traffic lead match', () => {
       '27 cleared for takeoff, United 283.',
       '27 cleared for takeoff, United twenty eight three.',
     ],
-    brookhavenCue,
   );
   check(
-    { radio: 'cross', id: 'AIRPORT 4' },
-    ['Crossing 27, Ops 4.'],
-    ['Crossing 27, Ops for.', 'Crossing 27, Ops 4 bravo.'],
-    brookhavenCue,
+    {
+      text: 'Crossing two seven, United four.',
+      readbackContext: { callsign: 'UAL 4' },
+    },
+    ['Crossing 27, United 4.'],
+    ['Crossing 27, United for.', 'Crossing 27, United 4 bravo.'],
   );
 });
 
@@ -148,7 +101,7 @@ test('recorded playback uses the window’s callsign and runway assignment', () 
   assert.ok(flight);
   const cue = { scenario, id: flight[0], rwy: '28L', radio: 'land' };
   check(
-    cue,
+    authorizeCue(cue),
     ['Runway 28L cleared to land, UAL1243.'],
     ['Runway 28R cleared to land, UAL1243.'],
   );

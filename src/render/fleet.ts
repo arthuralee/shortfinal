@@ -2,7 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   equipmentUrl,
-  legacyModelUrl,
+  equipment,
   liveryUrl,
   resolveAppearance,
   type Appearance,
@@ -52,6 +52,7 @@ export function createFleetLoader(
       skin ? paint(skin).catch(() => null) : null,
     ]);
     const model = base.clone(true);
+    if (equipment[id].embedded) return model;
     // Instances share immutable buffers. Materials belong to one paint only.
     model.traverse((o) => {
       if (!(o instanceof T.Mesh)) return;
@@ -77,14 +78,8 @@ export function createFleetLoader(
   };
 }
 const resolve = createFleetLoader();
-const legacy = cached((id: string) =>
-  geometry(legacyModelUrl(id)).catch(() => null),
-);
-export function loadAircraft(
-  p: Pick<FlightStrip, 'appearance' | 'legacyModel'>,
-) {
-  if (p.appearance) return resolve(p.appearance);
-  return p.legacyModel ? legacy(p.legacyModel) : Promise.resolve(null);
+export function loadAircraft(p: Pick<FlightStrip, 'appearance'>) {
+  return p.appearance ? resolve(p.appearance) : Promise.resolve(null);
 }
 // Resize the instance only. Different aircraft types can share a stand-in mesh.
 export function aircraftInstance(

@@ -333,6 +333,8 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
 
   for (const source of production) {
     const file = path(source.fileName);
+    if (isLegacy(file))
+      report('error', 'retired-code', source, 'Port regressions to current fixtures and remove the retired implementation.');
     const diagnostics = program.getSemanticDiagnostics(source);
     if (diagnostics.length) current.strict[file] = diagnostics.length;
     const allowed = limits.strict?.[file] ?? 0;

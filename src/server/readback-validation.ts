@@ -1,6 +1,6 @@
+import { parseCallsign, radioCarrierAliases } from '../aircraft/identity.ts';
 import {
   RADIO_DIGITS,
-  radioCarrierAliases,
   radioPair,
   sayCall,
   spokenTaxiway,
@@ -8,7 +8,6 @@ import {
 
 export interface ReadbackContext {
   callsign: string;
-  lead?: string;
 }
 
 const tokens = (text: string) =>
@@ -49,9 +48,14 @@ function digitsPattern(digits: string) {
 }
 
 function callsignPattern(callsign: string) {
-  const [, carrier, digits, suffix] =
-    /^([A-Z0-9]+) ([0-9]+)([A-Z]*)$/.exec(callsign) ?? [];
-  if (!carrier) return;
+  const call = parseCallsign(callsign);
+  if (call.kind === 'registration')
+    return choices([
+      phrase(callsign),
+      phrase(call.registration),
+      phrase(sayCall(callsign)),
+    ]);
+  const { carrier, digits, suffix } = call;
   const names = choices(
     radioCarrierAliases(carrier).flatMap((alias) => {
       const words = tokens(alias);
@@ -192,17 +196,17 @@ export function compileReadbackValidation(
 ) {
   const approved = tokens(text);
   const words = approved.map(lower);
-  const callsigns = [context?.callsign, context?.lead].flatMap((callsign) => {
-    const pattern = callsign && callsignPattern(callsign);
-    return pattern
-      ? [{ pattern, words: tokens(sayCall(callsign)).map(lower) }]
-      : [];
-  });
+  const call = context && {
+    pattern: callsignPattern(context.callsign),
+    words: tokens(sayCall(context.callsign)).map(lower),
+  };
   const parts: string[] = [];
   for (let index = 0; index < words.length;) {
-    const callsign = callsigns.find((call) =>
-      call.words.every((word, offset) => word === words[index + offset]),
-    );
+    const callsign = call?.words.every(
+      (word, offset) => word === words[index + offset],
+    )
+      ? call
+      : undefined;
     const part = callsign
       ? { pattern: callsign.pattern, end: index + callsign.words.length }
       : (runwayAt(words, index) ??

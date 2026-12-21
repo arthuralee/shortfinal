@@ -1,3 +1,4 @@
+import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import type {
   Aircraft,
   ParsedClearance,
@@ -65,11 +66,7 @@ export function parseSurface(
   // Only remove an exact addressed callsign at an endpoint. Do not use route
   // eligibility to select a callsign, or ignore other language mid-clearance.
   const hits = Object.values(planes)
-    .filter(
-      (p) =>
-        !['departed', 'resequence', 'parked'].includes(p.phase) &&
-        (!p.callsign || !p.groundHandoff || !!p.nextCrossingRunway),
-    )
+    .filter(towerCanAddress)
     .flatMap((p) =>
       [...s.matchAll(radioCallPattern(p.callsign ?? p.id))].map((hit) => ({
         id: p.id,

@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { bindSurfaceGestures } from '../surface-gestures.ts';
 import { layoutScopeLabel, radar } from '../../render/views.ts';
-import {
-  radar as brookhavenRadar,
-  BROOKHAVEN_RADAR_BOUNDS,
-} from '../../legacy/brookhaven/views.ts';
+import { lakeExpansion } from '../../certification/fixtures/lake.ts';
 import {
   radarProjection,
   clampViewZoom,
@@ -103,7 +100,7 @@ for (const [x, y] of [
   else if (q2) assert.notDeepEqual(q2, q); // An exact corner can only fit one label.
 }
 
-for (const bounds of [sfoBounds, BROOKHAVEN_RADAR_BOUNDS]) {
+for (const bounds of [sfoBounds, lakeExpansion.bounds]) {
   for (const [width, height] of [
     [660, 130],
     [140, 220],
@@ -176,13 +173,12 @@ function draw(airport, coords, view) {
       airport,
       planes: { [id]: { id, phase: 'final', heading: 0, ...coords } },
     };
-  if (airport === 'SFO') radar(canvas, s, id, view, practice);
-  else brookhavenRadar(canvas, s, id, view);
+  radar(canvas, s, id, view, airport === 'SFO' ? practice : lakeExpansion);
   return { labels, paths };
 }
 for (const [airport, coords] of [
   ['SFO', { x: 0, z: 0 }],
-  ['Brookhaven', { x: 0, z: 0 }],
+  ['LKE', { x: -1050, z: 0 }],
 ]) {
   const init = draw(airport, coords, { zoom: 1, dx: 0, dy: 0 }),
     panned = draw(airport, coords, { zoom: 1, dx: 0.12, dy: 0.08 });

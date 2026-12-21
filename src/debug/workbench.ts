@@ -242,7 +242,7 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
     magnification = defaultMagnification;
   }
   currentPlane = plane;
-  const hasAtlas = Boolean(plane.legacyModel || plane.textureUrl);
+  const hasAtlas = Boolean(plane.embedded || plane.textureUrl);
   aircraftMode = mode === 'atlas' && !hasAtlas ? 'model' : mode;
   $('show-atlas').hidden = !hasAtlas;
   releaseAtlas();
@@ -457,22 +457,15 @@ function renderAircraftLibrary() {
       value.toLowerCase().includes(query),
     ),
   );
-  for (const [label, legacy] of [
-    ['Original models', true],
-    ['Equipment & liveries', false],
-  ] as const) {
-    const items = matching.filter((plane) => !!plane.legacyModel === legacy);
-    if (!items.length) continue;
+  if (matching.length) {
     addGroup(
       list,
-      label,
-      items.map((plane) => ({
+      'Equipment & liveries',
+      matching.map((plane) => ({
         id: plane.key,
         name: plane.name,
         icon: plane.code.split(' · ')[0],
-        detail: legacy
-          ? plane.carrier
-          : [plane.carrier, plane.code].join(' · '),
+        detail: [plane.carrier, plane.code].join(' · '),
         plane,
       })),
       currentPlane?.key,

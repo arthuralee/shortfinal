@@ -9,6 +9,7 @@ interface Equipment {
   uv: string;
   variant?: string;
   shape?: string;
+  embedded?: EmbeddedPaint;
 }
 
 interface Livery {
@@ -17,7 +18,7 @@ interface Livery {
   recipe?: string;
 }
 
-interface LegacyModel {
+interface EmbeddedPaint {
   name: string;
   operator: string;
   carrier: string;
@@ -29,15 +30,12 @@ export interface AircraftDefinition {
   profile?: string;
   equipment?: Record<string, Equipment>;
   liveries?: Record<string, Livery>;
-  legacyModels?: Record<string, LegacyModel>;
 }
 
 const types = new Map<string, AircraftDefinition>();
 export const equipment: Record<string, Equipment & { type: string }> =
   Object.create(null);
 export const liveries: Record<string, Livery> = Object.create(null);
-export const legacyModels: Record<string, LegacyModel & { type: string }> =
-  Object.create(null);
 
 function add<T>(catalog: Record<string, T>, id: string, definition: T) {
   if (Object.hasOwn(catalog, id))
@@ -55,9 +53,6 @@ for (const definition of definitions) {
   for (const [id, paint] of Object.entries(definition.liveries ?? {})) {
     add(liveries, id, paint);
   }
-  for (const [id, model] of Object.entries(definition.legacyModels ?? {})) {
-    add(legacyModels, id, { ...model, type });
-  }
 }
 
 export const airframeFor = (type: string) =>
@@ -65,7 +60,6 @@ export const airframeFor = (type: string) =>
 export const drawingProfileFor = (type: string) => types.get(type)?.profile;
 
 export const equipmentUrl = (id: string) => `/models/equipment/${id}.glb`;
-export const legacyModelUrl = (id: string) => `/models/${id}.glb`;
 export const liveryUrl = (id: string) => `/models/liveries/${id}.webp`;
 
 export function representativeAppearance(
@@ -74,7 +68,9 @@ export function representativeAppearance(
 ): Appearance | undefined {
   const definition = types.get(type);
   if (!definition) return;
-  const meshIds = Object.keys(definition.equipment ?? {}).sort();
+  const meshIds = Object.keys(definition.equipment ?? {})
+    .filter((id) => !equipment[id].embedded)
+    .sort();
   if (!meshIds.length) return;
   if (scheme) {
     const paintIds = Object.keys(definition.liveries ?? {}).sort();
@@ -97,7 +93,8 @@ export function resolveAppearance({
   livery,
 }: Appearance): Appearance | null {
   if (!Object.hasOwn(equipment, id)) return null;
-  return livery &&
+  return !equipment[id].embedded &&
+    livery &&
     Object.hasOwn(liveries, livery) &&
     liveries[livery].uv === equipment[id].uv
     ? { equipment: id, livery }

@@ -74,6 +74,7 @@ test('resolves aliases, re-exports, static dynamic imports, and inline type depe
   });
   const { messages } = checkArchitecture(root, {});
   assert.deepEqual(summarize(messages), [
+    'retired-code src/legacy/demo.ts',
     'simulation-dependency src/scenarios/barrel.ts',
     'aircraft-physics src/simulation/movement/dynamics.ts',
     'simulation-dependency src/simulation/tower.ts',
@@ -85,10 +86,10 @@ test('resolves aliases, re-exports, static dynamic imports, and inline type depe
     'production-dependency support.mjs',
   ]);
   assert.match(
-    messages[0].detail,
+    messages[1].detail,
     /tower\.ts -> .*barrel\.ts -> .*missions\.ts/,
   );
-  assert.match(messages[2].detail, /harbor\/airport\.ts/);
+  assert.match(messages[3].detail, /harbor\/airport\.ts/);
 });
 
 test('finds ambient effects, paid network bypasses, and direct writes outside the shift host', (t) => {
@@ -158,7 +159,7 @@ test('finds ambient effects, paid network bypasses, and direct writes outside th
   assert.ok(messages.every(({ severity }) => severity === 'error'));
 });
 
-test('permits explicit input, type contracts, trusted adapters, and isolated legacy fixtures', (t) => {
+test('permits explicit input, type contracts, trusted adapters, and test fixtures', (t) => {
   const root = fixture(t, {
     'src/simulation/dynamics.ts': `
       import type { Mission } from '@/scenarios/definition';
@@ -176,8 +177,8 @@ test('permits explicit input, type contracts, trusted adapters, and isolated leg
     `,
     'src/session/shift-host.ts': `export const createShiftHost = () => ({ submit(_intent: { action: string }) {} });`,
     'src/server/providers/openai/request.ts': `export const send = () => fetch('https://api.openai.com/v1/models');`,
-    'src/legacy/demo.ts': `export const legacyClock = () => Date.now();`,
-    'src/simulation/__tests__/demo.test.ts': `import '../../legacy/demo.ts';`,
+    'src/__fixtures__/clock.ts': `export const testClock = () => Date.now();`,
+    'src/simulation/__tests__/demo.test.ts': `import '../../__fixtures__/clock.ts';`,
   });
   assert.deepEqual(checkArchitecture(root, {}).messages, []);
 });

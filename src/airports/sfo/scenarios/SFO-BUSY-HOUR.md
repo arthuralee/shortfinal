@@ -5,3 +5,5 @@
 The source recorded 81 movements. The fixture retains 76 jet and regional airline movements and excludes five business jets. The source identifies the operating carrier and aircraft type. Regional carrier branding requires separate evidence.
 
 Regenerate the checked-in hour with `node scripts/export-sfo-busy-hour.mjs`.
+
+The hour and `sfo-bank-assets.json` serve as regression evidence for the 76 verified aircraft. The playable day selects equipment from the catalog with operation-specific exceptions in `day-appearance-overrides.json`. The regression checks every recorded assignment against that independent selection.

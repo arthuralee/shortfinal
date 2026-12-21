@@ -1,3 +1,4 @@
+import { flightIdentity } from '../aircraft/identity.ts';
 import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { WorldPoint } from './types.ts';
 
@@ -173,27 +174,7 @@ export function renderCab(
   for (const a of Object.values(s.planes).sort(
     (a, b) => depth(b.x, b.y, b.z) - depth(a.x, a.y, a.z),
   )) {
-    if (
-      !isVisible(a) ||
-      a.phase === 'resequence' ||
-      (a.phase === 'departed' && a.y < 1)
-    )
-      continue;
-    if (a.vehicle) {
-      const color = a.phase === 'crossed' ? '#ac7b55' : '#e5b870';
-      shape(rect(a.x - 5, a.z - 9, a.x + 5, a.z + 9, 1), color);
-      shape(rect(a.x - 4, a.z - 4, a.x + 4, a.z + 5, 3), '#c1cdb8');
-      if (Math.floor(s.t * 4) % 2 === 0) dot(g, p(a.x, 3.5, a.z), 2, '#ffd375');
-      if (cam.tags || selected === a.id) {
-        const v = p(a.x, 13, a.z);
-        if (v) {
-          g.font = '600 10px monospace';
-          g.fillStyle = '#ffcf85';
-          g.fillText(a.callsign ?? a.id, v[0], v[1]);
-        }
-      }
-      continue;
-    }
+    if (!isVisible(a) || (a.phase === 'departed' && a.y < 1)) continue;
     const { x, y, z } = a;
     drawAircraft(g, a, {
       project: p,
@@ -204,7 +185,7 @@ export function renderCab(
     });
     if (
       (cam.tags || selected === a.id) &&
-      !['departed', 'parked', 'crossed'].includes(a.phase)
+      !['departed', 'parked'].includes(a.phase)
     ) {
       const v = p(x, y + 18, z);
       if (v && v[0] > 6 && v[0] < w - 65 && v[1] > 12) {
@@ -233,14 +214,6 @@ export function renderCab(
 
   return { w, h, heading: hx, focal: f, cy: horizon };
 }
-const trackName = (id: string) =>
-  id
-    .replace('UNITED ', 'UAL')
-    .replace('SINGAPORE ', 'SIA')
-    .replace('JETBLUE ', 'JBU')
-    .replace('DELTA ', 'DAL')
-    .replace('AMERICAN ', 'AAL')
-    .replace('AIRPORT ', 'OPS');
 // A label may flip sides near the edge, but its measured box and leader
 // remain tied to the marker's actual projected position.
 type LabelBox = { x: number; y: number; w: number; h: number };
@@ -335,8 +308,7 @@ export function renderRadar(
   scenery.radar(sceneryView);
   const markers = [];
   for (const a of Object.values(s.planes)) {
-    if (['departed', 'parked', 'crossed', 'resequence'].includes(a.phase))
-      continue;
+    if (['departed', 'parked'].includes(a.phase)) continue;
     const x = sx(a.x),
       y = sz(a.z);
     if (x < 0 || x > w || y < 0 || y > h) continue;
@@ -345,30 +317,17 @@ export function renderRadar(
     const c = alert ? ink.alert : active ? ink.selected : ink.target;
     const r = active ? 3.5 : 2.6,
       metrics = trackMetrics(a);
-    if (a.vehicle)
-      poly(
-        g,
-        [
-          [x - r, y - r],
-          [x + r, y - r],
-          [x + r, y + r],
-          [x - r, y + r],
-        ],
-        null,
-        c,
-      );
-    else
-      poly(
-        g,
-        [
-          [x, y - r],
-          [x + r, y],
-          [x, y + r],
-          [x - r, y],
-        ],
-        active ? null : c,
-        c,
-      );
+    poly(
+      g,
+      [
+        [x, y - r],
+        [x + r, y],
+        [x, y + r],
+        [x - r, y],
+      ],
+      active ? null : c,
+      c,
+    );
     if (active)
       poly(
         g,
@@ -402,7 +361,7 @@ export function renderRadar(
       c,
       active,
       alert,
-      id: a.callsign ?? a.id,
+      label: a.stripIdent ?? flightIdentity(a.id, a).stripIdent,
       detail: metrics.text,
     });
   }
@@ -414,7 +373,7 @@ export function renderRadar(
   );
   const placed = [legend];
   for (const a of markers) {
-    const label = trackName(a.id),
+    const label = a.label,
       detail = !compact || a.active || a.alert ? a.detail : '';
     const font =
       (a.active || a.alert ? '700' : '600') +
@@ -477,7 +436,8 @@ export function renderRadar(
 
 export function inspectAircraft(
   canvas: HTMLCanvasElement,
-  a: Aircraft,
+  a: Pick<Aircraft, 'appearance' | 'airframe' | 'type'> &
+    Partial<Pick<Aircraft, 'motion'>>,
   heading = -0.4,
 ) {
   const [g, w, h] = size(canvas);

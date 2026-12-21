@@ -20,9 +20,9 @@ Keep application code in `src/`, tests beside their modules in `__tests__/`, and
 
 Before changing a rule, identify who owns the data and which layer can change it. Ask what happens at a different airport, with a different aircraft using the same artwork, with two live flights sharing a callsign, and with a second controller or late radio result. For each relevant assumption, add a counterexample that would fail under the shortcut. Use the Lake and Valley fixtures in `src/certification/fixtures/` for geometry variants. Extend discovery-based certification when introducing a new content contract.
 
-Keep the browser entry point responsible for wiring. UI, rendering and radio submit inputs through a seat on the shift host. Only the host advances live time. Never mutate live aircraft from a view, preview, async callback or provider. Keep airport and scenario registries outside the simulation. Inject a resolved mission, use simulation time, and keep art out of motion decisions. Production code cannot depend on `src/legacy/`. Implement new behavior on the current path.
+Keep the browser entry point responsible for wiring. UI, rendering and radio submit inputs through a seat on the shift host. Only the host advances live time. Never mutate live aircraft from a view, preview, async callback or provider. Keep airport and scenario registries outside the simulation. Inject a resolved mission, use simulation time, and keep art out of motion decisions. When retiring a feature, port its reusable regressions to current scenarios or certification fixtures. Delete the old engine, obsolete shared fields, compatibility flags and unused branches together. Keep historical evidence in test fixtures and keep production imports independent of it.
 
-New production modules must pass strict TypeScript. Fix new violations at their source. Lower existing counts in `scripts/architecture-baseline.json` as diagnostics disappear. Do not raise a limit, move code into legacy, disable a rule or change a benchmark to silence a regression. Include a failing fixture when changing a guard.
+New production modules must pass strict TypeScript. Fix new violations at their source. Lower existing counts in `scripts/architecture-baseline.json` as diagnostics disappear. Do not raise a limit, disable a rule or change a benchmark to silence a regression. Include a failing fixture when changing a guard.
 
 Run `npm run verify` for structural or cross-layer changes. Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
 
@@ -42,9 +42,11 @@ Read other aircraft from the tick snapshot when choosing movement or resolving c
 
 Reserve each call in the shift transcript before scheduling audio. Show a line once at speech onset or on fallback. A partial transcript may prepare audio but only the final transcript may change the live simulation. Keep generated audio in browser memory and exclude dialogue from reuse. Check both click-only Practice and playback timing when changing delivery.
 
-Derive pronunciation variants from the authorized cue's callsign, lead and wording. Include a wrong-number case and a second airport when changing verification. Reserve quota before each paid provider operation, including follow-up synthesis. Keep provider logs numeric and exclude transcripts, identifiers and recordings.
+Scope all radio requests to an explicit scenario or recorded window. Derive pronunciation variants from the authorized callsign and wording in the shared identity and phraseology modules. Apply the same flight eligibility rules to surface, tower and correction parsing. Include a wrong-number case and a second airport when changing verification. Reserve quota before each paid provider operation, including follow-up synthesis. Keep provider logs numeric and exclude transcripts, identifiers and recordings.
 
 ## Aircraft
+
+Keep flight IDs opaque. Supply a callsign for IDs that cannot be spoken. Test a registration, a multiword operator and two concurrent flights with the same callsign. Derive strip labels from flight metadata and paint from the catalog.
 
 Add performance and dimensions by actual aircraft type in `src/aircraft/performance.ts`. Keep mesh and paint substitutions in the visual catalog. Use the same type profile for schedule timing, motion and reachable exits. Check the Practice replay, the SFO evening bank and the short-field fixture when changing these values. Wake categories are metadata only.
 

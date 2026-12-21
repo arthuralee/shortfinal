@@ -27,7 +27,7 @@ function cue(text) {
     tower.command(state, c.id, c.action).error
   )
     return null;
-  return { id: c.id, radio: 'land', rwy: '28R' };
+  return { scenario: practice.id, id: c.id, radio: 'land', rwy: '28R' };
 }
 const radio = createTowerRadio({
   onAvailability(on) {
@@ -85,6 +85,6 @@ run.onclick = () => {
   run.disabled = playing = true;
   status.textContent = 'Sending the prerecorded clearance…';
   radio.unlock();
-  if (!radio.checkRecording(fixture))
+  if (!radio.checkRecording(fixture, practice.id))
     finish('Could not start the radio check.');
 };

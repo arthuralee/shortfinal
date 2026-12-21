@@ -10,7 +10,7 @@ interface Transmission {
   recording?: Promise<Blob | null>;
   started?: number;
   timer?: Timer;
-  scenario?: string;
+  scenario: string;
   predicted?: boolean;
 }
 
@@ -22,7 +22,7 @@ interface MicrophoneOptions {
   onDiscard(): void;
   onIdle(): void;
   onSettled(): void;
-  onPartial(text: string, scenario?: string): boolean;
+  onPartial(text: string, scenario: string): boolean;
   onTranscript(text: string, timing: TransmissionTiming): void;
   onBudgetExhausted(): void;
   onStatus: TowerRadioCallbacks['onStatus'];
@@ -148,7 +148,7 @@ export function createMicrophone({
     onIdle();
     onSettled();
   }
-  function start(sound = false, scenario?: string) {
+  function start(sound: boolean, scenario: string) {
     if (!enabled() || !capable || active || !mic) return false;
     const t: Transmission = {
       abort: new AbortController(),
@@ -267,7 +267,7 @@ export function createMicrophone({
     }
   }
 
-  function checkRecording(blob: Blob, { cold = true } = {}) {
+  function checkRecording(blob: Blob, scenario: string, { cold = true } = {}) {
     if (
       !enabled() ||
       active ||
@@ -279,6 +279,7 @@ export function createMicrophone({
       return false;
     const releasedAt = performance.now();
     const t: Transmission = (active = {
+      scenario,
       released: true,
       abort: new AbortController(),
       recording: Promise.resolve(blob),

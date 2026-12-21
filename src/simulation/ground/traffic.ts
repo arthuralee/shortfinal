@@ -90,15 +90,12 @@ export function createTraffic(
         ? (departure?.queue[slot - 1] ?? departure?.feed[0])
         : departure?.line[0]);
     const p: Aircraft = {
-      id,
-      rwy,
       x: 0,
       y: 0,
       z: 0,
       heading: 0,
       spd: 0,
       groundSpeed: 0,
-      kind: f.arrival ? 'landing' : 'departure',
       phase: f.arrival
         ? 'final'
         : atGate
@@ -171,8 +168,7 @@ export function createTraffic(
         movesToHold = directions[rwy].taxiIn;
       const waiting = Object.values(s.planes).filter(
         (o) =>
-          o.rwy === rwy &&
-          ['holding', 'lineupwait', 'taxiIn', 'turning'].includes(o.phase),
+          o.rwy === rwy && ['holding', 'taxiIn', 'turning'].includes(o.phase),
       );
       const slot =
         r.routes && !fleet[id].arrival

@@ -119,6 +119,7 @@ const schedule: RecordedSchedule = {
       : departureStand(historicalGate.gate, runway);
     return {
       id: 'SFO-' + operation,
+      operator: carrier,
       callsign: carrier + ' ' + flight.slice(carrier.length),
       flight,
       operation,

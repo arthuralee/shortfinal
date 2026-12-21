@@ -50,10 +50,7 @@ for (const [name, length] of [
   ['jetblue-a320', 37.6],
 ]) {
   const original = name === 'united-b787';
-  const path = '/models/' + name + '.glb',
-    resp = await req(path),
-    raw = Buffer.from(await resp.arrayBuffer());
-  assert.equal(resp.headers.get('Content-Type'), 'model/gltf-binary');
+  const raw = await readFile('dist/client/models/equipment/' + name + '.glb');
   assert.equal(raw.toString('ascii', 0, 4), 'glTF');
   assert(raw.length < (original ? 670000 : 410000));
   const j = JSON.parse(raw.toString('utf8', 20, 20 + raw.readUInt32LE(12)));
@@ -94,7 +91,11 @@ for (const [name, length] of [
         a.count > 25,
     ),
   );
-  assert.equal((await req(path, 'HEAD')).body, null);
+  assert.equal(
+    (await req('/models/equipment/' + name + '.glb')).status,
+    404,
+    'fleet binaries stay outside the Worker',
+  );
 }
 for (const { url, width, height, sha256 } of SFO_ORTHO) {
   const r = await req(url),

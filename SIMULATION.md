@@ -8,7 +8,7 @@ For the same mission and simulation revision, `replayShift(tower, shift.recordin
 
 ## Aircraft performance
 
-Tower looks up the scheduled type in `src/aircraft/performance.ts`. Each type inherits representative dry-runway speeds and rates, with variant overrides and dimensions in metres. A missing type uses the mission's fallback approach speed and generic narrowbody handling. A substitute mesh or livery never supplies performance. Brookhaven keeps its authored training parameters.
+Tower looks up the scheduled type in `src/aircraft/performance.ts`. Each type inherits representative dry-runway speeds and rates, with variant overrides and dimensions in metres. A missing type uses the mission's fallback approach speed and generic narrowbody handling. A substitute mesh or livery never supplies performance.
 
 A turnoff is reachable when the remaining distance is sufficient to brake to the lower of the aircraft's exit speed and the turn limit from the taxiway trace. The pilot can refuse an unreachable exit without replacing the active clearance. A reachable turnoff can still be blocked by traffic. If no turnoff remains, the aircraft brakes straight ahead.
 
@@ -16,7 +16,7 @@ ICAO wake categories are descriptive only. They have no effect on spacing, clear
 
 ## Runway boundaries
 
-Brookhaven permits line-up behind a rolling arrival because its departure entry lies upstream of the arrival rollout. Other runway operations still use the occupied-runway rules. The allowance depends on Brookhaven’s layout.
+Runway occupancy and crossing authority use the active airport geometry and the aircraft’s current clearance. A transfer to Ground ends normal Tower contact. A pending crossing can still require Tower clearance.
 
 The simulator uses simplified clearance limits and separation distances. Operational rules also account for traffic, wake category, and facility procedures. [FAA departure and separation rules](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_9.html)
 

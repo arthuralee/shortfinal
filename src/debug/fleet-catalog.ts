@@ -2,14 +2,17 @@ import {
   airframeFor,
   equipment,
   equipmentUrl,
-  legacyModels,
-  legacyModelUrl,
   liveries,
   liveryUrl,
 } from '../aircraft/catalog.ts';
 import type { Aircraft } from '../simulation/types.ts';
 
-export interface WorkbenchAircraft extends Aircraft {
+export interface WorkbenchAircraft extends Pick<
+  Aircraft,
+  'id' | 'airframe' | 'type'
+> {
+  appearance: import('../aircraft/catalog.ts').Appearance;
+  embedded?: boolean;
   carrier: string;
   name: string;
   code: string;
@@ -18,39 +21,26 @@ export interface WorkbenchAircraft extends Aircraft {
   textureUrl?: string;
 }
 
-const pose = {
-  x: 0,
-  y: 0,
-  z: 0,
-  heading: 0,
-  spd: 0,
-  groundSpeed: 0,
-  phase: 'gate',
-  color: '#76a5f7',
-};
-
-const originals = Object.entries(legacyModels).map(([legacyModel, model]) => ({
-  ...pose,
-  id: model.operator,
-  carrier: model.carrier,
-  name: model.name,
-  type: model.type,
-  code: model.type,
-  airframe: airframeFor(model.type),
-  legacyModel,
-  key: legacyModel,
-  url: legacyModelUrl(legacyModel),
-}));
-
-const modular = Object.entries(equipment).flatMap(
-  ([model, { type, variant, uv }]) => {
+const modular = Object.entries(equipment).flatMap<WorkbenchAircraft>(
+  ([model, { type, variant, uv, embedded }]) => {
     const base = {
-      ...pose,
       code: variant ? `${type} · ${variant}` : type,
       type,
       airframe: airframeFor(type),
       url: equipmentUrl(model),
     };
+    if (embedded)
+      return [
+        {
+          ...base,
+          id: embedded.operator,
+          name: embedded.name,
+          carrier: embedded.carrier,
+          key: model,
+          appearance: { equipment: model },
+          embedded: true,
+        },
+      ];
     return [
       {
         ...base,
@@ -76,7 +66,6 @@ const modular = Object.entries(equipment).flatMap(
 );
 
 export const fleet: WorkbenchAircraft[] = [
-  ...originals,
   ...modular.sort(
     (a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code),
   ),

@@ -1,116 +1,118 @@
 import assert from 'node:assert/strict';
-import {
-  pilotPhrases,
-  pilotMessage,
-  pilotCue as authorizeCue,
-} from '../../legacy/brookhaven/pilot-radio.ts';
-import {
-  pilotEvent,
-  event,
-  step,
-  fresh,
-  command,
-  ARR,
-  DEP,
-  OPS,
-} from '../../legacy/brookhaven/sim.ts';
-
-for (const [radio, entry] of Object.entries(pilotPhrases)) {
-  assert.match(
-    entry.source.url,
-    /^https:\/\/(data\.ntsb\.gov|www\.ntsb\.gov|huggingface\.co)\//,
-  );
-  assert(
-    entry.source.locator.length > 15,
-    'source must identify a turn or sample',
-  );
-  assert(
-    [
-      'human',
-      'asr',
-      'asr-user-reviewed-wording',
-      'user-requested-wording',
-    ].includes(entry.source.transcription),
-  );
-  assert(['normal', 'unusual'].includes(entry.category));
-  for (const id of entry.voices) {
-    const cause = entry.causes?.[0],
-      cue = { radio, id, ...(cause ? { cause } : {}) };
-    const msg = pilotMessage(id, radio, cause),
-      spoken = authorizeCue(cue);
-    assert(msg && spoken, radio);
-    assert.equal(spoken.text, msg.text.replace(/[,.;:]+(?=\s+\S)/g, ''));
-  }
-}
-assert.equal(pilotMessage(ARR, 'any words I want'), null);
-assert.equal(
-  pilotMessage(DEP, 'airborne'),
-  null,
-  'incident-only report is not a production cue',
-);
-assert.equal(
-  authorizeCue({ radio: 'goAround', id: ARR }),
-  null,
-  'unusual cue requires cause',
-);
-assert.equal(
-  authorizeCue({ radio: 'goAround', id: ARR, cause: 'normal-takeoff' }),
-  null,
-);
-assert.equal(
-  authorizeCue({ radio: 'takeoff', id: DEP, cause: 'ordered' }),
-  null,
-);
-assert.equal(pilotMessage(DEP, 'visual'), null);
-assert.equal(pilotMessage(OPS, 'land'), null);
-const routes = ['evening', 'field', 'sequence', 'late'];
-for (const mode of routes) {
-  for (const queued of [false, true]) {
-    const s = fresh(mode);
-    assert.throws(
-      () => event(s, 'request', 'new unsourced speech', ARR),
-      /Use an authorized radio cue/,
+import { test } from 'node:test';
+import { pilotPhrases, pilotMessage } from '../phraseology/pilot-radio.ts';
+import { controllerCue, pilotCue } from '../authorization.ts';
+import { session } from '../../session/registry.ts';
+import { compileReadbackValidation } from '../../server/readback-validation.ts';
+const tower = session('sfoPacific');
+const { mission } = tower;
+test('every reviewed pilot phrase is authorized for a real operation and requires the complete readback', () => {
+  for (const [radio, entry] of Object.entries(pilotPhrases)) {
+    assert.match(
+      entry.source.url,
+      /^https:\/\/(data\.ntsb\.gov|www\.ntsb\.gov|huggingface\.co)\//,
     );
-    pilotEvent(s, ARR, 'goAround', 'request', 'ordered');
-    assert(!s.events.length, 'unusual cue also requires actual sim state');
-    pilotEvent(s, ARR, 'visual');
-    pilotEvent(s, DEP, 'hold');
-    if (mode === 'field') pilotEvent(s, OPS, 'requestCross');
-    if (queued) {
-      command(s, ARR, 'land');
-      command(s, 'DELTA 639', 'push');
-      if (mode === 'field') command(s, OPS, 'cross');
-      else command(s, DEP, 'lineup');
-    }
-    for (let i = 0; i < 2600; i++) step(s, 0.05);
-    for (const e of s.events) {
-      if (e.kind === 'request' || e.kind === 'clearance') {
-        assert(e.radio, 'no free text on the radio');
-        assert.equal(e.text, pilotMessage(e.id, e.radio, e.cause).text);
-        assert(
-          authorizeCue({
-            id: e.id,
-            radio: e.radio,
-            ...(e.cause ? { cause: e.cause } : {}),
-          }),
-        );
-        assert.equal(!!e.cause, pilotPhrases[e.radio].category === 'unusual');
-      } else
-        assert(!e.radio, 'simulator notices must not go through synthesis');
+    assert(
+      entry.source.locator.length > 15,
+      'source must identify a turn or sample',
+    );
+    assert(
+      [
+        'human',
+        'asr',
+        'asr-user-reviewed-wording',
+        'user-requested-wording',
+      ].includes(entry.source.transcription),
+    );
+    assert(['normal', 'unusual'].includes(entry.category));
+
+    for (const cause of entry.causes ?? [undefined]) {
+      let exercised = false;
+      for (const id of mission.assignments.keys()) {
+        for (const rwy of Object.keys(mission.airport.directions)) {
+          for (const holdRunway of radio === 'crossHold'
+            ? Object.keys(mission.airport.directions)
+            : [undefined]) {
+            const event = pilotMessage(
+              id,
+              radio,
+              cause,
+              rwy,
+              mission,
+              holdRunway,
+            );
+            if (!event) continue;
+            const cue = {
+              scenario: mission.id,
+              id,
+              radio,
+              rwy,
+              cause,
+              holdRunway,
+            };
+            const line = pilotCue(cue);
+            assert(line, JSON.stringify(cue));
+            assert.equal(
+              line.text,
+              event.text.replace(/[,.;:]+(?=\s+\S)/g, ''),
+            );
+            assert.equal(pilotCue({ ...cue, scenario: undefined }), null);
+            assert.equal(pilotCue({ ...cue, cause: 'not-approved' }), null);
+            const match = compileReadbackValidation(
+              line.text,
+              line.readbackContext,
+            );
+            assert(match(line.text));
+            assert(!match(line.text + ' Roger.'));
+            if (cause)
+              assert.equal(pilotCue({ ...cue, cause: undefined }), null);
+            exercised = true;
+          }
+        }
+      }
+      assert(exercised, radio + ' ' + cause);
     }
   }
-}
-console.log(
-  'PASS: demo simulator and demo radio share a closed, cited pilot phrase catalog.',
-);
+});
+test('check-in and controller-ordered go-around use different approved cues', () => {
+  const s = tower.fresh();
+  tower.activate(s);
+  const id = 'SINGAPORE 32';
+  assert(s.events.some((e) => e.id === id && e.radio === 'visual' && !e.cause));
+  assert(tower.command(s, id, 'around').text);
+  assert(
+    s.events.some((e) => e.id === id && e.radio === 'goAround' && e.cause),
+  );
+  for (const radio of ['airborne', 'sight', 'takeoff', 'arbitrary text'])
+    assert.equal(pilotCue({ scenario: s.mode, id, radio, rwy: '28R' }), null);
+});
 
-const routine = fresh();
-assert(command(routine, ARR, 'land').text);
-for (let i = 0; i < 1400; i++) step(routine, 0.05);
-assert(
-  !routine.events.some((e) => e.cause),
-  'normal arrival path must not emit an unusual call',
-);
-const commanded = fresh();
-assert(command(commanded, ARR, 'around').text);
-assert.equal(commanded.events.at(-1).cause, 'ordered');
+test('approved controller instructions require the scenario and exact readback', () => {
+  for (const [id, actions] of [
+    [
+      'SINGAPORE 32',
+      ['land', 'continue', 'around', 'handoffGround', 'handoff'],
+    ],
+    ['UNITED 234', ['lineup', 'takeoff', 'hold', 'handoff']],
+  ] as const) {
+    for (const action of actions) {
+      const cue = {
+        station: 'tower',
+        scenario: mission.id,
+        id,
+        action,
+        rwy: mission.assignments.get(id),
+      };
+      const line = controllerCue(cue);
+      assert(line, action);
+      assert.equal(controllerCue({ ...cue, scenario: undefined }), null);
+      assert.equal(controllerCue({ ...cue, lead: 'invented' }), null);
+      const matches = compileReadbackValidation(
+        line.text,
+        line.readbackContext,
+      );
+      assert(matches(line.text));
+      assert(!matches(line.text + ' Roger.'));
+    }
+  }
+});

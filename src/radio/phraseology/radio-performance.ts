@@ -1,64 +1,8 @@
-// The aircraft ID is stable within a shift; spoken numbers are a presentation choice.
-const operators: Record<string, string> = {
-  UAL: 'United',
-  ACA: 'Air Canada',
-  SAS: 'Scandinavian',
-  SKW: 'SkyWest',
-  SWA: 'Southwest',
-  ASA: 'Alaska',
-  CFG: 'Condor',
-  AAL: 'American',
-  DAL: 'Delta',
-  FLE: 'Flair',
-  APZ: 'Air Premia',
-  HVN: 'Vietnam Airlines',
-  DLH: 'Lufthansa',
-  CMP: 'Copa',
-  UAE: 'Emirates',
-  EIN: 'Shamrock',
-  FFT: 'Frontier',
-  AAR: 'Asiana',
-  ABX: 'Abex',
-  AFR: 'Air France',
-  AIC: 'Air India',
-  AMX: 'Aeromexico',
-  ANA: 'All Nippon',
-  ANZ: 'New Zealand',
-  ATN: 'Air Transport',
-  BAW: 'Speedbird',
-  CAL: 'Dynasty',
-  CCA: 'Air China',
-  CPA: 'Cathay',
-  CSN: 'China Southern',
-  EVA: 'Eva',
-  FBU: 'French Bee',
-  FDX: 'FedEx',
-  FJI: 'Fiji',
-  ITY: 'Itarrow',
-  JAL: 'Japan Air',
-  JBU: 'JetBlue',
-  JZA: 'Jazz',
-  KAL: 'Korean Air',
-  LOT: 'Lot',
-  MXY: 'Breeze',
-  PAL: 'Philippine',
-  POE: 'Porter',
-  QXE: 'Horizon',
-  ROU: 'Rouge',
-  SCX: 'Sun Country',
-  SIA: 'Singapore',
-  SJX: 'Starwalker',
-  SWR: 'Swiss',
-  TAI: 'Taca',
-  TAP: 'Air Portugal',
-  THY: 'Turkish',
-  TZP: 'Zipair',
-  VIR: 'Virgin',
-  WJA: 'WestJet',
-};
-const operatorCodes = new Map(
-  Object.entries(operators).map(([code, name]) => [name.toUpperCase(), code]),
-);
+import {
+  parseCallsign,
+  radioCarrierName,
+  radioCarrierAliases,
+} from '../../aircraft/identity.ts';
 const phonetic = Object.fromEntries(
   [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter, i) => [
     letter,
@@ -67,13 +11,6 @@ const phonetic = Object.fromEntries(
     )[i],
   ]),
 );
-const splitNumber = (number: string) => {
-  const suffix = number.match(/[A-Z]+$/i)?.[0] ?? '';
-  return [
-    number.slice(0, number.length - suffix.length),
-    suffix.toUpperCase(),
-  ] as const;
-};
 export const RADIO_DIGITS = [
   'zero',
   'one',
@@ -182,45 +119,30 @@ export const radioPair = (s: string) => {
     RADIO_TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + RADIO_DIGITS[n % 10] : '')
   );
 };
-export function radioCarrierName(carrier: string) {
-  if (carrier === 'JETBLUE') return 'JetBlue';
-  return operators[carrier] ?? carrier[0] + carrier.slice(1).toLowerCase();
+function spokenNumber(n: string) {
+  return n.length <= 2
+    ? radioPair(n)
+    : n.length <= 4
+      ? radioPair(n.slice(0, -2)) + ' ' + radioPair(n.slice(-2))
+      : radioDigitWords(n);
 }
-export function radioCarrierAliases(carrier: string) {
-  const name = radioCarrierName(carrier);
-  return [
-    carrier,
-    name,
-    operatorCodes.get(name.toUpperCase()),
-    name === 'Singapore' ? 'Singapore Airlines' : undefined,
-    name === 'Airport' ? 'Ops' : undefined,
-  ].filter((alias) => alias !== undefined);
-}
+
 export function sayCall(id: string) {
-  const [carrier, number] = id.split(' ');
-  const [n, letters] = splitNumber(number);
-  const suffix = [...letters].map((letter) => phonetic[letter]).join(' ');
-  const spoken =
-    n.length <= 2
-      ? radioPair(n)
-      : n.length <= 4
-        ? radioPair(n.slice(0, -2)) + ' ' + radioPair(n.slice(-2))
-        : radioDigitWords(n);
+  const call = parseCallsign(id);
+  if (call.kind === 'registration') return spokenTaxiway(call.registration);
+  const suffix = spokenTaxiway(call.suffix);
   return (
-    radioCarrierName(carrier) + ' ' + spoken + (suffix ? ' ' + suffix : '')
+    radioCarrierName(call.carrier) +
+    ' ' +
+    spokenNumber(call.digits) +
+    (suffix ? ' ' + suffix : '')
   );
 }
 export function radioCallPattern(id: string) {
-  const [name, number] = id.toLowerCase().split(' ');
-  const operator = operators[name.toUpperCase()];
-  const [n, letters] = splitNumber(number);
-  const grouped = sayCall(id.split(' ')[0] + ' ' + n)
-    .split(' ')
-    .slice(operator?.split(' ').length || 1)
-    .join(' ');
+  const call = parseCallsign(id);
   const digitWords: Record<string, string> = {
     0: '(?:zero|oh|o)',
-    1: '(?:one|won|wun)',
+    1: '(?:one|won|wun|wonn)',
     2: '(?:two|too|to)',
     3: '(?:three|tree)',
     4: '(?:four|for)',
@@ -229,13 +151,30 @@ export function radioCallPattern(id: string) {
     9: '(?:nine|niner)',
   };
   const digitWord = (d: string) => digitWords[d] ?? RADIO_DIGITS[Number(d)];
+  if (call.kind === 'registration') {
+    const parts = [...call.registration].map((ch) => {
+      if (/\d/.test(ch)) return '(?:' + ch + '|' + digitWord(ch) + ')';
+      const word = phonetic[ch].replace('-', '[- ]?');
+      return (
+        '(?:' +
+        word +
+        (ch === 'A' ? '|alpha' : ch === 'J' ? '|juliet' : '') +
+        '|' +
+        ch +
+        ')'
+      );
+    });
+    return new RegExp('\\b' + parts.join('[- ]*') + '\\b', 'gi');
+  }
+  const { digits: n, suffix: letters } = call;
+  const grouped = spokenNumber(n);
   const units = [...n]
     .map((d) => '(?:' + d + '|' + digitWord(d) + ')')
     .join(' +');
   // ASR may mix grouped digits with words, e.g. "20 eighty three",
   // "two 17", or "2 one seven"; expand only the exact matching flight.
   const groups =
-    n.length > 2
+    n.length > 2 && n.length <= 4
       ? [n.slice(0, -2), n.slice(-2)]
           .map(
             (g) =>
@@ -248,22 +187,12 @@ export function radioCallPattern(id: string) {
           )
           .join(' +')
       : '';
-  const carriers: Record<string, string> = {
-    united: '(?:united|ual)',
-    jetblue: '(?:jet *blue|jbu)',
-    delta: '(?:delta|dal)',
-    american: '(?:american|aal)',
-    singapore: '(?:singapore(?: +airlines)?|sia)',
-    airport: '(?:airport|ops)',
-  };
-  const carrier = operator
-    ? '(?:' +
-      name +
-      '|' +
-      operator.replaceAll(' ', ' *') +
-      (name === 'sia' ? '(?: +airlines)?' : '') +
-      ')'
-    : carriers[name] || name;
+  const carrier =
+    '(?:' +
+    radioCarrierAliases(call.carrier)
+      .map((name) => name.replaceAll(' ', ' *'))
+      .join('|') +
+    ')';
   const separator = '(?: +|(?=\\d))';
   const tail = letters
     ? [...letters]
@@ -315,13 +244,11 @@ export type RadioStyle = keyof typeof RADIO_DELIVERY;
 export function radioPerformance(text: string, body: string) {
   const style = /^(?:go|going) around\b/.test(body)
     ? 'goAround'
-    : /^(?:unable|already cleared|stopped on the runway|traffic no longer in sight)\b/.test(
-          body,
-        )
+    : /^(?:unable|already cleared|stopped on the runway)\b/.test(body)
       ? 'unable'
       : /^(?:say again|confirm cleared)\b/.test(body)
         ? 'clarification'
-        : /^(?:visual |departure check-in|back on the visual )/.test(body)
+        : /^(?:visual |departure check-in)/.test(body)
           ? 'checkIn'
           : 'readback';
   return formatRadioPerformance(text, style);

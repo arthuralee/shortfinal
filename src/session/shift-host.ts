@@ -28,7 +28,7 @@ const inactive = 'The shift is not accepting commands.';
 // reconnecting client receives a detached snapshot and a new input channel.
 export function createShiftHost(tower: Tower) {
   const state = tower.fresh();
-  const recording = state.recording!;
+  const recording = state.recording;
   const history: Entry[] = [];
   const seats = new Map<Seat, { actor: string; lastId: number }>();
   const lastIds = {

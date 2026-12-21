@@ -125,8 +125,8 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   lighting(s, true);
   const shadows = softShadow(),
     lights = lampTexture();
-  for (const [legacyModel, x, z, heading] of scene.exhibits ?? []) {
-    loadAircraft({ legacyModel }).then((asset) => {
+  for (const [equipment, x, z, heading] of scene.exhibits ?? []) {
+    loadAircraft({ appearance: { equipment } }).then((asset) => {
       if (!asset) return;
       const a = asset.clone(true),
         floor = new T.Mesh(
@@ -183,7 +183,6 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
       mesh: null,
       bounds: null,
       appearance: p.appearance,
-      legacyModel: p.legacyModel,
     };
     objects.set(p.id, item);
     loadAircraft(p).then((asset) => {
@@ -269,11 +268,7 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
           cameraBase.z - Math.cos(pan) * 1000,
         );
       for (const [id, o] of objects)
-        if (
-          !state.planes[id] ||
-          state.planes[id].appearance !== o.appearance ||
-          state.planes[id].legacyModel !== o.legacyModel
-        ) {
+        if (!state.planes[id] || state.planes[id].appearance !== o.appearance) {
           s.remove(o.frame);
           o.shadow.geometry.dispose();
           o.shadow.material.dispose();
@@ -284,7 +279,7 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
         const o = objects.get(p.id) || make(p);
         o.frame.visible =
           !!o.mesh &&
-          !['parked', 'resequence'].includes(p.phase) &&
+          p.phase !== 'parked' &&
           !(p.phase === 'departed' && p.y < 1);
         if (!o.frame.visible) continue;
         o.frame.position.set(p.x, p.y, p.z);
@@ -486,14 +481,14 @@ export function createAircraftInspector(
     ready: true as const,
     environment,
     async show(
-      p: Pick<Aircraft, 'id' | 'appearance' | 'legacyModel' | 'motion'>,
+      p: Pick<Aircraft, 'id' | 'appearance'> &
+        Partial<Pick<Aircraft, 'motion'>>,
       angle = 0.93,
     ) {
       theta = angle;
       const identity = JSON.stringify([
         p.id,
         p.appearance,
-        p.legacyModel,
         p.motion?.perf.length,
         p.motion?.perf.wingspan,
       ]);

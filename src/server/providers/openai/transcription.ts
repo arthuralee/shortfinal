@@ -1,8 +1,6 @@
+import { parseCallsign, radioCarrierName } from '../../../aircraft/identity.ts';
 import type { Mission } from '../../../scenarios/scenario.ts';
-import {
-  radioCarrierName,
-  spokenTaxiway,
-} from '../../../radio/phraseology/radio-performance.ts';
+import { spokenTaxiway } from '../../../radio/phraseology/radio-performance.ts';
 import { readLimited, type RadioUpload } from '../../radio-input.ts';
 import type { PaidRadioRequest } from './request.ts';
 
@@ -15,9 +13,10 @@ function towerVocabulary({ airport, fleet }: Mission) {
     airport.code + ' Tower',
     airport.departure,
     ...(airport.departureAliases ?? []),
-    ...Object.entries(fleet).map(([id, flight]) =>
-      radioCarrierName((flight.callsign ?? id).split(' ')[0]),
-    ),
+    ...Object.values(fleet).flatMap((flight) => {
+      const call = parseCallsign(flight.callsign);
+      return call.kind === 'airline' ? [radioCarrierName(call.carrier)] : [];
+    }),
     ...Object.values(airport.directions).flatMap(({ routes }) =>
       Object.keys(routes?.exits ?? {}).map((exit) =>
         spokenTaxiway(exit.replace(/\d+$/, '')),

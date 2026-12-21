@@ -1,4 +1,6 @@
+import { radioCarrierName } from '../aircraft/identity.ts';
 import {
+  equipment,
   drawingProfileFor,
   liveries,
   resolveAppearance,
@@ -529,18 +531,15 @@ export function aircraftMesh(carrier, type = marks[carrier] ?? 'narrow') {
   return mesh;
 }
 
+function paintName(appearance?: import('../aircraft/catalog.ts').Appearance) {
+  const paint = appearance && resolveAppearance(appearance);
+  if (!paint) return 'NEUTRAL';
+  if (paint.livery)
+    return radioCarrierName(liveries[paint.livery].scheme).toUpperCase();
+  return equipment[paint.equipment].embedded?.operator ?? 'NEUTRAL';
+}
 export function drawAircraft(g, plane, { project, depth, polygon, dot, time }) {
-  const skin = plane.appearance && resolveAppearance(plane.appearance)?.livery;
-  const carrier = plane.appearance
-    ? ({
-        UAL: 'UNITED',
-        ASA: 'ALASKA',
-        AAL: 'AMERICAN',
-        DAL: 'DELTA',
-        SWA: 'SOUTHWEST',
-        DLH: 'LUFTHANSA',
-      }[liveries[skin]?.scheme] ?? 'NEUTRAL')
-    : plane.id.toUpperCase().split(' ')[0];
+  const carrier = paintName(plane.appearance);
   const mesh = aircraftMesh(carrier, plane.airframe),
     c = Math.cos(plane.heading),
     s = Math.sin(plane.heading);

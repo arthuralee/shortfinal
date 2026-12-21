@@ -47,7 +47,6 @@ export function aircraftDescription(aircraft: FlightStrip) {
 }
 
 const phases: Record<string, [string, string]> = {
-  lineupwait: ['LINE-UP CLEARED', 'LUW'],
   holding: ['HOLD SHORT', 'HOLD'],
   holdingCross: ['HOLD SHORT', 'HOLD'],
   lined: ['LINE UP', 'LUW'],
@@ -59,18 +58,12 @@ const phases: Record<string, [string, string]> = {
   airborne: ['AIRBORNE', 'AIR'],
   vacated: ['RWY VACATED', 'CLR'],
   pushing: ['PUSHBACK', 'PUSH'],
-  ramp: ['ON APRON', 'RAMP'],
   parked: ['AT PARKING', 'PARK'],
   taxi: ['TAXIING', 'TAXI'],
   goaround: ['GO-AROUND', 'G/A'],
   departed: ['HANDED OFF', '—'],
   crossing: ['CROSSING', 'XING'],
-  crossed: ['CLEAR', 'CLR'],
-  stopped: ['HELD', 'HOLD'],
-  braking: ['STOPPING', 'BRAK'],
   runwaystop: ['STOPPED ON RWY', 'STOP'],
-  vehiclehold: ['HOLD SHORT', 'HOLD'],
-  resequence: ['RESEQUENCING', 'SEQ'],
 };
 
 function stripPhase(aircraft: FlightStrip, active: boolean): [string, string] {
@@ -83,7 +76,7 @@ function stripPhase(aircraft: FlightStrip, active: boolean): [string, string] {
   if (hold) return ['HOLD SHORT OF ' + hold, 'HOLD'];
   if (aircraft.phase === 'final' && aircraft.clear === 'land')
     return ['Land cleared', 'LAND'];
-  if (aircraft.phase === 'rolling' && aircraft.kind !== 'landing')
+  if (aircraft.phase === 'rolling' && !aircraft.arrival)
     return ['ON RUNWAY', 'T/O'];
   const phase = aircraft.phase ?? '';
   return phases[phase] ?? [phase, '—'];
@@ -97,9 +90,7 @@ function renderStrip(
   const strip = append(group, 'button', 'strip');
   strip.type = 'button';
   strip.setAttribute('aria-pressed', String(selected === aircraft.id));
-  strip.dataset.done = String(
-    ['parked', 'crossed'].includes(aircraft.phase ?? ''),
-  );
+  strip.dataset.done = String(aircraft.phase === 'parked');
   strip.dataset.kind = kind;
   strip.dataset.queued = String(!active);
   strip.disabled = !active;
@@ -256,9 +247,7 @@ export function createFlightPanel(
     for (const [kind, title] of [
       ['arrival', 'Arrivals'],
       ['departure', 'Departures'],
-      ['vehicle', 'Ground'],
     ] as const) {
-      if (kind === 'vehicle' && !board[kind].length) continue;
       const group = append(strips, 'section', 'strip-group');
       group.dataset.kind = kind;
       append(group, 'h3', 'strip-heading', title);
@@ -299,7 +288,7 @@ export function createFlightPanel(
     );
     for (const intent of intents)
       if (!compound.includes(intent)) commandButton(commands, intent);
-    if (started && aircraft && !aircraft.vehicle && !shift.finished) {
+    if (started && aircraft && !shift.finished) {
       append(commands, 'button', '', 'Inspect 3D').onclick = () =>
         onInspect(aircraft);
     }
@@ -322,7 +311,7 @@ export function createFlightPanel(
             : 'No clearance available',
       );
     trafficCount.textContent =
-      planes.filter((p) => !['parked', 'crossed', 'departed'].includes(p.phase))
-        .length + ' ACTIVE';
+      planes.filter((p) => !['parked', 'departed'].includes(p.phase)).length +
+      ' ACTIVE';
   };
 }

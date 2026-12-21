@@ -5,9 +5,6 @@ export const SURFACE_SPACING = 80;
 export const MIN_SEPARATION = 45;
 export const GATE_WAIT = 4;
 export const PUSHBACK_SPEED = 4;
-type MotionState = Omit<Motion, 'perf'> & {
-  perf: Pick<Motion['perf'], 'brake'>;
-};
 type GroundControls = {
   stopping?: boolean;
   push?: boolean;
@@ -39,16 +36,7 @@ export type MotionControl =
       acceleration: number;
       climbAbove: number;
       climb: number;
-    }
-  | {
-      mode: 'brake';
-      speed: number;
-      rate: number;
-      waypoint: number | null;
-      waypointSpeed: number;
-      exit?: string;
-    }
-  | { mode: 'arc'; time: number; threshold: number };
+    };
 export type MotionResult = {
   routeDone?: boolean;
   reachedWaypoint?: boolean;
@@ -78,7 +66,7 @@ export function groundTurnSpeed(
   return Math.min(speed, Math.sqrt(2.45 * radius));
 }
 function followGround(
-  p: MotionState,
+  p: Motion,
   dt: number,
   v: number,
   {
@@ -132,7 +120,7 @@ function followGround(
 }
 
 function rollout(
-  p: MotionState,
+  p: Motion,
   { speed, acceleration = 0, waypoint, waypointSpeed }: RolloutControl,
   dt: number,
 ): MotionResult {
@@ -162,7 +150,7 @@ function rollout(
 }
 
 export function advanceAircraft(
-  p: MotionState,
+  p: Motion,
   control: MotionControl | null,
   dt: number,
 ): MotionResult {
@@ -191,88 +179,8 @@ export function advanceAircraft(
       p.x -= p.spd * dt;
       if (p.spd >= control.climbAbove) p.y += control.climb * dt;
       break;
-    case 'brake':
-      p.spd = approach(oldSpeed, control.speed, control.rate * dt);
-      p.x -= ((oldSpeed + p.spd) * dt) / 2;
-      p.y = 0;
-      // Stop at the waypoint only if it is reached within the turn speed limit.
-      if (
-        control.waypoint != null &&
-        p.x <= control.waypoint &&
-        p.spd <= control.waypointSpeed
-      ) {
-        p.x = control.waypoint;
-        return { reachedWaypoint: true };
-      }
-      break;
-    case 'arc':
-      return { routeDone: arcRoute(p, control.time, control.threshold) };
     default:
       throw new Error('Unknown motion mode: ' + mode);
   }
   return { oldX };
-}
-function arcRoute(p: MotionState, t: number, finalX: number) {
-  const a = p.rejoin;
-  if (!a) throw new Error('Resequencing requires an initial position.');
-  const x0 = a.x,
-    x1 = 2690,
-    r = 760,
-    speed = 72;
-  const turn = (Math.PI * r) / speed,
-    straight = (x1 - x0) / speed;
-  const time = t - a.t;
-  let x, z, h;
-  if (time < turn) {
-    const phi = (time * speed) / r;
-    x = x0 - r * Math.sin(phi);
-    z = r * (1 - Math.cos(phi));
-    h = Math.PI - phi;
-  } else if (time < turn + straight) {
-    x = x0 + speed * (time - turn);
-    z = 2 * r;
-    h = 0;
-  } else {
-    const phi = Math.min(Math.PI, ((time - turn - straight) * speed) / r);
-    x = x1 + r * Math.sin(phi);
-    z = r * (1 + Math.cos(phi));
-    h = -phi;
-  }
-  const f = Math.min(1, time / (2 * turn + straight));
-  p.x = x;
-  p.z = z;
-  p.heading = h;
-  p.y = a.y + ((x1 - finalX) * 0.09 - a.y) * f;
-  return f === 1;
-}
-
-export function resolveMotionTransitions(
-  p: Pick<
-    Motion,
-    | 'heading'
-    | 'spd'
-    | 'groundSpeed'
-    | 'alignRunway'
-    | 'joinSpeed'
-    | 'transferGroundSpeed'
-    | 'stopMotion'
-  >,
-) {
-  if (p.alignRunway) {
-    p.heading = Math.PI;
-    p.spd = 0;
-    delete p.alignRunway;
-  }
-  if (p.joinSpeed != null) {
-    p.spd = p.joinSpeed;
-    delete p.joinSpeed;
-  }
-  if (p.transferGroundSpeed) {
-    p.groundSpeed = p.spd;
-    delete p.transferGroundSpeed;
-  }
-  if (p.stopMotion) {
-    p.spd = p.groundSpeed = 0;
-    delete p.stopMotion;
-  }
 }

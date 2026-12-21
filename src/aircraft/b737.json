@@ -6,6 +6,14 @@
       "uv": "b737-v1",
       "variant": "scimitar",
       "shape": "B737"
+    },
+    "united-b737": {
+      "uv": "united-b737-embedded",
+      "embedded": {
+        "name": "Boeing 737",
+        "operator": "UNITED",
+        "carrier": "United Airlines"
+      }
     }
   },
   "liveries": {
@@ -13,13 +21,6 @@
       "scheme": "SWA",
       "uv": "b737-v1",
       "recipe": "SWA"
-    }
-  },
-  "legacyModels": {
-    "united-b737": {
-      "name": "Boeing 737",
-      "operator": "UNITED",
-      "carrier": "United Airlines"
     }
   }
 }

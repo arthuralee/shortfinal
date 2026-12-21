@@ -3,14 +3,10 @@ import {
   requireAppearance,
   type Appearance,
 } from '../../../aircraft/catalog.ts';
-import hour from './sfo-busy-hour.json' with { type: 'json' };
-import assignments from './sfo-bank-assets.json' with { type: 'json' };
+import overrides from './day-appearance-overrides.json' with { type: 'json' };
 
-const verified = new Map<number, Appearance>();
-for (const { operation, flight, type } of hour.operations) {
-  verified.set(operation, requireAppearance(type, assignments[flight]));
-}
-
+// Only operation-specific variants that differ from the catalog default.
+const variants: Record<number, Appearance> = overrides;
 const standIn: Record<string, string> = {
   A21N: 'A321',
   A332: 'A333',
@@ -30,7 +26,9 @@ export function recordedAppearance(
   type: string,
 ) {
   const appearance =
-    verified.get(operation) ??
+    (Object.hasOwn(variants, operation)
+      ? requireAppearance(type, variants[operation])
+      : undefined) ??
     representativeAppearance(type, carrier) ??
     representativeAppearance(standIn[type]);
   if (!appearance) throw new Error('Missing aircraft model for ' + type);

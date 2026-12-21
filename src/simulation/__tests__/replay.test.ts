@@ -90,7 +90,6 @@ test('a substitute mesh, different paint and dormant wake metadata cannot change
   Object.assign(alternate.fleet[id], {
     airframe: 'narrow',
     appearance: { equipment: 'b738-scimitar', livery: 'asa-b738' },
-    legacyModel: undefined,
   });
   const replay = replayShift(createTower(alternate), s.recording);
   const other = replay.planes[id];
