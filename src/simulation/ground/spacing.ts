@@ -1,3 +1,4 @@
+import { findMerge, sampledPath } from './merge.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Motion, Point } from '../types.ts';
 import { aircraftOrder, type AircraftSnapshot } from '../movement/snapshot.ts';
@@ -186,7 +187,7 @@ export function createGroundSpacing(
         }
         distance += length;
       }
-      return { p, path };
+      return { p, path: sampledPath(path) };
     });
     const limits = new Map<string, number>();
     for (let i = 0; i < samples.length; i++) {
@@ -195,14 +196,7 @@ export function createGroundSpacing(
         const b = samples[j];
         if (Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) > MERGE_LOOKAHEAD * 2 + 30)
           continue;
-        let merge: [number, number] | undefined;
-        for (const x of a.path)
-          for (const y of b.path) {
-            if (merge && x.distance + y.distance >= merge[0] + merge[1])
-              continue;
-            if (Math.hypot(x.x - y.x, x.z - y.z) < 25)
-              merge = [x.distance, y.distance];
-          }
+        const merge = findMerge(a.path, b.path);
         if (!merge) continue;
         const [aDistance, bDistance] = merge;
         const aFirst =
