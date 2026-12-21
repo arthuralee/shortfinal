@@ -59,6 +59,31 @@ export interface Scenario {
   recordedSchedule?: RecordedSchedule;
   scheduleWindow?: { start: number; minutes: number };
 }
+function departureRoutes(
+  seeds: TrafficSeed[],
+  fleet: Record<string, Pick<ScenarioFlight, 'arrival' | 'departureStand'>>,
+  airport: Airport,
+  geometry: ReturnType<typeof createAirportGeometry>,
+) {
+  const groundRoutes = new Map<
+    string,
+    ReturnType<ReturnType<typeof createAirportGeometry>['groundDeparture']>
+  >();
+  if (airport.ground) {
+    const { groundDeparture } = geometry;
+    const routes = new Map<string, ReturnType<typeof groundDeparture>>();
+    for (const [id, runway] of seeds) {
+      if (fleet[id].arrival) continue;
+      const stand = fleet[id].departureStand;
+      const key = JSON.stringify([stand, runway]);
+      if (!routes.has(key)) routes.set(key, groundDeparture(stand, runway));
+      const route = routes.get(key);
+      if (route) groundRoutes.set(id, route);
+    }
+  }
+  return groundRoutes;
+}
+
 export function defineScenario({ traffic, ...config }: Scenario) {
   const { airport, active } = config;
   const seeds: TrafficSeed[] = [];
@@ -194,18 +219,7 @@ export function defineScenario({ traffic, ...config }: Scenario) {
       return [id, airframeFor(visualType ?? type)] as const;
     }),
   );
-  const groundRoutes = new Map<
-    string,
-    ReturnType<ReturnType<typeof createAirportGeometry>['groundDeparture']>
-  >();
-  if (airport.ground) {
-    const { groundDeparture } = geometry;
-    for (const [id, runway] of seeds) {
-      if (fleet[id].arrival) continue;
-      const route = groundDeparture(fleet[id].departureStand, runway);
-      if (route) groundRoutes.set(id, route);
-    }
-  }
+  const groundRoutes = departureRoutes(seeds, fleet, airport, geometry);
   return {
     ...config,
     seeds,

@@ -1,3 +1,4 @@
+import { departurePaths } from './departure-paths.ts';
 import { createAdmissions } from './admission.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
@@ -18,36 +19,8 @@ export function createTraffic(
 ) {
   const { airport, fleet, seeds: source } = mission;
   const { directions, taxi } = airport;
-  const { lane, localToWorld, worldToLocal, tracedFeed } = geometry;
-  const groundDepartures = new Map(
-    [...mission.groundRoutes].map(([id, paths]) => {
-      const r = lane(mission.assignments.get(id));
-      const start = paths.pushback[0] ?? paths.taxi[0];
-      const parkedAt = worldToLocal(r, start);
-      const reverse = paths.pushback.slice(1).map((p) => worldToLocal(r, p));
-      const taxi = paths.taxi.map((p) => worldToLocal(r, p));
-      const legs: { points: Point[]; runway?: string }[] = [];
-      let last = 0;
-      for (const crossing of paths.crossings) {
-        legs.push({ points: taxi.slice(last + 1, crossing.from + 1) });
-        legs.push({
-          points: taxi.slice(crossing.from + 1, crossing.to + 1),
-          runway: crossing.runway,
-        });
-        last = crossing.to;
-      }
-      legs.push({ points: taxi.slice(last + 1) });
-      const spawnArea = paths.pushback.length ? paths.pushback : [start];
-      const firstTaxiPath = [
-        spawnArea.at(-1),
-        ...legs[0].points.map((p) => localToWorld(r, p)),
-      ];
-      return [
-        id,
-        { spawnArea, parkedAt, reverse, legs, firstTaxiPath },
-      ] as const;
-    }),
-  );
+  const { lane, localToWorld, tracedFeed } = geometry;
+  const groundDepartures = departurePaths(mission, geometry);
 
   function sync(p: Aircraft) {
     const r = lane(p.rwy),

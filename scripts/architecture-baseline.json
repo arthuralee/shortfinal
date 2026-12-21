@@ -27,7 +27,6 @@
     "src/simulation/conflicts/detection.ts": 2,
     "src/simulation/ground/maneuvers.ts": 5,
     "src/simulation/ground/spacing.ts": 1,
-    "src/simulation/ground/traffic.ts": 10,
     "src/simulation/runway-operations/exits.ts": 2
   },
   "decisions": {
@@ -61,7 +60,7 @@
       "renderRadar": 34
     },
     "src/scenarios/scenario.ts": {
-      "defineScenario": 41
+      "defineScenario": 37
     },
     "src/server/radio-cue.ts": {
       "dialogueRequest": 27
