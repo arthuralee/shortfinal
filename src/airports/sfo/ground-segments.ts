@@ -6,6 +6,9 @@ import type { Point } from '../../simulation/types.ts';
 const unitedPushback: Point = [-918, 722];
 const jetBluePushback: Point = [-838, 550];
 const apronMerge: Point = [-955, 795];
+const bravoNorthRamp: Point = [-909, 700];
+const bravoSouthRamp: Point = [-999, 876];
+const alphaMikeJoin: Point = [-1088, 1030];
 const limaSouth: Point = [-507, 1285];
 const foxtrotBend: Point = [80, 314];
 const charlieApproach: Point = [-740, 490];
@@ -43,25 +46,11 @@ export const sfoSegments: GroundNetwork['segments'] = {
     jetBluePushback,
   ],
   unitedApron: [unitedPushback, [-932, 749], apronMerge],
-  jetBlueApron: [
-    jetBluePushback,
-    [-845, 570],
-    [-855, 590],
-    [-909, 700],
-    apronMerge,
-  ],
-  toSouthA: [
-    apronMerge,
-    [-999, 876],
-    [-1047, 945],
-    [-1074, 991],
-    [-1088, 1030],
-  ],
-  A: [
-    [-1088, 1030],
-    [-1090, 1087],
-    [-1080, 1150],
-  ],
+  jetBlueApron: [jetBluePushback, [-845, 570], [-855, 590], bravoNorthRamp],
+  'Y-to-apron': [bravoNorthRamp, apronMerge],
+  'Y-to-B-south': [apronMerge, bravoSouthRamp],
+  toSouthA: [bravoSouthRamp, [-1047, 945], [-1074, 991], alphaMikeJoin],
+  A: [alphaMikeJoin, [-1090, 1087], [-1080, 1150]],
   'A-south': [
     [-1080, 1150],
     [-1062, 1212],
@@ -277,14 +266,8 @@ export const sfoSegments: GroundNetwork['segments'] = {
     [-1070, 1130],
     [-1080, 1150],
   ],
-  'A-west-to-M': [
-    [-1215, 1040],
-    [-1130, 1055],
-    [-1088, 1030],
-    [-1055, 1021],
-    [-1015, 1010],
-    mikeMerge,
-  ],
+  'A-west-to-A-join': [[-1215, 1040], [-1130, 1055], alphaMikeJoin],
+  'A-west-to-M': [alphaMikeJoin, [-1055, 1021], [-1015, 1010], mikeMerge],
   'B-south-to-A': [
     [-1020, 920],
     [-1035, 975],

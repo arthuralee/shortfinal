@@ -1,8 +1,10 @@
 import { sfoTurns } from './ground-turns.ts';
 import type { GroundNetwork } from '../types.ts';
+import { sfoArrivals, sfoArrivalSegments } from './arrival-routes.ts';
 import { sfoSegments } from './ground-segments.ts';
 
-const alpha = ['toSouthA', 'A', 'A-south', 'A-to-A1'];
+const alpha = ['Y-to-B-south', 'toSouthA', 'A', 'A-south', 'A-to-A1'];
+const charlieApron = ['jetBlueApron', 'Y-to-apron'];
 const perimeter = [...alpha, 'L2', 'L', 'limaNorth'];
 const golf = ['gStart', 'gWest', 'g01L', 'gMid', 'g01R', 'gEast', 'limaNorth'];
 const foxtrotEast = ['fWestEnd', 'f01L', 'fMid', 'f01R', 'fEast'];
@@ -23,7 +25,7 @@ const northDepartures = (
       'delta-south',
       'D-to-C',
       'C-to-apron',
-      'jetBlueApron',
+      ...charlieApron,
       ...alpha,
       'A1',
     ],
@@ -63,9 +65,28 @@ const southDepartures = (
   ],
 });
 
+const concourseC: GroundNetwork['stands'][string] = {
+  pushback: 'jetBluePushback',
+  departures: {
+    '01L': [['gStart', 'G-to-M']],
+    '01R': [[...charlieApron, ...alpha, 'A1']],
+    '28L': [
+      [...golf, 'F', 'F-to-hold'],
+      [...foxtrot, 'F', 'F-to-hold'],
+      [...charlieApron, ...perimeter, 'F', 'F-to-hold'],
+    ],
+    '28R': [
+      [...golf, 'F', ...charlie],
+      [...foxtrot, 'F', ...charlie],
+      [...charlieApron, ...perimeter, 'F', ...charlie],
+    ],
+  },
+};
+
 export const SFO_GROUND: GroundNetwork = {
-  segments: sfoSegments,
+  segments: { ...sfoSegments, ...sfoArrivalSegments },
   turns: sfoTurns,
+  arrivals: sfoArrivals,
   crossings: {
     g01L: '01L',
     g01R: '01R',
@@ -82,7 +103,7 @@ export const SFO_GROUND: GroundNetwork = {
       pushback: 'A-pushback',
       departures: southDepartures(
         ['A-to-south', 'A-west-to-A'],
-        ['A-to-south', 'A-west-to-M'],
+        ['A-to-south', 'A-west-to-A-join', 'A-west-to-M'],
       ),
     },
     'concourse-b-north': {
@@ -102,7 +123,7 @@ export const SFO_GROUND: GroundNetwork = {
       pushback: 'D-pushback',
       departures: {
         '01L': [['D-to-C', 'C-to-G', 'G-to-M']],
-        '01R': [['D-to-C', 'C-to-apron', 'jetBlueApron', ...alpha, 'A1']],
+        '01R': [['D-to-C', 'C-to-apron', ...charlieApron, ...alpha, 'A1']],
         '28L': [
           [
             'delta-north',
@@ -148,25 +169,7 @@ export const SFO_GROUND: GroundNetwork = {
         '28R': [['unitedApron', ...perimeter, 'F', ...charlie]],
       },
     },
-    'jetblue-stand': {
-      pushback: 'jetBluePushback',
-      departures: {
-        '01L': [['gStart', 'G-to-M']],
-        '01R': [['jetBlueApron', ...alpha, 'A1']],
-        '28L': [
-          [...golf, 'F', 'F-to-hold'],
-          [...foxtrot, 'F', 'F-to-hold'],
-          ['jetBlueApron', ...perimeter, 'F', 'F-to-hold'],
-        ],
-        '28R': [
-          [...golf, 'F', ...charlie],
-          [...foxtrot, 'F', ...charlie],
-          ['jetBlueApron', ...perimeter, 'F', ...charlie],
-        ],
-      },
-    },
+    'jetblue-stand': concourseC,
+    'concourse-c': concourseC,
   },
 };
-
-// The C apron stand shares the existing Practice geometry, not its airline name.
-SFO_GROUND.stands['concourse-c'] = SFO_GROUND.stands['jetblue-stand'];

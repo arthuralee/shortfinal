@@ -38,6 +38,26 @@ function sharpestTurn(path: Point[]) {
   return largest;
 }
 
+function assertPaved(path: Point[], label: string) {
+  for (const [i, [bx, bz]] of path.slice(1).entries()) {
+    const [ax, az] = path[i];
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
+    for (let step = 0; step <= steps; step++) {
+      const point: Point = [
+        ax + ((bx - ax) * step) / steps,
+        az + ((bz - az) * step) / steps,
+      ];
+      assert.ok(
+        pavement.some(
+          ([outer, ...holes]) =>
+            inside(point, outer) && !holes.some((hole) => inside(point, hole)),
+        ),
+        `${label} leaves the pavement at ${point}`,
+      );
+    }
+  }
+}
+
 test('SFO 01L stand routes turn onto the queue on paved centerlines without a crossing', () => {
   const runway = geometry.lane('01L');
   const lineup = geometry
@@ -53,26 +73,50 @@ test('SFO 01L stand routes turn onto the queue on paved centerlines without a cr
     assert.deepEqual(route.crossings, [], id);
     const turn = sharpestTurn([...route.taxi, ...lineup]);
     assert.ok(turn <= 55, `${id} turns ${turn.toFixed(1)}°`);
+    assertPaved(route.taxi, id);
+  }
+});
 
-    for (const [i, [bx, bz]] of route.taxi.slice(1).entries()) {
-      const [ax, az] = route.taxi[i];
-      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
-      for (let step = 0; step <= steps; step++) {
-        const point: Point = [
-          ax + ((bx - ax) * step) / steps,
-          az + ((bz - az) * step) / steps,
-        ];
-        assert.ok(
-          pavement.some(
-            ([outer, ...holes]) =>
-              inside(point, outer) &&
-              !holes.some((hole) => inside(point, hole)),
-          ),
-          `${id} leaves the pavement at ${point}`,
+test('each SFO exit connects to all concourse stands on paved routes with a Ramp handoff', () => {
+  const stands = Object.keys(ground.stands).filter((id) =>
+    id.startsWith('concourse-'),
+  );
+  const pavedSegments = new Set<string>();
+  const parkingByStand = new Map<string, Point[]>();
+  let checked = 0;
+  for (const runway of Object.keys(sfo.directions)) {
+    const lane = geometry.lane(runway);
+    for (const { name, ground: tail } of geometry.arrivalExits(runway)) {
+      assert.ok(name);
+      const groundTail = tail.map((point) =>
+        geometry.localToWorld(lane, point),
+      );
+      for (const stand of stands) {
+        const id = `${runway} ${name} to ${stand}`;
+        const { taxi, parking } = geometry.groundArrival(runway, name, stand);
+        assert.deepEqual(taxi[0], groundTail.at(-1), id);
+        assert.deepEqual(
+          taxi.at(-1),
+          ground.segments[ground.stands[stand].pushback][0],
+          id,
         );
+        assert.ok(parking > 0 && taxi.length - parking > 1, id);
+        const park = taxi.slice(-parking - 1);
+        assert.deepEqual(park, parkingByStand.get(stand) ?? park, id);
+        parkingByStand.set(stand, park);
+        const turn = sharpestTurn([...groundTail.slice(-2, -1), ...taxi]);
+        assert.ok(turn <= 80, `${id} turns ${turn.toFixed(1)}°`);
+        for (const segment of ground.arrivals![runway][name][stand]) {
+          assert.equal(ground.crossings?.[segment], undefined, id);
+          pavedSegments.add(segment);
+        }
+        checked++;
       }
     }
   }
+  assert.equal(checked, 45);
+  for (const segment of pavedSegments)
+    assertPaved(ground.segments[segment], segment);
 });
 
 test('SFO departure alternatives and staging routes avoid reversals', () => {
