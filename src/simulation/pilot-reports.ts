@@ -1,4 +1,4 @@
-import type { Aircraft, Shift } from './types.ts';
+import type { Aircraft, Shift, ShiftEvent } from './types.ts';
 import type { AircraftSnapshot } from './movement/snapshot.ts';
 import type { createAirportGeometry } from '../airports/geometry.ts';
 import type { createRunwayOccupancy } from './runway-operations/occupancy.ts';
@@ -58,7 +58,37 @@ export function createPilotReports(
     radioCue(s, p, call, 'request', cause);
   }
 
-  return function observe(
+  function current(s: Shift, event: ShiftEvent) {
+    if (!event.id || !event.radio) return true;
+    const p = s.planes[event.id];
+    if (!p) return false;
+    switch (event.radio) {
+      case 'runwayTraffic':
+        return (
+          p.phase === 'final' &&
+          Object.values(s.planes).some(
+            (other) => other.id !== p.id && occupies(other, p.rwy),
+          )
+        );
+      case 'missedExit':
+        return p.phase === 'rolling';
+      case 'confirmLand':
+      case 'visual':
+        return p.phase === 'final' && p.clear !== 'land';
+      case 'departureCheckIn':
+        return (
+          p.phase === 'holding' ||
+          (p.phase === 'holdingCross' && p.holdShortRunway === event.rwy)
+        );
+      default:
+        return (
+          !Object.hasOwn(reminders, event.radio) ||
+          (p.controller === 'tower' && waitingFor(p) === event.radio)
+        );
+    }
+  }
+
+  function observe(
     s: Shift,
     p: Aircraft,
     before: AircraftSnapshot,
@@ -84,5 +114,6 @@ export function createPilotReports(
     ) {
       radioCue(s, p, 'missedExit', 'request', 'missed-exit');
     } else followUp(s, p);
-  };
+  }
+  return { observe, current };
 }

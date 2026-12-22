@@ -54,6 +54,7 @@ export type RadioTerminal =
 
 export interface RadioDeliveryOptions {
   measure?: boolean;
+  current?: () => boolean;
   priority?: RadioPriority;
   onState?: (state: 'generating' | RadioTerminal, reason?: string) => void;
 }

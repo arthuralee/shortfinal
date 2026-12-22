@@ -224,13 +224,19 @@ export function bindRadio(
       {
         measure,
         priority: radioPriority(cue),
-        onState(state) {
+        current:
+          e.kind === 'request' ? () => shift.currentReport(e) : undefined,
+        onState(state, reason) {
           if (
             current() === shift &&
             current()?.started &&
             state !== 'generating'
           )
-            deliver(true);
+            deliver(
+              reason !== 'stale_report' &&
+                reason !== 'answered' &&
+                reason !== 'superseded_by_go_around',
+            );
         },
       },
     );

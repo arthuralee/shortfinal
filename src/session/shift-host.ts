@@ -1,4 +1,4 @@
-import type { CommandIntent, Shift } from '../simulation/types.ts';
+import type { CommandIntent, Shift, ShiftEvent } from '../simulation/types.ts';
 import type { createTower } from '../simulation/tower.ts';
 import { isGroundDispatch } from '../simulation/ground/dispatch.ts';
 import { appendShiftEvent } from '../simulation/events.ts';
@@ -150,6 +150,7 @@ export function createShiftHost(tower: Tower) {
     },
     mission: tower.mission,
     actionOptions: tower.actionOptions,
+    currentReport: (event: ShiftEvent) => tower.currentReport(state, event),
     occupied: (runway: string) => tower.occupied(state, runway),
     preview: (text: string) =>
       playing() ? tower.previewReadback(state, text) : undefined,

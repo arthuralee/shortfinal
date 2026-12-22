@@ -483,3 +483,28 @@ test('budget exhaustion delivers generated dialogue text and cancels all other p
   );
   assert.deepEqual(source, [['unavailable', 'radio_budget_exhausted']]);
 });
+
+test('a delayed traffic report is retired once if the runway clears before playback', async () => {
+  const pending = deferred<Response>();
+  const { radio, ready, terminal, state } = makeRadio(() => pending.promise);
+  await ready;
+  radio.unlock();
+  let traffic = true;
+  radio.say(
+    {
+      id: 'arrival',
+      scenario: 'practice',
+      radio: 'runwayTraffic',
+      rwy: '09',
+      cause: 'traffic-on-runway',
+    },
+    undefined,
+    { priority: 'urgent', current: () => traffic, onState: state('report') },
+  );
+  traffic = false;
+  pending.resolve(wav());
+  await flush();
+  assert.deepEqual(terminal, [['report', 'dropped', 'stale_report']]);
+  assert.equal(Audio.context.voices.length, 0);
+  radio.silence();
+});

@@ -121,3 +121,16 @@ test('follow-ups require a matching flight, cause, direction and complete verifi
     assert.ok(!verify(line.text + ' Cleared for takeoff.'));
   }
 });
+
+test('a late runway warning is valid only while traffic is physically present on final', () => {
+  const { shift, tower, command, run } = exercise();
+  command(arrival.id, 'land');
+  command(departure.id, 'lineup');
+  run(65);
+  const report = shift.events.find((e) => e.radio === 'runwayTraffic');
+  assert.ok(report);
+  assert.equal(tower.currentReport(shift, report), true);
+  const waiting = tower.fresh().planes[departure.id];
+  shift.planes[departure.id] = waiting;
+  assert.equal(tower.currentReport(shift, report), false);
+});

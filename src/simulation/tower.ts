@@ -25,7 +25,7 @@ export function createTower(mission: Mission) {
     createRunwayOccupancy(geometry);
   const events = createTowerEvents(mission);
   const { activate, info, radioCue } = events;
-  const observe = createPilotReports(geometry, physicallyOccupies, radioCue);
+  const reports = createPilotReports(geometry, physicallyOccupies, radioCue);
   const { checkRunwayConflicts, checkSeparation } = createConflictDetection(
     mission,
     geometry.protectedArea,
@@ -91,7 +91,7 @@ export function createTower(mission: Mission) {
         mergeLimits.get(p.id),
         exitDecisions.get(p.id),
       );
-      observe(tick, p, snapshot[i], snapshot);
+      reports.observe(tick, p, snapshot[i], snapshot);
     }
     if (tick.lastPilotCallAt !== undefined)
       s.lastPilotCallAt = tick.lastPilotCallAt;
@@ -118,6 +118,7 @@ export function createTower(mission: Mission) {
     mission,
     fresh,
     radioCue,
+    currentReport: reports.current,
     activate,
     ...transmissions,
     clearance,

@@ -38,6 +38,7 @@ interface QueuedReadback extends PreparedReadback {
   timing?: TransmissionTiming;
   terminal?: RadioTerminal;
   heard?: boolean;
+  current?: () => boolean;
 }
 
 interface QueueOptions {
@@ -168,7 +169,9 @@ export function createRadioQueue({
     clearTimeout(queueTimer);
     const now = Date.now();
     for (const call of [...speechQueue]) {
-      if (now >= deadline(call)) finish(call, 'expired', 'queue_timeout');
+      if (call.current && !call.current())
+        finish(call, 'dropped', 'stale_report');
+      else if (now >= deadline(call)) finish(call, 'expired', 'queue_timeout');
     }
     if (speechQueue.length)
       queueTimer = setTimeout(
@@ -194,6 +197,7 @@ export function createRadioQueue({
     cue: RadioCue,
     onSpeech?: QueuedReadback['onSpeech'],
     {
+      current,
       measure = false,
       priority = 'normal',
       onState,
@@ -209,6 +213,7 @@ export function createRadioQueue({
       onState,
       timing,
       priority,
+      current,
       queuedAt: Date.now(),
     };
     const reason = unavailable();
