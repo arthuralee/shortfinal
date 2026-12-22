@@ -122,9 +122,16 @@ async function exerciseAirport(
     const arrival = page.getByRole('button', { name: /^UAL 1243,/ });
     await arrival.click();
     await page.clock.resume();
-    await page
-      .getByRole('button', { name: 'Inspect 3D' })
-      .click({ noWaitAfter: true });
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === path &&
+          response.status() === 404,
+      ),
+      page
+        .getByRole('button', { name: 'Inspect 3D' })
+        .click({ noWaitAfter: true }),
+    ]);
     if (unavailable === 'paint')
       await page.locator('#inspect-webgl.ready').waitFor();
     else await page.locator('#inspect-canvas').waitFor();
