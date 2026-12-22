@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { performanceFor } from '../../../aircraft/performance.ts';
 import { aircraftMesh } from '../../../render/aircraft-art.ts';
+import { setAirfieldLightStands } from '../../../render/airfield-lights.ts';
 import type { Point, Shift } from '../../../simulation/types.ts';
 import type { Airport } from '../../types.ts';
 import { parking, serviceRoutes, type ParkingPosition } from './ramp-layout.ts';
@@ -168,6 +169,7 @@ function servicePath(waypoints: Point[]) {
 }
 
 export function createRamp(scene: T.Scene, airport: Airport) {
+  setAirfieldLightStands(scene, parking);
   const group = new T.Group();
   group.name = airport.code + ' apron traffic and parked aircraft';
   const surface = new T.MeshStandardMaterial({

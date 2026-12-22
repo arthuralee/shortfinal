@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { apronFloodlights, makeApronPools } from './airfield-light-apron.ts';
 import {
   apronFragment,
   apronVertex,
@@ -9,18 +10,32 @@ import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
 import type { Point } from '../simulation/types.ts';
+import { sceneryFor } from './scenery.ts';
 
 const white = new T.Color(0xffefd7);
 const approachWhite = new T.Color(0xfff4e9);
 const amber = new T.Color(0xffcd76);
 const red = new T.Color(0xff4938);
 const green = new T.Color(0x52ffb4);
-const taxiGreen = new T.Color(0x49e9ae);
-const taxiBlue = new T.Color(0x548fff);
+const taxiGreen = new T.Color(0x36ff9d);
+const taxiBlue = new T.Color(0x4784ff);
 const rampAmber = new T.Color(0xffd6a5);
 const dark = new T.Color(0x000000);
 
 const terrainByScene = new WeakMap<T.Scene, (x: number, z: number) => number>();
+const rampsByScene = new WeakMap<T.Scene, readonly RampLightStand[]>();
+
+interface RampLightStand {
+  center: Point;
+  heading: number;
+}
+
+export function setAirfieldLightStands(
+  scene: T.Scene,
+  stands: readonly RampLightStand[],
+) {
+  rampsByScene.set(scene, stands);
+}
 
 export function setAirfieldLightTerrain(
   scene: T.Scene,
@@ -184,8 +199,24 @@ function pavementLights(airport: Airport, thresholds: Map<string, Point[]>) {
   return runway;
 }
 
-function groundLights(airport: Airport, paths: Point[][]) {
-  const apron: Lamp[] = [];
+function groundLights(
+  airport: Airport,
+  paths: Point[][],
+  stands: readonly RampLightStand[],
+) {
+  const apron = stands.map(({ center: [x, z], heading }) => {
+    const noseX = Math.cos(heading);
+    const noseZ = Math.sin(heading);
+    return lamp(
+      [x + noseX * 31 - noseZ * 13, z + noseZ * 31 + noseX * 13],
+      rampAmber,
+      1.48,
+      0.92,
+      [-noseX, -noseZ],
+      rampAmber,
+      21,
+    );
+  });
   if (airport.ground) {
     const pushbacks = new Set(
       Object.values(airport.ground.stands).map(({ pushback }) => pushback),
@@ -262,14 +293,14 @@ function taxiLights(
       const length = Math.hypot(dx, dz);
       for (; next < length; next += 29, sample++) {
         const p: Point = [x + (dx * next) / length, z + (dz * next) / length];
-        addTaxi(p, taxiGreen, 0.69, 0.36);
+        addTaxi(p, taxiGreen, 0.86, 0.55);
         if (sample % 2 === 0 && next > 4 && next < length - 4) {
           for (const offset of [-9, 9])
             addTaxi(
               [p[0] - (dz * offset) / length, p[1] + (dx * offset) / length],
               taxiBlue,
-              0.9,
-              0.54,
+              1.03,
+              0.82,
             );
         }
       }
@@ -279,12 +310,12 @@ function taxiLights(
   return taxi;
 }
 
-function makeLayout(airport: Airport) {
+function makeLayout(airport: Airport, stands: readonly RampLightStand[]) {
   const geometry = createAirportGeometry(airport);
   const lanes = Object.keys(airport.directions).map(geometry.lane);
   const { runway, approach, thresholds } = directionalLights(geometry, lanes);
   const paths = geometry.taxiPaths();
-  const apron = groundLights(airport, paths);
+  const apron = groundLights(airport, paths, stands);
   return {
     runway: [...runway, ...pavementLights(airport, thresholds)],
     approach,
@@ -331,53 +362,14 @@ function makePoints(
   return points;
 }
 
-function makeApronPools(
-  lights: Lamp[],
-  elevation: (x: number, z: number) => number,
-  material: T.ShaderMaterial,
-) {
-  const vertices: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  for (const {
-    position: [x, z],
-    axis: [ux, uz],
-  } of lights) {
-    const offset = vertices.length / 3;
-    const steps = 8;
-    for (let row = 0; row <= steps; row++) {
-      for (let column = 0; column <= steps; column++) {
-        const u = column / steps;
-        const v = row / steps;
-        const along = v * 88 - 13;
-        const across = (u - 0.5) * 78;
-        const px = x + along * ux - across * uz;
-        const pz = z + along * uz + across * ux;
-        vertices.push(px, Math.max(0, elevation(px, pz)) + 0.32, pz);
-        uvs.push(u, v);
-        if (row === steps || column === steps) continue;
-        const a = offset + row * (steps + 1) + column;
-        const b = a + steps + 1;
-        indices.push(a, a + 1, b, b, a + 1, b + 1);
-      }
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  const pool = new T.Mesh(geometry, material);
-  pool.name = 'Airfield apron pools';
-  pool.renderOrder = 4;
-  return pool;
-}
-
 export function createAirfieldLights(scene: T.Scene, airport: Airport) {
-  const layout = makeLayout(airport);
+  const layout = makeLayout(airport, rampsByScene.get(scene) ?? []);
   const elevation = terrainByScene.get(scene) ?? (() => 0);
   const group = new T.Group();
   group.name = 'Airfield lighting';
-  group.visible = false;
+  const origin = sceneryFor(airport).camera ?? airport.view;
+  const floodlights = apronFloodlights(layout.apron, origin, elevation);
+  for (const light of floodlights) group.add(light);
   const windowMaterials = new Map<T.MeshStandardMaterial, number>();
   scene.traverse((object) => {
     if (!(object instanceof T.Mesh)) return;
@@ -394,6 +386,7 @@ export function createAirfieldLights(scene: T.Scene, airport: Airport) {
   });
   const uniforms = {
     dusk: { value: 0 },
+    apronPower: { value: 0 },
     pixelRatio: { value: 1 },
     visibility: { value: 20000 },
     wet: { value: 0 },
@@ -434,12 +427,18 @@ export function createAirfieldLights(scene: T.Scene, airport: Airport) {
   return {
     update(conditions: Conditions) {
       const dusk = 1 - T.MathUtils.smoothstep(conditions.daylight, 0.06, 0.74);
-      group.visible = dusk > 0.001;
-      uniforms.dusk.value = dusk;
+      const lowVisibility =
+        1 - T.MathUtils.smoothstep(conditions.visibility, 2300, 7200);
+      uniforms.dusk.value = Math.max(dusk, 0.075 + lowVisibility * 0.72);
+      uniforms.apronPower.value = Math.max(dusk, lowVisibility * 0.28);
       uniforms.visibility.value = Math.max(200, conditions.visibility);
       uniforms.wet.value = conditions.rain;
+      for (const light of floodlights) {
+        light.visible = uniforms.apronPower.value > 0.025;
+        light.intensity = uniforms.apronPower.value * 4800;
+      }
       for (const [window, original] of windowMaterials)
-        window.emissiveIntensity = original + dusk * 2.05;
+        window.emissiveIntensity = original + uniforms.apronPower.value * 2.7;
     },
     dispose() {
       group.removeFromParent();

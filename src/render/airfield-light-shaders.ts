@@ -32,8 +32,8 @@ export const pointFragment = /* glsl */ `
     float r = length(gl_PointCoord * 2.0 - 1.0);
     float core = exp(-r * r * 18.0);
     float halo = exp(-r * r * 5.7) * (1.0 - smoothstep(0.48, 1.0, r));
-    vec3 color = mix(radiance, sqrt(radiance), core * 0.65);
-    gl_FragColor = vec4(color, dusk * power * (core * 0.91 + halo * (0.22 + wet * 0.1)));
+    vec3 color = mix(radiance, sqrt(radiance), core * 0.28);
+    gl_FragColor = vec4(color, dusk * power * (core + halo * (0.31 + wet * 0.13)));
     #include <colorspace_fragment>
   }
 `;
@@ -50,7 +50,7 @@ export const apronVertex = /* glsl */ `
       `;
 
 export const apronFragment = /* glsl */ `
-        uniform float dusk;
+        uniform float apronPower;
         uniform float visibility;
         uniform float wet;
         varying vec2 lightUv;
@@ -60,7 +60,7 @@ export const apronFragment = /* glsl */ `
           float r = length(d);
           float fade = exp(-r * r * 4.0) * (1.0 - smoothstep(0.48, 0.9, r));
           float fog = viewDepth / visibility;
-          gl_FragColor = vec4(1.0, 0.68, 0.43, fade * dusk * (0.16 + wet * 0.05) * exp2(-2.0 * fog * fog));
+          gl_FragColor = vec4(1.0, 0.70, 0.45, fade * apronPower * (0.27 + wet * 0.07) * exp2(-2.0 * fog * fog));
           #include <colorspace_fragment>
         }
       `;

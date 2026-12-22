@@ -5,6 +5,7 @@ import { airport } from '../../certification/fixtures/valley.ts';
 import type { Conditions } from '../../environment/conditions.ts';
 import {
   createAirfieldLights,
+  setAirfieldLightStands,
   setAirfieldLightTerrain,
 } from '../airfield-lights.ts';
 
@@ -70,7 +71,10 @@ test('lighting responds to darkness and visibility, and restores terminal window
   const { uniforms } = points(scene, 'Airfield runway');
   assert.ok(group);
   lights.update({ ...night, daylight: 1 });
-  assert.equal(group.visible, false);
+  assert.ok(uniforms.dusk.value > 0.4);
+  assert.ok(windows.emissiveIntensity > 0.36);
+  lights.update({ ...night, daylight: 1, visibility: 16000 });
+  assert.ok(uniforms.dusk.value < 0.1);
   assert.equal(windows.emissiveIntensity, 0.36);
   lights.update({ ...night, daylight: 0.3 });
   assert.ok(uniforms.dusk.value > 0 && uniforms.dusk.value < 1);
@@ -83,4 +87,25 @@ test('lighting responds to darkness and visibility, and restores terminal window
   lights.dispose();
   assert.equal(windows.emissiveIntensity, 0.36);
   assert.equal(group.parent, null);
+});
+
+test('registered gates get ramp pools and physical floodlights that switch off in clear daylight', () => {
+  const scene = new T.Scene();
+  setAirfieldLightStands(scene, [
+    { center: [100, 100], heading: 0 },
+    { center: [250, 100], heading: 0 },
+  ]);
+  const lights = createAirfieldLights(scene, airport());
+  const pool = scene.getObjectByName('Airfield apron pools');
+  assert.ok(pool instanceof T.Mesh);
+  assert.equal(pool.geometry.getAttribute('position').count, 2 * 9 * 9);
+  const floodlight = scene.getObjectByName('Apron floodlight');
+  assert.ok(floodlight instanceof T.PointLight);
+  lights.update(night);
+  assert.equal(floodlight.visible, true);
+  assert.ok(floodlight.intensity > 0);
+  lights.update({ ...night, daylight: 1, visibility: 16000 });
+  assert.equal(floodlight.visible, false);
+  assert.equal(floodlight.intensity, 0);
+  lights.dispose();
 });
