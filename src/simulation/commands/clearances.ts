@@ -262,14 +262,13 @@ export function createClearances(
         text: 'Exit at taxiway ' + destination + '; continuing rollout.',
       };
     }
+    const target = crossingTarget(p);
     if (
       a === 'hold' &&
+      target &&
       (p.holdShortRunway ||
-        (p.arrival &&
-          p.nextCrossingRunway &&
-          ['vacated', 'holdingCross'].includes(p.phase)))
+        (p.arrival && ['vacated', 'holdingCross'].includes(p.phase)))
     ) {
-      const target = crossingTarget(p);
       const m = radioCue(s, p, 'hold', 'clearance', undefined, target);
       explicitHold(p, target);
       if (m && p.phase === 'vacated') p.acknowledgedHold = target;
@@ -280,7 +279,6 @@ export function createClearances(
     const r = lane(p.rwy),
       q = p.motion;
     if (a === 'cross') {
-      const target = crossingTarget(p);
       const departureLeg = departureCrossing(p);
       const route = departureLeg?.points ?? arrivalLeg(p)?.points;
       if (departureLeg) q.route = [...route];
