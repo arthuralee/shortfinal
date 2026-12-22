@@ -20,11 +20,11 @@
     "src/server/cloudflare.ts": 2,
     "src/server/radio-usage.ts": 3,
     "src/server/readback-validation.ts": 2,
-    "src/simulation/commands/clearances.ts": 3,
-    "src/simulation/commands/surface-plans.ts": 2,
+    "src/simulation/commands/clearances.ts": 2,
+    "src/simulation/commands/surface-plans.ts": 1,
     "src/simulation/commands/transmissions.ts": 9,
     "src/simulation/conflicts/detection.ts": 2,
-    "src/simulation/ground/maneuvers.ts": 5,
+    "src/simulation/ground/maneuvers.ts": 4,
     "src/simulation/ground/spacing.ts": 1,
     "src/simulation/runway-operations/exits.ts": 2
   },
@@ -65,14 +65,14 @@
       "dialogueRequest": 27
     },
     "src/server/voice.ts": {
-      "voiceAPI": 27
+      "voiceAPI": 22
     },
     "src/simulation/commands/clearances.ts": {
       "commandError": 23,
       "applyCommand": 39
     },
     "src/simulation/commands/surface-plans.ts": {
-      "surfacePlanError": 39
+      "surfacePlanError": 34
     },
     "src/simulation/ground/maneuvers.ts": {
       "stepGround": 39

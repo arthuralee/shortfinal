@@ -34,6 +34,7 @@ interface QueuedReadback extends PreparedReadback {
   queuedAt: number;
   prediction?: { startedAt: number; matchedAt: number };
   onSpeech?: (audible: boolean, replyText?: string) => void;
+  onInstruction?: RadioDeliveryOptions['onInstruction'];
   onState?: RadioDeliveryOptions['onState'];
   timing?: TransmissionTiming;
   terminal?: RadioTerminal;
@@ -88,6 +89,11 @@ export function createRadioQueue({
         exhaustBudget();
         return;
       }
+      if (cue.dialogue && result.instruction) {
+        resolveInstruction(work, result.instruction);
+        playNext();
+        return;
+      }
       const textOnly = cue.dialogue?.textOnly;
       const responseFailure =
         result.failure ??
@@ -108,6 +114,17 @@ export function createRadioQueue({
       playNext();
     },
   });
+
+  function resolveInstruction(work: ReadbackWork, instruction: string) {
+    expireWaiting();
+    const call = speechQueue.find((pending) => pending.work === work);
+    if (!call) return;
+    // Retire the dialogue before the host can enqueue an actual pilot readback.
+    finish(call, 'completed', 'instruction');
+    const apply = () => call.onInstruction?.(instruction);
+    if (call.timing) finishTranscript(call.timing, apply);
+    else apply();
+  }
 
   function finishTranscript(timing: TransmissionTiming, apply: () => void) {
     applyingFinal = true;
@@ -201,6 +218,7 @@ export function createRadioQueue({
       measure = false,
       priority = 'normal',
       onState,
+      onInstruction,
     }: RadioDeliveryOptions = {},
   ) {
     const key = readbackKey(cue);
@@ -211,6 +229,7 @@ export function createRadioQueue({
       key,
       onSpeech,
       onState,
+      onInstruction,
       timing,
       priority,
       current,

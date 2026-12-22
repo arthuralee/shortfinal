@@ -10,7 +10,7 @@ export function createTranscript(
     const entry = { ...event };
     entries.push(entry);
     let delivered = false;
-    return (fallback = false, reply?: string) => {
+    function deliver(fallback = false, reply?: string) {
       if (delivered) return;
       delivered = true;
       if (reply) entry.text = reply;
@@ -20,7 +20,14 @@ export function createTranscript(
         entry.text = 'No pilot reply received.';
       }
       present(entry, fallback);
-    };
+    }
+    return Object.assign(deliver, {
+      cancel() {
+        if (delivered) return;
+        delivered = true;
+        entries.splice(entries.indexOf(entry), 1);
+      },
+    });
   }
   return { entries, reserve, log: (event: ShiftEvent) => reserve(event)() };
 }

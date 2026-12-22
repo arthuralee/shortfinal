@@ -964,6 +964,10 @@ async function pilotDialogue(browser, url) {
     await page.route('**/api/radio/readback', (route) => route.fulfill(audio));
     await page.route('**/api/radio/reply', (route) => {
       requests.push(route.request().postDataJSON());
+      if (requests.length > 1)
+        return route.fulfill({
+          json: { instruction: 'runway 28L cleared to land' },
+        });
       return route.fulfill({
         ...audio,
         headers: {
@@ -996,16 +1000,36 @@ async function pilotDialogue(browser, url) {
     assert.equal(requests[0].dialogue.transmission, transcript);
     const plane = strip(page, 'SIA32');
     assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
-    transcript = 'Singapore 32 runway 28 left cleared to land';
+    transcript = 'Singapore 32 are you cleared to land runway 28 left?';
+    await transmit();
+    const log = page.locator('#log');
+    await log.getByText(/Singapore thirty two, say again/i).waitFor();
+    assert.equal(requests.length, 2);
+    assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
+    transcript = 'Singapore 32 you are cleared to land runway 28 left';
     await transmit();
     await plane.getByText('LAND', { exact: true }).waitFor();
+    await log
+      .locator('.clearance')
+      .filter({ hasText: /cleared to land/i })
+      .waitFor();
+    assert.equal(
+      await log.locator('.tx').filter({ hasText: transcript }).count(),
+      1,
+    );
+    assert.equal(await log.getByText('No pilot reply received.').count(), 0);
+    assert.equal(requests.length, 3);
+    transcript = 'Singapore 32 go around';
+    await transmit();
+    await log.locator('.tx').filter({ hasText: transcript }).waitFor();
+    await plane.getByText('LAND', { exact: true }).waitFor({ state: 'hidden' });
     assert.equal(
       requests.length,
-      1,
+      3,
       'A standard clearance bypasses the dialogue model.',
     );
     console.log(
-      'PASS pilot dialogue through push-to-talk and the deterministic clearance path.',
+      'PASS push-to-talk questions, rejected and accepted AI proposals, and direct clearances.',
     );
   } finally {
     await page.close();

@@ -4,6 +4,7 @@ import type { ShiftHost } from '../session/shift-host.ts';
 import type { ShiftEvent } from '../simulation/types.ts';
 import type {
   RadioMode,
+  RadioDeliveryOptions,
   RadioCue,
   ReadbackTiming,
   PilotDialogue,
@@ -198,7 +199,12 @@ export function bindRadio(
     const e = host().preview(tx);
     return e ? readbackCue(host().view.mode, e) : null;
   }
-  function playRadio(cue: RadioCue, e: ShiftEvent, measure = false) {
+  function playRadio(
+    cue: RadioCue,
+    e: ShiftEvent,
+    measure = false,
+    onInstruction?: RadioDeliveryOptions['onInstruction'],
+  ) {
     const shift = host();
     const deliver = log.reserve(e);
     if (
@@ -223,10 +229,19 @@ export function bindRadio(
       },
       {
         measure,
+        onInstruction,
         priority: radioPriority(cue),
-        current:
-          e.kind === 'request' ? () => shift.currentReport(e) : undefined,
+        current: cue.dialogue
+          ? () =>
+              current() === shift &&
+              shift.started &&
+              !shift.paused &&
+              !shift.view.finished
+          : e.kind === 'request'
+            ? () => shift.currentReport(e)
+            : undefined,
         onState(state, reason) {
+          if (reason === 'instruction') return deliver.cancel();
           if (
             current() === shift &&
             current()?.started &&
@@ -364,7 +379,11 @@ export function bindRadio(
         t: host().view.t,
       });
     },
-    dialogue(id: string, dialogue: PilotDialogue) {
+    dialogue(
+      id: string,
+      dialogue: PilotDialogue,
+      onInstruction: (instruction: string) => void,
+    ) {
       const s = host().view;
       playRadio(
         {
@@ -374,6 +393,7 @@ export function bindRadio(
         },
         { kind: 'reply', radio: 'dialogue', id, t: s.t, text: '' },
         audibleRadio(),
+        onInstruction,
       );
     },
     update() {

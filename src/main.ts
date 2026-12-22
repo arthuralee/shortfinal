@@ -64,7 +64,13 @@ function transmit(transcript: string) {
   const result = controller.send({ transcript });
   if (result.id && result.parsed && !result.parsed.error) selected = result.id;
   update();
-  if (result.dialogue && result.id) radio.dialogue(result.id, result.dialogue);
+  const { dialogue, id, resolveInstruction } = result;
+  if (dialogue && id && resolveInstruction)
+    radio.dialogue(id, dialogue, (instruction) => {
+      const outcome = resolveInstruction(instruction);
+      if (outcome.sequence) selected = id;
+      update();
+    });
 }
 function issue(id: string, intent: CommandIntent) {
   if (!host) return;

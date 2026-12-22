@@ -8,6 +8,7 @@ export interface ReadbackResult {
   pcm?: ReadbackPcm;
   failure?: string;
   replyText?: string;
+  instruction?: string;
 }
 
 export function readbackCue(scenario: string, e: ShiftEvent): RadioCue {
@@ -51,6 +52,15 @@ export async function requestReadback(
   }
   if (cue.dialogue && contentType?.includes('application/json')) {
     const result = await response.json();
+    if (result && Object.hasOwn(result, 'instruction')) {
+      const { instruction } = result;
+      return Object.keys(result).length === 1 &&
+        typeof instruction === 'string' &&
+        instruction.trim() &&
+        instruction.length <= 240
+        ? { instruction }
+        : { failure: 'invalid_reply' };
+    }
     return { replyText: result.text, failure: result.code };
   }
   return {

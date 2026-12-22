@@ -233,6 +233,13 @@ export function createRadioTests() {
         api,
       );
       if (signal.aborted) return;
+      if (sound.instruction)
+        row.append(
+          element(
+            'p',
+            'Proposed instruction (not executed) · ' + sound.instruction,
+          ),
+        );
       if (sound.replyText) row.append(element('p', sound.replyText));
       status.textContent = sound.failure
         ? 'Radio service error (' + sound.failure + ').'

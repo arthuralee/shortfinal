@@ -16,7 +16,7 @@ ICAO wake categories are descriptive only. They have no effect on spacing, clear
 
 ## Runway boundaries
 
-Runway occupancy and crossing authority use the active airport geometry and the aircraft’s current clearance. An arrival handed to Ground before a required crossing returns to Tower at the hold line. The pilot waits for explicit crossing clearance and a new Ground handoff, which Tower can combine in one instruction.
+Runway occupancy and crossing authority use the active airport geometry and the aircraft’s current clearance. A departure may receive several consecutive crossings in one clearance. Each must follow the route in order, and any final hold must name the next runway. The pilot reads back the full instruction once. Each crossing becomes active when the aircraft reaches that hold point. An arrival handed to Ground before a required crossing returns to Tower at the hold line. The pilot waits for explicit crossing clearance and a new Ground handoff, which Tower can combine in one instruction.
 
 The simulator uses simplified clearance limits and separation distances. Operational rules also account for traffic, wake category, and facility procedures. [FAA departure and separation rules](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_9.html)
 
