@@ -32,6 +32,7 @@ export interface GroundNetwork {
 }
 
 export interface Airport {
+  location?: { latitude: number; longitude: number; timeZone: string };
   code: string;
   name: string;
   city: string;

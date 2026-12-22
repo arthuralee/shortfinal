@@ -7,6 +7,11 @@ import { SFO_GROUND } from './ground-routes.ts';
 export const sfo: Airport = {
   code: 'SFO',
   menuImage: '/airports/sfo/menu.jpg',
+  location: {
+    latitude: 37.619,
+    longitude: -122.375,
+    timeZone: 'America/Los_Angeles',
+  },
   name: 'San Francisco International',
   city: 'San Francisco',
   frequency: '118.700',
