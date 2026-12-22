@@ -63,7 +63,7 @@ function surfaceTexture(anisotropy: number) {
   texture.magFilter = T.LinearFilter;
   texture.minFilter = T.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
-  texture.anisotropy = anisotropy;
+  texture.anisotropy = Math.min(4, anisotropy);
   texture.needsUpdate = true;
   return texture;
 }
@@ -162,6 +162,53 @@ export function makeSfoSurfaceMaterial(
       );
   };
   material.customProgramCacheKey = () => `sfo-pavement-${kind}`;
+  return material;
+}
+
+export function makeSfoRoofMaterial(
+  scene: T.Scene,
+  anisotropy: number,
+  span: number,
+) {
+  const state = getSurfaceState(scene);
+  const material = new T.MeshStandardMaterial({
+    color: 0xb7b8b3,
+    roughness: 0.77,
+    metalness: 0.04,
+    bumpMap: (state.texture ??= surfaceTexture(anisotropy)),
+    bumpScale: 0.22,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.sfoRoofSpan = { value: span };
+    shader.vertexShader =
+      'uniform float sfoRoofSpan; varying vec2 sfoSurfaceMetres;\n' +
+      shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+        sfoSurfaceMetres = uv * sfoRoofSpan;
+        vBumpMapUv = sfoSurfaceMetres / 9.3;`,
+      );
+    shader.fragmentShader =
+      fragmentHeader +
+      shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `#include <roughnessmap_fragment>
+        vec2 roof = sfoSurfaceMetres;
+        vec2 panel = vec2(dot(roof, vec2(0.884, 0.468)), dot(roof, vec2(-0.468, 0.884))) / vec2(7.2, 1.8);
+        vec3 membrane = texture2D(bumpMap, roof / 15.4).rgb;
+        float flashing = joint(panel.y, 0.04);
+        float laps = joint(panel.x + 0.5 * mod(floor(panel.y), 2.0), 0.018);
+        #ifdef USE_MAP
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * 0.48, 0.37);
+        #else
+          diffuseColor.rgb *= 0.48;
+        #endif
+        diffuseColor.rgb *= 1.0 + 0.40 * (membrane.g - 0.5) - 0.50 * flashing - 0.27 * laps;
+        roughnessFactor += (membrane.b - 0.5) * 0.22;`,
+      );
+  };
+  material.customProgramCacheKey = () => 'sfo-roof-membrane';
+  sharpenSfoOrtho(material, span, span);
   return material;
 }
 

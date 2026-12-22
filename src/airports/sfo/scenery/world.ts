@@ -5,6 +5,7 @@ import type { World } from '../../../render/scenery.ts';
 import { setAirfieldLightTerrain } from '../../../render/airfield-lights.ts';
 import { createRamp } from './ramp.ts';
 import {
+  makeSfoRoofMaterial,
   makeSfoSurfaceMaterial,
   setSurfaceWetness,
   sharpenSfoOrtho,
@@ -18,6 +19,7 @@ import {
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
 } from './terrain/sfo-pavement.ts';
+import { SFO_SERVICE_APRON } from './terrain/sfo-service-apron.ts';
 const random = (i) => {
   const p = Math.sin(i * 89.273 + 14.17) * 23861.71;
   return p - Math.floor(p);
@@ -109,7 +111,10 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
         .loadAsync(t.url)
         .then((map) => {
           map.colorSpace = T.SRGBColorSpace;
-          map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          map.anisotropy = Math.min(
+            8,
+            renderer.capabilities.getMaxAnisotropy(),
+          );
           mat.map = map;
           mat.needsUpdate = true;
         })
@@ -135,7 +140,7 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
       .loadAsync(t.url)
       .then((map) => {
         map.colorSpace = T.SRGBColorSpace;
-        map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         const mat = new T.MeshStandardMaterial({
           map,
           color: 0xc4c5bd,
@@ -154,8 +159,7 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
       })
       .catch(() => geo.dispose());
   }
-  // Feather the modeled distant skyline into the bay haze instead of drawing
-  // a fully opaque segmented polygon in front of the sky.
+  // Feather the modeled skyline into the bay haze.
   const geometry = new T.BufferGeometry(),
     far = [],
     opacity = [];
@@ -166,7 +170,7 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
       b = ((k + 1) / segments) * 2 * Math.PI;
     const h = (u) =>
       100 +
-      Math.pow(Math.max(0, Math.sin(u * 4.3) + 0.45 * Math.sin(u * 14)), 2) *
+      Math.pow(Math.max(0, Math.sin(u * 4) + 0.45 * Math.sin(u * 14)), 2) *
         120 +
       Math.max(0, Math.cos(u + 2.7)) * 380;
     const point = (u, y) => [
@@ -193,27 +197,37 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
   }
   geometry.setAttribute('position', new T.Float32BufferAttribute(far, 3));
   geometry.setAttribute('mistAlpha', new T.Float32BufferAttribute(opacity, 1));
-  scene.add(
-    new T.Mesh(
-      geometry,
-      new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: T.DoubleSide,
-        vertexShader:
-          'attribute float mistAlpha; varying float haze; void main(){haze=mistAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-        fragmentShader:
-          'varying float haze; void main(){gl_FragColor=vec4(.042,.066,.096,haze*.70);}',
-      }),
-    ),
+  const hillOpacity = { value: 0.7 };
+  const hills = new T.Mesh(
+    geometry,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { hillOpacity },
+      vertexShader:
+        'attribute float mistAlpha; varying float haze; void main(){haze=mistAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader:
+        'varying float haze; uniform float hillOpacity; void main(){gl_FragColor=vec4(.042,.066,.096,haze*hillOpacity);}',
+    }),
   );
-  return Promise.all(loading).then((p) => p.every((x) => x !== false));
+  hills.name = 'Distant hills';
+  scene.add(hills);
+  return {
+    ready: Promise.all(loading).then((p) => p.every((x) => x !== false)),
+    updateVisibility(visibility: number) {
+      hills.visible = visibility > 10_000;
+      hillOpacity.value =
+        0.7 * T.MathUtils.smoothstep(visibility, 10_000, 16_000);
+    },
+  };
 }
 function pave(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
   polygons: number[][][][],
   type: 'asphalt' | 'concrete',
+  opacity?: number,
 ) {
   const position = [],
     uv = [],
@@ -244,6 +258,7 @@ function pave(
       renderer.capabilities.getMaxAnisotropy(),
     ),
   );
+  if (opacity !== undefined) pavement.material.opacity = opacity;
   pavement.renderOrder = type === 'concrete' ? 0 : 1;
   scene.add(pavement);
 }
@@ -338,49 +353,24 @@ export function roofUv(x: number, z: number): Point {
   const { xMin, xMax, zMin, zMax } = SFO_ROOF;
   return [(x - xMin) / (xMax - xMin), (zMax - z) / (zMax - zMin)];
 }
-function buildings(scene, renderer) {
-  const roofPattern = canvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = '#828585';
-    g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 7100; i++) {
-      const x = (i * 59) % 128,
-        y = ~~(random(i * 57) * 128);
-      g.fillStyle = random(i * 11) > 0.5 ? '#ededee18' : '#42474622';
-      g.fillRect(x, y, 1 + random(i) * 2, 1);
-    }
-    for (let i = 0; i < 128; i += 21) {
-      g.fillStyle = '#505c6144';
-      g.fillRect(i, 0, 1, h);
-      g.fillRect(0, i, w, 1);
-    }
-  });
-  roofPattern.wrapS = roofPattern.wrapT = T.RepeatWrapping;
-  roofPattern.repeat.set(0.11, 0.11);
-  const roof = new T.MeshStandardMaterial({
-    color: 0xd0d3d2,
-    map: roofPattern,
-    roughness: 0.74,
-    metalness: 0.04,
-    side: T.DoubleSide,
-  });
-  const texturedRoof = new T.MeshStandardMaterial({
-    color: 0xd1cfcb,
-    roughness: 0.82,
-    metalness: 0.04,
-  });
+function buildings(scene: T.Scene, renderer: T.WebGLRenderer) {
+  const anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const roof = makeSfoRoofMaterial(
+    scene,
+    anisotropy,
+    SFO_ROOF.xMax - SFO_ROOF.xMin,
+  );
   const fascia = new T.MeshStandardMaterial({
     color: 0x9f9f98,
     roughness: 0.76,
   });
-  const roofMeshes = [];
   new T.TextureLoader().load(
     SFO_ROOF.url,
     (map) => {
       map.colorSpace = T.SRGBColorSpace;
-      map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      texturedRoof.map = map;
-      texturedRoof.needsUpdate = true;
-      for (const mesh of roofMeshes) mesh.material[0] = texturedRoof;
+      map.anisotropy = Math.min(8, anisotropy);
+      roof.map = map;
+      roof.needsUpdate = true;
     },
     undefined,
     () => {},
@@ -487,7 +477,6 @@ function buildings(scene, renderer) {
     for (let i = 0; i < pos.count; i++)
       uv.setXY(i, ...roofUv(pos.getX(i), pos.getZ(i)));
     const shell = new T.Mesh(geo, [roof, facade]);
-    roofMeshes.push(shell);
     scene.add(shell);
     const contains = (x, z) =>
       outline.reduce((hit, [ax, az], j) => {
@@ -556,7 +545,7 @@ function buildings(scene, renderer) {
         for (const y of [b.height * 0.43, b.height * 0.65]) {
           batch(
             glassGeom,
-            random(idx * 876 + j * 51 + k * y) > 0.84 ? windowMat : glass,
+            random(idx * 876 + j * 51 + k * y) > 0.6 ? windowMat : glass,
             x,
             y,
             z,
@@ -653,16 +642,18 @@ export async function buildSfoWorld(
   airport: Airport,
 ): Promise<World | null> {
   setAirfieldLightTerrain(scene, elevationAt);
-  const ready = ground(scene, renderer);
+  const terrain = ground(scene, renderer);
   pave(scene, renderer, SFO_APRON_PAVEMENT, 'concrete');
+  pave(scene, renderer, SFO_SERVICE_APRON, 'concrete', 0.87);
   pave(scene, renderer, SFO_TAXI_PAVEMENT, 'asphalt');
   runwayDetail(scene, renderer, airport.pavements);
   buildings(scene, renderer);
-  if (!(await ready)) return null;
+  if (!(await terrain.ready)) return null;
   const ramp = createRamp(scene, airport);
   return {
     update(state, conditions) {
       setSurfaceWetness(scene, conditions.rain);
+      terrain.updateVisibility(conditions.visibility);
       ramp.update(state, conditions.daylight);
     },
     dispose: () => ramp.dispose(),
