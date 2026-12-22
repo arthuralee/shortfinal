@@ -132,6 +132,7 @@ export function createTowerTransmissions(
       recording: newRecording(s.mode),
       planes: { [id]: structuredClone(s.planes[id]) },
       events: [],
+      lastPilotCallAt: s.lastPilotCallAt,
     };
     if (!transmit(preview, text, parsed).error)
       return preview.events.find(

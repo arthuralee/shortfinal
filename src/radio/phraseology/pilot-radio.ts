@@ -9,6 +9,7 @@ import {
   isDepartureCrossing,
 } from '../../scenarios/crossings.ts';
 import type { ShiftEvent } from '../../simulation/types.ts';
+import { variantTemplate, type Phrasing } from './variations.ts';
 import { spokenRunway } from './runways.ts';
 
 export interface PilotPhrase {
@@ -207,18 +208,17 @@ export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
     ),
   });
 
-export function pilotMessage(
+function authorizedRunway(
+  mission: Mission,
   id: string,
-  key?: string,
-  cause?: string,
-  rwy?: string,
-  mission?: Mission,
+  key: string,
+  rwy: string,
   holdRunway?: string,
-): PilotMessage | null {
-  if (!mission || !key || !Object.hasOwn(pilotPhrases, key)) return null;
-  if (key === 'crossHold' ? !holdRunway : holdRunway !== undefined) return null;
+) {
+  if (key === 'crossHold' ? !holdRunway : holdRunway !== undefined)
+    return false;
   const assigned = mission.assignments.get(id);
-  if (!assigned || !rwy) return null;
+  if (!assigned) return false;
   const arrival = !!mission.fleet[id].arrival;
   if (arrival) {
     const crossing = ['cross', 'crossGround', 'crossHold', 'hold'].includes(
@@ -229,7 +229,7 @@ export function pilotMessage(
         ? !isArrivalCrossing(mission, assigned, rwy, holdRunway)
         : assigned !== rwy
     )
-      return null;
+      return false;
   } else if (key === 'crossHold') {
     if (
       !mission.groundRoutes
@@ -240,13 +240,13 @@ export function pilotMessage(
             (crossings[index + 1]?.runway ?? assigned) === holdRunway,
         )
     )
-      return null;
+      return false;
   } else if (key === 'cross' || assigned !== rwy) {
     if (
       !['cross', 'hold', 'departureCheckIn'].includes(key) ||
       !isDepartureCrossing(mission, id, rwy)
     )
-      return null;
+      return false;
   }
   const allowed = arrival
     ? [
@@ -273,9 +273,25 @@ export function pilotMessage(
         'departure',
         'again',
       ];
-  if (!allowed.includes(key)) return null;
-  return renderPilotPhrase(
-    pilotPhrases[key],
+  return allowed.includes(key);
+}
+
+export function pilotMessage(
+  id: string,
+  key?: string,
+  cause?: string,
+  rwy?: string,
+  mission?: Mission,
+  holdRunway?: string,
+  phrasing?: Phrasing,
+): PilotMessage | null {
+  if (!mission || !key || !Object.hasOwn(pilotPhrases, key)) return null;
+  if (!rwy || !authorizedRunway(mission, id, key, rwy, holdRunway)) return null;
+  const entry = pilotPhrases[key];
+  const template = phrasing ? variantTemplate(key, phrasing) : entry.template;
+  if (!template) return null;
+  const message = renderPilotPhrase(
+    { ...entry, template },
     id,
     key,
     cause,
@@ -284,6 +300,7 @@ export function pilotMessage(
     mission.airport.city + ' Tower',
     holdRunway,
   );
+  return message && phrasing ? { ...message, phrasing } : message;
 }
 
 export function renderPilotPhrase(

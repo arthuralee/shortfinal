@@ -102,6 +102,7 @@ export interface ShiftEvent {
   rwy?: string;
   holdRunway?: string;
   cause?: string;
+  phrasing?: import('../radio/phraseology/variations.ts').Phrasing;
 }
 
 export interface Shift {
@@ -112,6 +113,7 @@ export interface Shift {
   t: number;
   planes: Record<string, Aircraft>;
   events: ShiftEvent[];
+  lastPilotCallAt?: number;
   moved: number;
   score: number;
   conflicts: number;

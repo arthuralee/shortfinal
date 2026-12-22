@@ -1,3 +1,4 @@
+import { choosePhrasing } from '../radio/phraseology/variations.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import type { Aircraft, Shift } from './types.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
@@ -15,8 +16,21 @@ export function createTowerEvents(mission: Mission) {
     rwy = p.rwy,
     holdRunway?: string,
   ) {
-    const m = pilotMessage(p.id, key, cause, rwy, mission, holdRunway);
-    if (m) s.events.push({ ...m, kind, t: s.t });
+    const busy = s.lastPilotCallAt !== undefined && s.t - s.lastPilotCallAt < 8;
+    const phrasing = choosePhrasing(p.id, key, busy);
+    const m = pilotMessage(
+      p.id,
+      key,
+      cause,
+      rwy,
+      mission,
+      holdRunway,
+      phrasing,
+    );
+    if (m) {
+      s.events.push({ ...m, kind, t: s.t });
+      if (key !== 'again' && key !== 'unableExit') s.lastPilotCallAt = s.t;
+    }
     return m;
   }
   function activate(s: Shift) {

@@ -27,6 +27,7 @@ export function readbackKey(q: RadioCue) {
     q.rwy ?? '',
     q.holdRunway ?? '',
     q.cause ?? '',
+    q.phrasing ?? '',
   ]);
 }
 

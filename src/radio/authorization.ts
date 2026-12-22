@@ -27,6 +27,7 @@ export function pilotCue(payload: unknown, registry = missions) {
     cue.rwy,
     mission,
     cue.holdRunway,
+    cue.phrasing,
   );
   if (!event) return null;
   const callsign = mission.fleet[event.id]?.callsign ?? event.id;

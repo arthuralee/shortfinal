@@ -13,6 +13,7 @@ export interface SynthesisLine {
   text: string;
   direction: string;
   station?: string;
+  crew?: string;
   readbackContext: ReadbackContext;
 }
 
@@ -32,6 +33,7 @@ export function synthesisInstructions(line: SynthesisLine) {
     tower
       ? 'Keep each word and digit crisp, not rushed.'
       : 'Keep consonants crisp and vowels short.',
+    ...(!tower && line.crew ? [line.crew] : []),
     'Delivery: ' + line.direction,
   ].join(' ');
 }

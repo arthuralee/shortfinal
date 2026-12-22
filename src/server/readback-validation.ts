@@ -105,6 +105,8 @@ const runwaySides = { left: 'l', right: 'r', center: 'c' };
 const runwayIntroductions = [
   'runway',
   'visual for',
+  'visual',
+  'cleared to land',
   'holding short',
   'hold short',
   'line up and wait',

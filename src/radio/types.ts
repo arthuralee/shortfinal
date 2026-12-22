@@ -27,6 +27,7 @@ export interface RadioCue {
   rwy?: string;
   holdRunway?: string;
   cause?: string;
+  phrasing?: import('./phraseology/variations.ts').Phrasing;
   dialogue?: PilotDialogue;
 }
 

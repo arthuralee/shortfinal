@@ -2,6 +2,7 @@ interface PilotCue {
   id: string;
   radio: string;
   cause?: string;
+  phrasing?: import('./variations.ts').Phrasing;
   rwy?: string;
   holdRunway?: string;
   scenario: string;
@@ -14,7 +15,15 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
     Array.isArray(payload) ||
     Object.keys(payload).some(
       (k) =>
-        !['id', 'radio', 'cause', 'rwy', 'holdRunway', 'scenario'].includes(k),
+        ![
+          'id',
+          'phrasing',
+          'radio',
+          'cause',
+          'rwy',
+          'holdRunway',
+          'scenario',
+        ].includes(k),
     )
   )
     return null;
@@ -23,6 +32,8 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
     typeof cue.id !== 'string' ||
     typeof cue.scenario !== 'string' ||
     typeof cue.radio !== 'string' ||
+    (cue.phrasing !== undefined &&
+      !['brief', 'alternate', 'friendly'].includes(cue.phrasing)) ||
     [cue.cause, cue.rwy, cue.holdRunway].some(
       (value) => value !== undefined && typeof value !== 'string',
     )

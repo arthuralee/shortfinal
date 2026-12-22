@@ -1,3 +1,4 @@
+import { crewDirection } from '../radio/phraseology/crew.ts';
 import missions from '#content/radio';
 import { controllerCue, pilotCue } from '../radio/authorization.ts';
 import type { DialogueContext } from './providers/openai/dialogue.ts';
@@ -14,12 +15,23 @@ export function authorizeCue(payload: unknown, registry = missions) {
     const line = controllerCue(payload, registry);
     return line ? { ...line, voice: 'alloy' } : null;
   }
+  return authorizePilot(payload, registry);
+}
+
+function authorizePilot(payload: unknown, registry = missions) {
   const cue = pilotCue(payload, registry);
-  return cue ? { ...cue, voice: pilots[cue.voiceIndex % pilots.length] } : null;
+  return cue
+    ? {
+        ...cue,
+        crew: crewDirection(cue.id, cue.readbackContext.callsign),
+        voice: pilots[cue.voiceIndex % pilots.length],
+      }
+    : null;
 }
 
 interface DialogueRequest {
   voice: string;
+  crew: string;
   callsign: string;
   textOnly?: boolean;
   context: DialogueContext;
@@ -108,15 +120,16 @@ export function dialogueRequest(cue: unknown): DialogueRequest | null {
   const mission = missions.get(scenario);
   const assignedRunway = mission?.assignments.get(id);
   if (!mission || !assignedRunway) return null;
-  const voice = authorizeCue({
+  const pilot = authorizePilot({
     scenario,
     id,
     radio: 'again',
     rwy: assignedRunway,
-  })?.voice;
-  if (!voice) return null;
+  });
+  if (!pilot) return null;
   return {
-    voice,
+    voice: pilot.voice,
+    crew: pilot.crew,
     callsign: mission.fleet[id].callsign ?? id,
     textOnly: textOnly === true,
     context: {

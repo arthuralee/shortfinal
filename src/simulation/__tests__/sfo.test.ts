@@ -844,7 +844,10 @@ for (
   sfoStep(namedDeparture, 0.05);
 assert.equal(namedDeparture.planes[U234].phase, 'airborne');
 assert(flightBoard(namedDeparture).departure.some((p) => p.id === U234));
-assert.match(voice(norcal, namedDeparture).text, /switch to departure/i);
+assert.match(
+  voice(norcal, namedDeparture).text,
+  /^(?:switch|over) to departure, United two thirty four/i,
+);
 assert.equal(namedDeparture.planes[U234].phase, 'departed');
 assert(!flightBoard(namedDeparture).departure.some((p) => p.id === U234));
 assert(
@@ -943,7 +946,7 @@ assert(!risk.finished);
 while (dl.motion.y < 17) sfoStep(risk, 0.05);
 assert.match(
   voice('SkyWest four six three two contact departure.', risk).text,
-  /switch to departure/i,
+  /^(?:switch|over) to departure, SkyWest forty six thirty two/i,
 );
 assert.equal(dl.phase, 'departed');
 assert(dl.missedApproach);

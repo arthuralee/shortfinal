@@ -151,6 +151,7 @@ export async function voiceAPI(
         const audio = await provider.synthesize({
           ...radioPerformance(text, words.toLowerCase()),
           voice: request.voice,
+          crew: request.crew,
           readbackContext: { callsign: request.callsign },
         });
         return new Response(audio, {

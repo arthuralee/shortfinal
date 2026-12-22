@@ -90,6 +90,8 @@ export function createTower(mission: Mission) {
         exitDecisions.get(p.id),
       );
     }
+    if (tick.lastPilotCallAt !== undefined)
+      s.lastPilotCallAt = tick.lastPilotCallAt;
     s.score = tick.score;
     s.moved = tick.moved;
     for (const e of tick.events) s.events.push(e);
