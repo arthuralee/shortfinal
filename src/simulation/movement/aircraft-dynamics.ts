@@ -167,6 +167,8 @@ export function advanceAircraft(
       if (control.speed != null)
         p.spd = approach(oldSpeed, control.speed, control.acceleration * dt);
       p.x -= ((oldSpeed + p.spd) * dt) / 2;
+      // Accumulated roundoff must not split simultaneous touchdowns across ticks.
+      if (Math.abs(p.x - control.threshold) < 1e-7) p.x = control.threshold;
       p.y = Math.max(0, (p.x - control.threshold) * control.slope);
       break;
     case 'straight':

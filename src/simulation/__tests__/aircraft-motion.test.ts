@@ -180,3 +180,22 @@ test('a coarse simulation step cannot coast past the last braking point', () => 
     assert(plane.groundSpeed <= plane.motion.perf.exitSpeed + 0.15);
   }
 });
+
+test('threshold roundoff cannot delay touchdown by a tick or advance an aircraft still short', () => {
+  const dt = 0.05;
+  for (const offset of [-1e-9, 1e-9, 0.001]) {
+    const { tower, shift, id, plane } = flight('B738');
+    const { threshold } = lane(plane.rwy);
+    plane.motion.x = threshold + plane.motion.spd * dt + offset;
+    assert(tower.command(shift, id, 'land').text);
+    tower.step(shift, dt);
+    if (offset === 0.001) {
+      assert.equal(plane.phase, 'final');
+      assert(plane.y > 0);
+    } else {
+      assert.equal(plane.phase, 'rolling');
+      assert.equal(plane.motion.x, threshold);
+      assert.equal(plane.y, 0);
+    }
+  }
+});
