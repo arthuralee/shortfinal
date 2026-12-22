@@ -29,6 +29,10 @@ The key stays on the local server. The game never sends it to the browser. Voice
 
 The simulator parses standard clearances locally. For questions and calls that need a conversational reply, the radio sends the transcript and the addressed pilot's simulated aircraft state to OpenAI.
 
+Pilots listen for a gap before checking in. An unanswered departure may call again after about 100 seconds of simulation time. An explicit hold silences that reminder. Expect a position report after an extended lineup, a request for an overdue handoff, or a traffic report on short final if the runway is still occupied. These calls leave control with you.
+
+Radio tone varies by aircraft, distance and intervening terminal buildings. The browser processes those effects locally. An extra spoken follow-up can use a synthesis request. The simulator chooses the wording from a fixed set, so these calls need no conversational request.
+
 ### Radio modes and limits
 
 **Full** plays tower instructions and pilots. **Pilot voices only** skips speech for clicked instructions. Both let you enable the mic. Muting silences output and still permits paid mic calls. **Text only** disables the mic and all paid requests. The Log shows recent messages, and the debrief includes the complete shift transcript and local radio diagnostics. Leaving the shift clears that transcript. Repeated, approved phrases can reuse audio held in the current page's memory. Conversational replies are never cached.
