@@ -18,6 +18,12 @@ export function towerCanAddress(
 }
 
 export function commandAuthorityError(p: Aircraft, action: string) {
+  if (action === 'handoffGround' && p.arrival && p.crossingRequest)
+    return (
+      'Still holding short of runway ' +
+      p.crossingRequest +
+      '. Issue the crossing before switching to Ground.'
+    );
   if (p.controller !== 'ground') return;
   if (
     p.phase === 'holdingCross' &&
@@ -27,6 +33,17 @@ export function commandAuthorityError(p: Aircraft, action: string) {
     return;
   if (action === 'handoffGround' && p.groundHandoff)
     return 'Already on ground frequency.';
+  if (
+    action === 'cross' &&
+    p.groundHandoff &&
+    p.nextCrossingRunway &&
+    (p.phase === 'taxi' || p.phase === 'holdingCross')
+  )
+    return (
+      'Wait for the pilot to return to Tower for runway ' +
+      p.nextCrossingRunway +
+      '.'
+    );
   return 'Aircraft is still with Ground.';
 }
 export function candidateActions(p: Aircraft): string[] {

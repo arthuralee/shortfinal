@@ -12,6 +12,7 @@ export function radioPriority(cue: RadioCue): RadioPriority {
     case 'departureCheckIn':
     case 'readyAgain':
     case 'requestDeparture':
+    case 'requestCrossing':
     case 'requestGround':
       return 'routine';
     default:

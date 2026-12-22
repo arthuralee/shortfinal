@@ -207,6 +207,7 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 .strip-runway,.strip-state{text-align:center;align-items:center;padding-inline:1px}
 .strip-state{background:#52728926}.strip-state[data-state="LAND"],.strip-state[data-state="T/O"],.strip-state[data-state="LUW"]{background:#326fa149;color:#071e35}
 .strip-state[data-state="G/A"],.strip-state[data-state="STOP"]{background:#db6c696b;color:#4c0d12}
+.strip-request{grid-column:1/-1;padding:3px 4px;background:#ffcf78;color:#332109;font:750 10px/1.2 var(--mono)}
 .strip .follow-note{padding:2px 4px;color:#123c45;background:#e2edf160}
 
 .game>.radio{position:absolute;z-index:5;top:67px;right:clamp(18px,4vw,60px);width:min(248px,45vw);margin:0;filter:drop-shadow(0 4px 6px #0008)}

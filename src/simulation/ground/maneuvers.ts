@@ -26,30 +26,24 @@ export function createGroundManeuvers(
     ReturnType<typeof createTraffic>,
     'continueGroundTaxi' | 'groundDepartures'
   >,
-  exits: Pick<ReturnType<typeof createRunwayExits>, 'arrivalLeg' | 'usedExit'>,
+  exits: Pick<ReturnType<typeof createRunwayExits>, 'arrivalLeg'>,
   spacing: ReturnType<typeof createGroundSpacing>,
   events: Pick<ReturnType<typeof createTowerEvents>, 'info' | 'radioCue'>,
 ) {
   const { lane, localToWorld, onRunway, protectedArea } = geometry;
   const { continueGroundTaxi, groundDepartures } = traffic;
-  const { arrivalLeg, usedExit } = exits;
+  const { arrivalLeg } = exits;
   const { surfaceStopDistance, clearOfApronTraffic } = spacing;
   const { info, radioCue } = events;
   function requestGroundCrossing(s: Shift, p: Aircraft, runway: string) {
     p.crossingRequest = p.holdShortRunway = runway;
-    const reportHold = shouldReportHold(p, runway);
-    if (p.arrival)
-      info(
-        s,
-        'Ground requests crossing runway ' +
-          runway +
-          ' for ' +
-          (p.callsign ?? p.id) +
-          '.',
-        p.id,
-        'request',
-      );
-    else if (reportHold)
+    if (p.arrival) {
+      p.controller = 'tower';
+      delete p.groundHandoff;
+      delete p.towerReturnAt;
+      delete p.pilotWait;
+      radioCue(s, p, 'requestCrossing', 'request', 'ground-return', runway);
+    } else if (shouldReportHold(p, runway))
       radioCue(s, p, 'departureCheckIn', 'request', undefined, runway);
   }
 
@@ -120,7 +114,8 @@ export function createGroundManeuvers(
         if (
           p.arrival &&
           p.controller === 'ground' &&
-          !p.crossingRequest &&
+          p.towerReturnAt !== undefined &&
+          s.t >= p.towerReturnAt &&
           clearOfApronTraffic(p, planes)
         )
           requestGroundCrossing(s, p, p.nextCrossingRunway);
@@ -135,15 +130,13 @@ export function createGroundManeuvers(
             continueGroundTaxi(p, p.groundLeg + 1);
             break;
           }
-          p.phase = p.controller === 'ground' ? 'taxi' : 'vacated';
+          p.phase = 'vacated';
           p.crossedRunway = p.crossingRunway;
           info(s, 'Runway ' + p.crossedRunway + ' crossed and clear.', p.id);
           delete p.crossingRunway;
           q.route = [...arrivalLeg(p).after];
           p.arrivalCrossingIndex = (p.arrivalCrossingIndex ?? 0) + 1;
           p.nextCrossingRunway = arrivalLeg(p)?.runway;
-          if (p.phase === 'taxi' && !p.nextCrossingRunway)
-            q.route.push(...usedExit(p).ground);
           resumeSurfacePlan(s, p);
         }
         break;

@@ -206,17 +206,32 @@ async function practiceCrossing(browser, url) {
     await namedButton(page, 'Exit at Tango').click();
     await advanceShift(page, 52_000);
     await namedButton(page, 'Contact ground').click();
+    await page
+      .getByText('With Ground · Will return to Tower for runway 28L')
+      .waitFor();
+    await strip(page, 'UAL876').click();
     await advanceShift(page, 25_000);
+    assert.match(
+      await page.locator('#log').textContent(),
+      /Singapore thirty two, back with you, holding short of runway two eight left, request crossing/i,
+    );
+    assert.equal(await arrival.getAttribute('aria-pressed'), 'false');
     await arrival.getByText('HOLD', { exact: true }).waitFor();
+    assert.equal(await arrival.locator('.strip-runway').innerText(), '28L');
+    await arrival.getByText('Back on Tower · Request crossing 28L').waitFor();
+    await arrival.click();
     assert.equal(await page.locator('#moves').innerText(), '00');
     await namedButton(page, 'Cross runway 28L').click();
     await arrival.getByText('XING', { exact: true }).waitFor();
-    await advanceShift(page, 45_000);
+    assert.equal(await arrival.locator('.strip-request').count(), 0);
+    await advanceShift(page, 20_000);
+    await namedButton(page, 'Contact ground').click();
+    await advanceShift(page, 25_000);
     assert.equal(await arrival.count(), 0);
     assert.equal(await page.locator('#moves').innerText(), '01');
     assert.deepEqual(errors, []);
     console.log(
-      'PASS empty window recovery, scenario selection, named exit, and Ground waiting for Tower at 28L.',
+      'PASS empty window recovery, scenario selection, named exit, and a pilot returning to Tower for 28L after an early handoff.',
     );
   } finally {
     await page.close();

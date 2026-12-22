@@ -29,7 +29,7 @@ function waitingFor(p: Aircraft) {
       if (!p.nextCrossingRunway) return 'requestGround';
       break;
     case 'holdingCross':
-      if (p.arrival) return 'requestGround';
+      if (p.arrival && !p.crossingRequest) return 'requestGround';
   }
 }
 
@@ -75,6 +75,12 @@ export function createPilotReports(
       case 'confirmLand':
       case 'visual':
         return p.phase === 'final' && p.clear !== 'land';
+      case 'requestCrossing':
+        return (
+          p.controller === 'tower' &&
+          p.phase === 'holdingCross' &&
+          p.crossingRequest === event.rwy
+        );
       case 'departureCheckIn':
         return (
           p.phase === 'holding' ||

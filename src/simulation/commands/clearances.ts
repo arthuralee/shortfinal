@@ -15,6 +15,9 @@ import { canMakeExit } from '../runway-operations/exits.ts';
 import { candidateActions, commandAuthorityError } from './authority.ts';
 import { createSurfacePlans, crossingTarget } from './surface-plans.ts';
 
+// Allow time to change frequencies even when handed off at the hold line.
+const GROUND_RETURN_SECONDS = 8;
+
 export function createClearances(
   geometry: ReturnType<typeof createAirportGeometry>,
   exits: ReturnType<typeof createRunwayExits>,
@@ -342,11 +345,9 @@ export function createClearances(
     if (a === 'handoffGround') {
       p.groundHandoff = true;
       p.controller = 'ground';
+      if (p.nextCrossingRunway) p.towerReturnAt = s.t + GROUND_RETURN_SECONDS;
       const m = quiet ? null : radioCue(s, p, 'ground', 'clearance');
-      if (p.phase === 'holdingCross') {
-        return { text: m?.text || 'Ground has the aircraft.' };
-      }
-      p.phase = 'taxi';
+      if (p.phase !== 'holdingCross') p.phase = 'taxi';
       if (!p.nextCrossingRunway) q.route.push(...usedExit(p).ground);
       return { text: m?.text || 'Ground has the aircraft.' };
     }

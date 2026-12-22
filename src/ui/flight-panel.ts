@@ -82,6 +82,19 @@ function stripPhase(aircraft: FlightStrip, active: boolean): [string, string] {
   return phases[phase] ?? [phase, '—'];
 }
 
+function stripRunway(aircraft: FlightStrip) {
+  const request =
+    aircraft.arrival && aircraft.crossingRequest
+      ? 'Back on Tower · Request crossing ' + aircraft.crossingRequest
+      : undefined;
+  const runway =
+    aircraft.arrival &&
+    (aircraft.phase === 'holdingCross' || aircraft.phase === 'crossing')
+      ? aircraft.nextCrossingRunway
+      : aircraft.rwy;
+  return { runway, request };
+}
+
 function renderStrip(
   group: HTMLElement,
   aircraft: FlightStrip,
@@ -100,7 +113,7 @@ function renderStrip(
   const callsign = aircraft.callsign ?? aircraft.id;
   const type = aircraft.type ?? '';
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;
-  const runway = aircraft.rwy;
+  const { runway, request } = stripRunway(aircraft);
   const assignment = aircraft.departureGate;
   const gateLabel = assignment?.gate
     ? (assignment.match === 'carrier-time-inferred'
@@ -119,6 +132,7 @@ function renderStrip(
       runway && 'runway ' + runway,
       gateLabel,
       label,
+      request,
     ]
       .filter(Boolean)
       .join(', '),
@@ -168,6 +182,16 @@ function renderStrip(
   const status = append(strip, 'span', 'strip-cell strip-state', state);
   status.title = label;
   status.dataset.state = state;
+  if (request) append(strip, 'span', 'strip-request', request);
+}
+
+function groundStatus(aircraft: Aircraft) {
+  if (!aircraft.groundHandoff || !aircraft.nextCrossingRunway)
+    return 'With Ground';
+  return (
+    'With Ground · Will return to Tower for runway ' +
+    aircraft.nextCrossingRunway
+  );
 }
 
 export function createFlightPanel(
@@ -266,8 +290,11 @@ export function createFlightPanel(
     commands.replaceChildren();
     selectedLabel.textContent = aircraft
       ? (aircraft.callsign ?? aircraft.id) +
-        (aircraft.controller === 'ground' && aircraft.crossingRequest
-          ? ' · Ground requests crossing runway ' + aircraft.crossingRequest
+        (aircraft.crossingRequest
+          ? (aircraft.arrival
+              ? ' · Pilot requests crossing runway '
+              : ' · Ground requests crossing runway ') +
+            aircraft.crossingRequest
           : ' · click controls')
       : '';
     const disabled = !started || paused || shift.finished;
@@ -305,7 +332,7 @@ export function createFlightPanel(
         'span',
         'unit',
         aircraft.controller === 'ground'
-          ? 'With Ground'
+          ? groundStatus(aircraft)
           : aircraft.phase === 'goaround'
             ? 'Contact departure once clear of the runway'
             : 'No clearance available',

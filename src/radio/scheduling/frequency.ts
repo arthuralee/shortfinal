@@ -10,6 +10,7 @@ const initiators = new Set([
   'requestDeparture',
   'runwayTraffic',
   'requestGround',
+  'requestCrossing',
 ]);
 export const initiatesCall = (cue: RadioCue) =>
   !!cue.radio && initiators.has(cue.radio);
@@ -38,6 +39,7 @@ export function superseded(pending: RadioCue, next: RadioCue) {
     readyAgain: ['hold', 'lineup', 'takeoff'],
     stillLined: ['takeoff'],
     requestDeparture: ['handoff', 'departure'],
+    requestCrossing: ['cross', 'crossHold', 'crossGround', 'hold'],
     requestGround: [
       'handoffGround',
       'ground',

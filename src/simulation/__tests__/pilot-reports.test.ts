@@ -7,6 +7,7 @@ import { replayShift } from '../replay/recording.ts';
 import { authorizeCue } from '../../server/radio-cue.ts';
 import { readbackCue } from '../../radio/scheduling/readback-api.ts';
 import { compileReadbackValidation } from '../../server/readback-validation.ts';
+import { practice } from '../../airports/sfo/scenarios/practice.scenario.ts';
 import { reports } from '../../radio/phraseology/reports.ts';
 
 const [arrival, departure] = sampleDefinition.traffic;
@@ -90,17 +91,19 @@ test('an exit that becomes unreachable prompts a single pilot report', () => {
   assert.equal(count('missedExit'), 1);
 });
 test('follow-ups require a matching flight, cause, direction and complete verified words', () => {
-  const mission = defineScenario(sampleDefinition);
-  const registry = register([mission]);
+  const lake = defineScenario(sampleDefinition);
+  const registry = register([lake, practice]);
   for (const [radio, entry] of Object.entries(reports)) {
+    const crossing = radio === 'requestCrossing';
+    const mission = crossing ? practice : lake;
     const arriving = ['runwayTraffic', 'requestGround', 'missedExit'].includes(
       radio,
     );
-    const id = arriving ? arrival.id : departure.id;
+    const id = crossing ? 'SINGAPORE 32' : arriving ? arrival.id : departure.id;
     const cue = readbackCue(mission.id, {
       radio,
       id,
-      rwy: '09',
+      rwy: crossing ? '28L' : '09',
       cause: entry.causes?.[0],
       kind: 'request',
       text: '',
@@ -110,12 +113,18 @@ test('follow-ups require a matching flight, cause, direction and complete verifi
     assert.equal(authorizeCue({ ...cue, cause: undefined }, registry), null);
     assert.equal(
       authorizeCue(
-        { ...cue, id: arriving ? departure.id : arrival.id },
+        {
+          ...cue,
+          id: crossing ? 'UNITED 234' : arriving ? departure.id : arrival.id,
+        },
         registry,
       ),
       null,
     );
-    assert.equal(authorizeCue({ ...cue, rwy: '27' }, registry), null);
+    assert.equal(
+      authorizeCue({ ...cue, rwy: crossing ? '28R' : '27' }, registry),
+      null,
+    );
     const verify = compileReadbackValidation(line.text, line.readbackContext);
     assert.ok(verify(line.text));
     assert.ok(!verify(line.text + ' Cleared for takeoff.'));

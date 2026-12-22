@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import hashes from '../../../scripts/fleet/sha256.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { replayShift } from '../replay/recording.ts';
+import { createShiftHost } from '../../session/shift-host.ts';
 import { session } from '../../session/registry.ts';
 import { createAirportGeometry } from '../../airports/geometry.ts';
 import { GATE_WAIT, PUSHBACK_SPEED } from '../movement/aircraft-dynamics.ts';
@@ -33,6 +35,52 @@ function isolate(shift, ids: string[]) {
     if (!ids.includes(id)) delete shift.planes[id];
   }
 }
+
+test('Alaska 570 can still cross 28L after an early Ground transfer and a delayed Tower response', () => {
+  const tower = session('sfoSchedule@810+30');
+  const host = createShiftHost(tower);
+  const seat = host.connect('tower', 'local');
+  const say = (transcript: string) => seat.send({ transcript });
+  const { id } = host.view.schedule.find((p) => p.flight === 'ASA570');
+  host.start();
+  host.advance(1);
+  const p = host.view.planes[id];
+  assert(
+    say('Alaska five seventy runway two eight right cleared to land').text,
+  );
+  while (host.view.t < 240 && p.phase !== 'vacated') host.advance(1);
+  assert(say('Alaska five seventy contact ground').text);
+  const cross = 'Alaska five seventy cross runway two eight left';
+  assert.match(say(cross).error, /return to Tower for runway 28L/);
+  host.advance(90);
+  assert.equal(p.phase, 'holdingCross');
+  assert.equal(p.crossingRequest, '28L');
+  assert.equal(p.controller, 'tower');
+  const calls = host.view.events.filter(
+    (e) => e.id === id && e.radio === 'requestCrossing',
+  );
+  assert.equal(calls.length, 1);
+  assert.match(
+    calls[0].text,
+    /Alaska five seventy, back with you, holding short of runway two eight left/,
+  );
+  assert(
+    !host.view.events.some((e) => e.id === id && e.radio === 'requestGround'),
+  );
+  assert.equal(host.playerCommands, 2);
+  assert(say(cross + ' then contact ground').text);
+  assert.equal(p.phase, 'crossing');
+  assert.equal(p.controller, 'tower');
+  host.advance(45);
+  assert.equal(p.controller, 'ground');
+  assert.deepEqual(
+    replayShift(tower, host.view.recording).planes,
+    host.view.planes,
+  );
+  assert.equal(p.phase, 'parked');
+  assert.equal(host.view.moved, 1);
+  assert.equal(host.playerCommands, 3);
+});
 
 test('pilot dialogue addresses the actual flight and uses its tower-frequency state', () => {
   const tower = session('sfoSchedule@810+20');

@@ -168,7 +168,7 @@ console.log(
   assert.equal(p.phase, 'taxi');
   assert(flightBoard(game).arrival.includes(p));
   assert(!tower.available(p).includes('cross'));
-  assert(tower.transmit(game, crossing).error, 'wait for a Ground request');
+  assert(tower.transmit(game, crossing).error, 'wait for the return to Tower');
   stepToPhase(game, p.id, 'holdingCross');
   tower.step(game, 0.05);
   assert.equal(p.crossingRequest, runway);
@@ -177,25 +177,27 @@ console.log(
   assert(tower.available(p).includes('cross'));
   assert.match(
     tower.command(game, p.id, 'handoffGround').error,
-    /ground frequency/,
+    /Still holding short of runway 28L/,
   );
-  assert.match(
-    tower.transmit(game, 'Singapore 32 contact NorCal departure').error,
-    /still with Ground/,
-  );
-  assert(tower.transmit(game, crossing + ', then contact ground').error);
+  assert(tower.transmit(game, 'Singapore 32 contact NorCal departure').error);
+  assert.equal(p.controller, 'tower');
+  assert(!p.groundHandoff);
+  assert(flightBoard(game).arrival.includes(p));
   const holding = [p.motion.x, p.motion.z];
   for (let i = 0; i < 200; i++) tower.step(game, 0.05);
   assert.deepEqual([p.motion.x, p.motion.z], holding);
   assert(!tower.occupied(game, runway));
   assert.equal(game.moved, 0);
   assert.equal(game.score, 0);
-  assert.equal(
-    game.events.filter(
-      (e) => e.text === 'Ground requests crossing runway 28L for SIA 32.',
-    ).length,
-    1,
+  const calls = game.events.filter((e) => e.radio === 'requestCrossing');
+  assert.equal(calls.length, 1);
+  const [call] = calls;
+  assert.equal(call.rwy, runway);
+  assert.match(
+    call.text,
+    /back with you, holding short of runway two eight left, request crossing/,
   );
+  assert(tower.currentReport(game, call));
 
   const click = controllerTransmission(p, 'cross', session(game.mode).mission);
   assert.equal(click.cue.rwy, runway);
@@ -213,10 +215,13 @@ console.log(
   assert(tower.transmit(voiceGame, crossing).text);
   assert(tower.execute(game, p.id, clickIntent).text);
   assert.deepEqual(voiceGame, game);
-  assert.equal(p.controller, 'ground');
+  assert.equal(p.controller, 'tower');
   assert.equal(p.phase, 'crossing');
+  assert(!tower.currentReport(game, call));
   assert(tower.occupied(game, runway));
-  stepToPhase(game, p.id, 'taxi');
+  stepToPhase(game, p.id, 'vacated');
+  assert.equal(p.controller, 'tower');
+  assert(tower.command(game, p.id, 'handoffGround').text);
   assert.equal(p.controller, 'ground');
   assert(!tower.occupied(game, runway));
   assert.equal(game.score, 0);
@@ -233,7 +238,7 @@ console.log(
     game.events
       .filter((e) => ['ground', 'cross'].includes(e.radio))
       .map((e) => e.radio),
-    ['ground', 'cross'],
+    ['ground', 'cross', 'ground'],
   );
 }
 
@@ -257,7 +262,10 @@ console.log(
   assert.equal(follower.phase, 'holdingCross');
   const hold = [follower.x, follower.z];
   assert.equal(lead.crossingRequest, '28L');
-  assert(tower.command(game, lead.id, 'cross', '28L').text);
+  assert(
+    tower.transmit(game, 'Singapore 32 cross runway 28L then contact ground')
+      .text,
+  );
   stepToPhase(game, lead.id, 'taxi');
   tower.step(game, 0.05);
   assert.equal(follower.crossingRequest, undefined);
@@ -266,7 +274,10 @@ console.log(
   stepToPhase(game, lead.id, 'parked');
   tower.step(game, 0.05);
   assert.equal(follower.crossingRequest, '28L');
-  assert(tower.command(game, follower.id, 'cross', '28L').text);
+  assert(
+    tower.transmit(game, 'United 876 cross runway 28L then contact ground')
+      .text,
+  );
   stepToPhase(game, follower.id, 'parked');
   assert.equal(game.moved, 2);
   assert.equal(game.conflicts, 0);

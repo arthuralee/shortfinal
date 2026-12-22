@@ -50,6 +50,8 @@ test('a late answer cancels only the addressed pending request', () => {
     ['stillLined', 'takeoff'],
     ['requestDeparture', 'departure'],
     ['requestGround', 'handoffGround'],
+    ['requestCrossing', 'crossGround'],
+    ['requestCrossing', 'hold'],
   ]) {
     const pending = call('one', ask).cue,
       response = call('one', answer).cue;

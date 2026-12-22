@@ -226,9 +226,13 @@ function authorizedRunway(
   if (!assigned) return false;
   const arrival = !!mission.fleet[id].arrival;
   if (arrival) {
-    const crossing = ['cross', 'crossGround', 'crossHold', 'hold'].includes(
-      key,
-    );
+    const crossing = [
+      'cross',
+      'crossGround',
+      'crossHold',
+      'hold',
+      'requestCrossing',
+    ].includes(key);
     if (
       crossing
         ? !isArrivalCrossing(mission, assigned, rwy, holdRunway)
@@ -258,6 +262,7 @@ function authorizedRunway(
         'visual',
         'runwayTraffic',
         'requestGround',
+        'requestCrossing',
         'missedExit',
         'land',
         'goAround',
@@ -360,6 +365,7 @@ export function pilotDelivery(
     stillLined: 'clarification',
     requestDeparture: 'clarification',
     requestGround: 'clarification',
+    requestCrossing: 'checkIn',
     runwayTraffic: 'clarification',
     missedExit: 'unable',
     goAround: 'goAround',

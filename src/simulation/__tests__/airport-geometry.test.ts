@@ -168,35 +168,40 @@ test('arrival holds before each configured crossing and follows a compound plan 
   const groundShift = tower.fresh();
   const taxiing = groundShift.planes[arrival.id];
   assert(tower.command(groundShift, taxiing.id, 'land').text);
-  while (!groundShift.finished && taxiing.phase !== 'vacated')
+  while (!groundShift.finished && taxiing.phase !== 'holdingCross')
     tower.step(groundShift, 0.05);
   assert(tower.command(groundShift, taxiing.id, 'handoffGround').text);
+  tower.step(groundShift, 1);
+  assert.equal(taxiing.controller, 'ground');
+  assert(!tower.available(taxiing).includes('cross'));
   for (const runway of ['26', '25']) {
     while (!groundShift.finished && taxiing.crossingRequest !== runway)
       tower.step(groundShift, 0.05);
     assert.equal(taxiing.crossingRequest, runway);
-    assert.equal(taxiing.controller, 'ground');
+    assert.equal(taxiing.controller, 'tower');
     assert.equal(taxiing.phase, 'holdingCross');
     assert(!tower.occupied(groundShift, runway));
     const hold = [taxiing.x, taxiing.z];
     for (let i = 0; i < 80; i++) tower.step(groundShift, 0.05);
     assert.deepEqual([taxiing.x, taxiing.z], hold);
     assert.equal(groundShift.moved, 0);
-    if (runway === '26') {
-      assert(
-        tower.transmit(
-          groundShift,
-          'United 55 cross runway 26 then cross runway 25',
-        ).error,
-      );
-      assert.equal(taxiing.phase, 'holdingCross');
-    }
     assert(tower.command(groundShift, taxiing.id, 'cross', runway).text);
     assert(tower.occupied(groundShift, runway));
+    while (!groundShift.finished && taxiing.phase === 'crossing')
+      tower.step(groundShift, 0.05);
+    assert.equal(taxiing.controller, 'tower');
+    assert(tower.command(groundShift, taxiing.id, 'handoffGround').text);
+    assert(!tower.occupied(groundShift, runway));
   }
   while (!groundShift.finished) tower.step(groundShift, 0.05);
   assert.equal(taxiing.phase, 'parked');
   assert.deepEqual([taxiing.x, taxiing.z], [720, -490]);
+  assert.deepEqual(
+    groundShift.events
+      .filter((e) => e.radio === 'requestCrossing')
+      .map((e) => e.rwy),
+    ['26', '25'],
+  );
   assert.equal(groundShift.moved, 1);
   assert.equal(groundShift.score, 100);
 });

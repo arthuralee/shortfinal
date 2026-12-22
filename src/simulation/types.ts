@@ -76,6 +76,7 @@ export interface Aircraft
   motion: Motion;
   controller: 'ground' | 'tower' | 'departure';
   groundLeg?: number;
+  towerReturnAt?: number;
   pushbackAt?: number;
   pushbackHeld?: boolean;
   airframe?: string;

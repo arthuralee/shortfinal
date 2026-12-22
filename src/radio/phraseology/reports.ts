@@ -19,6 +19,15 @@ export const reports = {
     'awaiting-departure',
     (c) => 'Tower, ' + c + ', over to departure?',
   ),
+  requestCrossing: report(
+    'ground-return',
+    (c, r) =>
+      'Tower, ' +
+      c +
+      ', back with you, holding short of runway ' +
+      r +
+      ', request crossing.',
+  ),
   requestGround: report(
     'awaiting-ground',
     (c, r) => 'Tower, ' + c + ', clear of runway ' + r + ', over to ground?',

@@ -85,8 +85,8 @@ export function createGroundSpacing(
       const crossingHasPriority =
         o.phase === 'crossing' ||
         (o.phase === 'holdingCross' &&
-          o.controller === 'ground' &&
-          (o.crossingRequest || aircraftOrder(o, p) < 0));
+          (o.crossingRequest ||
+            (o.controller === 'ground' && aircraftOrder(o, p) < 0)));
       if (!apronTaxi && !crossingHasPriority) return false;
       const otherPath = apronTaxi
         ? [
