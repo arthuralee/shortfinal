@@ -139,7 +139,11 @@ test('the voiced reply route rejects a different call and accepts the approved a
       situation: tower.pilotSituation(shift.planes[id]),
     },
   };
-  const content = 'Affirm';
+  const content = JSON.stringify({
+    kind: 'question',
+    instruction: null,
+    answer: 'Affirm',
+  });
   const data = Buffer.from(wav([Uint8Array.of(1, 2)], 2)).toString('base64');
   let transcript = 'Affirm, SIA33.';
   t.mock.method(globalThis, 'fetch', async (_url, init) => {

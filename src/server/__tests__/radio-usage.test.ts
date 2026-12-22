@@ -12,7 +12,7 @@ const state = shift.fresh();
 const id = 'SINGAPORE 32';
 const transmission = 'Singapore 32, are you there?';
 
-function reply() {
+function reply(words = transmission, textOnly = false) {
   return new Request(origin + '/api/radio/reply', {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
@@ -20,8 +20,9 @@ function reply() {
       id,
       scenario: state.mode,
       dialogue: {
-        transmission,
+        transmission: words,
         situation: shift.pilotSituation(state.planes[id]),
+        textOnly,
       },
     }),
   });
@@ -55,17 +56,132 @@ function usageLogs(context) {
   return rows;
 }
 
+function completion(content: string, finishReason = 'stop', refusal?: string) {
+  return Response.json({
+    usage: { prompt_tokens: 200, completion_tokens: 5 },
+    choices: [{ finish_reason: finishReason, message: { content, refusal } }],
+  });
+}
+
+const affirm = JSON.stringify({
+  kind: 'question',
+  instruction: null,
+  answer: 'Affirm.',
+});
+
+test('returns a metered controller instruction without generating pilot speech', async (context) => {
+  const logs = usageLogs(context);
+  let instruction = '';
+  const fetch = context.mock.method(globalThis, 'fetch', async (_url, init) => {
+    assert.equal(JSON.parse(init.body).model, 'gpt-4.1-mini');
+    return completion(
+      JSON.stringify({ kind: 'command', instruction, answer: null }),
+    );
+  });
+  const turns = [
+    [
+      'Singapore 32, go talk to departure on 120.9',
+      'contact departure 120.9',
+      false,
+    ],
+    [
+      'Singapore 32, you may cross the one left but stop short of one right',
+      'cross runway 01L, hold short runway 01R',
+      true,
+    ],
+    [
+      'Singapore 32, take Tango then switch to ground on point seven',
+      'exit at Tango, contact ground .7',
+      false,
+    ],
+  ] as const;
+  for (const [words, expected, textOnly] of turns) {
+    instruction = expected;
+    const response = await voiceAPI(
+      reply(words, textOnly),
+      env,
+      'command-user',
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('X-Pilot-Reply'), null);
+    assert.deepEqual(await response.json(), { instruction: expected });
+    assert.deepEqual(usage(response), {
+      dialogue: 1,
+      inputTokens: 200,
+      outputTokens: 5,
+      unpricedAttempts: 1,
+    });
+  }
+  assert.equal(fetch.mock.callCount(), turns.length);
+  assert.ok(
+    logs.every((operation) => Object.keys(operation).join() === 'dialogue'),
+  );
+});
+
+test('clarifies an ambiguous turn or unusable completion without returning an instruction', async (context) => {
+  usageLogs(context);
+  const command = JSON.stringify({
+    kind: 'command',
+    instruction: 'cleared to land',
+    answer: null,
+  });
+  const clarification = completion(
+    JSON.stringify({ kind: 'clarify', instruction: null, answer: null }),
+  );
+  const rejected = [
+    completion(command, 'length'),
+    completion(command, 'stop', 'Refused'),
+    completion(command.slice(0, -1)),
+    completion('Cleared to land.'),
+    completion(
+      JSON.stringify({ kind: 'command', instruction: '', answer: null }),
+    ),
+    completion(
+      JSON.stringify({
+        kind: 'command',
+        instruction: 'cleared to land',
+        answer: 'Affirm',
+      }),
+    ),
+    completion(
+      JSON.stringify({
+        kind: 'question',
+        instruction: null,
+        answer: 'Roger, will do.',
+      }),
+    ),
+    new Response('{"choices":['),
+  ];
+  let result = clarification;
+  const fetch = context.mock.method(globalThis, 'fetch', async () => result);
+  for (const upstream of [clarification, ...rejected]) {
+    result = upstream;
+    const response = await voiceAPI(
+      reply('Singapore 32, runway two eight, could you uh', true),
+      env,
+      'clarification-user',
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      text: 'Say again, Singapore thirty two.',
+    });
+    assert.equal(usage(response).dialogue, 1);
+    assert.equal(
+      usage(response).failures,
+      upstream === clarification ? undefined : 1,
+    );
+    assert.equal(usage(response).synthesis, undefined);
+  }
+  assert.equal(fetch.mock.callCount(), 1 + rejected.length);
+});
+
 test('records dialogue and generated audio, including rejected speech', async (context) => {
   const logs = usageLogs(context);
   let calls = 0;
   context.mock.method(globalThis, 'fetch', async (_url, init) => {
     calls++;
-    if (JSON.parse(init.body).model === 'gpt-4.1-mini') {
-      return Response.json({
-        usage: { prompt_tokens: 200, completion_tokens: 5 },
-        choices: [{ finish_reason: 'stop', message: { content: 'Affirm.' } }],
-      });
-    }
+    if (JSON.parse(init.body).model === 'gpt-4.1-mini')
+      return completion(affirm);
     const pcm = new Uint8Array(96000);
     return Response.json({
       usage: {

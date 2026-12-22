@@ -82,6 +82,47 @@ function checkRadioRequest(
     );
 }
 
+async function dialogueResponse(
+  req: Request,
+  provider: ReturnType<typeof createOpenAIRadio>,
+  usage: RadioUsage,
+) {
+  let request: ReturnType<typeof dialogueRequest>;
+  try {
+    request = dialogueRequest(JSON.parse(await readLimited(req, 2048)));
+  } catch {
+    return json({ code: 'invalid_dialogue' }, 422);
+  }
+  if (!request) return json({ code: 'invalid_dialogue' }, 422);
+  const reply = await provider.generateReply(request.context);
+  if (reply.kind === 'command')
+    return json({ instruction: reply.instruction }, 200, usage.headers());
+  const words = (reply.kind === 'question' ? reply.answer : 'Say again')
+    .replace(radioCallPattern(request.callsign), '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[,.? ]+|[,.? ]+$/g, '');
+  const text = (words || 'Say again') + ', ' + sayCall(request.callsign) + '.';
+  if (request.textOnly) return json({ text }, 200, usage.headers());
+  try {
+    const audio = await provider.synthesize({
+      ...radioPerformance(text, words.toLowerCase()),
+      voice: request.voice,
+      crew: request.crew,
+      readbackContext: { callsign: request.callsign },
+    });
+    return new Response(audio, {
+      headers: {
+        ...headers,
+        ...usage.headers(),
+        'Content-Type': 'audio/wav',
+        'X-Pilot-Reply': encodeURIComponent(text),
+      },
+    });
+  } catch (error) {
+    return json({ text, code: providerErrorCode(error) }, 200, usage.headers());
+  }
+}
+
 export async function voiceAPI(
   req: Request,
   env: RadioEnv,
@@ -132,39 +173,7 @@ export async function voiceAPI(
   try {
     if (url.pathname === '/api/radio/reply') {
       if (!isJson) return json({ error: 'Expected JSON.' }, 415);
-      let request: ReturnType<typeof dialogueRequest>;
-      try {
-        request = dialogueRequest(JSON.parse(await readLimited(req, 2048)));
-      } catch {
-        return json({ code: 'invalid_dialogue' }, 422);
-      }
-      if (!request) return json({ code: 'invalid_dialogue' }, 422);
-      const reply = await provider.generateReply(request.context);
-      const words = reply
-        .replace(radioCallPattern(request.callsign), '')
-        .replace(/\s+/g, ' ')
-        .replace(/^[,.? ]+|[,.? ]+$/g, '');
-      const text =
-        (words || 'Say again') + ', ' + sayCall(request.callsign) + '.';
-      if (request.textOnly) return billedJson({ text });
-      try {
-        const audio = await provider.synthesize({
-          ...radioPerformance(text, words.toLowerCase()),
-          voice: request.voice,
-          crew: request.crew,
-          readbackContext: { callsign: request.callsign },
-        });
-        return new Response(audio, {
-          headers: {
-            ...headers,
-            ...usage.headers(),
-            'Content-Type': 'audio/wav',
-            'X-Pilot-Reply': encodeURIComponent(text),
-          },
-        });
-      } catch (error) {
-        return billedJson({ text, code: providerErrorCode(error) });
-      }
+      return await dialogueResponse(req, provider, usage);
     }
     if (url.pathname === '/api/radio/transcribe') {
       const upload = await readRadioUpload(req);

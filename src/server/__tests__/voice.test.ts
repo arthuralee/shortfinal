@@ -533,12 +533,26 @@ console.log(
       const input = JSON.parse(init.body);
       modelCalls++;
       assert.equal(input.store, false);
+      assert.equal(input.model, 'gpt-4.1-mini');
+      assert.equal(input.response_format.type, 'json_schema');
+      assert.equal(input.response_format.json_schema.strict, true);
       const context = JSON.parse(input.messages[1].content);
       assert.equal(context.transmission, request.dialogue.transmission);
       assert.equal(context.phase, 'final');
       assert.equal(context.clearance, null);
       return Response.json({
-        choices: [{ finish_reason: 'stop', message: { content: 'Affirm.' } }],
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                kind: 'question',
+                instruction: null,
+                answer: 'Affirm.',
+              }),
+            },
+          },
+        ],
       });
     };
     assert.equal(

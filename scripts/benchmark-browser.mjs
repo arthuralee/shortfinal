@@ -181,7 +181,13 @@ function mockProvider(totals, expectedTranscripts, unexpected) {
         };
       } else {
         totals.dialogue++;
-        message = { content: 'Affirm' };
+        message = {
+          content: JSON.stringify({
+            kind: 'question',
+            instruction: null,
+            answer: 'Affirm',
+          }),
+        };
       }
       return Response.json({ choices: [{ finish_reason: 'stop', message }] });
     }
