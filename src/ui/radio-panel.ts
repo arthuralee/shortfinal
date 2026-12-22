@@ -9,6 +9,8 @@ import type {
   PilotDialogue,
 } from '../radio/types.ts';
 import { createRadioStats } from '../radio/scheduling/stats.ts';
+import { sceneryFor } from '../render/scenery.ts';
+import { reception } from '../radio/playback/reception.ts';
 import { radioPriority } from '../radio/scheduling/priority.ts';
 import { createTowerRadio, readbackCue } from '../radio/realtime.ts';
 import { radioDebrief } from './radio-debrief.ts';
@@ -95,6 +97,15 @@ export function bindRadio(
   }
   const radio = createTowerRadio({
     onTiming: showRadioTiming,
+    reception(id) {
+      const shift = current();
+      const plane = shift?.view.planes[id];
+      if (!shift || !plane) return;
+      const { airport } = shift.mission;
+      const { camera, buildings } = sceneryFor(airport);
+      const { x, z, height: y } = airport.view;
+      return reception(camera ?? { x, y, z }, plane, buildings);
+    },
     onMetric(name, value) {
       if (current()?.started) stats.add(name, value);
     },

@@ -1,3 +1,4 @@
+import { receiverSettings } from './reception.ts';
 import { createVhfRadio } from './vhf.ts';
 import {
   DEFAULT_RADIO_TEMPO,
@@ -25,10 +26,12 @@ interface Playback {
 
 export function createRadioPlayback({
   needsAudio,
+  reception,
   onReady,
   onVoiceSource,
 }: {
   needsAudio(): boolean;
+  reception?: TowerRadioCallbacks['reception'];
   onReady(): void;
   onVoiceSource?: TowerRadioCallbacks['onVoiceSource'];
 }) {
@@ -123,7 +126,13 @@ export function createRadioPlayback({
     const filtered = cue.station !== 'tower';
     const tempo = filtered ? pilotRadioTempo(cue.id) : DEFAULT_RADIO_TEMPO;
     const playable = withRadioTempo(context, buffer, tempo);
-    const audio = vhf.play(playable, { filtered, onSpeech });
+    const audio = vhf.play(playable, {
+      filtered,
+      onSpeech,
+      receiver: filtered
+        ? receiverSettings(cue.id, reception?.(cue.id))
+        : undefined,
+    });
     trackPlayback(context, audio, complete, filtered, playable.duration);
   }
 
@@ -136,7 +145,13 @@ export function createRadioPlayback({
   ) {
     const filtered = cue.station !== 'tower';
     const tempo = filtered ? pilotRadioTempo(cue.id) : DEFAULT_RADIO_TEMPO;
-    const audio = vhf.stream({ filtered, onSpeech });
+    const audio = vhf.stream({
+      filtered,
+      onSpeech,
+      receiver: filtered
+        ? receiverSettings(cue.id, reception?.(cue.id))
+        : undefined,
+    });
     const feed = feedPcm(context, pcm, tempo, audio);
     const playback = trackPlayback(
       context,

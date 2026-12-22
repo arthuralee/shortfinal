@@ -1,4 +1,7 @@
+import { neutralReceiver } from './reception.ts';
+type Receiver = typeof neutralReceiver;
 interface VoiceOptions {
+  receiver?: Receiver;
   filtered?: boolean;
   onSpeech?: (audible: boolean) => void;
 }
@@ -158,7 +161,11 @@ export function createVhfRadio(
     }
     bursts.clear();
   }
-  function voiceOutput(context: AudioContext, effect: AudioNode[]) {
+  function voiceOutput(
+    context: AudioContext,
+    effect: AudioNode[],
+    receiver: Receiver,
+  ) {
     const eq = (type: BiquadFilterType, hz: number, q: number, db = 0) => {
       const node = context.createBiquadFilter();
       node.type = type;
@@ -168,22 +175,22 @@ export function createVhfRadio(
       effect.push(node);
       return node;
     };
-    const high = eq('highpass', 520, 0.72),
-      low = eq('lowpass', 2580, 0.71);
-    const chest = eq('peaking', 680, 0.92, -3.5),
-      presence = eq('peaking', 1450, 1.25, 5);
+    const high = eq('highpass', receiver.high, 0.72),
+      low = eq('lowpass', receiver.low, 0.71);
+    const chest = eq('peaking', 680, 0.92, receiver.chest),
+      presence = eq('peaking', 1450, 1.25, receiver.presence);
     const compressor = context.createDynamicsCompressor(),
       clip = context.createWaveShaper(),
       gain = context.createGain();
     effect.push(compressor, clip, gain);
     compressor.threshold.value = -29;
     compressor.knee.value = 8;
-    compressor.ratio.value = 6.5;
+    compressor.ratio.value = receiver.ratio;
     compressor.attack.value = 0.0025;
     compressor.release.value = 0.07;
     clip.curve = curve;
     clip.oversample = '2x';
-    gain.gain.value = 0.6;
+    gain.gain.value = receiver.gain;
     // Strip the high harmonics added by the receiver saturation. The
     // second low-pass is deliberately gentler to preserve consonants.
     const speaker = eq('lowpass', 2840, 0.72);
@@ -198,15 +205,19 @@ export function createVhfRadio(
       .connect(context.destination);
     return high;
   }
-  function openChannel(now: number) {
+  function openChannel(now: number, receiver: Receiver) {
     key('down', { at: now + 0.005, receive: true });
-    squelch(0.041, now + 0.022, 0.23);
+    squelch(0.041, now + 0.022, 0.23 * receiver.squelch);
   }
-  function closeChannel(end: number) {
+  function closeChannel(end: number, receiver: Receiver) {
     key('up', { at: end + 0.007, receive: true });
-    squelch(0.089, end + 0.015, 0.25);
+    squelch(0.089, end + 0.015, 0.25 * receiver.squelch);
   }
-  function createCarrier(context: AudioContext, effect: AudioNode[]) {
+  function createCarrier(
+    context: AudioContext,
+    effect: AudioNode[],
+    receiver: Receiver,
+  ) {
     const source = context.createBufferSource(),
       band = context.createBiquadFilter(),
       hiss = context.createGain();
@@ -218,41 +229,57 @@ export function createVhfRadio(
     source.loop = true;
     hiss.gain.value = 0;
     source.connect(band).connect(hiss).connect(context.destination);
+    if (receiver.cabin) {
+      const cabin = context.createBiquadFilter(),
+        mix = context.createGain();
+      cabin.type = 'bandpass';
+      cabin.frequency.value = 440;
+      cabin.Q.value = 0.9;
+      mix.gain.value = receiver.cabin / receiver.hiss;
+      source.connect(cabin).connect(mix).connect(hiss);
+      effect.push(cabin, mix);
+    }
     let release = 0;
     function envelope(start: number, end: number, extend = false) {
       if (extend) hiss.gain.cancelScheduledValues(release);
       else {
         hiss.gain.setValueAtTime(0, start);
         hiss.gain.linearRampToValueAtTime(
-          0.041,
+          receiver.hiss,
           start + Math.min(0.012, (end - start) / 4),
         );
       }
       release = end - Math.min(0.016, (end - start) / 4);
-      hiss.gain.setValueAtTime(0.041, release);
+      hiss.gain.setValueAtTime(receiver.hiss, release);
       hiss.gain.linearRampToValueAtTime(0, end);
     }
     return { source, envelope };
   }
   function play(
     buffer: AudioBuffer,
-    { filtered = true, onSpeech }: VoiceOptions = {},
+    {
+      filtered = true,
+      onSpeech,
+      receiver = neutralReceiver,
+    }: VoiceOptions = {},
   ) {
     if (!audio) throw new Error('Radio playback requires an audio context');
     const context = audio;
     const src = context.createBufferSource(),
       effect: AudioNode[] = [src];
     src.buffer = buffer;
-    src.connect(filtered ? voiceOutput(context, effect) : context.destination);
+    src.connect(
+      filtered ? voiceOutput(context, effect, receiver) : context.destination,
+    );
     const now = context.currentTime,
       leadTime = filtered ? 0.074 : 0.014,
       start = now + leadTime,
       end = start + buffer.duration;
     let carrier: AudioBufferSourceNode | undefined;
     if (filtered) {
-      openChannel(now);
-      closeChannel(end);
-      const hiss = createCarrier(context, effect);
+      openChannel(now, receiver);
+      closeChannel(end, receiver);
+      const hiss = createCarrier(context, effect, receiver);
       hiss.envelope(start, end);
       carrier = hiss.source;
     }
@@ -293,12 +320,20 @@ export function createVhfRadio(
       },
     };
   }
-  function stream({ filtered = true, onSpeech }: VoiceOptions) {
+  function stream({
+    filtered = true,
+    onSpeech,
+    receiver = neutralReceiver,
+  }: VoiceOptions) {
     if (!audio) throw new Error('Radio playback requires an audio context');
     const clock = audio;
     const effect: AudioNode[] = [];
-    const output = filtered ? voiceOutput(clock, effect) : clock.destination;
-    const carrier = filtered ? createCarrier(clock, effect) : undefined;
+    const output = filtered
+      ? voiceOutput(clock, effect, receiver)
+      : clock.destination;
+    const carrier = filtered
+      ? createCarrier(clock, effect, receiver)
+      : undefined;
     const sources = new Set<AudioBufferSourceNode>();
     const intervals: { start: number; end: number }[] = [];
     let end: number | undefined;
@@ -378,7 +413,7 @@ export function createVhfRadio(
       carrier?.envelope(start, at, previousEnd === start);
       end = at;
       if (first) {
-        if (filtered) openChannel(now);
+        if (filtered) openChannel(now, receiver);
         carrier?.source.start(start);
         timer = setTimeout(followOutput, (start - now) * 1000);
       }
@@ -399,7 +434,7 @@ export function createVhfRadio(
       )
         return;
       tailPending = false;
-      closeChannel(Math.max(end, clock.currentTime));
+      closeChannel(Math.max(end, clock.currentTime), receiver);
     }
 
     return { done, stop, needsBuffer, append, finish };

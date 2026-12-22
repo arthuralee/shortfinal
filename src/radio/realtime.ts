@@ -13,6 +13,7 @@ export function createTowerRadio({
   predictReadback,
   onAvailability,
   onVoiceSource,
+  reception,
   onMicState,
   onTiming,
   onMetric,
@@ -24,6 +25,7 @@ export function createTowerRadio({
   let budgetExhausted = false;
   let budgetNotice = false;
   const playback = createRadioPlayback({
+    reception,
     needsAudio: () => queue.needsAudio(),
     onReady: () => queue.playNext(),
     onVoiceSource,

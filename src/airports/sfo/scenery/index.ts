@@ -1,4 +1,5 @@
 import type { AirportScenery } from '../../../render/scenery.ts';
+import { renderTerminals } from './terrain/sfo-roofs.ts';
 import { sfo } from '../airport.ts';
 import {
   drawSfoField,
@@ -10,6 +11,7 @@ import {
 export default {
   airport: sfo,
   ...sfoTowerArt,
+  buildings: renderTerminals,
   field: drawSfoField,
   radarTerrain: drawSfoRadarTerrain,
   radar: drawSfoRadar,

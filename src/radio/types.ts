@@ -70,6 +70,9 @@ export interface TowerRadioCallbacks {
     capable: boolean,
     reason?: 'missing_key' | 'status_unavailable',
   ): void;
+  reception?(
+    id: string,
+  ): ReturnType<typeof import('./playback/reception.ts').reception> | undefined;
   onVoiceSource?(source: string, reason?: string): void;
   onMicState?(state: 'off' | 'arming' | 'armed'): void;
   onTiming?(timing: ReadbackTiming): void;

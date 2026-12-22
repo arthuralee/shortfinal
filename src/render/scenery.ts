@@ -4,7 +4,7 @@ import type { Airport } from '../airports/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
 import type { Point, Shift } from '../simulation/types.ts';
 import { runwayDiagram } from './runway-diagram.ts';
-import type { WorldPoint } from './types.ts';
+import type { WorldPoint, TerminalFootprint } from './types.ts';
 
 interface FieldView {
   g: CanvasRenderingContext2D;
@@ -42,6 +42,7 @@ export interface AirportScenery {
   field(view: FieldView): void;
   radarTerrain?(view: RadarView): void;
   radar(view: RadarView): void;
+  buildings?: readonly TerminalFootprint[];
   camera?: { x: number; y: number; z: number };
   world?(
     scene: Scene,
