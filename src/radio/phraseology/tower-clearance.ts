@@ -1,6 +1,7 @@
 import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import { operators, radioCarrierAliases } from '../../aircraft/identity.ts';
 import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
+import { normalizeRadioCourtesy } from './courtesy.ts';
 import { RADIO_DIGITS as N, radioCallPattern } from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
 export { sayCall } from './radio-performance.ts';
@@ -86,24 +87,29 @@ export function normalizeTowerAddress(
   planes: Planes,
   airport?: string[],
 ) {
-  const text = raw
-    .replace(/[-‐‑‒–—−]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const callsigns = Object.entries(planes).map(([id, p]) => p.callsign ?? id);
+  const normalize = (text: string) => normalizeRadioCourtesy(text, callsigns);
+  const text = normalize(
+    raw
+      .replace(/[-‐‑‒–—−]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
   const name = airport?.length ? '(?:(?:' + airport.join('|') + ') )?' : '';
   const station = new RegExp(
     '^' + name + 'tower(?=$|[ ,.;:])(?:[ ,.;:]*)',
     'i',
   );
   const leading = text.match(station);
-  if (leading) return text.slice(leading[0].length);
+  if (leading) return normalize(text.slice(leading[0].length));
   for (const id of Object.keys(planes)) {
     if (!towerCanAddress(planes[id])) continue;
     const call = radioCallPattern(planes[id].callsign ?? id).exec(text);
     if (call?.index !== 0) continue;
     const rest = text.slice(call[0].length).replace(/^[ ,.;:]+/, '');
     const addressed = rest.match(station);
-    if (addressed) return call[0] + ' ' + rest.slice(addressed[0].length);
+    if (addressed)
+      return call[0] + ' ' + normalize(rest.slice(addressed[0].length));
   }
   return text;
 }
@@ -120,8 +126,15 @@ export function resolveRadioCorrection(
     marks = [...raw.matchAll(marker)];
   if (!marks.length) return { text: raw };
   const last = marks[marks.length - 1];
-  const before = raw.slice(0, last.index).trim(),
-    after = raw.slice(last.index + last[0].length).replace(/^[,.;:\s-]+/, '');
+  const callsigns = Object.entries(planes).map(([id, p]) => p.callsign ?? id);
+  const before = normalizeRadioCourtesy(
+      raw.slice(0, last.index).trim(),
+      callsigns,
+    ),
+    after = normalizeRadioCourtesy(
+      raw.slice(last.index + last[0].length).replace(/^[,.;:\s-]+/, ''),
+      callsigns,
+    );
   const error = 'Say again the corrected instruction and callsign.';
   if (!after || /\b(?:not|no)\s*[,;:]?\s*$/i.test(before)) return { error };
   const addresses = (part: string) => {
