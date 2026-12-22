@@ -1,0 +1,134 @@
+import type { RadioCue, RadioPriority } from '../types.ts';
+import { flightSample } from '../phraseology/crew.ts';
+
+const initiators = new Set([
+  'visual',
+  'departureCheckIn',
+  'confirmLand',
+  'readyAgain',
+  'stillLined',
+  'requestDeparture',
+  'runwayTraffic',
+  'requestGround',
+]);
+export const initiatesCall = (cue: RadioCue) =>
+  !!cue.radio && initiators.has(cue.radio);
+
+export function superseded(pending: RadioCue, next: RadioCue) {
+  if (pending.id !== next.id || pending.scenario !== next.scenario) return;
+  const instruction = next.radio ?? next.action ?? next.actions?.[0]?.action;
+  const old = pending.radio ?? pending.action;
+  if (!old || !instruction) return;
+  if (
+    ['goAround', 'around'].includes(instruction) &&
+    ['land', 'continue', 'visual', 'confirmLand', 'runwayTraffic'].includes(old)
+  )
+    return 'superseded_by_go_around';
+  const answers: Record<string, string[]> = {
+    visual: ['land', 'continue', 'confirmLand'],
+    confirmLand: ['land'],
+    departureCheckIn: [
+      'hold',
+      'cross',
+      'crossHold',
+      'lineup',
+      'takeoff',
+      'readyAgain',
+    ],
+    readyAgain: ['hold', 'lineup', 'takeoff'],
+    stillLined: ['takeoff'],
+    requestDeparture: ['handoff', 'departure'],
+    requestGround: [
+      'handoffGround',
+      'ground',
+      'cross',
+      'crossHold',
+      'crossGround',
+      'hold',
+    ],
+  };
+  if (Object.hasOwn(answers, old) && answers[old].includes(instruction))
+    return 'answered';
+}
+
+const rank = { urgent: 0, normal: 1, routine: 2 };
+type Waiting = { cue: RadioCue; priority: RadioPriority };
+export function orderFrequency<T extends Waiting>(
+  waiting: T[],
+  owed?: RadioCue,
+) {
+  const replies = new Map<
+    string,
+    { rank: number; index: number; order: number }
+  >();
+  return waiting
+    .map((call, index) => ({
+      call,
+      index,
+      order:
+        owed &&
+        call.cue.station !== 'tower' &&
+        !initiatesCall(call.cue) &&
+        call.cue.id === owed.id &&
+        call.cue.scenario === owed.scenario
+          ? -1
+          : index,
+      rank: rank[call.priority],
+    }))
+    .reverse()
+    .map((entry) => {
+      const { cue } = entry.call;
+      if (initiatesCall(cue)) return entry;
+      const aircraft = JSON.stringify([cue.scenario, cue.id]);
+      const reply = replies.get(aircraft);
+      if (cue.station === 'tower') {
+        if (reply) {
+          // Raise a controller to its urgent reply, and keep ordinary pairs together.
+          if (reply.rank < entry.rank) {
+            entry.rank = reply.rank;
+            entry.order = reply.index;
+          } else {
+            reply.rank = entry.rank;
+            reply.order = entry.index;
+          }
+        }
+        replies.delete(aircraft);
+      } else replies.set(aircraft, entry);
+      return entry;
+    })
+    .sort((a, b) => a.rank - b.rank || a.order - b.order || a.index - b.index)
+    .map(({ call }) => call);
+}
+
+// Each frequency owns its own quiet interval. Only unsolicited calls listen
+// for a gap. Replies never wait on a simulated reaction timer.
+export function createFrequency() {
+  let idleSince = -Infinity;
+  let owed: RadioCue | undefined;
+  return {
+    order<T extends Waiting>(waiting: T[]) {
+      return orderFrequency(waiting, owed);
+    },
+    start(cue: RadioCue) {
+      if (cue.station === 'tower') owed = cue;
+      else if (
+        owed && owed.id === cue.id &&
+        owed.scenario === cue.scenario &&
+        !initiatesCall(cue)
+      )
+        owed = undefined;
+    },
+    release() {
+      idleSince = Date.now();
+    },
+    reset() {
+      idleSince = -Infinity;
+      owed = undefined;
+    },
+    wait(call: Waiting, speed: number) {
+      if (!initiatesCall(call.cue) || call.priority === 'urgent') return 0;
+      const gap = 260 + flightSample(call.cue.id, 'listen') * 270;
+      return Math.max(0, Math.ceil(idleSince + gap / speed - Date.now()));
+    },
+  };
+}

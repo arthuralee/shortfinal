@@ -1,3 +1,4 @@
+import { createFrequency, initiatesCall, superseded } from './frequency.ts';
 import type { createRadioPlayback, DecodeAttempt } from '../playback/audio.ts';
 import { canPlayPcm } from '../playback/pcm.ts';
 import type {
@@ -53,7 +54,6 @@ interface QueueOptions {
 
 const maxWaiting = 8;
 const maxQueueAge = 20_000;
-const priorityRank = { urgent: 0, normal: 1, routine: 2 };
 
 export function createRadioQueue({
   api,
@@ -66,6 +66,8 @@ export function createRadioQueue({
   onVoiceSource,
   onTiming,
 }: QueueOptions) {
+  const frequency = createFrequency();
+  let listenTimer: Timer = 0;
   const speechQueue: QueuedReadback[] = [];
   let prepared: Prediction | null = null;
   let streaming: { work: ReadbackWork; update(): void } | null = null;
@@ -140,6 +142,8 @@ export function createRadioQueue({
   }
   function clearWaiting(state: RadioTerminal, reason: string) {
     clearTimeout(queueTimer);
+    clearTimeout(listenTimer);
+    frequency.reset();
     for (const call of speechQueue.splice(0)) finish(call, state, reason);
   }
 
@@ -176,45 +180,16 @@ export function createRadioQueue({
     speed = Number.isFinite(n) ? Math.max(1, n) : 1;
     playNext();
   }
-  function orderWaiting() {
-    const replies = new Map<string, { rank: number; index: number }>();
-    // A pilot reply can raise its pending controller call's priority.
-    return speechQueue
-      .map((call, index) => ({
-        call,
-        index,
-        order: index,
-        rank: priorityRank[call.priority],
-      }))
-      .reverse()
-      .map((entry) => {
-        const { cue } = entry.call;
-        const aircraft = JSON.stringify([cue.scenario, cue.id]);
-        const reply = replies.get(aircraft);
-        if (cue.station === 'tower') {
-          if (reply && reply.rank < entry.rank) {
-            entry.rank = reply.rank;
-            entry.order = reply.index;
-          }
-          replies.delete(aircraft);
-        } else if (!reply || entry.rank <= reply.rank)
-          replies.set(aircraft, entry);
-        return entry;
-      })
-      .sort((a, b) => a.rank - b.rank || a.order - b.order || a.index - b.index)
-      .map(({ call }) => call);
-  }
-  function dropSuperseded(cue: RadioCue) {
-    const instruction = cue.radio ?? cue.action;
-    if (instruction !== 'goAround' && instruction !== 'around') return;
+  function takeFrequency() {
+    discardPrepared();
+    clearTimeout(listenTimer);
     for (const call of [...speechQueue]) {
-      if (call.cue.id !== cue.id || call.cue.scenario !== cue.scenario)
-        continue;
-      const pending = call.cue.radio ?? call.cue.action;
-      if (pending === 'land' || pending === 'continue')
-        finish(call, 'dropped', 'superseded_by_go_around');
+      if (!initiatesCall(call.cue)) finish(call, 'interrupted', 'push_to_talk');
     }
+    frequency.reset();
+    playback.silence('push_to_talk');
   }
+
   function say(
     cue: RadioCue,
     onSpeech?: QueuedReadback['onSpeech'],
@@ -259,12 +234,15 @@ export function createRadioQueue({
       prepared = null;
       onMetric?.('prediction_used');
     }
-    dropSuperseded(cue);
+    for (const pending of [...speechQueue]) {
+      const reason = superseded(pending.cue, cue);
+      if (reason) finish(pending, 'dropped', reason);
+    }
     speechQueue.push(call);
     onState?.('generating');
     expireWaiting();
     if (speechQueue.length > maxWaiting) {
-      const last = orderWaiting().at(-1);
+      const last = frequency.order(speechQueue).at(-1);
       if (last) finish(last, 'dropped', 'queue_full');
     }
     playNext();
@@ -293,21 +271,32 @@ export function createRadioQueue({
     return true;
   }
 
+  function prepare(ready: QueuedReadback[]) {
+    for (const call of ready.slice(0, playback.playing ? 1 : 2)) {
+      call.work ??= readbacks.acquire(call.cue, call.key);
+      if (initiatesCall(call.cue)) break;
+    }
+  }
   function playNext() {
+    clearTimeout(listenTimer);
     expireWaiting();
     if (applyingFinal || capturing() || !speechQueue.length || !enabled())
       return;
     const context = playback.context,
       running = context?.state === 'running',
-      ordered = orderWaiting(),
+      ordered = frequency.order(speechQueue),
       ready = running
         ? ordered
         : ordered.filter((call) => call.cue.dialogue?.textOnly);
     if (!running && ready.length !== ordered.length) playback.waitingForAudio();
-    for (const call of ready.slice(0, playback.playing ? 1 : 2))
-      call.work ??= readbacks.acquire(call.cue, call.key);
+    prepare(ready);
     const call = ready[0];
     if (playback.playing || !running || !call || call.terminal) return;
+    const wait = frequency.wait(call, speed);
+    if (wait) {
+      listenTimer = setTimeout(playNext, wait);
+      return;
+    }
     const work = call.work;
     if (work?.pcm) {
       if (canPlayPcm(work.pcm)) play(call, context, { work, pcm: work.pcm });
@@ -362,6 +351,7 @@ export function createRadioQueue({
     };
 
     function complete(reason?: string) {
+      if (!reason) frequency.release();
       if ('pcm' in source) {
         streaming = null;
         const failure =
@@ -402,6 +392,7 @@ export function createRadioQueue({
       playNext();
       return;
     }
+    frequency.start(call.cue);
     speechQueue.splice(speechQueue.indexOf(call), 1);
     const readyAt = 'pcm' in source ? source.work.pcmReadyAt : source.readyAt;
     if (call.prediction && readyAt !== undefined) {
@@ -416,6 +407,7 @@ export function createRadioQueue({
 
   return {
     say,
+    takeFrequency,
     setSpeed,
     silence,
     stopForBudget,

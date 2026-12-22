@@ -52,7 +52,7 @@ export function createTowerRadio({
     liveEnabled: () => liveTranscription,
     key: playback.key,
     onCapture(cold) {
-      queue.silence('push_to_talk');
+      queue.takeFrequency();
       if (cold) queue.clearCache();
     },
     onDiscard: queue.discardPrepared,
