@@ -1,6 +1,7 @@
 import type { CommandIntent, Shift, ShiftEvent } from '../simulation/types.ts';
 import type { createTower } from '../simulation/tower.ts';
 import { isGroundDispatch } from '../simulation/ground/dispatch.ts';
+import { pendingInterpretation } from './interpretation.ts';
 import { appendShiftEvent } from '../simulation/events.ts';
 
 export type Seat = 'tower' | 'ground';
@@ -10,6 +11,7 @@ export type Input = Clearance | { transcript: string };
 type Outcome = Omit<ReturnType<Tower['transmit']>, 'parsed'> & {
   parsed?: ReturnType<Tower['parse']>;
   sequence?: number;
+  resolveInstruction?: (instruction: string) => Outcome;
 };
 interface Entry {
   actor: string;
@@ -35,6 +37,7 @@ export function createShiftHost(tower: Tower) {
     tower: new Map<string, number>(),
     ground: new Map<string, number>(),
   };
+  let pendingVoice: symbol | undefined;
   let paused = false,
     remaining = 0,
     automatic = 0;
@@ -46,14 +49,16 @@ export function createShiftHost(tower: Tower) {
     seat: Seat,
     commandId: number,
     source: Entry['source'],
+    interpretation?: ReturnType<Tower['parse']>,
   ): Outcome {
     const before = recording.commands.length;
     let result: Outcome;
     if ('transcript' in input) {
       if (seat !== 'tower')
         return { error: 'Only Tower can transmit clearances.' };
-      appendShiftEvent(state, 'tx', 'YOU · ' + input.transcript);
-      result = tower.transmit(state, input.transcript);
+      if (!interpretation)
+        appendShiftEvent(state, 'tx', 'YOU · ' + input.transcript);
+      result = tower.transmit(state, input.transcript, interpretation);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
         return { error: 'This instruction belongs to the other controller.' };
@@ -91,15 +96,41 @@ export function createShiftHost(tower: Tower) {
         return { error: 'Duplicate or out-of-order command.' };
       connection.lastId = commandId;
       lastIds[seat].set(actor, commandId);
+      if (seat === 'tower') pendingVoice = undefined;
       if (!playing()) return { error: inactive };
       if (tick !== recording.ticks) return { error: 'Stale shift tick.' };
-      return apply(
+      const result = apply(
         input,
         actor,
         seat,
         commandId,
         'transcript' in input ? 'voice' : 'click',
       );
+      if (!result.dialogue || !result.id) return result;
+      const { transmission } = result.dialogue;
+      const check = pendingInterpretation(
+        tower,
+        state,
+        result.id,
+        transmission,
+      );
+      const token = (pendingVoice = Symbol());
+      result.resolveInstruction = (instruction) => {
+        if (!current() || !playing() || pendingVoice !== token)
+          return { error: inactive };
+        pendingVoice = undefined;
+        const parsed = check(instruction);
+        if (!parsed) return { error: 'Stale radio reply.' };
+        return apply(
+          { transcript: transmission },
+          actor,
+          seat,
+          commandId,
+          'voice',
+          parsed,
+        );
+      };
+      return result;
     }
     let pending: { actor: string } | undefined;
     return {
@@ -183,6 +214,7 @@ export function createShiftHost(tower: Tower) {
       if (!recording.activated) tower.activate(state);
     },
     pause(value: boolean) {
+      if (value) pendingVoice = undefined;
       if (recording.activated && !state.finished) paused = value;
     },
     advance(seconds: number) {
