@@ -36,11 +36,11 @@ for (const [accent, codes] of Object.entries({
   for (const code of codes.split(' ')) regional[code] = accent;
 
 const deliveries = [
-  'Calm and precise, with clipped vowels.',
-  'Relaxed and conversational, with tightly connected words.',
-  'Brisk, dry and businesslike, with crisp word endings.',
-  'Measured, matter-of-fact, with even stress on the digits.',
-  'A touch impatient, very concise and professional.',
+  'Precise, clipped vowels.',
+  'Relaxed tone, tightly connected words.',
+  'Businesslike, crisp word endings.',
+  'Brisk, even stress on digits.',
+  'Slightly impatient but professional.',
 ];
 
 export function crewDirection(id: string, callsign: string) {
@@ -71,10 +71,5 @@ export function crewDirection(id: string, callsign: string) {
               : 'international';
   const style =
     deliveries[Math.floor(flightSample(id, 'delivery') * deliveries.length)];
-  return (
-    'Use a light, natural ' +
-    accent +
-    ' English accent with clear aviation diction. ' +
-    style
-  );
+  return 'Light ' + accent + ' English accent. ' + style;
 }

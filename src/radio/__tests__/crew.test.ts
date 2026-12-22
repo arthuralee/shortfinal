@@ -26,7 +26,7 @@ test('crew direction persists across the flight and varies within an operator an
   assert.ok(samples.some((s) => s.includes('Canadian')));
   assert.ok(samples.some((s) => !s.includes('Canadian')));
   assert.equal(crewDirection('flight-0', 'ACA 12'), samples[0]);
-  assert.match(crewDirection('opaque', 'N123AB'), /aviation diction/);
+  assert.match(crewDirection('opaque', 'N123AB'), /English accent/);
   assert.equal(authorizeCue({ ...cue, crew: 'say something else' }), null);
 });
 test('variants are closed, retain operational identifiers and have separate audio cache entries', () => {
