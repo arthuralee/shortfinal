@@ -1,56 +1,13 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { performanceFor } from '../../../aircraft/performance.ts';
-import { aircraftMesh } from '../../../render/aircraft-art.ts';
+import { parkedShadow } from '../../../render/parked-shadow.ts';
+import { aircraftInstance, loadAircraft } from '../../../render/fleet.ts';
 import { setAirfieldLightStands } from '../../../render/airfield-lights.ts';
 import type { Point, Shift } from '../../../simulation/types.ts';
 import type { Airport } from '../../types.ts';
-import { parking, serviceRoutes, type ParkingPosition } from './ramp-layout.ts';
+import { parking, serviceRoutes } from './ramp-layout.ts';
 import { elevationAt } from './terrain/sfo-terrain.ts';
-
-type AircraftVertex = [forward: number, starboard: number, up: number];
-interface AircraftFace {
-  pts: AircraftVertex[];
-  color: string;
-  layer: number;
-}
-
-function makeParkedAircraft(
-  { center: [x, z], heading, paint, type }: ParkingPosition,
-  material: T.MeshStandardMaterial,
-) {
-  const art = aircraftMesh(paint, type);
-  const dimensions = performanceFor(type);
-  const lengthScale = dimensions.length / art.length;
-  const spanScale = dimensions.wingspan / art.span;
-  const positions: number[] = [];
-  const colors: number[] = [];
-  for (const { pts, color, layer } of art.faces as AircraftFace[]) {
-    const tint = new T.Color(color);
-    for (let i = 1; i < pts.length - 1; i++) {
-      for (const [forward, starboard, up] of [pts[0], pts[i], pts[i + 1]]) {
-        // The Canvas art overlays painted surfaces by layer. Give those surfaces
-        // a small physical offset so their markings retain that ordering in 3D.
-        const offset = layer * 0.015;
-        positions.push(
-          forward * lengthScale,
-          up + offset,
-          starboard * spanScale + Math.sign(starboard) * offset,
-        );
-        colors.push(tint.r, tint.g, tint.b);
-      }
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
-  const mesh = new T.Mesh(geometry, material);
-  mesh.name = 'Parked ' + paint + ' ' + type;
-  mesh.position.set(x, elevationAt(x, z) + 0.12, z);
-  mesh.rotation.y = -heading;
-  return { mesh, dimensions };
-}
 
 function radialTexture() {
   const size = 32;
@@ -68,23 +25,6 @@ function radialTexture() {
   texture.minFilter = T.LinearFilter;
   texture.needsUpdate = true;
   return texture;
-}
-
-function shadow(
-  geometry: T.PlaneGeometry,
-  material: T.MeshBasicMaterial,
-  x: number,
-  z: number,
-  heading: number,
-  length: number,
-  width: number,
-) {
-  const mesh = new T.Mesh(geometry, material);
-  mesh.position.set(x, elevationAt(x, z) + 0.18, z);
-  mesh.rotation.y = -heading;
-  mesh.scale.set(length, 1, width);
-  mesh.renderOrder = 2;
-  return mesh;
 }
 
 type BoxPart = [
@@ -168,7 +108,11 @@ function servicePath(waypoints: Point[]) {
   );
 }
 
-export function createRamp(scene: T.Scene, airport: Airport) {
+export function createRamp(
+  scene: T.Scene,
+  airport: Airport,
+  load = loadAircraft,
+) {
   setAirfieldLightStands(scene, parking);
   const group = new T.Group();
   group.name = airport.code + ' apron traffic and parked aircraft';
@@ -186,30 +130,44 @@ export function createRamp(scene: T.Scene, airport: Airport) {
     opacity: 0.44,
   });
   const shadowGeometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  for (const stand of parking) {
-    const { mesh, dimensions } = makeParkedAircraft(stand, surface);
-    const [x, z] = stand.center;
-    group.add(
-      mesh,
-      shadow(
-        shadowGeometry,
-        shadowMaterial,
-        x + 1.7,
-        z + 2,
-        stand.heading,
-        dimensions.length * 1.25,
-        13,
-      ),
-      shadow(
-        shadowGeometry,
-        shadowMaterial,
-        x + 1.7,
-        z + 2,
-        stand.heading,
-        20,
-        dimensions.wingspan * 1.13,
-      ),
-    );
+  // Fleet instances share their geometry, materials and textures with live flights.
+  const parked = new T.Group();
+  parked.name = 'Parked aircraft';
+  scene.add(parked);
+  const pending = new Map(
+    parking.map((stand) => {
+      const [x, z] = stand.center;
+      const { length, wingspan } = performanceFor(stand.type);
+      return [
+        stand,
+        new T.Sphere(
+          new T.Vector3(x, elevationAt(x, z), z),
+          Math.hypot(length, wingspan) / 2,
+        ),
+      ];
+    }),
+  );
+  function loadVisible(view: T.Frustum) {
+    for (const [stand, bounds] of pending) {
+      if (!view.intersectsSphere(bounds)) continue;
+      pending.delete(stand);
+      void load(stand).then((template) => {
+        if (!template || !parked.parent) return;
+        const dimensions = performanceFor(stand.type);
+        const { mesh, bounds: box } = aircraftInstance(template, dimensions);
+        const frame = new T.Group();
+        frame.name =
+          'Parked ' + (stand.appearance.livery ?? stand.appearance.equipment);
+        frame.position.copy(bounds.center);
+        frame.rotation.y = -stand.heading;
+        mesh.position.y -= box.min.y;
+        frame.add(
+          mesh,
+          parkedShadow(mesh, dimensions, shadowGeometry, shadowMaterial),
+        );
+        parked.add(frame);
+      });
+    }
   }
 
   const tugGeometry = serviceModel(tug, 2.55, 1.9, 0.47);
@@ -272,7 +230,8 @@ export function createRamp(scene: T.Scene, airport: Airport) {
   }
 
   return {
-    update(state: Shift, daylight: number) {
+    update(state: Shift, daylight: number, view?: T.Frustum) {
+      if (view) loadVisible(view);
       shadowMaterial.opacity = 0.29 + 0.3 * daylight;
       for (const {
         cab,
@@ -295,6 +254,13 @@ export function createRamp(scene: T.Scene, airport: Airport) {
       }
     },
     dispose() {
+      parked.removeFromParent();
+      parked.traverse((part) => {
+        if (part instanceof T.InstancedMesh) part.dispose();
+      });
+      parked.clear();
+      pending.clear();
+      shadowMaterial.dispose();
       group.removeFromParent();
       const geometries = new Set<T.BufferGeometry>();
       const materials = new Set<T.Material>();

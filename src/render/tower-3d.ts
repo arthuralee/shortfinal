@@ -71,6 +71,8 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   const shadows = softShadow(),
     lights = lampTexture();
 
+  const frustum = new T.Frustum(),
+    viewProjection = new T.Matrix4();
   const labelProjector = new T.Vector3();
   const cameraBase = scene.camera ?? {
     x: airport.view.x,
@@ -159,7 +161,6 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
       if (lost || !field) return false;
       atmosphere.update(conditions);
       fixtures?.update(conditions);
-      field.update(state, conditions);
       const size = resize(r, canvas, 3_200_000);
       if (!size) return false;
       const [w, h] = size;
@@ -211,6 +212,14 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
           cameraBase.y + Math.tan(tilt) * 1000,
           cameraBase.z - Math.cos(pan) * 1000,
         );
+      c.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(
+        viewProjection.multiplyMatrices(
+          c.projectionMatrix,
+          c.matrixWorldInverse,
+        ),
+      );
+      field.update(state, conditions, frustum);
       for (const [id, o] of objects)
         if (!state.planes[id] || state.planes[id].appearance !== o.appearance) {
           s.remove(o.frame);

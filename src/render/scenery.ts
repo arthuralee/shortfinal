@@ -1,4 +1,4 @@
-import type { Scene, WebGLRenderer } from 'three';
+import type { Frustum, Scene, WebGLRenderer } from 'three';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
@@ -33,7 +33,7 @@ export interface RadarView {
 }
 
 export interface World {
-  update(state: Shift, conditions: Conditions): void;
+  update(state: Shift, conditions: Conditions, view: Frustum): void;
   dispose(): void;
 }
 

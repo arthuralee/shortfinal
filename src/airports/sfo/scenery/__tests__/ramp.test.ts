@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Mesh, Scene, Vector2, Line3, Vector3 } from 'three';
+import {
+  Box3,
+  BoxGeometry,
+  Frustum,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Scene,
+  Vector2,
+  Line3,
+  Vector3,
+} from 'three';
+import { equipment, resolveAppearance } from '../../../../aircraft/catalog.ts';
+import { elevationAt } from '../terrain/sfo-terrain.ts';
 import { performanceFor } from '../../../../aircraft/performance.ts';
 import type { Point, Shift } from '../../../../simulation/types.ts';
 import { sfo } from '../../airport.ts';
@@ -114,4 +128,92 @@ test('service vehicles stay on separate apron paths and use the supplied clock',
   ramp.dispose();
   assert.ok(disposed);
   assert.deepEqual(scene.children, []);
+});
+
+test('each stand has compatible paint or a complete embedded model', () => {
+  for (const { appearance } of parking) {
+    assert.deepEqual(resolveAppearance(appearance), appearance);
+    assert(appearance.livery || equipment[appearance.equipment].embedded);
+  }
+});
+
+test('parked jets load once in view, sit on the apron and leave shared fleet resources intact', async () => {
+  const scene = new Scene();
+  const stand = parking[0];
+  const [x, z] = stand.center;
+  const asset = new Group();
+  const body = new Mesh(new BoxGeometry(5, 4, 7));
+  const gear = new Mesh(new BoxGeometry(0.04, 1, 0.04));
+  gear.name = 'landing-gear';
+  gear.position.set(1, -2.5, 0);
+  asset.add(body, gear);
+  let disposed = false;
+  for (const resource of [body.geometry, body.material])
+    resource.addEventListener('dispose', () => {
+      disposed = true;
+    });
+  const calls: unknown[] = [];
+  const ramp = createRamp(scene, sfo, async (request) => {
+    calls.push(request.appearance);
+    return asset;
+  });
+  const view = new Frustum();
+  view.intersectsSphere = (sphere) =>
+    sphere.center.x === x && sphere.center.z === z;
+  const state = { t: 0 } as Shift;
+  assert.equal(calls.length, 0);
+  ramp.update(state, 1, view);
+  ramp.update(state, 1, view);
+  await Promise.resolve();
+  assert.deepEqual(calls, [stand.appearance]);
+  const frame = scene.getObjectByName('Parked ' + stand.appearance.livery)!;
+  assert.equal(frame.rotation.y, -stand.heading);
+  const wheel = frame.getObjectByName('landing-gear')!;
+  assert(wheel && wheel !== gear);
+  const shadow = frame.children[1];
+  assert(shadow instanceof InstancedMesh);
+  const instance = new Matrix4();
+  shadow.getMatrixAt(shadow.count - 1, instance);
+  const projected = new Vector3().setFromMatrixPosition(instance);
+  const wheelCenter = frame.worldToLocal(wheel.getWorldPosition(new Vector3()));
+  assert(Math.abs(projected.x - wheelCenter.x) < 1e-5);
+  assert(Math.abs(projected.z - wheelCenter.z) < 1e-5);
+  const jet = frame.children[0];
+  assert.notEqual(jet, asset);
+  assert.equal(asset.position.y, 0);
+  assert.equal(asset.scale.x, 1);
+  assert(
+    Math.abs(new Box3().setFromObject(jet).min.y - elevationAt(x, z)) < 1e-6,
+  );
+  const size = new Box3().setFromObject(jet.clone()).getSize(new Vector3());
+  assert(Math.abs(size.x - performanceFor(stand.type).length) < 1e-5);
+  assert(Math.abs(size.z - performanceFor(stand.type).wingspan) < 1e-5);
+  ramp.dispose();
+  assert(!disposed);
+  assert.equal(scene.children.length, 0);
+});
+
+test('missing models and late loads leave no parked plane or stray shadow', async () => {
+  const scene = new Scene();
+  let release: (model: Group) => void;
+  const delayed = new Promise<Group>((resolve) => {
+    release = resolve;
+  });
+  const ramp = createRamp(scene, sfo, async ({ appearance }) =>
+    appearance === parking[0].appearance ? delayed : null,
+  );
+  const view = new Frustum();
+  view.intersectsSphere = () => true;
+  ramp.update({ t: 0 } as Shift, 1, view);
+  await Promise.resolve();
+  const parked = scene.children.find(
+    (child) => child.name === 'Parked aircraft',
+  )!;
+  assert.deepEqual(parked.children, []);
+  ramp.dispose();
+  release!(new Group());
+  await delayed;
+  await Promise.resolve();
+  assert.deepEqual(parked.children, []);
+  assert.equal(scene.children.length, 0);
 });

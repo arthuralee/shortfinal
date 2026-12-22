@@ -651,10 +651,10 @@ export async function buildSfoWorld(
   if (!(await terrain.ready)) return null;
   const ramp = createRamp(scene, airport);
   return {
-    update(state, conditions) {
+    update(state, conditions, view) {
       setSurfaceWetness(scene, conditions.rain);
       terrain.updateVisibility(conditions.visibility);
-      ramp.update(state, conditions.daylight);
+      ramp.update(state, conditions.daylight, view);
     },
     dispose: () => ramp.dispose(),
   };
