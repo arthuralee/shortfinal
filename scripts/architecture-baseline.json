@@ -4,10 +4,9 @@
     "src/airports/sfo/radio-check.ts": 7,
     "src/airports/sfo/scenarios/full-day.scenario.ts": 5,
     "src/airports/sfo/scenery/field.ts": 41,
-    "src/airports/sfo/scenery/terrain/sfo-surface.ts": 7,
     "src/airports/sfo/scenery/terrain/sfo-terminals.ts": 1,
     "src/airports/sfo/scenery/terrain/sfo-terrain.ts": 7,
-    "src/airports/sfo/scenery/world.ts": 80,
+    "src/airports/sfo/scenery/world.ts": 58,
     "src/debug/airport-plan.ts": 5,
     "src/debug/radio-tests.ts": 12,
     "src/debug/scenarios.ts": 12,
@@ -90,7 +89,7 @@
   },
   "lines": {
     "src/airports/sfo/ground-routes.ts": 509,
-    "src/airports/sfo/scenery/world.ts": 765,
+    "src/airports/sfo/scenery/world.ts": 706,
     "src/debug/workbench.ts": 744,
     "src/render/aircraft-art.ts": 644
   },

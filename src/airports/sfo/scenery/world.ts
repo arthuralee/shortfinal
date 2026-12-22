@@ -1,7 +1,10 @@
 import type { Point } from '../../../simulation/types.ts';
 import type { Airport } from '../../types.ts';
 import * as T from 'three';
-import { makeSfoSurfaceMaps } from './terrain/sfo-surface.ts';
+import {
+  makeSfoSurfaceMaterial,
+  sharpenSfoOrtho,
+} from './terrain/sfo-surface.ts';
 import { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
 export { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
 import { SFO_AIRFIELD_UPDATE } from './terrain/sfo-airfield-update.ts';
@@ -113,7 +116,7 @@ function fadeOrthoEdges(mat) {
   };
   mat.customProgramCacheKey = () => 'sfo-ortho-edge-fade';
 }
-function ground(scene, renderer) {
+function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
   const floorMat = new T.MeshStandardMaterial({
     color: 0x557781,
     roughness: 0.82,
@@ -140,6 +143,7 @@ function ground(scene, renderer) {
     // Fade the texture into the surrounding bay at the outer perimeter,
     // not at the shared tile seam. Useful at shallow tower viewing angles.
     fadeOrthoEdges(mat);
+    sharpenSfoOrtho(mat, t.width, t.height);
     const patch = new T.Mesh(geo, mat);
     patch.rotation.x = -Math.PI / 2;
     patch.position.set(x, -0.35, z);
@@ -184,6 +188,7 @@ function ground(scene, renderer) {
           transparent: true,
           depthWrite: false,
         });
+        sharpenSfoOrtho(mat, t.width, t.height);
         const detail = new T.Mesh(geo, mat);
         detail.rotation.x = -Math.PI / 2;
         detail.position.set(x, -0.315, z);
@@ -248,7 +253,12 @@ function ground(scene, renderer) {
   );
   return Promise.all(loading).then((p) => p.every((x) => x !== false));
 }
-function pave(scene, renderer, polygons, type) {
+function pave(
+  scene: T.Scene,
+  renderer: T.WebGLRenderer,
+  polygons: number[][][][],
+  type: 'asphalt' | 'concrete',
+) {
   const position = [],
     uv = [],
     index = [];
@@ -262,7 +272,7 @@ function pave(scene, renderer, polygons, type) {
     }
     for (const { x, y } of [outline, ...holes].flat()) {
       position.push(x, Math.max(0.045, elevationAt(x, -y) - 0.245), -y);
-      uv.push(x / 23, y / 23);
+      uv.push(x, -y);
     }
   }
   const geometry = new T.BufferGeometry();
@@ -270,28 +280,22 @@ function pave(scene, renderer, polygons, type) {
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const surface = makeSfoSurfaceMaps(T, { type });
-  for (const map of [surface.map, surface.normalMap])
-    map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  scene.add(
-    new T.Mesh(
-      geometry,
-      new T.MeshStandardMaterial({
-        ...surface,
-        color: 0xb9bab7,
-        transparent: true,
-        opacity: 0.14,
-        depthWrite: false,
-      }),
+  const pavement = new T.Mesh(
+    geometry,
+    makeSfoSurfaceMaterial(
+      scene,
+      type,
+      renderer.capabilities.getMaxAnisotropy(),
     ),
   );
+  pavement.renderOrder = type === 'concrete' ? 0 : 1;
+  scene.add(pavement);
 }
 function runwayDetail(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
   runways: Airport['pavements'],
 ) {
-  const surface = makeSfoSurfaceMaps(T);
   const mark = new T.MeshBasicMaterial({
     color: 0xe5e1d3,
     transparent: true,
@@ -300,8 +304,6 @@ function runwayDetail(
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
-  const whites: number[] = [],
-    approach: number[] = [];
   const paint = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new T.MeshStandardMaterial({
@@ -317,7 +319,13 @@ function runwayDetail(
   );
   paint.count = 0;
   const pose = new T.Object3D();
-  const stripe = (d, along, side, len, width) => {
+  const stripe = (
+    d: ReturnType<typeof lineData>,
+    along: number,
+    side: number,
+    len: number,
+    width: number,
+  ) => {
     const [x, z] = d.point(along, side);
     pose.position.set(x, 0.21, z);
     pose.rotation.y = -d.angle;
@@ -326,59 +334,19 @@ function runwayDetail(
     paint.setMatrixAt(paint.count++, pose.matrix);
   };
 
-  const append = (parent, list, material) => {
-    const shape = new T.BufferGeometry();
-    shape.setAttribute('position', new T.Float32BufferAttribute(list, 3));
-    parent.add(new T.Points(shape, material));
-  };
-  for (const [label, { start, end }] of Object.entries(runways)) {
+  for (const [label, { start, end, width = 61 }] of Object.entries(runways)) {
     const d = lineData(start, end);
-    // The orthophoto supplies the actual markings. This shallow detail layer
-    // adds runway aggregate and rubber, preserving the real painted geometry.
-    const asphaltMat = new T.MeshStandardMaterial({
-      color: 0x919598,
-      map: surface.map.clone(),
-      normalMap: surface.normalMap.clone(),
-      opacity: 0.25,
-      transparent: true,
-      depthWrite: false,
-      roughness: surface.roughness,
-    });
-    for (const m of [asphaltMat.map, asphaltMat.normalMap]) {
-      m.repeat.set(d.length / 23, 3);
-      m.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    }
     const [cx, cz] = d.point(d.length / 2);
-    const road = flat(d.length, 60, 0.035, asphaltMat, cx, cz);
+    const asphalt = makeSfoSurfaceMaterial(
+      scene,
+      'runway',
+      renderer.capabilities.getMaxAnisotropy(),
+      new T.Vector2(d.length, width),
+    );
+    const road = flat(d.length, width, 0.045, asphalt, cx, cz);
     road.rotation.set(-Math.PI / 2, 0, -d.angle);
+    road.renderOrder = 1.5;
     scene.add(road);
-    const stain = new T.MeshBasicMaterial({
-      color: 0x111413,
-      transparent: true,
-      opacity: 0.11,
-      depthWrite: false,
-    });
-    for (const k of [100, d.length - 400])
-      for (const side of [-5, 5]) {
-        const [x, z] = d.point(k + 120, side),
-          tire = flat(205, 1.4, 0.132, stain, x, z);
-        tire.rotation.set(-Math.PI / 2, 0, -d.angle);
-        scene.add(tire);
-      }
-    for (let q = 40; q < d.length - 20; q += 57)
-      for (const side of [-31.1, 31.1]) {
-        const [x, z] = d.point(q, side);
-        whites.push(x, 0.28, z);
-      }
-    for (let q = 80; q < 440; q += 42) {
-      const [x, z] = d.point(d.length + q);
-      approach.push(x, 0.46, z);
-      if (q === 206 || q === 332)
-        for (const k of [-17, -9, 9, 17]) {
-          const [a, b] = d.point(d.length + q, k);
-          approach.push(a, 0.49, b);
-        }
-    }
     // Crisp simulated paint sits above the aerial photo. As with the airport
     // geometry, these are visual cues rather than a survey of every marking.
     for (let q = 122; q < d.length - 165; q += 62) stripe(d, q, 0, 36, 0.88);
@@ -403,39 +371,12 @@ function runwayDetail(
     const [nr, nz] = d.point(d.length - 124);
     const symbol = flat(16, 18, 0.15, signMat, nr, nz);
     symbol.rotation.set(-Math.PI / 2, 0, -d.angle - Math.PI / 2);
+    symbol.renderOrder = 3;
     scene.add(symbol);
   }
   paint.computeBoundingSphere();
   paint.renderOrder = 3;
   scene.add(paint);
-  const glow = canvasTexture(64, 64, (g, w, h) => {
-    const k = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    k.addColorStop(0, '#ffffffff');
-    k.addColorStop(0.25, '#ffffffca');
-    k.addColorStop(0.6, '#ffffff27');
-    k.addColorStop(1, '#ffffff00');
-    g.fillStyle = k;
-    g.fillRect(0, 0, w, h);
-  });
-  for (const [list, color, size, opacity] of [
-    [whites, 0xffeaca, 6, 0.88],
-    [approach, 0xffe7b8, 7, 0.8],
-  ] as const) {
-    append(
-      scene,
-      list,
-      new T.PointsMaterial({
-        map: glow,
-        color,
-        size,
-        transparent: true,
-        opacity,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-        sizeAttenuation: true,
-      }),
-    );
-  }
 }
 export function roofUv(x: number, z: number): Point {
   const { xMin, xMax, zMin, zMax } = SFO_ROOF;

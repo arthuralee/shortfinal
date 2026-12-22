@@ -1,58 +1,199 @@
-// Procedural, repeatable high-frequency runway/apron microdetail. No image I/O.
-// Apply to close-up pavement meshes, not the distant georeferenced orthophoto.
-export function makeSfoSurfaceMaps(
-  THREE,
-  { type = 'asphalt', repeatsX = 1, repeatsY = 1 } = {},
-) {
-  const dim = 256,
-    albedo = new Uint8Array(dim * dim * 4),
-    normal = new Uint8Array(dim * dim * 4);
-  const hash = (x, y) => {
-    let v = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
-    v = Math.imul(v ^ (v >>> 13), 1274126177);
-    return ((v ^ (v >>> 16)) >>> 0) / 4294967295;
-  };
-  const concrete = type === 'concrete';
-  const height = (x, y) => {
-    x = (x + dim) % dim;
-    y = (y + dim) % dim;
-    const h = hash(x, y),
-      pebbles = h > 0.922 ? 0.55 + h * 0.43 : 0.42 + h * 0.06;
-    return concrete ? 0.46 + (pebbles - 0.46) * 0.67 : pebbles;
-  };
-  const c = concrete ? [150, 147, 139] : [74, 75, 75];
-  for (let y = 0; y < dim; y++)
-    for (let x = 0; x < dim; x++) {
-      const k = (y * dim + x) * 4,
-        h = height(x, y),
-        dr = (hash(x + 1937, y + 638) - 0.5) * 15;
-      const grain = (h - 0.45) * (concrete ? 28 : 65) + dr;
-      for (let z = 0; z < 3; z++)
-        albedo[k + z] = Math.min(255, Math.max(0, Math.round(c[z] + grain)));
-      albedo[k + 3] = 255;
-      const nx = (height(x - 1, y) - height(x + 1, y)) * 0.72,
-        ny = (height(x, y - 1) - height(x, y + 1)) * 0.72,
-        d = Math.hypot(nx, ny, 1);
-      normal[k] = Math.round((nx / d + 1) * 127.5);
-      normal[k + 1] = Math.round((ny / d + 1) * 127.5);
-      normal[k + 2] = Math.round((1 / d + 1) * 127.5);
-      normal[k + 3] = 255;
-    }
-  function tex(data, colorSpace) {
-    const tex = new THREE.DataTexture(data, dim, dim);
-    tex.colorSpace = colorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeatsX, repeatsY);
-    tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
-    tex.anisotropy = 8;
-    tex.needsUpdate = true;
-    return tex;
+import * as T from 'three';
+
+type SurfaceKind = 'asphalt' | 'concrete' | 'runway';
+
+const dimension = 256;
+const surfaceStates = new WeakMap<
+  T.Scene,
+  { wetness: T.IUniform<number>; texture?: T.DataTexture }
+>();
+
+function getSurfaceState(scene: T.Scene) {
+  let state = surfaceStates.get(scene);
+  if (!state) {
+    state = { wetness: { value: 0 } };
+    surfaceStates.set(scene, state);
   }
-  return {
-    map: tex(albedo, THREE.SRGBColorSpace),
-    normalMap: tex(normal, THREE.NoColorSpace),
-    roughness: concrete ? 0.93 : 0.86,
+  return state;
+}
+
+export function setSurfaceWetness(scene: T.Scene, wetness: number) {
+  getSurfaceState(scene).wetness.value = T.MathUtils.clamp(wetness, 0, 1);
+}
+
+function hash(x: number, y: number) {
+  let value = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  value = Math.imul(value ^ (value >>> 13), 1274126177);
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
+}
+
+function noise(x: number, y: number, cells: number, seed: number) {
+  const tx = (x * cells) / dimension;
+  const ty = (y * cells) / dimension;
+  const ix = Math.floor(tx);
+  const iy = Math.floor(ty);
+  const fx = tx - ix;
+  const fy = ty - iy;
+  const h = (px: number, py: number) =>
+    hash((px % cells) + seed, (py % cells) + seed);
+  const smooth = (f: number) => f * f * (3 - 2 * f);
+  return T.MathUtils.lerp(
+    T.MathUtils.lerp(h(ix, iy), h(ix + 1, iy), smooth(fx)),
+    T.MathUtils.lerp(h(ix, iy + 1), h(ix + 1, iy + 1), smooth(fx)),
+    smooth(fy),
+  );
+}
+
+function surfaceTexture(anisotropy: number) {
+  const data = new Uint8Array(dimension * dimension * 4);
+  for (let y = 0; y < dimension; y++) {
+    for (let x = 0; x < dimension; x++) {
+      const offset = (y * dimension + x) * 4;
+      const aggregate = hash(x + 1024, y + 1024);
+      data[offset] = 255 * (aggregate * 0.6 + noise(x, y, 64, 12) * 0.4);
+      data[offset + 1] =
+        255 * (noise(x, y, 8, 34) * 0.7 + noise(x, y, 32, 56) * 0.3);
+      data[offset + 2] =
+        255 * (noise(x, y, 4, 78) * 0.64 + noise(x, y, 16, 90) * 0.36);
+      data[offset + 3] = 255;
+    }
+  }
+  const texture = new T.DataTexture(data, dimension, dimension);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.magFilter = T.LinearFilter;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = anisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const fragmentHeader = /* glsl */ `
+  varying vec2 sfoSurfaceMetres;
+  uniform float sfoWetness;
+  float joint(float coordinate, float width) {
+    float span = max(fwidth(coordinate), 0.0001);
+    float distance = abs(fract(coordinate + 0.5) - 0.5);
+    float coverage = 1.0 - smoothstep(width, width + span, distance);
+    return coverage * min(1.0, width / span) * (1.0 - smoothstep(0.28, 0.85, span));
+  }
+`;
+
+const surfaceDetail: Record<SurfaceKind, string> = {
+  asphalt: /* glsl */ `
+    float repairs = smoothstep(0.54, 0.69, grain.b);
+    diffuseColor.rgb *= 1.0 + 0.50 * (grain.g - 0.5) - 0.30 * repairs;
+  `,
+  concrete: /* glsl */ `
+    vec2 slabs = vec2(dot(p, vec2(0.884, 0.468)), dot(p, vec2(-0.468, 0.884))) / vec2(6.0, 5.4);
+    float slab = texture2D(bumpMap, (floor(slabs) + 0.5) / 256.0, -8.0).r - 0.5;
+    float gridFade = 1.0 - smoothstep(0.20, 0.9, max(fwidth(slabs.x), fwidth(slabs.y)));
+    float joints = max(joint(slabs.x, 0.019), joint(slabs.y, 0.021));
+    float sealed = smoothstep(0.49, 0.64, grain.g);
+    diffuseColor.rgb *= 1.0 + (slab * 0.39 - joints * 0.66) * gridFade - sealed * 0.21;
+  `,
+  runway: /* glsl */ `
+    float edge = min(p.x, sfoRunwaySize.x - p.x);
+    float crossTrack = p.y - sfoRunwaySize.y * 0.5;
+    float side = abs(crossTrack);
+    diffuseColor.a *= smoothstep(0.0, 2.6, min(edge, sfoRunwaySize.y * 0.5 - side));
+
+    float landingEnd = sfoRunwaySize.x - p.x;
+    float touchdown = max(
+      smoothstep(115.0, 230.0, p.x) * (1.0 - smoothstep(360.0, 720.0, p.x)),
+      smoothstep(275.0, 430.0, landingEnd) * (1.0 - smoothstep(570.0, 970.0, landingEnd))
+    );
+    float streak = texture2D(bumpMap, vec2(p.x / 178.0, p.y / 10.2)).g;
+    float trackCenter = 5.3 + (grain.b - 0.5) * 3.2;
+    float tire = (1.0 - smoothstep(1.1, 5.5, abs(side - trackCenter))) * (0.35 + streak * 0.95);
+    float rolling = (1.0 - smoothstep(7.5, 14.0, side)) * (0.12 + 0.16 * streak);
+    float rubber = clamp(touchdown * tire * 0.83 + rolling, 0.0, 0.86);
+    diffuseColor.a += 0.18 * touchdown * tire;
+
+    float pavingRuns = 1.0 + 0.32 * (grain.b - 0.5) + 0.17 * (streak - 0.5);
+    float repairs = joint((crossTrack + 2.1) / 7.5, 0.014) * smoothstep(0.32, 0.53, grain.b);
+    diffuseColor.rgb *= pavingRuns * (1.0 - 0.76 * rubber - 0.43 * repairs);
+  `,
+};
+
+export function makeSfoSurfaceMaterial(
+  scene: T.Scene,
+  kind: SurfaceKind,
+  anisotropy: number,
+  runwaySize = new T.Vector2(1, 1),
+) {
+  const state = getSurfaceState(scene);
+  const concrete = kind === 'concrete';
+  const material = new T.MeshStandardMaterial({
+    color: concrete ? 0xa4a097 : 0x68696b,
+    roughness: concrete ? 0.93 : 0.87,
+    bumpMap: (state.texture ??= surfaceTexture(anisotropy)),
+    bumpScale: concrete ? 0.11 : 0.19,
+    opacity: concrete ? 0.61 : 0.51,
+    transparent: true,
+    depthWrite: false,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.sfoWetness = state.wetness;
+    shader.uniforms.sfoRunwaySize = { value: runwaySize };
+    shader.vertexShader =
+      'varying vec2 sfoSurfaceMetres; uniform vec2 sfoRunwaySize;\n' +
+      shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+        sfoSurfaceMetres = uv * sfoRunwaySize;
+        vBumpMapUv = sfoSurfaceMetres / 12.7;`,
+      );
+    shader.fragmentShader =
+      fragmentHeader +
+      'uniform vec2 sfoRunwaySize;\n' +
+      shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `#include <roughnessmap_fragment>
+        vec2 p = sfoSurfaceMetres;
+        vec3 grain = texture2D(bumpMap, p / vec2(27.5, 25.1)).rgb;
+        grain.b = texture2D(bumpMap, vec2(p.x + p.y * 0.37, p.y) / 144.0).b;
+        diffuseColor.rgb *= 1.0 + 0.33 * (grain.r - 0.5);
+        ${surfaceDetail[kind]}
+        float water = sfoWetness * mix(0.46, 1.0, smoothstep(0.38, 0.64, grain.b));
+        roughnessFactor = mix(roughnessFactor, 0.24, water);
+        diffuseColor.rgb *= 1.0 - 0.37 * water;
+        diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + 0.28 * water));`,
+      );
   };
+  material.customProgramCacheKey = () => `sfo-pavement-${kind}`;
+  return material;
+}
+
+export function sharpenSfoOrtho(
+  material: T.MeshStandardMaterial,
+  width: number,
+  height: number,
+) {
+  const previous = material.onBeforeCompile;
+  const previousKey = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.uniforms.sfoOrthoTexel = {
+      value: new T.Vector2(1 / width, 1 / height),
+    };
+    shader.fragmentShader =
+      'uniform vec2 sfoOrthoTexel;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        /* glsl */ `#include <map_fragment>
+        #ifdef USE_MAP
+          vec2 stepUV = max(sfoOrthoTexel, 0.6 * fwidth(vMapUv));
+          vec3 mean = 0.25 * (
+            texture2D(map, vMapUv + vec2(stepUV.x, 0.0)).rgb +
+            texture2D(map, vMapUv - vec2(stepUV.x, 0.0)).rgb +
+            texture2D(map, vMapUv + vec2(0.0, stepUV.y)).rgb +
+            texture2D(map, vMapUv - vec2(0.0, stepUV.y)).rgb
+          );
+          vec3 contrast = clamp(sampledDiffuseColor.rgb - mean, -0.07, 0.07);
+          diffuseColor.rgb = max(vec3(0.0), diffuseColor.rgb + diffuse * contrast * 0.38);
+        #endif`,
+      );
+  };
+  material.customProgramCacheKey = () => `${previousKey}-sfo-ortho-sharpen`;
 }
