@@ -778,6 +778,7 @@ async function radio(browser, url) {
   );
   const uploads = [];
   let speechModel: string | undefined, wireFormat: string | undefined;
+  let readbackTtfbMs: number | undefined;
   let speculative = false;
   page.on('response', (response) => {
     if (
@@ -786,6 +787,9 @@ async function radio(browser, url) {
     )
       return;
     if (response.request().postDataJSON()?.radio !== 'land') return;
+    const { requestStart, responseStart } = response.request().timing();
+    if (requestStart >= 0 && responseStart >= requestStart)
+      readbackTtfbMs = Math.round(responseStart - requestStart);
     speechModel = response.headers()['x-radio-voice-model'];
     wireFormat = response.headers()['content-type'];
   });
@@ -842,7 +846,9 @@ async function radio(browser, url) {
     assert.equal(finals, 0);
     if (live) assert(pcmFrames > 0, 'No live microphone frames before release');
     released = true;
+    const releaseSent = performance.now();
     await page.keyboard.up('Space');
+    const keyUpRoundTripMs = Math.round(performance.now() - releaseSent);
 
     await strip(page, 'SIA32').getByText('LAND', { exact: true }).waitFor();
     if (live) {
@@ -889,6 +895,7 @@ async function radio(browser, url) {
       'requested before live final',
       live && speculative,
     );
+    console.log('Browser timing', { keyUpRoundTripMs, readbackTtfbMs });
     const log = await page.locator('#log').innerText();
     assert.match(log, /YOU.+Singapore/i);
     assert.match(log, /SIA 32.+cleared to land/i);
@@ -1087,13 +1094,15 @@ async function main() {
   let browser;
   let tempDir;
   try {
-    const args = smoke
-      ? [
-          '--disable-webgl',
-          '--use-fake-device-for-media-stream',
-          '--use-fake-ui-for-media-stream',
-        ]
-      : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+    // Forcing SwiftShader can stall input and audio callbacks even with WebGL disabled.
+    const args =
+      smoke || liveRadio
+        ? [
+            '--disable-webgl',
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+          ]
+        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
     if (liveRadio) {
       tempDir = await mkdtemp(join(root, 'node_modules/.shortfinal-radio-'));
       const audio = join(tempDir, 'test-mic.wav');
@@ -1114,12 +1123,7 @@ async function main() {
         'pcm_s16le',
         audio,
       ]);
-      args.push(
-        '--disable-webgl',
-        '--use-fake-device-for-media-stream',
-        '--use-fake-ui-for-media-stream',
-        '--use-file-for-fake-audio-capture=' + audio,
-      );
+      args.push('--use-file-for-fake-audio-capture=' + audio);
     }
     browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH || undefined,
