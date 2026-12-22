@@ -23,6 +23,8 @@ export interface RunwayLayout {
 export interface GroundNetwork {
   // Segments include both endpoints and use the airport's world coordinates.
   segments: Record<string, Point[]>;
+  // Directed exits per incoming segment. Coincident pavement does not imply a turn.
+  turns: Record<string, string[]>;
   crossings?: Record<string, string>;
   staging?: Record<string, string[]>;
   stands: Record<

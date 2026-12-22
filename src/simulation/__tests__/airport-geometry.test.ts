@@ -209,6 +209,7 @@ test('arrival holds before each configured crossing and follows a compound plan 
 test('ground validation rejects missing joins and unmarked or unreachable crossings', () => {
   const field = airport();
   field.ground = {
+    turns: { push: ['west'], west: ['through'], through: ['east'] },
     stands: {
       A1: {
         pushback: 'push',

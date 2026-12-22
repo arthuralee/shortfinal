@@ -42,6 +42,8 @@ Keep airport coordinates, taxiways and shared exit resources in the airport pack
 
 Use runway-local coordinates for traced entry and arrival routes, and world coordinates for departure ground segments. Give each arrival exit its own ordered crossing connectors, using an explicit trace for transverse or complex geometry. An empty traced exit map marks a departure-only direction. Ground segments must meet each other and a modeled runway queue or hold point. Mark each segment that crosses a runway. Exercise takeoff, signed exits, reciprocal occupancy and crossing holds with the Valley fixtures before generalizing from SFO.
 
+Declare allowed turns by incoming segment in `ground.turns`, including the transition from pushback. Give shared pavement one trace and reverse it for a permitted opposite direction. A geometric intersection can require spacing without allowing a turn. Check the assembled path through the queue for abrupt reversals and verify that unmarked paths stay clear of the full protected strip. Exercise competing arrivals and departures at the same junction, including reversed aircraft order and a blocked exit.
+
 ## Scenarios and simulation
 
 Keep scenario IDs independent of airport codes. Reserve `@start+minutes` for recorded windows. Use the same admission rules at startup and on later ticks. Include a non-SFO fixture when changing airport-dependent parsing or traffic behavior.

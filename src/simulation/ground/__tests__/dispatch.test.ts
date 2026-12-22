@@ -6,6 +6,7 @@ import { createTower } from '../../tower.ts';
 
 const field = airport();
 field.ground = {
+  turns: { push: ['taxi'] },
   stands: { A1: { pushback: 'push', departures: { '27': [['taxi']] } } },
   segments: {
     push: [

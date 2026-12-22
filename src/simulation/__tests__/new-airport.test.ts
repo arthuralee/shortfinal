@@ -99,6 +99,7 @@ test('another airport can route departures from one stand without SFO data', () 
     airport: {
       ...sampleDefinition.airport,
       ground: {
+        turns: { push: ['apron'] },
         segments: {
           push: [
             [300, -250],

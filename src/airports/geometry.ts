@@ -1,12 +1,6 @@
+import { createGroundNetwork } from './ground-network.ts';
 import type { Airport } from './types.ts';
 import type { Point } from '../simulation/types.ts';
-
-function pathLength(path: Point[]) {
-  return path.slice(1).reduce((total, [x, z], i) => {
-    const [px, pz] = path[i];
-    return total + Math.hypot(x - px, z - pz);
-  }, 0);
-}
 
 export function createAirportGeometry(airport: Airport) {
   const { layout, directions, taxi } = airport;
@@ -40,11 +34,11 @@ export function createAirportGeometry(airport: Airport) {
       lateExit: len - offsets.lateExit,
     };
   }
-  const localToWorld = (r, [x, z]: Point): Point => [
+  const localToWorld = (r: ReturnType<typeof lane>, [x, z]: Point): Point => [
     r.x + r.ux * x - r.uz * z,
     r.z + r.uz * x + r.ux * z,
   ];
-  const worldToLocal = (r, [x, z]: Point): Point => [
+  const worldToLocal = (r: ReturnType<typeof lane>, [x, z]: Point): Point => [
     (x - r.x) * r.ux + (z - r.z) * r.uz,
     -(x - r.x) * r.uz + (z - r.z) * r.ux,
   ];
@@ -77,8 +71,6 @@ export function createAirportGeometry(airport: Airport) {
   };
   const samePavement = (a: string, b: string) =>
     runway(a).pavement === runway(b).pavement;
-  const connected = (a: Point, b: Point) =>
-    Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.1;
   // Intersect a local parametric line with the finite runway rectangle.
   function clip(
     r: ReturnType<typeof lane>,
@@ -117,146 +109,50 @@ export function createAirportGeometry(airport: Airport) {
     const to = worldToLocal(r, b);
     return clip(r, from, [to[0] - from[0], to[1] - from[1]], width);
   }
-  function groundDepartureOptions(standId: string | undefined, runway: string) {
-    const network = airport.ground;
-    const stand = standId ? network?.stands[standId] : undefined;
-    const staging = network?.staging?.[runway];
-    const alternatives = standId
-      ? stand?.departures[runway]
-      : staging && [staging];
-    if (!alternatives?.length) {
-      if (!standId) return [];
-      throw new Error(
-        `No ground departure route at ${airport.code} from ${standId} to ${runway}`,
-      );
-    }
-    const pushback = stand ? network.segments[stand.pushback] : [];
-    const isPoint = (point: Point) =>
-      Array.isArray(point) &&
-      point.length === 2 &&
-      point.every(Number.isFinite);
-    if (stand && (!pushback || pushback.length < 2 || !pushback.every(isPoint)))
-      throw new Error(`Missing pushback at ${airport.code} stand ${standId}`);
-    for (const [i, end] of pushback.entries()) {
-      if (
-        i > 0 &&
-        [...pavements.values()].some((r) =>
-          segmentThrough(r, pushback[i - 1], end, r.halfWidth),
-        )
-      )
-        throw new Error(
-          `Pushback traverses runway at ${airport.code} stand ${standId}`,
-        );
-    }
-    const r = lane(runway);
+  function departureQueue(id: string): Point[] {
+    const r = runway(id);
     const entry = r.routes?.entry;
     const queue: Point[] = entry
       ? [...entry.queue.slice().reverse(), ...entry.feed]
       : [[r.entry, r.side * taxi.hold]];
-    const toHold = queue.map((point) => localToWorld(r, point));
-    return alternatives.map((segments) => {
-      const start = pushback.at(-1) ?? network.segments[segments[0]]?.[0];
-      if (!start)
-        throw new Error(
-          `Missing ground route start at ${airport.code} for ${runway}`,
-        );
-      const taxiPath: Point[] = [start];
-      const crossings: { runway: string; from: number; to: number }[] = [];
-      for (const id of segments) {
-        const [first, ...points] = network.segments[id] ?? [];
-        if (
-          !points.length ||
-          !isPoint(first) ||
-          !points.every(isPoint) ||
-          !connected(first, taxiPath.at(-1))
-        )
+    return queue.map((point) => localToWorld(r, point));
+  }
+  function validateGroundPath(path: Point[], crossing?: string) {
+    const target = crossing ? protectedArea(crossing) : undefined;
+    let traversed = false;
+    for (const r of pavements.values()) {
+      let cleared = false;
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1],
+          b = path[i];
+        if (!segmentThrough(r, a, b, r.clear)) continue;
+        if (r !== target)
           throw new Error(
-            `Disconnected ground segment at ${airport.code}: ${id}`,
+            `Unmarked ground crossing at ${airport.code}: ${r.rwy}`,
           );
-        const crossing = network.crossings?.[id];
-        if (crossing) {
-          if (!Object.hasOwn(directions, crossing))
-            throw new Error(
-              `Invalid ground crossing at ${airport.code}: ${crossing}`,
-            );
-          crossings.push({
-            runway: crossing,
-            from: taxiPath.length - 1,
-            to: taxiPath.length + points.length - 1,
-          });
-        }
-        taxiPath.push(...points);
+        if (cleared)
+          throw new Error(
+            `Repeated ground crossing at ${airport.code}: ${crossing}`,
+          );
+        if (segmentThrough(r, a, b, r.halfWidth)) traversed = true;
+        if (!onRunway(r, b)) cleared = true;
       }
-      const join = toHold.findIndex((point) =>
-        connected(point, taxiPath.at(-1)),
+    }
+    if (
+      target &&
+      (!traversed ||
+        onRunway(target, path[0]) ||
+        onRunway(target, path.at(-1)!))
+    )
+      throw new Error(
+        `Invalid ground crossing at ${airport.code}: ${crossing}`,
       );
-      if (join < 0)
-        throw new Error(
-          `Disconnected ground route at ${airport.code}: ${runway} hold join`,
-        );
-      taxiPath.push(...toHold.slice(join + 1));
-      for (const [index, end] of taxiPath.entries()) {
-        if (index === 0) continue;
-        const start = taxiPath[index - 1];
-        for (const r of pavements.values()) {
-          if (!segmentThrough(r, start, end, r.halfWidth)) continue;
-          if (
-            !crossings.some(
-              ({ runway, from, to }) =>
-                samePavement(runway, r.rwy) && index > from && index <= to,
-            )
-          )
-            throw new Error(
-              `Unmarked ground crossing at ${airport.code}: ${r.rwy}`,
-            );
-        }
-      }
-      for (const { runway, from, to } of crossings) {
-        const r = protectedArea(runway);
-        const interior = taxiPath
-          .slice(from, to)
-          .some((start, i) =>
-            segmentThrough(r, start, taxiPath[from + i + 1], r.halfWidth),
-          );
-        if (
-          onRunway(r, taxiPath[from]) ||
-          onRunway(r, taxiPath[to]) ||
-          !interior
-        )
-          throw new Error(
-            `Invalid ground crossing at ${airport.code}: ${runway}`,
-          );
-      }
-      return {
-        pushback,
-        taxi: taxiPath,
-        crossings,
-        length: pathLength(taxiPath),
-        pushbackLength: pathLength(pushback),
-      };
-    });
   }
-  function groundDeparture(standId: string | undefined, runway: string) {
-    const routes = groundDepartureOptions(standId, runway);
-    return routes.length
-      ? routes.reduce((best, route) =>
-          route.length < best.length ? route : best,
-        )
-      : undefined;
-  }
-  function groundPaths() {
-    const { stands = {}, staging = {} } = airport.ground ?? {};
-    return [
-      ...Object.entries(stands).flatMap(([standId, stand]) =>
-        Object.keys(stand.departures).flatMap((runway) =>
-          groundDepartureOptions(standId, runway),
-        ),
-      ),
-      ...Object.keys(staging).flatMap((runway) =>
-        groundDepartureOptions(undefined, runway),
-      ),
-    ];
-  }
+  const { groundDeparture, groundPaths } = createGroundNetwork(
+    airport,
+    departureQueue,
+    validateGroundPath,
+  );
   type Exit = {
     name?: string;
     resource?: string;
@@ -282,6 +178,11 @@ export function createAirportGeometry(airport: Airport) {
           let start = approach.at(-1);
           for (const { runway: target, points } of route.crossings ?? []) {
             const crossing = protectedArea(target);
+            const end = points.at(-1);
+            if (!start || !end)
+              throw new Error(
+                `Missing crossing endpoints at ${airport.code} runway ${id} exit ${name}`,
+              );
             const connector = [start, ...points];
             const index = connector
               .slice(1)
@@ -307,19 +208,24 @@ export function createAirportGeometry(airport: Airport) {
               index < 0 ||
               !goesThrough ||
               onRunway(crossing, world(start)) ||
-              onRunway(crossing, world(points.at(-1)))
+              onRunway(crossing, world(end))
             )
               throw new Error(
                 `Invalid crossing at ${airport.code} runway ${id} exit ${name}`,
               );
             const a = connector[index];
             const b = connector[index + 1];
-            const { near } = segmentThrough(
+            const intersection = segmentThrough(
               crossing,
               world(a),
               world(b),
               crossing.clear,
             );
+            if (!intersection)
+              throw new Error(
+                `Missing crossing at ${airport.code} exit ${name}`,
+              );
+            const { near } = intersection;
             const hold: Point = [
               a[0] + near * (b[0] - a[0]),
               a[1] + near * (b[1] - a[1]),
@@ -332,7 +238,7 @@ export function createAirportGeometry(airport: Airport) {
             };
             result.crossings.push(leg);
             approach = leg.after;
-            start = points.at(-1);
+            start = end;
           }
           return result;
         },
@@ -340,6 +246,7 @@ export function createAirportGeometry(airport: Airport) {
     ]),
   );
   const tracedFeed = (r: ReturnType<typeof lane>, slot: number): Point[] => {
+    if (!r.routes) throw new Error(`Missing entry trace for ${r.rwy}`);
     const { queue, feed } = r.routes.entry;
     return [...queue.slice(0, slot).reverse(), ...feed];
   };
@@ -353,7 +260,9 @@ export function createAirportGeometry(airport: Airport) {
         z === 0 ? 0 : z * r.side,
       ]);
     const feed =
-      departureSlot >= 0 && !directions[r.rwy].taxiIn
+      departureSlot !== undefined &&
+      departureSlot >= 0 &&
+      !directions[r.rwy].taxiIn
         ? tracedFeed(r, departureSlot)
         : [];
     return [...feed, ...r.routes.entry.line];
@@ -366,7 +275,7 @@ export function createAirportGeometry(airport: Airport) {
     const target = directions[id].cross;
     if (!target) return { exit, crossings: [], ground };
     const crossing = protectedArea(target);
-    const merge = exit.at(-1);
+    const merge = exit[exit.length - 1];
     const world = (point: Point) => localToWorld(r, point);
     const start = worldToLocal(crossing, world(merge));
     const ahead = worldToLocal(

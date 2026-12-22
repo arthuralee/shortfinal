@@ -201,6 +201,14 @@ test('ordered readback cues require the flight, recorded window, contiguous cros
 test('Valley departure follows three crossings or stops at the first uncleared pavement', () => {
   const field = airport();
   field.ground = {
+    turns: {
+      apron: ['far'],
+      far: ['toNear'],
+      toNear: ['near'],
+      near: ['toPrimary'],
+      toPrimary: ['primary'],
+      primary: ['queue'],
+    },
     segments: {
       apron: [
         [500, -530],
