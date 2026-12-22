@@ -16,7 +16,7 @@ for (const hz of [24000, 48000]) {
   const inverted = mono.map((a) => -a);
   const inBuf = [mono, inverted];
   assert.equal(compressSpeech(inBuf, hz, 1), inBuf);
-  for (const tempo of [1.2, 1.25, 1.3, 1.5, 2]) {
+  for (const tempo of [1.2, 1.25, 1.3, 1.35, 1.4, 1.5, 2]) {
     const [fast, other] = compressSpeech(inBuf, hz, tempo);
     assert.equal(fast.length, Math.round(mono.length / tempo));
     let rising = 0;
@@ -60,10 +60,10 @@ for (const hz of [24000, 48000]) {
   }
 }
 assert.equal(DEFAULT_RADIO_TEMPO, 1.25);
-assert.equal(pilotRadioTempo(), DEFAULT_RADIO_TEMPO);
+assert.equal(pilotRadioTempo(), 1.35);
 const pilots = ['SINGAPORE 32', 'UNITED 234', 'UNITED 876', 'JETBLUE 2634'];
 const speeds = pilots.map(pilotRadioTempo);
-assert.ok(speeds.every((speed) => speed >= 1.2 && speed <= 1.3));
+assert.ok(speeds.every((speed) => speed >= 1.3 && speed <= 1.4));
 assert.ok(new Set(speeds).size > 1);
 for (const hz of [24000, 48000]) {
   const samples = (ms) => Math.round((hz * ms) / 1000);
@@ -94,6 +94,33 @@ for (const hz of [24000, 48000]) {
     samples(25),
     'quiet fricative is not erased',
   );
+}
+for (const hz of [24000, 48000]) {
+  const pilot = { peak: 0 };
+  const word = new Float32Array(hz * 0.16).fill(0.5);
+  tightenRadioPauses([word], hz, pilot);
+  const quiet = new Float32Array(word.length);
+  for (let i = 0; i < quiet.length; i += hz * 0.01) quiet[i] = 0.007;
+  assert.deepEqual(tightenRadioPauses([quiet], hz, pilot), []);
+  const consonant = quiet.slice();
+  consonant.fill(0.003, hz * 0.06, hz * 0.09);
+  const [preserved] = tightenRadioPauses([consonant], hz, pilot);
+  assert.equal(
+    preserved.filter((x) => Math.abs(x - 0.003) < 1e-6).length,
+    hz * 0.03,
+  );
+  const softWord = new Float32Array(word.length).fill(0.001);
+  assert.equal(
+    tightenRadioPauses([softWord], hz, { peak: 0 })[0],
+    softWord,
+    'a new transmission has its own reference level',
+  );
+  const full = new Float32Array(word.length * 4);
+  full.set(word);
+  full.set(quiet, word.length);
+  full.set(word, 3 * word.length);
+  const [trimmed] = tightenRadioPauses([full], hz, { peak: 0 });
+  assert.equal(trimmed.length, word.length * 2 + hz * 0.05);
 }
 const starts = [];
 class Context {

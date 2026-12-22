@@ -438,3 +438,31 @@ test('short, oversized, malformed and broken streams never enter the readback ca
   assert.equal(queue.hasCache('practice'), false);
   queue.silence();
 });
+
+test('pilot pauses spanning silent and low-noise PCM blocks do not play as dead air', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const word = waveform(1);
+  const bytes = new Uint8Array(6 * blockBytes);
+  bytes.set(word);
+  bytes.set(word, 4 * blockBytes);
+  // Quiet background with isolated peaks above the old silence threshold.
+  const samples = new Int16Array(bytes.buffer);
+  for (let i = 2 * blockFrames; i < 3 * blockFrames; i += 240) samples[i] = 220;
+  const { context, say, requests, queue } = setup([String(bytes.length)]);
+  say('PILOT');
+  const request = requests[0];
+  request.send(bytes.subarray(0, blockBytes * 2 + 13));
+  await flush();
+  assert.equal(context.voices().length, 1, 'the first word plays before EOF');
+  request.send(bytes.subarray(blockBytes * 2 + 13));
+  request.close();
+  await flush();
+  const voices = context.voices();
+  assert.equal(voices.length, 2, 'only the two spoken blocks are scheduled');
+  assert.equal(voices[1].at, voices[0].at + voices[0].node.buffer.duration);
+  assert.deepEqual(
+    voices[1].node.buffer.getChannelData(0),
+    voices[0].node.buffer.getChannelData(0),
+  );
+  queue.silence();
+});

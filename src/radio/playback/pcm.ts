@@ -19,18 +19,21 @@ export function feedPcm(
   pcm: ReadbackPcm,
   tempo: number,
   output: ReturnType<ReturnType<typeof createVhfRadio>['stream']>,
+  pilot: boolean,
 ) {
   const data = new DataView(pcm.bytes.buffer);
+  const levels = pilot ? { peak: 0 } : undefined;
   let offset = 0;
   let finished = false;
 
-  function readBlock(length: number) {
+  function readBlock(length: number, buffers: AudioBuffer[]) {
     const buffer = context.createBuffer(1, length / 2, sampleRate);
     const samples = buffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++)
       samples[i] = data.getInt16(offset + i * 2, true) / 32768;
     offset += length;
-    const compressed = withRadioTempo(context, buffer, tempo);
+    const compressed = withRadioTempo(context, buffer, tempo, levels);
+    if (!compressed) return;
     const voice = compressed.getChannelData(0);
     // A short fade removes clicks at independently time-compressed seams.
     const fade = Math.min(
@@ -41,7 +44,7 @@ export function feedPcm(
       voice[i] *= i / fade;
       voice[voice.length - i - 1] *= i / fade;
     }
-    return compressed;
+    buffers.push(compressed);
   }
 
   return () => {
@@ -50,10 +53,9 @@ export function feedPcm(
     if (!pcm.complete && output.needsBuffer() && available < prebufferBytes)
       return;
     const buffers: AudioBuffer[] = [];
-    while (pcm.received - offset >= blockBytes)
-      buffers.push(readBlock(blockBytes));
+    while (pcm.received - offset >= blockBytes) readBlock(blockBytes, buffers);
     if (pcm.complete && offset < pcm.received)
-      buffers.push(readBlock(pcm.received - offset));
+      readBlock(pcm.received - offset, buffers);
     output.append(buffers);
     if (pcm.complete) {
       output.finish();

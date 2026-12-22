@@ -125,7 +125,13 @@ export function createRadioPlayback({
   ) {
     const filtered = cue.station !== 'tower';
     const tempo = filtered ? pilotRadioTempo(cue.id) : DEFAULT_RADIO_TEMPO;
-    const playable = withRadioTempo(context, buffer, tempo);
+    const playable =
+      withRadioTempo(
+        context,
+        buffer,
+        tempo,
+        filtered ? { peak: 0 } : undefined,
+      ) ?? buffer;
     const audio = vhf.play(playable, {
       filtered,
       onSpeech,
@@ -152,7 +158,7 @@ export function createRadioPlayback({
         ? receiverSettings(cue.id, reception?.(cue.id))
         : undefined,
     });
-    const feed = feedPcm(context, pcm, tempo, audio);
+    const feed = feedPcm(context, pcm, tempo, audio, filtered);
     const playback = trackPlayback(
       context,
       audio,

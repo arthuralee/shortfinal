@@ -1,36 +1,67 @@
 // Time-compress as overlapping chunks of the original PCM at the original
 // sample rate. Match each seam to a nearby waveform before cross-fading.
 export const DEFAULT_RADIO_TEMPO = 1.25;
+const pilotTempo = 1.35;
 
 export function pilotRadioTempo(id?: string) {
-  if (!id) return DEFAULT_RADIO_TEMPO;
+  if (!id) return pilotTempo;
   // Keep the pace stable for each callsign, within 0.05× of the baseline.
   let bucket = 0;
   for (const character of id)
     bucket = (31 * bucket + character.charCodeAt(0)) % 11;
-  return (DEFAULT_RADIO_TEMPO * 100 + bucket - 5) / 100;
+  return (pilotTempo * 100 + bucket - 5) / 100;
+}
+
+// A quiet PCM block must use the same speech reference as the preceding words.
+interface PilotLevels {
+  peak: number;
+}
+
+function measureBlocks(
+  channels: Float32Array[],
+  block: number,
+  pilot?: PilotLevels,
+) {
+  const frames = channels[0].length;
+  const levels = new Float32Array(Math.ceil(frames / block));
+  let overallPeak = pilot?.peak ?? 0;
+  for (const data of channels) {
+    for (let k = 0; k < levels.length; k++) {
+      const end = Math.min(frames, (k + 1) * block);
+      const start = k * block;
+      let peak = 0,
+        power = 0;
+      for (let n = start; n < end; n++) {
+        peak = Math.max(peak, Math.abs(data[n]));
+        if (pilot) power += data[n] * data[n];
+      }
+      overallPeak = Math.max(overallPeak, peak);
+      // A noise spike shouldn't keep a whole gap alive. Retain quiet consonants.
+      const level = pilot
+        ? Math.max(peak / 3, 1.6 * Math.sqrt(power / (end - start)))
+        : peak;
+      levels[k] = Math.max(levels[k], level);
+    }
+  }
+  if (pilot) pilot.peak = overallPeak;
+  const cutoff = Math.min(0.004, overallPeak * 0.012);
+  return { levels, cutoff };
 }
 
 // Strip near-silent padding around the speech and shorten interior gaps.
 // Keep a small amount on both sides of audible consonants and vowels.
-export function tightenRadioPauses(channels: Float32Array[], hz: number) {
+export function tightenRadioPauses(
+  channels: Float32Array[],
+  hz: number,
+  pilot?: PilotLevels,
+) {
   if (!channels.length || !channels[0].length) return channels;
   const frames = channels[0].length,
     block = Math.max(1, Math.round(hz * 0.01));
   const minPause = Math.round(hz * 0.09),
     edge = Math.round(hz * 0.025),
     boundary = Math.round(hz * 0.018);
-  const peaks = new Float32Array(Math.ceil(frames / block));
-  let overallPeak = 0;
-  for (const data of channels) {
-    for (let k = 0; k < peaks.length; k++) {
-      const end = Math.min(frames, (k + 1) * block);
-      for (let n = k * block; n < end; n++)
-        peaks[k] = Math.max(peaks[k], Math.abs(data[n]));
-      overallPeak = Math.max(overallPeak, peaks[k]);
-    }
-  }
-  const cutoff = Math.min(0.004, overallPeak * 0.012);
+  const { levels, cutoff } = measureBlocks(channels, block, pilot);
   if (cutoff <= 0) return channels;
   let audible = false,
     quietAt = -1,
@@ -42,9 +73,9 @@ export function tightenRadioPauses(channels: Float32Array[], hz: number) {
       removed += to - from;
     }
   }
-  for (let k = 0; k < peaks.length; k++) {
+  for (let k = 0; k < levels.length; k++) {
     const pos = k * block;
-    if (peaks[k] < cutoff) {
+    if (levels[k] < cutoff) {
       if (audible && quietAt < 0) quietAt = pos;
       continue;
     }
@@ -55,6 +86,7 @@ export function tightenRadioPauses(channels: Float32Array[], hz: number) {
     quietAt = -1;
   }
   if (audible && quietAt >= 0) cut(quietAt + boundary, frames);
+  if (!audible && pilot) return [];
   if (!cuts.length) return channels;
   return channels.map((data) => {
     const out = new Float32Array(frames - removed);
@@ -150,12 +182,14 @@ export function withRadioTempo(
   context: AudioContext,
   buffer: AudioBuffer,
   tempo: number,
+  pilot?: PilotLevels,
 ) {
   if (!buffer.numberOfChannels || !buffer.length) return buffer;
   const pcm = Array.from({ length: buffer.numberOfChannels }, (_, ch) =>
     buffer.getChannelData(ch),
   );
-  const compact = tightenRadioPauses(pcm, buffer.sampleRate);
+  const compact = tightenRadioPauses(pcm, buffer.sampleRate, pilot);
+  if (!compact.length) return null;
   const faster = compressSpeech(compact, buffer.sampleRate, tempo);
   if (faster === pcm) return buffer;
   const next = context.createBuffer(
