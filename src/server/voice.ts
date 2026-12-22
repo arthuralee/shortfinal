@@ -16,7 +16,7 @@ import {
   serveLiveTranscription,
   transcribeModel,
 } from './providers/openai/radio.ts';
-import { authorizeCue, dialogueRequest } from './radio-cue.ts';
+import { authorizeCue, clearanceStatus, dialogueRequest } from './radio-cue.ts';
 import { readLimited, readRadioUpload } from './radio-input.ts';
 import { RadioUsage } from './radio-usage.ts';
 
@@ -94,7 +94,8 @@ async function dialogueResponse(
     return json({ code: 'invalid_dialogue' }, 422);
   }
   if (!request) return json({ code: 'invalid_dialogue' }, 422);
-  const reply = await provider.generateReply(request.context);
+  const reply =
+    clearanceStatus(request) ?? (await provider.generateReply(request.context));
   if (reply.kind === 'command')
     return json({ instruction: reply.instruction }, 200, usage.headers());
   const words = (reply.kind === 'question' ? reply.answer : 'Say again')

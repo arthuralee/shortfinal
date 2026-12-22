@@ -150,6 +150,15 @@ test('clarifies an ambiguous turn or unusable completion without returning an in
         answer: 'Roger, will do.',
       }),
     ),
+    ...[
+      'Runway 28L, cleared to land.',
+      'Cross runway 01L.',
+      'Contact departure.',
+    ].map((answer) =>
+      completion(
+        JSON.stringify({ kind: 'question', instruction: null, answer }),
+      ),
+    ),
     new Response('{"choices":['),
   ];
   let result = clarification;

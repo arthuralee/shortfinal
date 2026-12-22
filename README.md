@@ -27,7 +27,7 @@ node --env-file=.env.local scripts/dev.mjs
 
 The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. While Space is held, the browser streams microphone audio through the server to OpenAI. Releasing Space finalizes the transmission. If live capture or transport is unavailable, the browser can upload the completed recording instead. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
 
-The simulator parses standard clearances locally, including common greetings and sign-offs. For a question or unfamiliar wording addressed to one pilot, the radio can send the final transcript and simulated aircraft state to OpenAI. The model can answer a question, ask for clarification, or suggest a standard instruction. The simulator checks the suggestion against the original words, including runway order and restrictions, before applying its usual clearance rules. If it cannot verify the instruction, the pilot asks you to repeat it.
+The simulator parses standard clearances locally, including common greetings and sign-offs. Pilots answer direct landing and takeoff clearance checks from the simulated clearance and assigned runway. For a question or unfamiliar wording addressed to one pilot, the radio can send the final transcript and simulated aircraft state to OpenAI. The model can answer a question, ask for clarification, or suggest a standard instruction. The simulator checks the suggestion against the original words, including runway order and restrictions, before applying its usual clearance rules. If it cannot verify the instruction, the pilot asks you to repeat it.
 
 Pilots listen for a gap before checking in. An unanswered departure may call again after about 100 seconds of simulation time. An explicit hold silences that reminder. Expect a position report after an extended lineup, a request for an overdue handoff, or a traffic report on short final if the runway is still occupied. These calls leave control with you.
 
@@ -63,6 +63,8 @@ The smoke test picks a custom SFO shift against a loopback build. Use
 inspector. To use an installed Chromium, set `CHROMIUM_PATH` to its executable.
 The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio
 verification and the checks required before pushing.
+
+With `OPENAI_API_KEY` set, `npm run test:e2e:dialogue` exercises seven synthetic transcripts through the local Worker and shift host. This optional check makes six paid dialogue requests without recording or synthesizing speech. The offline suite uses fixed model responses, including deliberately wrong commands.
 
 A standalone Sites Worker deployment requires static routes for `/models/equipment/`,
 `/models/liveries/`, and `/models/previews/` under the same access protection.

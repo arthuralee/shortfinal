@@ -569,6 +569,43 @@ console.log(
       422,
     );
     assert.equal(modelCalls, 0);
+    for (const [transmission, clearance, expected] of [
+      [
+        'Singapore 32, are you cleared to land runway two eight right?',
+        null,
+        'Negative',
+      ],
+      [
+        'Are you cleared to land on runway 28R, Singapore thirty two?',
+        'land',
+        'Affirm',
+      ],
+      ['Singapore 32, are you cleared to land runway 28L?', 'land', 'Negative'],
+      [
+        'Singapore 32, confirm cleared for takeoff runway 28R',
+        'lineup',
+        'Negative',
+      ],
+      ['Singapore 32, are you cleared for take off?', 'takeoff', 'Affirm'],
+      [
+        'Singapore 32, are you cleared to land runway 28L or 28R?',
+        'land',
+        'Say again',
+      ],
+    ]) {
+      const answer = await reply({
+        ...request,
+        dialogue: {
+          textOnly: true,
+          transmission,
+          situation: { ...request.dialogue.situation, clearance },
+        },
+      });
+      assert.deepEqual(await answer.json(), {
+        text: expected + ', Singapore thirty two.',
+      });
+    }
+    assert.equal(modelCalls, 0, 'The simulator knows the current clearance.');
     assert.deepEqual(await (await reply(request)).json(), {
       text: 'Affirm, Singapore thirty two.',
     });

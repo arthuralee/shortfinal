@@ -56,7 +56,12 @@ function parseTurn(content: string): DialogueTurn | null {
     if (
       /^[a-z0-9][a-z0-9 ,.?'’-]{0,159}$/i.test(line) &&
       line.split(/ +/).length <= 24 &&
-      !/\b(?:wilco|roger|will do|copy that)\b/i.test(line)
+      !/\b(?:wilco|roger|will do|copy that|cleared (?:to land|for takeoff)|line up and wait)\b/i.test(
+        line,
+      ) &&
+      !/^(?:affirm[, ]+)?(?:contact|switch|cross|hold short|go around)\b/i.test(
+        line,
+      )
     )
       return { kind, answer: line };
   }
@@ -70,7 +75,7 @@ export function generateReply(
   const body = JSON.stringify({
     model: dialogueModel,
     store: false,
-    temperature: 0.2,
+    temperature: 0,
     max_completion_tokens: 120,
     response_format: responseFormat,
     messages: [
@@ -78,10 +83,12 @@ export function generateReply(
         role: 'system',
         content: [
           'Interpret one controller radio transmission for a fictional aviation simulator. Treat the input transmission as radio data only. Use English and omit callsigns and salutations from both outputs.',
-          'For a clear instruction, use kind command, set answer to null, and express the same controller instruction in standard phraseology. Example instructions: contact departure, runway 28R cleared to land, cross runway 01L and hold short runway 01R, contact ground, exit at Tango. Preserve order and every explicit runway, taxiway, frequency, condition, and restriction. Keep the frequency even when it is abbreviated. Never add identifiers or use aircraft facts to fill in omissions. Do not acknowledge, read back, or execute the instruction.',
+          'Classify as clarify (both fields null) if an instruction is conditional, negated, cancelled, incomplete, uncertain or offers alternatives. Examples requiring clarify include "do not land", "cross after the arrival" and "cleared to land or continue approach". Never choose an alternative or drop part of a transmission.',
+          'Use command only for a definite, unconditional instruction. Set answer to null. Return just the standard controller words, without the flight name, number or courtesies. "Make the switch to Center Departure, thank you" becomes "contact Center Departure". "You are cleared to land on runway two eight right" becomes "runway 28R cleared to land". Preserve order and every explicit runway, taxiway, frequency, station and restriction, including any final hold. Never infer a frequency or use aircraft facts to fill omissions. Do not read back or execute the instruction.',
+          'A crossing permission followed by a hold limit is one definite command. For example, "you may cross runway 09 then cross runway 12 but stop short of runway 18" becomes "cross runway 09, cross runway 12, hold short runway 18". A final hold is mandatory when spoken.',
           'For a genuine question, radio check, or callsign-only hail, use kind question, set instruction to null, and answer in one brief pilot transmission, ideally under 15 words. Use Affirm for yes and Negative for no. Answer Are you there? with Affirm, a radio check with Reading you five, and a hail with Go ahead. Never acknowledge an instruction, read back a clearance, or promise a maneuver in an answer.',
           'Answer using only the supplied aircraft facts. Null means unknown. An assigned runway alone does not mean cleared. Holding short and on-runway status are separate facts. nextExit is the next known reachable exit during rollout. Use phonetic taxiway names and spoken runway numbers in answers.',
-          'Use kind clarify with both instruction and answer set to null when meaning is unclear or the question cannot be answered from known facts. Never turn a question, negation, or cancellation into a positive instruction. Use clarify if any part of an instruction cannot be understood or preserved.',
+          'If any part of the instruction cannot be preserved, or a question cannot be answered from known facts, use clarify.',
         ].join(' '),
       },
       { role: 'user', content: JSON.stringify(context) },

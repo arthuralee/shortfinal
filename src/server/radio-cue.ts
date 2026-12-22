@@ -1,3 +1,5 @@
+import { radioCallPattern } from '../radio/phraseology/radio-performance.ts';
+import { runwayId, runwayLexeme } from '../radio/phraseology/runways.ts';
 import { crewDirection } from '../radio/phraseology/crew.ts';
 import missions from '#content/radio';
 import { controllerCue, pilotCue } from '../radio/authorization.ts';
@@ -35,6 +37,42 @@ interface DialogueRequest {
   callsign: string;
   textOnly?: boolean;
   context: DialogueContext;
+}
+
+const statusRunway = new RegExp(
+  '^(?:(?:on )?(?:runway|rwy) )?' + runwayLexeme + '$',
+);
+
+// A runway assignment alone must never yield an affirmative clearance report.
+export function clearanceStatus({ callsign, context }: DialogueRequest) {
+  const words = context.transmission
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/ +/g, ' ')
+    .trim();
+  const calls = [...words.matchAll(radioCallPattern(callsign))];
+  const call = calls[0];
+  if (
+    !call ||
+    calls.length !== 1 ||
+    (call.index !== 0 && call.index + call[0].length !== words.length)
+  )
+    return;
+  const question = words
+    .replace(call[0], '')
+    .trim()
+    .match(
+      /^(?:are you|confirm(?: you are)?) (?:still )?cleared (to land|for take ?off)\b(.*)$/,
+    );
+  if (!question) return;
+  const action = question[1] === 'to land' ? 'land' : 'takeoff';
+  const rest = question[2].trim();
+  const runway = rest.match(statusRunway);
+  if (rest && !runway) return { kind: 'clarify' as const };
+  const cleared =
+    context.clearance === action &&
+    (!runway || runwayId(runway) === context.assignedRunway);
+  return { kind: 'question' as const, answer: cleared ? 'Affirm' : 'Negative' };
 }
 
 function record(value: unknown): value is Record<string, unknown> {
