@@ -32,6 +32,12 @@ export type Phase =
   | 'runwaystop'
   | 'departed';
 
+// A historical gate label is independent of the modeled stand position.
+export interface GateAssignment {
+  gate?: string;
+  match: 'flight-number' | 'carrier-time-inferred' | 'unmatched';
+}
+
 export interface FlightStrip {
   id: string;
   callsign?: string;
@@ -56,11 +62,9 @@ export interface FlightStrip {
   due?: number;
   scheduledLocal?: string;
   scheduledOrder?: number;
-  // Historical identity, independent of the simulation's modeled stand geometry.
-  departureGate?: {
-    gate?: string;
-    match: 'flight-number' | 'carrier-time-inferred' | 'unmatched';
-  };
+  arrivalStand?: string;
+  arrivalGate?: GateAssignment;
+  departureGate?: GateAssignment;
 }
 
 export interface Aircraft
@@ -74,8 +78,11 @@ export interface Aircraft
   callsign: string;
   color: string;
   motion: Motion;
-  controller: 'ground' | 'tower' | 'departure';
+  controller: 'ramp' | 'ground' | 'tower' | 'departure';
   groundLeg?: number;
+  // Remaining waypoint counts at the end of the exit and at the Ramp boundary.
+  arrivalTaxi?: Readonly<{ afterExit: number; parking: number }>;
+
   towerReturnAt?: number;
   pushbackAt?: number;
   pushbackHeld?: boolean;

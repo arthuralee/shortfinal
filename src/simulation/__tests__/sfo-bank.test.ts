@@ -100,7 +100,8 @@ test('recorded traffic keeps its strip times and full taxi queues defer departur
       stopped.every(
         (p) =>
           ['holding', 'holdingCross'].includes(p.phase) ||
-          p.controller === 'ground',
+          p.controller ===
+            (['gate', 'pushing'].includes(p.phase) ? 'ramp' : 'ground'),
       ),
     );
     assert.equal(

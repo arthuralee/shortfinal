@@ -131,7 +131,11 @@ test('another airport can route departures from one stand without SFO data', () 
   assert.equal(lead.phase, 'holding');
   assert.equal(lead.controller, 'tower');
   assert.deepEqual([lead.x, lead.z], [90, -10]);
-  assert.equal(shift.planes['UAL 88'].controller, 'ground');
+  const second = shift.planes['UAL 88'];
+  assert.equal(
+    second.controller,
+    ['gate', 'pushing'].includes(second.phase) ? 'ramp' : 'ground',
+  );
   assert.match(
     shift.events.find((event) => event.radio === 'departureCheckIn').text,
     /Lake Tower.*holding short.*zero nine/,

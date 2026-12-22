@@ -43,6 +43,21 @@ export function createClearances(
     applyCommand,
   );
 
+  function taxiToApron(p: Aircraft) {
+    const exit = usedExit(p);
+    if (!exit) throw new Error('Missing runway exit for ' + p.id);
+    p.motion.route.push(...exit.ground);
+    if (!p.arrivalStand) return;
+    if (!exit.name) throw new Error('Unnamed exit for ' + p.id);
+    const arrival = geometry.groundArrival(p.rwy, exit.name, p.arrivalStand);
+    const r = lane(p.rwy);
+    const afterExit = arrival.taxi
+      .slice(1)
+      .map((point) => geometry.worldToLocal(r, point));
+    p.motion.route.push(...afterExit);
+    p.arrivalTaxi = { afterExit: afterExit.length, parking: arrival.parking };
+  }
+
   function exitRefusal(p: Aircraft, name: string) {
     if (
       commandAuthorityError(p, 'exit') ||
@@ -355,7 +370,7 @@ export function createClearances(
       if (p.nextCrossingRunway) p.towerReturnAt = s.t + GROUND_RETURN_SECONDS;
       const m = quiet ? null : radioCue(s, p, 'ground', 'clearance');
       if (p.phase !== 'holdingCross') p.phase = 'taxi';
-      if (!p.nextCrossingRunway) q.route.push(...usedExit(p).ground);
+      if (!p.nextCrossingRunway) taxiToApron(p);
       return { text: m?.text || 'Ground has the aircraft.' };
     }
     const m = cue && !quiet ? radioCue(s, p, cue, 'clearance') : null;

@@ -44,6 +44,17 @@ export function createTraffic(
         .join(' · '),
     };
   };
+  function initialControl(
+    arrival: boolean,
+    ground: boolean,
+    atGate: boolean,
+  ): Pick<Aircraft, 'phase' | 'controller'> {
+    if (arrival) return { phase: 'final', controller: 'tower' };
+    if (atGate) return { phase: 'gate', controller: 'ramp' };
+    if (ground) return { phase: 'taxiIn', controller: 'ground' };
+    return { phase: 'holding', controller: 'tower' };
+  }
+
   function plane(
     id: string,
     rwy: string,
@@ -77,14 +88,7 @@ export function createTraffic(
       heading: 0,
       spd: 0,
       groundSpeed: 0,
-      phase: f.arrival
-        ? 'final'
-        : atGate
-          ? 'gate'
-          : ground
-            ? 'taxiIn'
-            : 'holding',
-      controller: ground ? 'ground' : 'tower',
+      ...initialControl(!!f.arrival, !!ground, atGate),
       pushbackAt: atGate ? spawnedAt + GATE_WAIT : undefined,
       ...strip(id, rwy, due),
       airframe: f.airframe ?? mission.airframes.get(id),
@@ -235,6 +239,7 @@ export function createTraffic(
   function continueGroundTaxi(p: Aircraft, index: number) {
     const leg = groundDepartures.get(p.id)?.legs[index];
     if (!leg) return false;
+    p.controller = 'ground';
     p.groundLeg = index;
     p.phase = leg.runway ? 'holdingCross' : 'taxiIn';
     if (!leg.runway) p.motion.route = [...leg.points];

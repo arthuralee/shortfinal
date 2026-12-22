@@ -80,7 +80,13 @@ export function createRunwayExits(
     });
     const decisions = new Map<string, ExitDecision>();
     if (!requests.length) return decisions;
-    const taxiing = planes.filter(onExitTaxiway);
+    // Release the exit once the aircraft joins the apron network. Taxi spacing
+    // still applies for the rest of the trip to its stand.
+    const taxiing = planes.filter(
+      (p) =>
+        onExitTaxiway(p) &&
+        (!p.arrivalTaxi || p.motion.route.length > p.arrivalTaxi.afterExit),
+    );
     const occupied = new Map<string | RunwayExit, RunwayExit | null>();
     for (const p of taxiing) {
       const route = usedExit(p);

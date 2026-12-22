@@ -26,6 +26,8 @@ export interface GroundNetwork {
   // Directed exits per incoming segment. Coincident pavement does not imply a turn.
   turns: Record<string, string[]>;
   crossings?: Record<string, string>;
+  // Runway → exit → stand. The last segment is the Ramp-controlled parking leg.
+  arrivals?: Record<string, Record<string, Record<string, string[]>>>;
   staging?: Record<string, string[]>;
   stands: Record<
     string,

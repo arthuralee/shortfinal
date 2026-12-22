@@ -114,7 +114,9 @@ function renderStrip(
   const type = aircraft.type ?? '';
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;
   const { runway, request } = stripRunway(aircraft);
-  const assignment = aircraft.departureGate;
+  const assignment = aircraft.arrival
+    ? aircraft.arrivalGate
+    : aircraft.departureGate;
   const gateLabel = assignment?.gate
     ? (assignment.match === 'carrier-time-inferred'
         ? 'Inferred gate '
@@ -185,7 +187,12 @@ function renderStrip(
   if (request) append(strip, 'span', 'strip-request', request);
 }
 
-function groundStatus(aircraft: Aircraft) {
+function clearanceStatus(aircraft: Aircraft) {
+  if (aircraft.controller === 'ramp') return 'With Ramp';
+  if (aircraft.controller !== 'ground')
+    return aircraft.phase === 'goaround'
+      ? 'Contact departure once clear of the runway'
+      : 'No clearance available';
   if (!aircraft.groundHandoff || !aircraft.nextCrossingRunway)
     return 'With Ground';
   return (
@@ -327,16 +334,7 @@ export function createFlightPanel(
       for (const intent of compound) commandButton(choices, intent);
     }
     if (aircraft && !intents.length)
-      append(
-        commands,
-        'span',
-        'unit',
-        aircraft.controller === 'ground'
-          ? groundStatus(aircraft)
-          : aircraft.phase === 'goaround'
-            ? 'Contact departure once clear of the runway'
-            : 'No clearance available',
-      );
+      append(commands, 'span', 'unit', clearanceStatus(aircraft));
     trafficCount.textContent =
       planes.filter((p) => !['parked', 'departed'].includes(p.phase)).length +
       ' ACTIVE';

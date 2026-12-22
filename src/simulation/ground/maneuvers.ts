@@ -11,6 +11,7 @@ import {
 } from '../runway-operations/exits.ts';
 import {
   advanceAircraft,
+  PARKING_SPEED,
   PUSHBACK_SPEED,
 } from '../movement/aircraft-dynamics.ts';
 
@@ -91,6 +92,30 @@ export function createGroundManeuvers(
     resumeSurfacePlan(s, p);
   }
 
+  function advanceArrival(s: Shift, p: Aircraft) {
+    if (p.phase !== 'taxi' || p.nextCrossingRunway) return;
+    const remaining = p.motion.route.length;
+    if (
+      p.arrivalTaxi &&
+      remaining === p.arrivalTaxi.parking &&
+      p.controller === 'ground'
+    ) {
+      p.controller = 'ramp';
+      info(s, 'Ground transferred aircraft to Ramp for parking.', p.id);
+    }
+    if (remaining) return;
+    p.phase = 'parked';
+    s.moved++;
+    s.score += 100;
+    info(
+      s,
+      p.arrivalStand
+        ? 'Aircraft parked at its assigned stand.'
+        : 'Aircraft reached the apron.',
+      p.id,
+    );
+  }
+
   return function stepGround(
     s: Shift,
     p: Aircraft,
@@ -113,7 +138,11 @@ export function createGroundManeuvers(
         q,
         {
           mode: 'ground',
-          speed: push ? PUSHBACK_SPEED : q.perf.taxi,
+          speed: push
+            ? PUSHBACK_SPEED
+            : p.controller === 'ramp'
+              ? Math.min(PARKING_SPEED, q.perf.taxi)
+              : q.perf.taxi,
           push,
           cornering: true,
           trafficDistance: distance,
@@ -194,12 +223,7 @@ export function createGroundManeuvers(
               p.id,
             );
         }
-        if (p.phase === 'taxi' && out.routeDone && !q.route.length) {
-          p.phase = 'parked';
-          s.moved++;
-          s.score += 100;
-          info(s, 'Aircraft reached the apron.', p.id);
-        }
+        advanceArrival(s, p);
         break;
       }
     }

@@ -5,6 +5,7 @@ export const SURFACE_SPACING = 80;
 export const MIN_SEPARATION = 45;
 export const GATE_WAIT = 4;
 export const PUSHBACK_SPEED = 4;
+export const PARKING_SPEED = 4;
 type GroundControls = {
   stopping?: boolean;
   push?: boolean;

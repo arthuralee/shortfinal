@@ -24,6 +24,7 @@ export function commandAuthorityError(p: Aircraft, action: string) {
       p.crossingRequest +
       '. Issue the crossing before switching to Ground.'
     );
+  if (p.controller === 'ramp') return 'Aircraft is with Ramp.';
   if (p.controller !== 'ground') return;
   if (
     p.phase === 'holdingCross' &&

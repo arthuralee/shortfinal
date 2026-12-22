@@ -22,7 +22,7 @@ export function applyGroundDispatch(
       error: 'Pushback instructions do not take a runway or destination.',
     };
   if (
-    aircraft.controller !== 'ground' ||
+    aircraft.controller !== 'ramp' ||
     aircraft.arrival ||
     aircraft.phase !== 'gate' ||
     aircraft.pushbackAt === undefined

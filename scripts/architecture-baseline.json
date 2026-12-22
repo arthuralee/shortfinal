@@ -19,7 +19,7 @@
     "src/server/cloudflare.ts": 2,
     "src/server/radio-usage.ts": 3,
     "src/server/readback-validation.ts": 2,
-    "src/simulation/commands/clearances.ts": 2,
+    "src/simulation/commands/clearances.ts": 1,
     "src/simulation/commands/surface-plans.ts": 1,
     "src/simulation/commands/transmissions.ts": 9,
     "src/simulation/conflicts/detection.ts": 2,
@@ -72,13 +72,10 @@
       "surfacePlanError": 34
     },
     "src/simulation/ground/maneuvers.ts": {
-      "stepGround": 35
-    },
-    "src/simulation/ground/traffic.ts": {
-      "plane": 24
+      "stepGround": 32
     },
     "src/ui/flight-panel.ts": {
-      "render": 27
+      "render": 25
     },
     "src/ui/workstation.ts": {
       "<anonymous>": 30

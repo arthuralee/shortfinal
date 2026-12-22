@@ -39,7 +39,7 @@ test('Ground pushback hold waits past the gate timer and replays exactly', () =>
   const p = s.planes[id];
   const scheduled = p.pushbackAt;
   assert.equal(p.phase, 'gate');
-  assert.equal(p.controller, 'ground');
+  assert.equal(p.controller, 'ramp');
   assert.deepEqual(tower.actionOptions(p), []);
   assert(tower.execute(s, id, { action: 'holdPushback', runway: p.rwy }).error);
   assert(tower.execute(s, id, { action: 'releasePushback' }).error);

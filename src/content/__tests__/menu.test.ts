@@ -18,7 +18,7 @@ test('menu timing, serialized shifts and eager certification agree for each scen
   for (const entry of entries) {
     assert.doesNotMatch(
       JSON.stringify(entry),
-      /"(?:fleet|directions|pavements|appearance|callsign|traffic)"/,
+      /"(?:fleet|directions|pavements|appearance|callsign|traffic|arrivalGate|arrivalStand|departureGate|departureStand)"/,
     );
     const config = JSON.parse(JSON.stringify(await entry.load()));
     const timing = await entry.timing?.();
@@ -39,6 +39,10 @@ test('menu timing, serialized shifts and eager certification agree for each scen
       assert.deepEqual(loaded.seeds, expected.seeds);
       assert.deepEqual(loaded.assignments, expected.assignments);
       assert.deepEqual(loaded.groundRoutes, expected.groundRoutes);
+      assert.deepEqual(
+        loaded.airport.ground?.arrivals,
+        expected.airport.ground?.arrivals,
+      );
       assert.deepEqual(
         JSON.parse(JSON.stringify(loaded.fleet)),
         JSON.parse(JSON.stringify(expected.fleet)),

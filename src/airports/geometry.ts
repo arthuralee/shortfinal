@@ -148,9 +148,13 @@ export function createAirportGeometry(airport: Airport) {
         `Invalid ground crossing at ${airport.code}: ${crossing}`,
       );
   }
-  const { groundDeparture, groundPaths } = createGroundNetwork(
+  const { groundDeparture, groundPaths, groundArrival } = createGroundNetwork(
     airport,
     departureQueue,
+    (id, exit) => {
+      const tail = runway(id).routes?.exits?.[exit]?.ground.at(-1);
+      return tail && localToWorld(runway(id), tail);
+    },
     validateGroundPath,
   );
   type Exit = {
@@ -240,6 +244,8 @@ export function createAirportGeometry(airport: Airport) {
             approach = leg.after;
             start = end;
           }
+          if (start && airport.ground?.arrivals?.[id]?.[name])
+            validateGroundPath([start, ...route.ground].map(world));
           return result;
         },
       ),
@@ -348,6 +354,7 @@ export function createAirportGeometry(airport: Airport) {
     arrivalExits,
     taxiPaths,
     groundDeparture,
+    groundArrival,
     groundPaths,
   };
 }

@@ -218,6 +218,16 @@ function exercise(
     plane.arrival ? 'parked' : 'departed',
     `${label}: unable to complete movement`,
   );
+  if (plane.arrivalStand) {
+    const network = airport.ground!;
+    const [x, z] =
+      network.segments[network.stands[plane.arrivalStand].pushback][0];
+    assert.equal(plane.controller, 'ramp', label);
+    assert(
+      Math.hypot(plane.x - x, plane.z - z) <= 0.1,
+      label + ' missed assigned stand',
+    );
+  }
   assert.equal(shift.moved, 1, `${label}: completion not recorded`);
   assert.notDeepEqual(
     [plane.x, plane.z, plane.y],
@@ -299,6 +309,7 @@ export function certifyTraffic(mission: Mission) {
       !!flight.arrival,
       runway,
       flight.departureStand,
+      flight.arrivalStand,
     ]);
     if (exercised.has(key)) continue;
     exercised.add(key);

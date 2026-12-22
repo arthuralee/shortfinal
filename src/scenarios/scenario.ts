@@ -84,6 +84,25 @@ function departureRoutes(
   return groundRoutes;
 }
 
+function checkArrivalRoutes(
+  traffic: ScenarioFlight[],
+  geometry: ReturnType<typeof createAirportGeometry>,
+) {
+  const checked = new Set<string>();
+  for (const { id, arrivalStand, arrival, rwy } of traffic) {
+    if (arrivalStand === undefined) continue;
+    if (!arrival || !arrivalStand)
+      throw new Error('Invalid arrival stand for ' + id);
+    const key = JSON.stringify([rwy, arrivalStand]);
+    if (checked.has(key)) continue;
+    for (const exit of geometry.arrivalExits(rwy)) {
+      if (!exit.name) throw new Error('Missing arrival exit name for ' + id);
+      geometry.groundArrival(rwy, exit.name, arrivalStand);
+    }
+    checked.add(key);
+  }
+}
+
 export function defineScenario({ traffic, ...config }: Scenario) {
   const { airport, active } = config;
   const seeds: TrafficSeed[] = [];
@@ -219,6 +238,7 @@ export function defineScenario({ traffic, ...config }: Scenario) {
       return [id, airframeFor(visualType ?? type)] as const;
     }),
   );
+  checkArrivalRoutes(traffic, geometry);
   const groundRoutes = departureRoutes(seeds, fleet, airport, geometry);
   return {
     ...config,

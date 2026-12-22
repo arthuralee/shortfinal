@@ -130,6 +130,10 @@ export function certifyAirport(airport: Airport) {
       );
   }
   if (!ground) return;
+  for (const [runway, exits] of Object.entries(ground.arrivals ?? {}))
+    for (const [exit, stands] of Object.entries(exits))
+      for (const stand of Object.keys(stands))
+        geometry.groundArrival(runway, exit, stand);
   for (const [segment, runway] of Object.entries(ground.crossings ?? {})) {
     assert(
       Object.hasOwn(ground.segments, segment),

@@ -53,9 +53,62 @@ function checkJunctions(code: string, network: GroundNetwork) {
 export function createGroundNetwork(
   { code, ground }: Airport,
   runwayQueue: (runway: string) => Point[],
+  arrivalEndpoint: (runway: string, exit: string) => Point | undefined,
   validatePath: (path: Point[], crossing?: string) => void,
 ) {
   const pushbacks = ground && checkJunctions(code, ground);
+
+  function trace(
+    ground: GroundNetwork,
+    segments: string[],
+    start: Point,
+    previous?: string,
+  ) {
+    const taxi: Point[] = [start];
+    const crossings: { runway: string; from: number; to: number }[] = [];
+
+    for (const id of segments) {
+      if (
+        !Object.hasOwn(ground.segments, id) ||
+        pushbacks?.has(id) ||
+        (previous && !ground.turns[previous]?.includes(id))
+      )
+        throw new Error(
+          `Forbidden ground turn at ${code}: ${previous} to ${id}`,
+        );
+      const from = taxi.length - 1;
+      const [first, ...points] = ground.segments[id];
+      taxi.push(...points);
+      const crossing = ground.crossings?.[id];
+      if (crossing)
+        crossings.push({ runway: crossing, from, to: taxi.length - 1 });
+      // Check the actual join as well as the trace. Rounded endpoints may differ.
+      if (first[0] !== taxi[from][0] || first[1] !== taxi[from][1])
+        validatePath(taxi.slice(from), crossing);
+      previous = id;
+    }
+
+    return { taxi, crossings };
+  }
+
+  function groundArrival(runway: string, exit: string, standId: string) {
+    const ids = ground?.arrivals?.[runway]?.[exit]?.[standId];
+    const stand = ground?.stands[standId];
+    const start = arrivalEndpoint(runway, exit);
+    const label = code + ' ' + runway + ' via ' + exit + ' to ' + standId;
+    if (!ground || !stand || !ids?.length || !start)
+      throw new Error('Missing arrival route at ' + label);
+    const first = ground.segments[ids[0]]?.[0];
+    if (!first || !connected(start, first))
+      throw new Error('Disconnected arrival exit at ' + label);
+    const { taxi, crossings } = trace(ground, ids, start);
+    if (crossings.length)
+      throw new Error('Unexpected runway crossing after exit at ' + label);
+    if (!connected(taxi.at(-1)!, ground.segments[stand.pushback][0]))
+      throw new Error('Disconnected arrival stand at ' + label);
+    const parking = ground.segments[ids[ids.length - 1]].length - 1;
+    return { taxi, parking };
+  }
 
   function options(standId: string | undefined, runway: string) {
     const stand = standId ? ground?.stands[standId] : undefined;
@@ -75,28 +128,12 @@ export function createGroundNetwork(
       const start = pushback.at(-1) ?? ground.segments[segments[0]]?.[0];
       if (!start || !segments.length)
         throw new Error(`Missing ground route start at ${code} for ${runway}`);
-      const taxi: Point[] = [start];
-      const crossings: { runway: string; from: number; to: number }[] = [];
-      let previous = stand?.pushback;
-      for (const id of segments) {
-        if (
-          pushbacks?.has(id) ||
-          (previous && !ground.turns[previous]?.includes(id))
-        )
-          throw new Error(
-            `Forbidden ground turn at ${code}: ${previous} to ${id}`,
-          );
-        const from = taxi.length - 1;
-        const [first, ...points] = ground.segments[id];
-        taxi.push(...points);
-        const crossing = ground.crossings?.[id];
-        if (crossing)
-          crossings.push({ runway: crossing, from, to: taxi.length - 1 });
-        // Check the actual join as well as the trace. Rounded endpoints may differ.
-        if (first[0] !== taxi[from][0] || first[1] !== taxi[from][1])
-          validatePath(taxi.slice(from), crossing);
-        previous = id;
-      }
+      const { taxi, crossings } = trace(
+        ground,
+        segments,
+        start,
+        stand?.pushback,
+      );
       const join = queue.findIndex((point) => connected(point, taxi.at(-1)!));
       if (join < 0)
         throw new Error(
@@ -140,5 +177,5 @@ export function createGroundNetwork(
     for (const [id, path] of Object.entries(ground.segments))
       validatePath(path, ground.crossings?.[id]);
   }
-  return { groundDeparture, groundPaths };
+  return { groundDeparture, groundPaths, groundArrival };
 }

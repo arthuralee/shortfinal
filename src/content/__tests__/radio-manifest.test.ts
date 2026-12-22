@@ -16,7 +16,7 @@ test('compact radio records preserve authorized operations, crossings and vocabu
   for (const [base, record] of data) {
     assert.doesNotMatch(
       record,
-      /"(?:appearance|pavements|taxi|groundRoutes|departureGate|equipment)"/,
+      /"(?:appearance|pavements|taxi|groundRoutes|departureGate|departureStand|arrivalGate|arrivalStand|equipment)"/,
     );
     const schedule = missions.get(base).recordedSchedule;
     const ids = [base];

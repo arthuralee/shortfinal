@@ -42,7 +42,7 @@ assert.match(
 );
 const unitedLineup =
   'United two thirty-four runway two eight left line up and wait';
-assert.match(voice(unitedLineup).error, /still with Ground/);
+assert.match(voice(unitedLineup).error, /with Ramp/);
 stepToPhase(s, 'UNITED 234', 'holding');
 assert.match(voice(unitedLineup).text, /line up and wait/i);
 for (let i = 0; i < 2200; i++) {
@@ -557,7 +557,7 @@ const depSeq = sfoFresh('sfoPacific'),
 const tower = session(depSeq.mode);
 sfoActivate(depSeq);
 assert.equal(front.phase, 'gate');
-assert.equal(front.controller, 'ground');
+assert.equal(front.controller, 'ramp');
 assert.deepEqual(tower.available(front), []);
 assert(!sfoOccupied(depSeq, '28L'));
 assert(!depSeq.events.some((e) => e.id === front.id));
@@ -572,7 +572,7 @@ assert(
 );
 stepToPhase(depSeq, 'JETBLUE 2634', 'gate');
 const back = depSeq.planes['JETBLUE 2634'];
-assert.equal(back.controller, 'ground');
+assert.equal(back.controller, 'ramp');
 for (const [runway, holdRunway] of [
   ['01L', '01R'],
   ['01R', '28L'],
