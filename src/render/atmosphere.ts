@@ -39,7 +39,7 @@ const fragmentShader = /* glsl */ `
 
     float glow = pow(alignment, 12.0) * exp(-elevation * 4.0);
     sky += vec3(0.92, 0.29, 0.063) * glow * twilight * (1.0 - overcast * 0.95);
-    sky += vec3(0.16, 0.052, 0.035) * twilight * horizon * (1.0 - overcast);
+    sky += vec3(0.28, 0.071, 0.025) * twilight * horizon * (1.0 - overcast);
 
     if (ray.y > 0.0) {
       float edge = max(fwidth(alignment), 0.000001);
@@ -164,7 +164,7 @@ export function createAtmosphere(scene: T.Scene) {
   const sunDay = new T.Color(0xfff4e5);
   const sunDusk = new T.Color(0xffb35f);
   const ambientDay = new T.Color(0xbddcfa);
-  const ambientNight = new T.Color(0x91a8dc);
+  const ambientNight = new T.Color(0xa0b6db);
   const ambientRain = new T.Color(0xd6dfed);
   const uniforms = {
     cloudNoise: { value: cloudNoise },
@@ -244,7 +244,7 @@ export function createAtmosphere(scene: T.Scene) {
         .lerp(ambientDay, daylight)
         .lerp(ambientRain, overcast * daylight);
       ambient.intensity =
-        mix(0.47, 1.62, daylight) + 0.15 * overcast * daylight;
+        mix(0.73, 1.62, daylight) + 0.15 * overcast * daylight;
     },
     dispose() {
       scene.remove(dome, ambient, sun);

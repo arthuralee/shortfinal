@@ -17,7 +17,7 @@ export function bindEnvironment(radio: {
   const guide = byId<HTMLInputElement>('guide-sound');
   const weather = byId<HTMLSelectElement>('weather');
   const wind = requiredElement('.wind'),
-    info = requiredElement('.freq-meta');
+    info = requiredElement('.visibility');
   const rain = rainGlass(byId<HTMLCanvasElement>('rain-glass'));
   let mix: ReturnType<typeof createSoundscape> | undefined;
   let forecast: ReturnType<typeof localConditions>;
@@ -65,7 +65,7 @@ export function bindEnvironment(radio: {
           (miles < 3 ? 'IFR' : miles <= 5 ? 'MVFR' : 'VFR') +
           ' · ' +
           miles +
-          ' SM · SIMULATED';
+          ' SM';
       }
       return c;
     },

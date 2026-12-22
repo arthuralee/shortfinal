@@ -578,6 +578,10 @@ async function fullDay(
       await brief.textContent(),
       /10:30–11:00 PDT · 47 recorded movements/,
     );
+    if (checkPause) {
+      await page.getByLabel('Weather').selectOption('rain');
+      await page.locator('#airport-sound').uncheck();
+    }
     await chooseWindow(page, '17:00', 5);
     assert.match(await brief.textContent(), /17:00–17:05 PDT/);
     assert.equal(await presets.locator('[aria-pressed=true]').count(), 0);
@@ -602,6 +606,11 @@ async function fullDay(
     }
     await arrival.getByText('LAND', { exact: true }).waitFor();
     if (checkPause) {
+      assert.match(
+        await page.locator('.visibility').innerText(),
+        /^MVFR · [345] SM$/,
+      );
+      assert(await page.locator('#rain-glass').isVisible());
       const logToggle = page.locator('#log-toggle');
       const logPanel = page.locator('.radio #communications');
       await logPanel.waitFor({ state: 'hidden' });
@@ -629,6 +638,9 @@ async function fullDay(
       );
       await page.locator('#help').click();
       await page.locator('#guide[open]').waitFor();
+      assert.equal(await page.locator('#guide-sound').isChecked(), false);
+      await page.locator('#guide-sound').check();
+      assert(await page.locator('#airport-sound').isChecked());
       await page.locator('#guide .close').click();
       await page.locator('#paused-banner').waitFor({ state: 'hidden' });
     }
@@ -650,6 +662,7 @@ async function sfo(browser, url) {
   );
   try {
     await chooseWindow(page, '17:00', 60);
+    await page.getByLabel('Weather').selectOption('fog');
     const tower = page.locator('#cab3d.ready');
     await page.locator('#start:enabled').waitFor();
     assert.equal(
@@ -665,6 +678,8 @@ async function sfo(browser, url) {
       await page.clock.runFor(105);
     }
     await tower.waitFor({ timeout: 30_000 });
+    assert.match(await page.locator('.visibility').innerText(), /^IFR · 2 SM$/);
+    assert(await page.locator('#rain-glass').isHidden());
     await page.getByText('SEP 30 · PDT', { exact: true }).waitFor();
     await page
       .locator('#runwayread')

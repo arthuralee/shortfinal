@@ -32,6 +32,10 @@ Keep the full content registry in build tools, certification and the debug workb
 
 Measure both menu and Start costs when moving work between them. Test an unavailable model and a later flight that should stay unloaded. For traffic optimizations, compare with the unoptimized decisions at boundaries and preserve ordering.
 
+## Tower atmosphere
+
+Set airport latitude, longitude and IANA time zone in `location` for local sun angles. Drive scenery, weather instruments and sound from the shared conditions and shift clock. Keep decorative ramp traffic outside operational routes, radio and scoring. Check the normal tower view in daylight and darkness, plus a reduced-visibility shift. Confirm aircraft are legible and the desktop and mobile controls remain clear.
+
 ## Airport geometry
 
 Keep airport coordinates, taxiways and shared exit resources in the airport package. Set runway-end offsets in `directions[runway].layout` when the airport defaults do not fit. Offsets are measured from the approach end and clearance is measured sideways from centerline. Reciprocal directions share a pavement ID and the larger clearance protects the pavement in both directions.

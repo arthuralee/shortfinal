@@ -2,6 +2,14 @@
 
 A voice-first tower-control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute traffic window, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Presets open at the first check-in. Custom shifts open four minutes before the selected period, and all shifts stay open four minutes after it. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
 
+## Tower conditions
+
+The shift clock drives the light. For a daybreak shift at SFO, select Full Day and enter **07:06** for 40 minutes. For night operations, try **22:15**. Press **D** to hide the desk and drag to look across the field.
+
+Choose **Fair**, **Fog**, or **Rain** in setup. Wind and visibility are simulated. The selected conditions change sightlines, light, surface appearance and sound while the traffic and clearance rules stay the same. WebGL renders the full airport. Canvas uses simplified daylight, haze and rain.
+
+**Airport sounds** controls local engine and weather audio. Toggle it in setup or Quick reference. It works in Text only mode without a microphone or a provider account. Radio speech and push-to-talk lower the background level automatically.
+
 ## Run locally
 
 Use the Node version in [.node-version](.node-version).
