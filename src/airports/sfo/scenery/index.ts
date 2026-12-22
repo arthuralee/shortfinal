@@ -13,6 +13,6 @@ export default {
   field: drawSfoField,
   radarTerrain: drawSfoRadarTerrain,
   radar: drawSfoRadar,
-  world: async (scene, renderer, layout) =>
-    (await import('./world.ts')).buildSfoWorld(scene, renderer, layout),
+  world: async (scene, renderer, airport) =>
+    (await import('./world.ts')).buildSfoWorld(scene, renderer, airport),
 } satisfies AirportScenery;

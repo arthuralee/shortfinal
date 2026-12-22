@@ -6,17 +6,8 @@ import {
   SFO_TAXI_PAVEMENT,
   SFO_TAXI_LABELS,
 } from './terrain/sfo-pavement.ts';
-export const sfoTowerArt: {
-  camera: { x: number; y: number; z: number };
-  exhibits: [string, number, number, number][];
-} = {
+export const sfoTowerArt = {
   camera: { x: -1064.5, z: 269.4, y: 67 },
-  exhibits: [
-    ['jetblue-a320', -956, -194, 2.24],
-    ['united-b787', -577, 168, -2.54],
-    ['singapore-a350', -1570, 265, -0.62],
-    ['united-b737', -1441, -242, 0.7],
-  ],
 };
 
 const runways = runwayDiagram(sfo);

@@ -1,3 +1,4 @@
+import type { Conditions } from '../environment/conditions.ts';
 import { sceneryFor } from '../render/scenery.ts';
 import { append, byId as $, requiredElement } from './dom.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
@@ -116,7 +117,11 @@ export function createTowerView(
     }
   }
   let lastPaint = 0;
-  function renderScene(now: number) {
+  let perspective: {
+    heading: number;
+    listener?: { x: number; y: number; z: number };
+  } = { heading: 0 };
+  function renderScene(now: number, conditions: Conditions) {
     const tower = host();
     const { view: s, started, paused } = tower;
     const selected = selection();
@@ -127,6 +132,7 @@ export function createTowerView(
       world3d?.ready &&
       world3d.render(
         s,
+        conditions,
         cam.pan,
         cam.tracking ? cam.trackZoom : cam.zoom,
         cam.tracking ? selected : null,
@@ -136,12 +142,25 @@ export function createTowerView(
     $<HTMLCanvasElement>('cab3d').classList.toggle('ready', use);
     $('tags3d').hidden = !use;
     if (!use || !world3d?.ready) {
+      perspective = { heading: cam.pan };
       renderPanes(
-        cab($<HTMLCanvasElement>('cab'), s, selected, cam, tower.mission),
+        cab(
+          $<HTMLCanvasElement>('cab'),
+          s,
+          selected,
+          cam,
+          tower.mission,
+          conditions,
+        ),
       );
       return;
     }
-    renderPanes(world3d.paneCamera());
+    const pane = world3d.paneCamera();
+    perspective = {
+      heading: pane?.heading ?? cam.pan,
+      listener: sceneryFor(tower.mission.airport).camera,
+    };
+    renderPanes(pane);
     for (const [id, node] of tagNodes)
       if (!s.planes[id]) {
         node.remove();
@@ -321,11 +340,12 @@ export function createTowerView(
     untrack() {
       cam.tracking = false;
     },
-    paint(now: number) {
+    paint(now: number, conditions: Conditions) {
       plan?.advance(host().view.t);
-      renderScene(now);
+      renderScene(now, conditions);
       const tower = host();
       radar(scope, tower.view, selection(), scopeView, tower.mission);
+      return perspective;
     },
   };
 }

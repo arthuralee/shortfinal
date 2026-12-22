@@ -2,55 +2,23 @@ import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { Airport } from '../airports/types.ts';
 import * as T from 'three';
 import { aircraftInstance, loadAircraft } from './fleet.ts';
-import { sceneryFor } from './scenery.ts';
+import { createAirportGeometry } from '../airports/geometry.ts';
+import type { Conditions } from '../environment/conditions.ts';
+import { createAtmosphere } from './atmosphere.ts';
+import { createAirfieldLights } from './airfield-lights.ts';
+import { aircraftMotion } from './aircraft-motion.ts';
+import { sceneryFor, type World } from './scenery.ts';
 import { standIn } from './stand-in.ts';
 export { planFleet } from './fleet.ts';
 
-import { renderer, resize, lighting } from './webgl.ts';
-function texture(draw, size = 256) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d'), size);
-  const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  return t;
-}
-const softShadow = () =>
-  texture((g, n) => {
-    const r = g.createRadialGradient(
-      n / 2,
-      n / 2,
-      n * 0.05,
-      n / 2,
-      n / 2,
-      n * 0.5,
-    );
-    r.addColorStop(0, 'rgba(5,12,16,.57)');
-    r.addColorStop(0.55, 'rgba(6,13,25,.37)');
-    r.addColorStop(1, 'rgba(6,13,25,0)');
-    g.fillStyle = r;
-    g.fillRect(0, 0, n, n);
-  });
-const lampTexture = () =>
-  texture((g, n) => {
-    const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n * 0.5);
-    r.addColorStop(0, 'rgba(255,255,255,1)');
-    r.addColorStop(0.17, 'rgba(255,255,255,.7)');
-    r.addColorStop(0.38, 'rgba(255,255,255,.19)');
-    r.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = r;
-    g.fillRect(0, 0, n, n);
-  }, 64);
-const point = (c: T.ColorRepresentation, t: T.Texture) =>
-  new T.Sprite(
-    new T.SpriteMaterial({
-      color: c,
-      map: t,
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-    }),
-  );
+import { renderer, resize } from './webgl.ts';
+import {
+  texture,
+  softShadow,
+  lampTexture,
+  point,
+  setLights,
+} from './aircraft-lights.ts';
 const unavailable = () => ({ ready: false as const });
 export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   const scene = sceneryFor(airport);
@@ -84,39 +52,24 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
   const s = new T.Scene(),
     c = new T.PerspectiveCamera(42, 1, 3, 46000),
     objects = new Map();
-  let mapsReady = false;
+  const atmosphere = createAtmosphere(s);
+  const { lane } = createAirportGeometry(airport);
+  let field: World | null = null;
+  let fixtures: ReturnType<typeof createAirfieldLights> | undefined;
   scene
-    .world(s, r, { runways: airport.pavements })
-    .then((ok) => {
-      mapsReady = ok;
+    .world(s, r, airport)
+    .then((world) => {
+      if (disposed) {
+        world?.dispose();
+        return;
+      }
+      if (!world) return;
+      fixtures = createAirfieldLights(s, airport);
+      field = world;
     })
-    .catch(() => {
-      mapsReady = false;
-    });
-  lighting(s, true);
+    .catch((error) => console.warn('Tower scenery failed to load', error));
   const shadows = softShadow(),
     lights = lampTexture();
-  for (const [equipment, x, z, heading] of scene.exhibits ?? []) {
-    loadAircraft({ appearance: { equipment } }).then((asset) => {
-      if (disposed || !asset) return;
-      const a = asset.clone(true),
-        floor = new T.Mesh(
-          new T.PlaneGeometry(67, 45),
-          new T.MeshBasicMaterial({
-            map: shadows,
-            transparent: true,
-            opacity: 0.54,
-            depthWrite: false,
-          }),
-        );
-      a.position.set(x, 0.14, z);
-      a.rotation.y = -heading;
-      s.add(a);
-      floor.position.set(x + 2, 0.15, z - 2);
-      floor.rotation.set(-Math.PI / 2, 0, heading);
-      s.add(floor);
-    });
-  }
 
   const labelProjector = new T.Vector3();
   const cameraBase = scene.camera ?? {
@@ -181,6 +134,11 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
       disposed = true;
       events.abort();
       objects.clear();
+      fixtures?.dispose();
+      field?.dispose();
+      atmosphere.dispose();
+      shadows.dispose();
+      lights.dispose();
       r.dispose();
       s.clear();
     },
@@ -192,12 +150,16 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
     },
     render(
       state: Shift,
+      conditions: Conditions,
       pan: number,
       zoom: number,
       track: string | null,
       tilt = 0,
     ) {
-      if (lost || !mapsReady) return false;
+      if (lost || !field) return false;
+      atmosphere.update(conditions);
+      fixtures?.update(conditions);
+      field.update(state, conditions);
       const size = resize(r, canvas, 3_200_000);
       if (!size) return false;
       const [w, h] = size;
@@ -265,25 +227,22 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
           !(p.phase === 'departed' && p.y < 1);
         if (!o.frame.visible) continue;
         o.frame.position.set(p.x, p.y, p.z);
-        o.moving.rotation.y = -p.heading;
-        if (p.phase === 'final') o.moving.rotation.z = 0.018;
-        else if (
-          ['rolling', 'airborne', 'departed'].includes(p.phase) &&
-          p.y > 1
-        )
-          o.moving.rotation.z = 0.079;
-        else o.moving.rotation.z = 0;
+        const pose = aircraftMotion(
+          p,
+          state.t,
+          conditions,
+          lane(p.rwy).threshold,
+        );
+        o.moving.rotation.set(pose.bank, -p.heading, pose.pitch, 'YZX');
         const b = o.bounds;
         const gear = o.mesh.getObjectByName('landing-gear');
         if (gear) gear.visible = p.y < 18 || (p.phase === 'final' && p.y < 205);
-        o.shadow.visible = p.y < 150;
-        o.shadow.position.set(p.y * 0.4 + 0.7, -p.y + 0.17, -p.y * 0.22);
+        o.shadow.visible = pose.shadowOpacity > 0;
+        o.shadow.position.set(pose.shadowX, -p.y + 0.17, pose.shadowZ);
         o.shadow.rotation.z = p.heading;
         o.shadow.scale.set(b.max.x - b.min.x + 9, b.max.z - b.min.z + 5, 1);
-        o.shadow.material.opacity = Math.max(0, 1 - p.y / 155) * 0.64;
-        o.nav[3].visible = state.t % 1.27 < 0.14;
-        o.nav[2].visible = ['final', 'rolling'].includes(p.phase);
-        o.nav[2].scale.setScalar(p.phase === 'final' ? 10 : 6);
+        o.shadow.material.opacity = pose.shadowOpacity;
+        setLights(o.nav, pose);
       }
       r.render(s, c);
       return true;

@@ -96,6 +96,7 @@ export function createRadioLog(host: () => ShiftHost) {
   };
 
   return {
+    speaking: () => !!spokenCaption,
     clear() {
       hideCaption();
       transcript = createTranscript(present);

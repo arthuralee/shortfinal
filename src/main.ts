@@ -10,6 +10,7 @@ import { bindInspector } from './ui/inspection.ts';
 import { bindRadio } from './ui/radio-panel.ts';
 import { bindWorkstation } from './ui/workstation.ts';
 import { bindShiftSetup } from './ui/shift-setup.ts';
+import { bindEnvironment } from './ui/environment.ts';
 import { createHud, debrief } from './ui/hud.ts';
 
 let tower: Parameters<typeof createShiftHost>[0];
@@ -24,6 +25,7 @@ const hud = createHud();
 const view = createTowerView(current, () => selected);
 const openInspect = bindInspector(current, pause);
 const radio = bindRadio(() => host, transmit);
+const environment = bindEnvironment(radio);
 const controls = bindWorkstation(() => host, view, radio, pause);
 const renderFlightPanel = createFlightPanel(
   {
@@ -45,6 +47,7 @@ const renderFlightPanel = createFlightPanel(
 
 const shiftSetup = bindShiftSetup(async (entry, window) => {
   radio.unlock();
+  environment.unlock();
   const [{ loadShift }, config, scene] = await Promise.all([
     import('./session/load-shift.ts'),
     entry.load(),
@@ -53,6 +56,7 @@ const shiftSetup = bindShiftSetup(async (entry, window) => {
   setScenery(config.airport, scene);
   tower = loadShift(config, window);
   host = createShiftHost(tower);
+  environment.prepare(host.mission);
   await view.prepare();
   activate(host);
 });
@@ -116,6 +120,7 @@ $('restart').onclick = () => {
 $('choose-again').onclick = () => {
   selected = null;
   radio.reset();
+  environment.dispose();
   $('summary').replaceChildren();
   $<HTMLDialogElement>('debrief').close();
   cancelAnimationFrame(animation);
@@ -135,6 +140,7 @@ function pause(v: boolean) {
   if (!host?.started || host.view.finished) return;
   host.pause(v);
   radio.pause(v);
+  environment.pause(v);
   $('paused-banner').hidden = !v;
   $<HTMLButtonElement>('pause').textContent = v ? 'Resume' : 'Pause';
   update();
@@ -150,7 +156,9 @@ function frame(now: number) {
     host.advance(dt * controls.speed);
     if (tick !== host.tick) update();
   }
-  view.paint(now);
+  const conditions = environment.observe(host);
+  const perspective = view.paint(now, conditions);
+  environment.mix(host, conditions, perspective);
   if (!host.view.finished) animation = requestAnimationFrame(frame);
 }
 shiftSetup.choose();

@@ -1,7 +1,8 @@
 import type { Scene, WebGLRenderer } from 'three';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
-import type { Point } from '../simulation/types.ts';
+import type { Conditions } from '../environment/conditions.ts';
+import type { Point, Shift } from '../simulation/types.ts';
 import { runwayDiagram } from './runway-diagram.ts';
 import type { WorldPoint } from './types.ts';
 
@@ -31,18 +32,22 @@ export interface RadarView {
   secondary: string;
 }
 
+export interface World {
+  update(state: Shift, conditions: Conditions): void;
+  dispose(): void;
+}
+
 export interface AirportScenery {
   airport: Airport;
   field(view: FieldView): void;
   radarTerrain?(view: RadarView): void;
   radar(view: RadarView): void;
   camera?: { x: number; y: number; z: number };
-  exhibits?: [string, number, number, number][];
   world?(
     scene: Scene,
     renderer: WebGLRenderer,
-    layout: { runways: Airport['pavements'] },
-  ): Promise<boolean>;
+    airport: Airport,
+  ): Promise<World | null>;
 }
 
 const scenery = new WeakMap<Airport, AirportScenery>();

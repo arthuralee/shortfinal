@@ -298,6 +298,8 @@ export function bindRadio(
   });
   return {
     start,
+    duckAmbient: () => pressed || log.speaking(),
+    muted: () => muted,
     closeLog: () => log.toggleLog(false),
     setSpeed: radio.setSpeed,
     unlock() {

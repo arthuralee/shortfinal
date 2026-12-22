@@ -6,7 +6,7 @@
     "src/airports/sfo/scenery/field.ts": 41,
     "src/airports/sfo/scenery/terrain/sfo-terminals.ts": 1,
     "src/airports/sfo/scenery/terrain/sfo-terrain.ts": 7,
-    "src/airports/sfo/scenery/world.ts": 58,
+    "src/airports/sfo/scenery/world.ts": 57,
     "src/debug/airport-plan.ts": 5,
     "src/debug/radio-tests.ts": 12,
     "src/debug/scenarios.ts": 12,
@@ -14,7 +14,7 @@
     "src/radio/playback/radio-tempo.ts": 5,
     "src/render/aircraft-art.ts": 53,
     "src/render/radar-style.ts": 16,
-    "src/render/tower-3d.ts": 16,
+    "src/render/tower-3d.ts": 9,
     "src/render/view-math.ts": 21,
     "src/render/views.ts": 3,
     "src/server/cloudflare.ts": 2,
@@ -53,7 +53,7 @@
       "drawAircraft": 25
     },
     "src/render/tower-3d.ts": {
-      "render": 30
+      "render": 26
     },
     "src/render/views.ts": {
       "renderRadar": 34
@@ -89,7 +89,7 @@
   },
   "lines": {
     "src/airports/sfo/ground-routes.ts": 509,
-    "src/airports/sfo/scenery/world.ts": 706,
+    "src/airports/sfo/scenery/world.ts": 671,
     "src/debug/workbench.ts": 744,
     "src/render/aircraft-art.ts": 644
   },

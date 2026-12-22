@@ -1,8 +1,12 @@
 import type { Point } from '../../../simulation/types.ts';
 import type { Airport } from '../../types.ts';
 import * as T from 'three';
+import type { World } from '../../../render/scenery.ts';
+import { setAirfieldLightTerrain } from '../../../render/airfield-lights.ts';
+import { createRamp } from './ramp.ts';
 import {
   makeSfoSurfaceMaterial,
+  setSurfaceWetness,
   sharpenSfoOrtho,
 } from './terrain/sfo-surface.ts';
 import { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
@@ -48,54 +52,6 @@ const lineData = (start: Point, end: Point) => {
     ],
   };
 };
-function sky(scene) {
-  const sun = new T.Vector3(-0.4, 0.23, -0.88).normalize();
-  const mist = new T.Color(0xa4becb);
-  scene.fog = new T.FogExp2(mist, 0.000093);
-  const sky = new T.Mesh(
-    new T.SphereGeometry(35000, 32, 16),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: { sun: { value: sun } },
-      vertexShader: `varying vec3 world; void main(){world=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `uniform vec3 sun; varying vec3 world;
-  float h(vec2 a){return fract(sin(dot(a,vec2(12.9898,78.233)))*43758.5453);}
-  float n(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-  void main(){
-   vec3 d=normalize(world);float y=max(0.,d.y),v=max(0.,dot(d,sun));
-   vec3 haze=vec3(.62,.69,.75),zen=vec3(.15,.30,.52);
-   vec3 col=mix(haze,zen,pow(clamp(y*1.65,0.,1.),.46));
-   col=mix(col,vec3(1.00,.66,.39),pow(v,10.)*.42*(1.-y*.7));
-   float disk=smoothstep(.9997,.99991,v);
-   col+=vec3(1.,.61,.28)*(pow(v,72.)*.23+disk*.8);
-   vec2 uv=d.xz/(max(d.y,0.)+.14);uv=uv*vec2(3.,6.8);
-   float c=.57*n(uv)+.23*n(uv*2.2)+.13*n(uv*4.3)+.07*n(uv*10.1);
-   float cloud=smoothstep(.58,.81,c)*smoothstep(.02,.10,y)*(1.-smoothstep(.35,.72,y));
-   col=mix(col,mix(vec3(.42,.49,.58),vec3(.94,.87,.80),smoothstep(.5,.8,c)),cloud*.49);
-   gl_FragColor=vec4(col,1.);
-  }`,
-    }),
-  );
-  sky.frustumCulled = false;
-  scene.add(sky);
-  new T.TextureLoader().load(
-    './terrain/qwantani-dusk.webp',
-    (texture) => {
-      texture.mapping = T.EquirectangularReflectionMapping;
-      texture.colorSpace = T.SRGBColorSpace;
-      scene.background = texture;
-      scene.backgroundRotation.y = 1.1;
-      scene.backgroundIntensity = 1.18;
-
-      scene.remove(sky);
-      sky.material.dispose();
-      sky.geometry.dispose();
-    },
-    undefined,
-    () => {},
-  );
-}
 function fadeOrthoEdges(mat) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -247,7 +203,7 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
         vertexShader:
           'attribute float mistAlpha; varying float haze; void main(){haze=mistAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
         fragmentShader:
-          'varying float haze; void main(){gl_FragColor=vec4(.43,.53,.59,haze);}',
+          'varying float haze; void main(){gl_FragColor=vec4(.042,.066,.096,haze*.70);}',
       }),
     ),
   );
@@ -449,6 +405,7 @@ function buildings(scene, renderer) {
     roughness: 0.58,
     side: T.DoubleSide,
   });
+  windowMat.name = 'terminal-window-light';
   const vents = new T.MeshStandardMaterial({
     color: 0x62686a,
     roughness: 0.89,
@@ -690,16 +647,24 @@ function buildings(scene, renderer) {
     scene.add(list);
   }
 }
-export function buildSfoWorld(
+export async function buildSfoWorld(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
-  { runways }: { runways: Airport['pavements'] },
-) {
-  sky(scene);
+  airport: Airport,
+): Promise<World | null> {
+  setAirfieldLightTerrain(scene, elevationAt);
   const ready = ground(scene, renderer);
   pave(scene, renderer, SFO_APRON_PAVEMENT, 'concrete');
   pave(scene, renderer, SFO_TAXI_PAVEMENT, 'asphalt');
-  runwayDetail(scene, renderer, runways);
+  runwayDetail(scene, renderer, airport.pavements);
   buildings(scene, renderer);
-  return ready;
+  if (!(await ready)) return null;
+  const ramp = createRamp(scene, airport);
+  return {
+    update(state, conditions) {
+      setSurfaceWetness(scene, conditions.rain);
+      ramp.update(state, conditions.daylight);
+    },
+    dispose: () => ramp.dispose(),
+  };
 }

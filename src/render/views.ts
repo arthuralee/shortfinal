@@ -1,5 +1,6 @@
 import { flightIdentity } from '../aircraft/identity.ts';
 import type { Aircraft, Point, Shift } from '../simulation/types.ts';
+import type { Conditions } from '../environment/conditions.ts';
 import type { WorldPoint } from './types.ts';
 
 interface TowerCamera {
@@ -95,11 +96,13 @@ export function cab(
   selected: string | null,
   camera: TowerCamera,
   mission: Mission,
+  conditions: Conditions,
 ) {
   const scenery = sceneryFor(mission.airport);
   return renderCab(canvas, shift, selected, camera, {
     view: mission.airport.view,
     field: scenery.field,
+    conditions,
   });
 }
 
@@ -111,10 +114,12 @@ export function renderCab(
   {
     view,
     field,
+    conditions,
     isVisible = (aircraft) => aircraft.phase !== 'parked',
   }: {
     view: { x: number; z: number; height: number };
     field: AirportScenery['field'];
+    conditions: Conditions;
     isVisible?: (aircraft: Aircraft) => boolean;
   },
 ) {
@@ -144,10 +149,27 @@ export function renderCab(
   const L = (pts: WorldPoint[], col: string, width?: number) =>
     line(g, proj(pts), col, width);
   const dawn = g.createLinearGradient(0, 0, 0, horizon + 35);
-  dawn.addColorStop(0, '#102343');
-  dawn.addColorStop(0.48, '#46617d');
-  dawn.addColorStop(0.78, '#bd8680');
-  dawn.addColorStop(1, '#efad8e');
+  const light = conditions.daylight,
+    cast = conditions.cloud;
+  const blue = light * (1 - cast);
+  const rgb = (red: number, green: number, blue: number) =>
+    'rgb(' + red + ',' + green + ',' + blue + ')';
+  dawn.addColorStop(
+    0,
+    rgb(
+      14 + light * 101 - blue * 55,
+      25 + light * 106,
+      48 + light * 97 + blue * 41,
+    ),
+  );
+  dawn.addColorStop(
+    1,
+    rgb(
+      40 + light * 151 + conditions.twilight * (1 - cast) * 120,
+      52 + light * 152,
+      77 + light * 137,
+    ),
+  );
   g.fillStyle = dawn;
   g.fillRect(0, 0, w, h);
   for (let i = 0; i < 70; i++) {
@@ -172,11 +194,22 @@ export function renderCab(
     poly(g, pts, ['#786d7a', '#4a5664', '#2a3946'][tier]);
   }
   field({ g, shape, L, dot, p, horizon, w, h });
+  g.fillStyle = 'rgba(5,14,34,' + (1 - light) * 0.73 + ')';
+  g.fillRect(0, horizon, w, h);
+  const veil = g.createLinearGradient(0, horizon - 40, 0, horizon + 170);
+  veil.addColorStop(0, 'rgba(169,183,195,0)');
+  veil.addColorStop(0.24, 'rgba(169,183,195,' + cast * light * 0.7 + ')');
+  veil.addColorStop(1, 'rgba(169,183,195,0)');
+  g.fillStyle = veil;
+  g.fillRect(0, 0, w, h);
   for (const a of Object.values(s.planes).sort(
     (a, b) => depth(b.x, b.y, b.z) - depth(a.x, a.y, a.z),
   )) {
     if (!isVisible(a) || (a.phase === 'departed' && a.y < 1)) continue;
     const { x, y, z } = a;
+    g.globalAlpha = Math.exp(
+      -Math.pow((depth(x, y, z) * 1.65) / conditions.visibility, 2),
+    );
     drawAircraft(g, a, {
       project: p,
       depth,
@@ -184,6 +217,7 @@ export function renderCab(
       dot: (xy: Point | null, r: number, col: string) => dot(g, xy, r, col),
       time: s.t,
     });
+    g.globalAlpha = 1;
     if (
       (cam.tags || selected === a.id) &&
       !['departed', 'parked'].includes(a.phase)
