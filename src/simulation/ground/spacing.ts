@@ -1,4 +1,4 @@
-import { findMerge, sampledPath } from './merge.ts';
+import { corridorClearance, findMerge, taxiCorridor } from './merge.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Motion, Point } from '../types.ts';
 import { aircraftOrder, type AircraftSnapshot } from '../movement/snapshot.ts';
@@ -68,7 +68,7 @@ export function createGroundSpacing(
     const leg = route?.crossings[index];
     if (!leg) return [];
     return [
-      leg.points.at(-1),
+      leg.points[leg.points.length - 1],
       ...leg.after,
       ...(route.crossings[index + 1] ? [] : route.ground),
     ].map((point) => localToWorld(lane(p.rwy), point));
@@ -79,7 +79,8 @@ export function createGroundSpacing(
   ) {
     const path = crossingExitPath(p);
     return !planes.some((o) => {
-      if (o.id === p.id || !o.arrival) return false;
+      if (o.id === p.id) return false;
+      if (!o.arrival) return onGround(o) && pathNearPoints(path, [[o.x, o.z]]);
       const apronTaxi =
         (o.phase === 'taxi' || o.phase === 'vacated') && !o.nextCrossingRunway;
       const crossingHasPriority =
@@ -153,62 +154,61 @@ export function createGroundSpacing(
     }
     return limit;
   }
-  // Look ahead at apron merges: yield before the common pavement, not
-  // nose-to-nose at the existing surface-spacing limit. The closer aircraft
-  // has priority (stable id breaks ties). Runway crossings are still handled
-  // exclusively by the runway clearance/occupancy rules.
-  const MERGE_LOOKAHEAD = 220;
-  function departureMergeLimits(planes: readonly AircraftSnapshot[]) {
-    const taxiing = planes.filter(
-      (p) => p.phase === 'taxiIn' && groundDepartures.has(p.id),
-    );
-    const samples = taxiing.map((p) => {
-      const r = lane(p.rwy);
-      const points = [
-        [p.x, p.z] as Point,
-        ...p.motion.route.map((point) => localToWorld(r, point)),
-      ];
-      const path = [{ x: p.x, z: p.z, distance: 0 }];
-      let distance = 0,
-        next = 15;
-      for (let i = 1; i < points.length && next <= MERGE_LOOKAHEAD; i++) {
-        const [ax, az] = points[i - 1],
-          [bx, bz] = points[i];
-        const length = Math.hypot(bx - ax, bz - az);
-        if (!length) continue;
-        while (next <= distance + length && next <= MERGE_LOOKAHEAD) {
-          const f = (next - distance) / length;
-          path.push({
-            x: ax + f * (bx - ax),
-            z: az + f * (bz - az),
-            distance: next,
-          });
-          next += 15;
-        }
-        distance += length;
-      }
-      return { p, path: sampledPath(path) };
-    });
+  function surfaceMergeLimits(planes: readonly AircraftSnapshot[]) {
     const limits = new Map<string, number>();
-    for (let i = 0; i < samples.length; i++) {
-      const a = samples[i];
-      for (let j = i + 1; j < samples.length; j++) {
-        const b = samples[j];
-        if (Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) > MERGE_LOOKAHEAD * 2 + 30)
-          continue;
-        const merge = findMerge(a.path, b.path);
-        if (!merge) continue;
-        const [aDistance, bDistance] = merge;
-        const aFirst =
-          aDistance < bDistance || (aDistance === bDistance && a.p.id < b.p.id);
-        const loser = aFirst ? b : a;
-        const distance = aFirst ? bDistance : aDistance;
-        const hold = Math.max(0, distance - SURFACE_SPACING - 25);
-        limits.set(
-          loser.p.id,
-          Math.min(limits.get(loser.p.id) ?? Infinity, hold),
-        );
+    const taxiing = planes.filter(
+      (p) =>
+        p.motion.route.length &&
+        (p.arrival
+          ? p.phase === 'taxi' || p.phase === 'vacated'
+          : (p.phase === 'taxiIn' || p.phase === 'pushing') &&
+            groundDepartures.has(p.id)),
+    );
+    if (taxiing.length < 2) return limits;
+    const routes = taxiing.map((p) => {
+      const r = lane(p.rwy);
+      return {
+        p,
+        path: taxiCorridor(
+          [p.x, p.z],
+          p.motion.route.map((point) => localToWorld(r, point)),
+        ),
+        firstEntry: Infinity,
+      };
+    });
+    const junctions = [];
+    for (let i = 0; i < routes.length; i++) {
+      const a = routes[i]!;
+      for (let j = i + 1; j < routes.length; j++) {
+        const b = routes[j]!;
+        const entries = findMerge(a.path, b.path);
+        if (!entries) continue;
+        const [aEntry, bEntry] = entries;
+        a.firstEntry = Math.min(a.firstEntry, aEntry);
+        b.firstEntry = Math.min(b.firstEntry, bEntry);
+        junctions.push({ a, b, aEntry, bEntry });
       }
+    }
+    for (const { a, b, aEntry, bEntry } of junctions) {
+      // An occupant has right of way. A common order for the approaching
+      // aircraft avoids cyclic yielding between consecutive intersections.
+      const aInside = aEntry < 1e-6;
+      const bInside = bEntry < 1e-6;
+      const priority =
+        aInside && bInside
+          ? corridorClearance(a.path.start, b.path) -
+            corridorClearance(b.path.start, a.path)
+          : Number(bInside) - Number(aInside) || a.firstEntry - b.firstEntry;
+      const aFirst =
+        Math.abs(priority) < 1e-6 ? aircraftOrder(a.p, b.p) < 0 : priority < 0;
+      const loser = aFirst ? b : a;
+      const entry = aFirst ? bEntry : aEntry;
+      // Leave room for the movement integrator's waypoint snap.
+      const hold = Math.max(0, entry - 0.05);
+      limits.set(
+        loser.p.id,
+        Math.min(limits.get(loser.p.id) ?? Infinity, hold),
+      );
     }
     return limits;
   }
@@ -217,6 +217,6 @@ export function createGroundSpacing(
     clearOfApronTraffic,
     trafficAhead,
     surfaceStopDistance,
-    departureMergeLimits,
+    surfaceMergeLimits,
   };
 }

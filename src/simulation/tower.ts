@@ -52,7 +52,7 @@ export function createTower(mission: Mission) {
     groundDepartures,
     exits.usedExit,
   );
-  const { trafficAhead, departureMergeLimits } = spacing;
+  const { trafficAhead, surfaceMergeLimits } = spacing;
   const stepPlane = createAircraftStep(
     geometry,
     traffic,
@@ -77,7 +77,7 @@ export function createTower(mission: Mission) {
     // Motion updates preserve aircraft identity. Every observation of another
     // aircraft during movement uses its position and route at tick start.
     const snapshot = ps.map(aircraftSnapshot);
-    const mergeLimits = departureMergeLimits(snapshot);
+    const mergeLimits = surfaceMergeLimits(snapshot);
     const exitDecisions = allocateExits(snapshot);
     const tick: Shift = { ...s, events: [] };
     for (let i = 0; i < ps.length; i++) {

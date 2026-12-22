@@ -1,6 +1,5 @@
 {
   "strict": {
-    "src/airports/geometry.ts": 31,
     "src/airports/sfo/radio-check.ts": 7,
     "src/airports/sfo/scenarios/full-day.scenario.ts": 5,
     "src/airports/sfo/scenery/field.ts": 41,
@@ -24,8 +23,6 @@
     "src/simulation/commands/surface-plans.ts": 1,
     "src/simulation/commands/transmissions.ts": 9,
     "src/simulation/conflicts/detection.ts": 2,
-    "src/simulation/ground/maneuvers.ts": 4,
-    "src/simulation/ground/spacing.ts": 1,
     "src/simulation/runway-operations/exits.ts": 2
   },
   "decisions": {
@@ -75,7 +72,7 @@
       "surfacePlanError": 34
     },
     "src/simulation/ground/maneuvers.ts": {
-      "stepGround": 39
+      "stepGround": 35
     },
     "src/simulation/ground/traffic.ts": {
       "plane": 24
@@ -88,7 +85,6 @@
     }
   },
   "lines": {
-    "src/airports/sfo/ground-routes.ts": 509,
     "src/airports/sfo/scenery/world.ts": 662,
     "src/debug/workbench.ts": 744,
     "src/render/aircraft-art.ts": 595
