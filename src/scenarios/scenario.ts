@@ -50,6 +50,7 @@ export interface Scenario {
   start: number;
   duration: number;
   fullDuration?: boolean;
+  parkingGrace?: number;
   /** Approach speed in m/s for types missing from the performance catalog. */
   approach: number;
   checkIn: number;
@@ -103,12 +104,7 @@ function checkArrivalRoutes(
   }
 }
 
-export function defineScenario({ traffic, ...config }: Scenario) {
-  const { airport, active } = config;
-  const seeds: TrafficSeed[] = [];
-  const assignments = new Map<string, string>();
-  if (!active.length)
-    throw new Error('Incomplete airport geometry ' + airport.code);
+function validatePavements(airport: Airport) {
   for (const [id, { start, end, width }] of Object.entries(airport.pavements)) {
     if (
       !validPath([start, end], 2) ||
@@ -117,6 +113,9 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     )
       throw new Error(`Invalid runway pavement ${airport.code} ${id}`);
   }
+}
+
+function validateDirections(airport: Airport) {
   for (const [rwy, lane] of Object.entries(airport.directions)) {
     const crosses = [
       ...(lane.cross ? [lane.cross] : []),
@@ -151,13 +150,12 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     )
       throw new Error(`Invalid runway layout ${airport.code} ${rwy}`);
   }
-  const activeRunways = new Set(active);
-  if (activeRunways.size !== active.length)
-    throw new Error('Duplicate active runway in ' + config.id);
-  for (const rwy of active)
-    if (!Object.hasOwn(airport.directions, rwy))
-      throw new Error(`Invalid active runway ${rwy} in ${config.id}`);
-  const geometry = createAirportGeometry(airport);
+}
+
+function validateRunwayPositions(
+  airport: Airport,
+  geometry: ReturnType<typeof createAirportGeometry>,
+) {
   const arrivalCrossings = new Map<string, string[][]>();
   for (const [rwy, direction] of Object.entries(airport.directions)) {
     const r = geometry.lane(rwy);
@@ -192,6 +190,30 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     );
     arrivalCrossings.set(rwy, paths);
   }
+  return arrivalCrossings;
+}
+
+export function defineScenario({ traffic, ...config }: Scenario) {
+  const { airport, active } = config;
+  const seeds: TrafficSeed[] = [];
+  const assignments = new Map<string, string>();
+  if (
+    config.parkingGrace !== undefined &&
+    (!Number.isFinite(config.parkingGrace) || config.parkingGrace < 0)
+  )
+    throw new Error('Invalid parking grace period for ' + config.id);
+  if (!active.length)
+    throw new Error('Incomplete airport geometry ' + airport.code);
+  validatePavements(airport);
+  validateDirections(airport);
+  const activeRunways = new Set(active);
+  if (activeRunways.size !== active.length)
+    throw new Error('Duplicate active runway in ' + config.id);
+  for (const rwy of active)
+    if (!Object.hasOwn(airport.directions, rwy))
+      throw new Error(`Invalid active runway ${rwy} in ${config.id}`);
+  const geometry = createAirportGeometry(airport);
+  const arrivalCrossings = validateRunwayPositions(airport, geometry);
   const arrivals = new Map<number, Point[]>();
   const flights = traffic.map(({ id, rwy, due, ...flight }) => {
     if (

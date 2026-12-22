@@ -28,6 +28,7 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
     let first: Point[] | undefined;
     return {
       spawnArea,
+      pushbackLength: paths.pushbackLength,
       parkedAt,
       reverse,
       legs,

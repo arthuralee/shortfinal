@@ -186,3 +186,35 @@ test('the stand stays reserved from inbound taxi through parking before a depart
   assert.equal(s.planes['UAL 77'].phase, 'gate');
   assert.equal(s.conflicts, 0);
 });
+
+test('only automated parking can extend a fixed shift and the extra time is bounded', () => {
+  function finish(grace: number, transfer: boolean) {
+    const tower = createTower(
+      defineScenario({
+        ...lakeRamp(),
+        duration: 150,
+        fullDuration: true,
+        parkingGrace: grace,
+      }),
+    );
+    const s = tower.fresh();
+    const [p] = Object.values(s.planes);
+    assert(tower.command(s, p.id, 'land').text);
+    while (p.phase !== 'vacated' && !s.finished) tower.step(s, 0.05);
+    if (transfer) assert(tower.command(s, p.id, 'handoffGround').text);
+    while (!s.finished && s.t < 300) tower.step(s, 0.05);
+    assert(s.finished);
+    assert.deepEqual(replayShift(tower, s.recording), s);
+    return s;
+  }
+  assert.throws(() => finish(Infinity, true), /Invalid parking grace/);
+  const waiting = finish(120, false);
+  assert.equal(waiting.shiftDuration, 150);
+  assert.equal(waiting.moved, 0);
+  const timeout = finish(1, true);
+  assert(Math.abs(timeout.t - 151) < 1e-6);
+  assert.equal(timeout.moved, 0);
+  const complete = finish(120, true);
+  assert(complete.t > 150 && complete.t < 270);
+  assert.equal(complete.moved, 1);
+});

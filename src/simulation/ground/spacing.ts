@@ -160,19 +160,26 @@ export function createGroundSpacing(
       (p) =>
         p.motion.route.length &&
         (p.arrival
-          ? p.phase === 'taxi' || p.phase === 'vacated'
+          ? p.phase === 'taxi' ||
+            p.phase === 'vacated' ||
+            p.phase === 'crossing'
           : (p.phase === 'taxiIn' || p.phase === 'pushing') &&
             groundDepartures.has(p.id)),
     );
     if (taxiing.length < 2) return limits;
     const routes = taxiing.map((p) => {
       const r = lane(p.rwy);
+      const route = p.motion.route.map((point) => localToWorld(r, point));
+      // Reserve the turn out of pushback before another aircraft can enter
+      // the lane the departure needs to clear the stand.
+      if (p.phase === 'pushing')
+        route.push(...groundDepartures.get(p.id)!.firstTaxiPath.slice(1));
+      // Protect the far side of an authorized crossing until it has cleared.
+      // A clearance may arrive well after the original request for a gap.
+      if (p.phase === 'crossing') route.push(...crossingExitPath(p).slice(1));
       return {
         p,
-        path: taxiCorridor(
-          [p.x, p.z],
-          p.motion.route.map((point) => localToWorld(r, point)),
-        ),
+        path: taxiCorridor([p.x, p.z], route),
         firstEntry: Infinity,
       };
     });
@@ -198,7 +205,10 @@ export function createGroundSpacing(
         aInside && bInside
           ? corridorClearance(a.path.start, b.path) -
             corridorClearance(b.path.start, a.path)
-          : Number(bInside) - Number(aInside) || a.firstEntry - b.firstEntry;
+          : Number(bInside) - Number(aInside) ||
+            Number(b.p.phase === 'crossing') -
+              Number(a.p.phase === 'crossing') ||
+            a.firstEntry - b.firstEntry;
       const aFirst =
         Math.abs(priority) < 1e-6 ? aircraftOrder(a.p, b.p) < 0 : priority < 0;
       const loser = aFirst ? b : a;

@@ -2,7 +2,19 @@ import type { Airport, GroundNetwork } from './types.ts';
 import type { Point } from '../simulation/types.ts';
 
 const connected = (a: Point, b: Point) =>
-  Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.1;
+  (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 <= 0.1 ** 2;
+
+// A shared trace used in opposite directions needs exclusive access.
+export function usesOpposingEdges(inbound: Point[], outbound: Point[]) {
+  for (let i = 1; i < inbound.length; i++)
+    for (let j = 1; j < outbound.length; j++)
+      if (
+        connected(inbound[i], outbound[j - 1]) &&
+        connected(inbound[i - 1], outbound[j])
+      )
+        return true;
+  return false;
+}
 
 function pathLength(path: Point[]) {
   return path.slice(1).reduce((total, [x, z], i) => {

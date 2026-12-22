@@ -1,4 +1,5 @@
 import { departurePaths } from './departure-paths.ts';
+import { usesOpposingEdges } from '../../airports/ground-network.ts';
 import { createAdmissions } from './admission.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
@@ -9,9 +10,32 @@ import {
   GATE_WAIT,
   GLIDESLOPE,
   MIN_SEPARATION,
+  PUSHBACK_SPEED,
   SURFACE_SPACING,
 } from '../movement/aircraft-dynamics.ts';
-import { onGround, pathNearPoints } from './spacing.ts';
+import { onGround, pathNearPoints, pathsConflict } from './spacing.ts';
+
+// Only reserve pavement an arrival can reach before the departing aircraft
+// has pushed and cleared the merge. A full inbound route can span kilometres.
+function pushbackApproach(p: Aircraft, inbound: Point[], length: number) {
+  const seconds = GATE_WAIT + length / PUSHBACK_SPEED;
+  let reach = seconds * p.motion.perf.taxi + SURFACE_SPACING;
+  let { x, z } = p;
+  const path: Point[] = [[x, z]];
+  for (const point of inbound) {
+    const dx = point[0] - x,
+      dz = point[1] - z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > reach) {
+      path.push([x + (dx * reach) / distance, z + (dz * reach) / distance]);
+      break;
+    }
+    reach -= distance;
+    path.push(point);
+    [x, z] = point;
+  }
+  return path;
+}
 
 export function createTraffic(
   mission: Mission,
@@ -219,6 +243,14 @@ export function createTraffic(
       // An aircraft already admitted to the apron has priority over new
       // pushbacks that would obstruct its remaining taxi leg.
       const r = lane(p.rwy);
+      if (p.arrivalTaxi) {
+        const inbound = p.motion.route.map((point) => localToWorld(r, point));
+        if (usesOpposingEdges(inbound, route.firstTaxiPath)) return true;
+        return pathsConflict(
+          pushbackApproach(p, inbound, route.pushbackLength),
+          route.spawnArea,
+        );
+      }
       const otherRoute = groundDepartures.get(p.id);
       if (pushing && otherRoute)
         return (

@@ -1,7 +1,7 @@
 import { createPilotReports } from './pilot-reports.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Mission } from '../scenarios/scenario.ts';
-import type { Shift } from './types.ts';
+import type { Aircraft, Shift } from './types.ts';
 import { recordStep } from './replay/recording.ts';
 import { createTraffic } from './ground/traffic.ts';
 import { createGroundSpacing } from './ground/spacing.ts';
@@ -62,6 +62,28 @@ export function createTower(mission: Mission) {
     resumeSurfacePlan,
   );
 
+  function shiftComplete(s: Shift, planes: Aircraft[]) {
+    const deadline = s.t >= s.shiftDuration - 1e-8;
+    if (!deadline && mission.fullDuration && s.t < mission.duration - 1e-8)
+      return false;
+    const pending = planes.filter(
+      (p) => p.phase !== 'parked' && p.phase !== 'departed',
+    );
+    if (!s.queue.length && !pending.length) return true;
+    if (!deadline) return false;
+    // Extra time can finish an accepted handoff, never a missing clearance.
+    if (
+      mission.parkingGrace &&
+      s.shiftDuration === mission.duration &&
+      !s.queue.length &&
+      pending.every((p) => p.phase === 'taxi' && p.arrivalTaxi)
+    ) {
+      s.shiftDuration += mission.parkingGrace;
+      return false;
+    }
+    return true;
+  }
+
   function step(s: Shift, dt: number) {
     if (s.finished) return;
     recordStep(s.recording, dt);
@@ -101,12 +123,7 @@ export function createTower(mission: Mission) {
     checkRunwayConflicts(s, ps);
     checkSeparation(s, ps);
     if (s.finished) return;
-    if (
-      s.t >= s.shiftDuration - 1e-8 ||
-      (!mission.fullDuration &&
-        !s.queue.length &&
-        ps.every((p) => ['parked', 'departed'].includes(p.phase)))
-    ) {
+    if (shiftComplete(s, ps)) {
       s.finished = true;
       info(s, 'Shift complete.');
     }

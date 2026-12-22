@@ -55,9 +55,6 @@
     "src/render/views.ts": {
       "renderRadar": 34
     },
-    "src/scenarios/scenario.ts": {
-      "defineScenario": 37
-    },
     "src/server/radio-cue.ts": {
       "dialogueRequest": 27
     },

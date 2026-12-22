@@ -36,6 +36,7 @@ test('menu timing, serialized shifts and eager certification agree for each scen
       const expected = resolveScenario(missions, id);
       const loaded = loadShift(config, window).mission;
       assert.equal(loaded.id, id);
+      assert.equal(loaded.parkingGrace, expected.parkingGrace);
       assert.deepEqual(loaded.seeds, expected.seeds);
       assert.deepEqual(loaded.assignments, expected.assignments);
       assert.deepEqual(loaded.groundRoutes, expected.groundRoutes);
