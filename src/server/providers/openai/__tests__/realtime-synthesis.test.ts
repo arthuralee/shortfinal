@@ -146,7 +146,10 @@ test('Realtime performs one approved line in the assigned voice and waits for co
   });
   assert.deepEqual(session.output_modalities, ['audio']);
   assert.match(session.instructions, /tower controller radio transmission/);
-  assert.doesNotMatch(session.instructions, /monotone|unbroken rhythm/);
+  assert.doesNotMatch(
+    session.instructions,
+    /monotone|unbroken rhythm|single spoken unit/,
+  );
   assert.ok(session.instructions.includes(sfoLine.direction));
   assert.deepEqual(response.input, [
     {
@@ -201,6 +204,11 @@ test('Realtime keeps the runway, clearance and callsign in one continuous pilot 
     /unbroken rhythm through the runway, clearance and callsign/,
   );
   assert.match(instructions, /normal word spacing at every phrase boundary/);
+  assert.match(
+    instructions,
+    /airline name and flight number as a single spoken unit/,
+  );
+  assert.match(instructions, /without a pause or pitch reset/);
   assert.match(
     instructions,
     /No deliberate pause before or after the callsign/,

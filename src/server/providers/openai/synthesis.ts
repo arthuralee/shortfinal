@@ -1,3 +1,4 @@
+import { parseCallsign } from '../../../aircraft/identity.ts';
 import { readLimited } from '../../radio-input.ts';
 import {
   compileReadbackValidation,
@@ -30,6 +31,12 @@ export function synthesisInstructions(line: SynthesisLine) {
       ? 'Give one connected transmission at a steady conversational pace.'
       : 'Speak a little faster than conversation, in one continuous breath. Keep one unbroken rhythm through the runway, clearance and callsign in the order written. Use normal word spacing at every phrase boundary, with no extra beat or hesitation. Keep every digit distinct at the same brisk pace.',
     'No deliberate pause before or after the callsign or between a clearance and its runway.',
+    ...(!tower &&
+    parseCallsign(line.readbackContext.callsign).kind === 'airline'
+      ? [
+          'Treat the airline name and flight number as a single spoken unit. Carry the pitch and momentum directly from the airline name into the first number, without a pause or pitch reset.',
+        ]
+      : []),
     tower
       ? 'Keep each word and digit crisp, not rushed.'
       : 'Keep consonants crisp and vowels short.',

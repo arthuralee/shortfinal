@@ -20,6 +20,13 @@ test('crew direction persists across the flight and varies within an operator an
   assert.equal(first.crew, pilot.crew);
   assert.equal(first.voice, pilot.voice);
   assert.ok(synthesisInstructions(pilot).includes(first.crew));
+  assert.doesNotMatch(
+    synthesisInstructions({
+      ...pilot,
+      readbackContext: { callsign: 'N123AB' },
+    }),
+    /single spoken unit/,
+  );
   const samples = Array.from({ length: 50 }, (_, i) =>
     crewDirection('flight-' + i, 'AIR CANADA 12'),
   );
