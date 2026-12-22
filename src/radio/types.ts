@@ -26,6 +26,7 @@ export interface RadioCue {
   actions?: import('../simulation/types.ts').SurfaceAction[];
   rwy?: string;
   holdRunway?: string;
+  crossingRunways?: string[];
   cause?: string;
   phrasing?: import('./phraseology/variations.ts').Phrasing;
   dialogue?: PilotDialogue;

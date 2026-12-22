@@ -32,6 +32,7 @@ export function superseded(pending: RadioCue, next: RadioCue) {
       'hold',
       'cross',
       'crossHold',
+      'crossSequence',
       'lineup',
       'takeoff',
       'readyAgain',

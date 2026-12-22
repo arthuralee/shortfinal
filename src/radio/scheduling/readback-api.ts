@@ -18,6 +18,7 @@ export function readbackCue(scenario: string, e: ShiftEvent): RadioCue {
     ...(e.phrasing ? { phrasing: e.phrasing } : {}),
     ...(e.rwy ? { rwy: e.rwy } : {}),
     ...(e.holdRunway ? { holdRunway: e.holdRunway } : {}),
+    ...(e.crossingRunways ? { crossingRunways: e.crossingRunways } : {}),
     ...(e.cause ? { cause: e.cause } : {}),
   };
 }

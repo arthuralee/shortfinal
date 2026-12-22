@@ -7,11 +7,24 @@ import type { RadioMission as Mission } from '../../scenarios/radio.ts';
 import {
   isArrivalCrossing,
   isDepartureCrossing,
+  isDepartureCrossingSequence,
 } from '../../scenarios/crossings.ts';
 import type { ShiftEvent } from '../../simulation/types.ts';
 import { variantTemplate, type Phrasing } from './variations.ts';
 import { reports } from './reports.ts';
 import { spokenRunway } from './runways.ts';
+
+function crossingReadback(
+  callsign: string,
+  runways: string[],
+  holdRunway?: string,
+) {
+  const clauses = runways.map(
+    (runway, i) => `${i === 0 ? 'Cross' : 'cross'} ${runway}`,
+  );
+  if (holdRunway) clauses.push(`hold short ${holdRunway}`);
+  return [...clauses, callsign].join(', ') + '.';
+}
 
 export interface PilotPhrase {
   template(
@@ -158,7 +171,7 @@ export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
     ),
     crossHold: line(
       (c, runway, _station, holdRunway) =>
-        `Cross ${runway}, hold short ${holdRunway}, ${c}.`,
+        crossingReadback(c, [runway], holdRunway),
       observed(
         docket(19706523, 27),
         'Grand Junction PDF page 27, hold-short readback paired with the crossing clause',
@@ -240,15 +253,7 @@ function authorizedRunway(
     )
       return false;
   } else if (key === 'crossHold') {
-    if (
-      !mission.groundRoutes
-        .get(id)
-        ?.crossings.some(
-          ({ runway }, index, crossings) =>
-            runway === rwy &&
-            (crossings[index + 1]?.runway ?? assigned) === holdRunway,
-        )
-    )
+    if (!isDepartureCrossingSequence(mission, id, [rwy], holdRunway))
       return false;
   } else if (key === 'cross' || assigned !== rwy) {
     if (
@@ -292,6 +297,37 @@ function authorizedRunway(
   return allowed.includes(key);
 }
 
+function departureSequenceMessage(
+  mission: Mission,
+  id: string,
+  rwy: string | undefined,
+  crossingRunways: string[] | undefined,
+  holdRunway?: string,
+): PilotMessage | null {
+  if (
+    !rwy ||
+    rwy !== mission.assignments.get(id) ||
+    mission.fleet[id].arrival ||
+    !crossingRunways ||
+    crossingRunways.length < 2 ||
+    !isDepartureCrossingSequence(mission, id, crossingRunways, holdRunway)
+  )
+    return null;
+  return {
+    kind: 'request',
+    id,
+    radio: 'crossSequence',
+    rwy,
+    crossingRunways,
+    ...(holdRunway === undefined ? {} : { holdRunway }),
+    text: crossingReadback(
+      sayCall(mission.fleet[id].callsign ?? id),
+      crossingRunways.map(spokenRunway),
+      holdRunway ? spokenRunway(holdRunway) : undefined,
+    ),
+  };
+}
+
 export function pilotMessage(
   id: string,
   key?: string,
@@ -300,8 +336,15 @@ export function pilotMessage(
   mission?: Mission,
   holdRunway?: string,
   phrasing?: Phrasing,
+  crossingRunways?: string[],
 ): PilotMessage | null {
-  if (!mission || !key || !Object.hasOwn(approved, key)) return null;
+  if (!mission || !key) return null;
+  if (key === 'crossSequence')
+    return cause === undefined && phrasing === undefined
+      ? departureSequenceMessage(mission, id, rwy, crossingRunways, holdRunway)
+      : null;
+  if (crossingRunways !== undefined || !Object.hasOwn(approved, key))
+    return null;
   if (!rwy || !authorizedRunway(mission, id, key, rwy, holdRunway)) return null;
   const entry = approved[key];
   const template = phrasing ? variantTemplate(key, phrasing) : entry.template;

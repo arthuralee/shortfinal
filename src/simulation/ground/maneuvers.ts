@@ -35,16 +35,13 @@ export function createGroundManeuvers(
   const { arrivalLeg } = exits;
   const { surfaceStopDistance, clearOfApronTraffic } = spacing;
   const { info, radioCue } = events;
-  function requestGroundCrossing(s: Shift, p: Aircraft, runway: string) {
+  function requestArrivalCrossing(s: Shift, p: Aircraft, runway: string) {
     p.crossingRequest = p.holdShortRunway = runway;
-    if (p.arrival) {
-      p.controller = 'tower';
-      delete p.groundHandoff;
-      delete p.towerReturnAt;
-      delete p.pilotWait;
-      radioCue(s, p, 'requestCrossing', 'request', 'ground-return', runway);
-    } else if (shouldReportHold(p, runway))
-      radioCue(s, p, 'departureCheckIn', 'request', undefined, runway);
+    p.controller = 'tower';
+    delete p.groundHandoff;
+    delete p.towerReturnAt;
+    delete p.pilotWait;
+    radioCue(s, p, 'requestCrossing', 'request', 'ground-return', runway);
   }
 
   return function stepGround(
@@ -107,7 +104,12 @@ export function createGroundManeuvers(
           if (shouldReportHold(p, p.rwy)) radioCue(s, p, 'departureCheckIn');
         } else {
           const target = groundDepartures.get(p.id)?.legs[p.groundLeg].runway;
-          if (target) requestGroundCrossing(s, p, target);
+          if (target) {
+            p.crossingRequest = p.holdShortRunway = target;
+            resumeSurfacePlan(s, p);
+            if (p.holdShortRunway && shouldReportHold(p, target))
+              radioCue(s, p, 'departureCheckIn', 'request', undefined, target);
+          }
         }
         break;
       case 'holdingCross':
@@ -118,7 +120,7 @@ export function createGroundManeuvers(
           s.t >= p.towerReturnAt &&
           clearOfApronTraffic(p, planes)
         )
-          requestGroundCrossing(s, p, p.nextCrossingRunway);
+          requestArrivalCrossing(s, p, p.nextCrossingRunway);
         break;
       case 'crossing':
         out = p.groundLeg === undefined ? taxiArrival() : taxiDeparture(false);
@@ -126,7 +128,6 @@ export function createGroundManeuvers(
           if (p.groundLeg !== undefined) {
             info(s, 'Runway ' + p.crossingRunway + ' crossed and clear.', p.id);
             delete p.crossingRunway;
-            delete p.surfacePlan;
             continueGroundTaxi(p, p.groundLeg + 1);
             break;
           }

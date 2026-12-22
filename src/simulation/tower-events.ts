@@ -15,6 +15,7 @@ export function createTowerEvents(mission: Mission) {
     cause?: string,
     rwy = p.rwy,
     holdRunway?: string,
+    crossingRunways?: string[],
   ) {
     const busy = s.lastPilotCallAt !== undefined && s.t - s.lastPilotCallAt < 8;
     const phrasing = choosePhrasing(p.id, key, busy);
@@ -26,6 +27,7 @@ export function createTowerEvents(mission: Mission) {
       mission,
       holdRunway,
       phrasing,
+      crossingRunways,
     );
     if (m) {
       s.events.push({ ...m, kind, t: s.t });

@@ -30,14 +30,18 @@ export function createClearances(
   const { lane, lineEntry, tracedExits } = geometry;
   const { arrivalLeg, feasibleExits, namedExit, usedExit } = exits;
   const { info, radioCue, startGoAround } = events;
-  const { surfacePlanError, advanceSurfacePlan, resumeSurfacePlan } =
-    createSurfacePlans(
-      exits,
-      groundDepartures,
-      events,
-      commandError,
-      applyCommand,
-    );
+  const {
+    departureCrossings,
+    surfacePlanError,
+    advanceSurfacePlan,
+    resumeSurfacePlan,
+  } = createSurfacePlans(
+    exits,
+    groundDepartures,
+    events,
+    commandError,
+    applyCommand,
+  );
 
   function exitRefusal(p: Aircraft, name: string) {
     if (
@@ -100,10 +104,13 @@ export function createClearances(
               remaining.map(({ runway }) => runway),
             );
           } else {
-            const hold =
-              groundDepartures.get(p.id)?.legs[p.groundLeg + 2]?.runway ??
-              p.rwy;
-            addPlan([step, { action: 'hold', runway: hold }]);
+            let prefix = [step];
+            for (const runway of departureCrossings(p).slice(1)) {
+              addPlan([...prefix, { action: 'hold', runway }]);
+              prefix = [...prefix, { action: 'cross', runway }];
+              addPlan(prefix);
+            }
+            addPlan([...prefix, { action: 'hold', runway: p.rwy }]);
           }
         }
       } else options.push({ action, runway: p.rwy });

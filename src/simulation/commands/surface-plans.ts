@@ -36,6 +36,29 @@ export function createSurfacePlans(
   const { feasibleExits, namedExit, usedExit } = exits;
   const { info, radioCue } = events;
 
+  function departureCrossings(p: Aircraft) {
+    if (p.groundLeg === undefined) return [];
+    return (groundDepartures.get(p.id)?.legs.slice(p.groundLeg) ?? []).flatMap(
+      ({ runway }) => (runway ? [runway] : []),
+    );
+  }
+
+  function departurePlanError(p: Aircraft, actions: SurfaceAction[]) {
+    const crossings = departureCrossings(p);
+    for (const [index, step] of actions.entries()) {
+      if (step.action === 'cross') {
+        if (step.runway !== crossings[index])
+          return `Unable, no modeled crossing from our position to runway ${step.runway}.`;
+      } else if (step.action === 'hold') {
+        const target = crossings[index] ?? p.rwy;
+        if (step.runway !== target)
+          return `Unable, no modeled hold point from our position for runway ${step.runway}.`;
+        if (index !== actions.length - 1)
+          return 'Unable, the hold-short limit must be resolved before continuing.';
+      } else return 'Unable, instruction not supported.';
+    }
+  }
+
   function surfacePlanError(p: Aircraft, actions: SurfaceAction[]) {
     if (
       !Array.isArray(actions) ||
@@ -46,21 +69,19 @@ export function createSurfacePlans(
     const first = actions[0];
     const error = commandError(p, first.action, first.exit ?? first.runway);
     if (error) return error;
+    if (!p.arrival) return departurePlanError(p, actions);
     let plannedCrossings =
       usedExit(p)?.crossings.slice(p.arrivalCrossingIndex ?? 0) ?? [];
     let crossingLink = crossingTarget(p);
     let node =
-      p.phase === 'holding'
-        ? 'departureHold'
-        : p.phase === 'rolling' && p.arrival
-          ? 'rollout'
-          : ['vacated', 'holdingCross'].includes(p.phase)
-            ? crossingLink
-              ? 'nearCrossing'
-              : 'clear'
-            : 'unavailable';
+      p.phase === 'rolling'
+        ? 'rollout'
+        : ['vacated', 'holdingCross'].includes(p.phase)
+          ? crossingLink
+            ? 'nearCrossing'
+            : 'clear'
+          : 'unavailable';
     let stop = null;
-    let departureHold = p.rwy;
     for (const [index, a] of actions.entries()) {
       if (index > 0 && p.controller === 'ground' && a.action !== 'hold')
         return 'Wait for a runway crossing request from Ground.';
@@ -96,22 +117,11 @@ export function createSurfacePlans(
             a.runway +
             '.'
           );
-        if (p.arrival) {
-          plannedCrossings = plannedCrossings.slice(1);
-          crossingLink = plannedCrossings[0]?.runway;
-          node = crossingLink ? 'nearCrossing' : 'clear';
-        } else {
-          departureHold =
-            groundDepartures.get(p.id)?.legs[p.groundLeg + 2]?.runway ?? p.rwy;
-          node = 'departureHold';
-        }
+        plannedCrossings = plannedCrossings.slice(1);
+        crossingLink = plannedCrossings[0]?.runway;
+        node = crossingLink ? 'nearCrossing' : 'clear';
       } else if (a.action === 'hold') {
-        const next =
-          node === 'departureHold'
-            ? departureHold
-            : node === 'nearCrossing'
-              ? crossingLink
-              : null;
+        const next = node === 'nearCrossing' ? crossingLink : null;
         if (!next || a.runway !== next)
           return (
             'Unable, no modeled hold point from our position for runway ' +
@@ -120,12 +130,63 @@ export function createSurfacePlans(
           );
         stop = next;
       } else if (a.action === 'handoffGround') {
-        if (!p.arrival || !['nearCrossing', 'clear'].includes(node))
+        if (!['nearCrossing', 'clear'].includes(node))
           return 'Wait until the arrival is clear of the runway.';
         node = 'ground';
       } else return 'Unable, instruction not supported.';
     }
   }
+
+  function advanceCrossAndHold(
+    s: Shift,
+    p: Aircraft,
+    runway: string,
+    holdRunway: string,
+    quiet: boolean,
+  ): CommandResult {
+    const result = applyCommand(s, p.id, 'cross', runway, { quiet: true });
+    if (result.error) return result;
+    const m = quiet
+      ? null
+      : radioCue(s, p, 'crossHold', 'clearance', undefined, runway, holdRunway);
+    if (quiet || m) {
+      p.acknowledgedHold = holdRunway;
+      explicitHold(p, holdRunway);
+    }
+    return { text: m?.text || result.text };
+  }
+
+  function advanceDepartureSequence(
+    s: Shift,
+    p: Aircraft,
+    runway: string,
+    remaining: SurfaceAction[],
+    quiet: boolean,
+  ): CommandResult {
+    const result = applyCommand(s, p.id, 'cross', runway, { quiet: true });
+    if (result.error) return result;
+    p.surfacePlan = remaining;
+    p.surfacePlanAcknowledged = true;
+    if (quiet) return result;
+    const last = remaining.at(-1);
+    const m = radioCue(
+      s,
+      p,
+      'crossSequence',
+      'clearance',
+      undefined,
+      p.rwy,
+      last?.action === 'hold' ? last.runway : undefined,
+      [
+        runway,
+        ...remaining.flatMap(({ action, runway }) =>
+          action === 'cross' ? [runway] : [],
+        ),
+      ],
+    );
+    return { text: m?.text || result.text };
+  }
+
   function advanceSurfacePlan(
     s: Shift,
     p: Aircraft,
@@ -134,34 +195,25 @@ export function createSurfacePlans(
   ): CommandResult {
     const [step, ...remaining] = actions;
     if (!step) return { text: 'Clearance complete.' };
+    if (
+      !p.arrival &&
+      step.action === 'cross' &&
+      remaining[0]?.action === 'cross'
+    )
+      return advanceDepartureSequence(s, p, step.runway, remaining, quiet);
     const next =
       step.action === 'cross' && remaining.length === 1 ? remaining[0] : null;
-    const holdRunway = next?.action === 'hold' ? next.runway : undefined;
-    const combined = next?.action === 'handoffGround' || !!holdRunway;
+    if (step.action === 'cross' && next?.action === 'hold')
+      return advanceCrossAndHold(s, p, step.runway, next.runway, quiet);
+    const crossGround = next?.action === 'handoffGround';
     const r = applyCommand(s, p.id, step.action, step.exit ?? step.runway, {
-      quiet: quiet || combined,
+      quiet: quiet || crossGround,
     });
     if (r.error) return r;
-    if (holdRunway) {
-      const m = radioCue(
-        s,
-        p,
-        'crossHold',
-        'clearance',
-        undefined,
-        step.runway,
-        holdRunway,
-      );
-      if (m) {
-        p.acknowledgedHold = holdRunway;
-        explicitHold(p, holdRunway);
-      }
-      return { text: m?.text || r.text };
-    }
     if (step.action === 'cross' || step.action === 'exit') {
       if (remaining.length) p.surfacePlan = remaining;
       else delete p.surfacePlan;
-      if (combined) {
+      if (crossGround) {
         p.surfacePlanAcknowledged = true;
         const m = radioCue(
           s,
@@ -187,5 +239,10 @@ export function createSurfacePlans(
     if (result.error) info(s, result.error, p.id, 'advisory');
   }
 
-  return { surfacePlanError, advanceSurfacePlan, resumeSurfacePlan };
+  return {
+    departureCrossings,
+    surfacePlanError,
+    advanceSurfacePlan,
+    resumeSurfacePlan,
+  };
 }

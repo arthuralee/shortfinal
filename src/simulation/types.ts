@@ -107,6 +107,7 @@ export interface ShiftEvent {
   radio?: string;
   rwy?: string;
   holdRunway?: string;
+  crossingRunways?: string[];
   cause?: string;
   phrasing?: import('../radio/phraseology/variations.ts').Phrasing;
 }
