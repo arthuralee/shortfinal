@@ -146,7 +146,7 @@ test('Realtime performs one approved line in the assigned voice and waits for co
   });
   assert.deepEqual(session.output_modalities, ['audio']);
   assert.match(session.instructions, /tower controller radio transmission/);
-  assert.doesNotMatch(session.instructions, /monotone/);
+  assert.doesNotMatch(session.instructions, /monotone|unbroken rhythm/);
   assert.ok(session.instructions.includes(sfoLine.direction));
   assert.deepEqual(response.input, [
     {
@@ -189,13 +189,18 @@ test('Realtime performs one approved line in the assigned voice and waits for co
   });
 });
 
-test('Realtime asks pilots for a brisk, flat delivery without breaking up the callsign', async () => {
+test('Realtime keeps the runway, clearance and callsign in one continuous pilot readback', async () => {
   const call = provider(lakeLine);
   await call.ready;
   const { instructions } = call.sent[0].session;
   assert.match(instructions, /almost monotone/);
   assert.match(instructions, /faster than conversation/);
   assert.match(instructions, /one continuous breath/);
+  assert.match(
+    instructions,
+    /unbroken rhythm through the runway, clearance and callsign/,
+  );
+  assert.match(instructions, /normal word spacing at every phrase boundary/);
   assert.match(
     instructions,
     /No deliberate pause before or after the callsign/,

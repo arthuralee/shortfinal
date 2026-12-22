@@ -27,7 +27,7 @@ export function synthesisInstructions(line: SynthesisLine) {
     'Start the first word immediately and stop as soon as the last word ends.',
     tower
       ? 'Give one connected transmission at a steady conversational pace.'
-      : 'Speak a little faster than conversation, in one continuous breath. Run phrases together with barely a beat between them. Keep every digit distinct at the same brisk pace.',
+      : 'Speak a little faster than conversation, in one continuous breath. Keep one unbroken rhythm through the runway, clearance and callsign in the order written. Use normal word spacing at every phrase boundary, with no extra beat or hesitation. Keep every digit distinct at the same brisk pace.',
     'No deliberate pause before or after the callsign or between a clearance and its runway.',
     tower
       ? 'Keep each word and digit crisp, not rushed.'
