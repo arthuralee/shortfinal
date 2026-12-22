@@ -1,6 +1,6 @@
 # Short Final
 
-A voice-first tower-control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute traffic window, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Presets open at the first check-in. Custom shifts open four minutes before the selected period, and all shifts stay open four minutes after it. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
+A voice-first tower-control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute traffic window, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Presets open at the first check-in. Custom shifts open four minutes before the selected period, and all shifts stay open four minutes after it. If only automated taxi to the stands remains, the simulation can run up to four more minutes to finish parking. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
 
 ## Tower conditions
 

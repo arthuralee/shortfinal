@@ -99,13 +99,19 @@ test('simultaneous named turnoffs share one exit until the start of a later tick
     assert.equal(waiting.motion.x, b.exit[0][0]);
     assert.equal(waiting.spd, 0);
 
-    const deadline = shift.t + 60;
+    const deadline = shift.t + 120;
     while (lead.phase !== 'vacated' && shift.t < deadline && !shift.finished)
       tower.step(shift, dt);
     assert(tower.command(shift, lead.id, 'handoffGround').text);
-    while (lead.phase !== 'parked' && shift.t < deadline && !shift.finished)
+    assert(lead.arrivalTaxi);
+    while (
+      lead.motion.route.length > lead.arrivalTaxi.afterExit &&
+      shift.t < deadline &&
+      !shift.finished
+    )
       tower.step(shift, dt);
-    assert.equal(lead.phase, 'parked');
+    assert.equal(lead.motion.route.length, lead.arrivalTaxi.afterExit);
+    assert.equal(lead.phase, 'taxi');
     assert.equal(
       waiting.phase,
       'rolling',
@@ -113,8 +119,8 @@ test('simultaneous named turnoffs share one exit until the start of a later tick
     );
     tower.step(shift, dt);
     assert.equal(waiting.phase, 'exiting');
-    assert.equal(shift.moved, 1);
-    assert.equal(shift.score, 100);
+    assert.equal(shift.moved, 0);
+    assert.equal(shift.score, 0);
     assert.equal(shift.conflicts, 0);
   });
 

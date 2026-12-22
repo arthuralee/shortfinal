@@ -226,10 +226,10 @@ console.log(
   assert(!tower.occupied(game, runway));
   assert.equal(game.score, 0);
   stepToPhase(game, p.id, 'parked');
-  assert.deepEqual(
-    [p.motion.x, p.motion.z],
-    sfo.directions['28R'].routes.exits.T.ground.at(-1),
-  );
+  const stand = sfo.ground.stands[p.arrivalStand];
+  const [x, z] = sfo.ground.segments[stand.pushback][0];
+  assert.equal(p.controller, 'ramp');
+  assert(Math.hypot(x - p.x, z - p.z) < 0.1);
   assert.equal(game.moved, 1);
   assert.equal(game.score, 100);
   tower.step(game, 0.05);
@@ -271,14 +271,15 @@ console.log(
   assert.equal(follower.crossingRequest, undefined);
   assert(!tower.available(follower).includes('cross'));
   assert.deepEqual([follower.x, follower.z], hold);
-  stepToPhase(game, lead.id, 'parked');
-  tower.step(game, 0.05);
+  while (!follower.crossingRequest && !game.finished) tower.step(game, 0.05);
+  assert.equal(lead.phase, 'taxi');
   assert.equal(follower.crossingRequest, '28L');
   assert(
     tower.transmit(game, 'United 876 cross runway 28L then contact ground')
       .text,
   );
   stepToPhase(game, follower.id, 'parked');
+  if (lead.phase !== 'parked') stepToPhase(game, lead.id, 'parked');
   assert.equal(game.moved, 2);
   assert.equal(game.conflicts, 0);
 }
@@ -513,8 +514,7 @@ for (const line of [
 }
 assert(!arrival.surfacePlan);
 assert(voice('Singapore 32 cross runway 28L, contact ground', planTest).text);
-for (let i = 0; i < 1300 && arrival.phase !== 'parked'; i++)
-  sfoStep(planTest, 0.05);
+stepToPhase(planTest, arrival.id, 'parked');
 assert.equal(arrival.phase, 'parked');
 assert.equal(arrival.crossedRunway, '28L');
 console.log(

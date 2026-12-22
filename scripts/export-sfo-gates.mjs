@@ -115,11 +115,14 @@ function uniqueMatches(candidates) {
   );
 }
 
-function join(operations, gateRows, parkingRows) {
+function join(operations, gateRows, parkingRows, arrivals) {
   const observations = new Map();
   for (const row of gateRows) {
-    if (row.transaction !== 'DEP' || row.remark !== 'Departed' || !row.gate)
-      continue;
+    const eligible = arrivals
+      ? row.transaction === 'ARR' &&
+        (row.remark === 'Arrived' || row.remark === 'Landed')
+      : row.transaction === 'DEP' && row.remark === 'Departed';
+    if (!eligible || !/^[A-G]\d+[A-Z]*$/.test(row.gate ?? '')) continue;
     // Collapse identical assignment observations before requiring uniqueness.
     const key = JSON.stringify([
       row.time,
@@ -134,31 +137,35 @@ function join(operations, gateRows, parkingRows) {
     const flight = gateFlight(row.flight_number);
     return flight ? [{ ...flight, row, second: seconds(row.time) }] : [];
   });
-  const departures = operations.filter((row) => !row.arrival);
-  function candidates(departure, predicate) {
+  const movements = operations.filter((row) => row.arrival === arrivals);
+  function candidates(operation, predicate) {
     const allowed =
-      departure.carrier === 'SKW'
+      operation.carrier === 'SKW'
         ? skyWestPartners
-        : [carrier.get(departure.carrier)];
+        : [carrier.get(operation.carrier)];
     return gates.filter(
-      (gate) => allowed.includes(gate.marketingCarrier) && predicate(gate),
+      (gate) =>
+        allowed.includes(gate.marketingCarrier) &&
+        predicate(gate, gate.second - operation.second),
     );
   }
+  // Same-number arrivals usually appear up to five minutes earlier in the gate feed.
+  const arrivalTimeMatches = (delta) => delta >= -300 && delta <= 0;
   const exactCandidates = new Map(
-    departures.map((op) => [
+    movements.map((op) => [
       op.operation,
       candidates(
         op,
-        (gate) =>
+        (gate, delta) =>
           gate.number === flightNumber(op.flight.slice(3)) &&
-          Math.abs(gate.second - op.second) <= 120,
+          (arrivals ? arrivalTimeMatches(delta) : Math.abs(delta) <= 120),
       ),
     ]),
   );
   const exact = uniqueMatches(exactCandidates);
   const used = new Set(exact.values());
-  // Infer only for departures with no flight-number candidate at all.
-  const unresolved = departures.filter(
+  // Infer only for operations with no flight-number candidate at all.
+  const unresolved = movements.filter(
     (op) => !exactCandidates.get(op.operation).length,
   );
   const inferred = uniqueMatches(
@@ -167,7 +174,9 @@ function join(operations, gateRows, parkingRows) {
         op.operation,
         candidates(
           op,
-          (gate) => !used.has(gate) && Math.abs(gate.second - op.second) <= 60,
+          (gate, delta) =>
+            !used.has(gate) &&
+            (arrivals ? arrivalTimeMatches(delta) : Math.abs(delta) <= 60),
         ),
       ]),
     ),
@@ -186,7 +195,7 @@ function join(operations, gateRows, parkingRows) {
     parking.set(spot, rows);
   }
 
-  return departures.map(({ operation, second }) => {
+  return movements.map(({ operation, second }) => {
     const gate = exact.get(operation) ?? inferred.get(operation);
     if (!gate) return { operation, match: 'unmatched' };
     const row = {
@@ -214,18 +223,16 @@ function join(operations, gateRows, parkingRows) {
 const { values } = parseArgs({
   options: {
     day: { type: 'string', default: resolve(scenarios, 'sfo-day.json') },
+    arrivals: { type: 'boolean' },
     'gate-input': { type: 'string' },
     'parking-input': { type: 'string' },
-    output: {
-      type: 'string',
-      default: resolve(scenarios, 'sfo-departure-gates.json'),
-    },
+    output: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
 if (values.help) {
   console.log(
-    'Usage: node scripts/export-sfo-gates.mjs [--day <manifest>] [--gate-input <snapshot>] [--parking-input <snapshot>] [--output <path>]',
+    'Usage: node scripts/export-sfo-gates.mjs [--arrivals] [--day <manifest>] [--gate-input <snapshot>] [--parking-input <snapshot>] [--output <path>]',
   );
 } else {
   const day = JSON.parse(await readFile(values.day, 'utf8'));
@@ -235,29 +242,42 @@ if (values.help) {
     );
   const [gates, parking] = await Promise.all([
     snapshot(values['gate-input'], gateQuery, gateLimit),
-    snapshot(values['parking-input'], parkingQuery, parkingLimit),
+    values.arrivals
+      ? undefined
+      : snapshot(values['parking-input'], parkingQuery, parkingLimit),
   ]);
-  const departures = join(day.operations, gates.rows, parking.rows);
+  const direction = values.arrivals ? 'arrivals' : 'departures';
+  const rows = join(
+    day.operations,
+    gates.rows,
+    parking?.rows ?? [],
+    Boolean(values.arrivals),
+  );
   const counts = new Map();
-  for (const row of departures) increment(counts, row.match);
+  for (const row of rows) increment(counts, row.match);
   const header = {
     date: scenarioDay,
     timezone: day.timezone,
     operationsSha256: day.rawSha256,
     gateQuery,
     gateSha256: gates.sha256,
-    parkingQuery,
-    parkingSha256: parking.sha256,
+    ...(parking ? { parkingQuery, parkingSha256: parking.sha256 } : {}),
     counts: Object.fromEntries(counts),
-    parkingMatched: departures.filter((row) => row.parking).length,
+    ...(parking
+      ? { parkingMatched: rows.filter((row) => row.parking).length }
+      : {}),
   };
-  const records = departures
-    .map((row) => '    ' + JSON.stringify(row))
-    .join(',\n');
+  const records = rows.map((row) => '    ' + JSON.stringify(row)).join(',\n');
   await writeFile(
-    values.output,
+    values.output ??
+      resolve(
+        scenarios,
+        values.arrivals ? 'sfo-arrival-gates.json' : 'sfo-departure-gates.json',
+      ),
     JSON.stringify(header, null, 2).slice(0, -2) +
-      ',\n  "departures": [\n' +
+      ',\n  "' +
+      direction +
+      '": [\n' +
       records +
       '\n  ]\n}\n',
   );

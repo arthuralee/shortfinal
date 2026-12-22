@@ -16,6 +16,7 @@ export const practiceFlights: ScenarioFlight[] = [
     type: 'A359',
     color: '#ebbd68',
     arrival: true,
+    arrivalStand: 'concourse-a',
     scheduledLocal: '07:50',
   },
   {
@@ -40,6 +41,7 @@ export const practiceFlights: ScenarioFlight[] = [
     type: 'B772',
     color: '#76a5f7',
     arrival: true,
+    arrivalStand: 'concourse-g',
     scheduledLocal: '11:15',
   },
   {

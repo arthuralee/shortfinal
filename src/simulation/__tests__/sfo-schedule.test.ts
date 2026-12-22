@@ -7,7 +7,11 @@ import { replayShift } from '../replay/recording.ts';
 import { createShiftHost } from '../../session/shift-host.ts';
 import { session } from '../../session/registry.ts';
 import { createAirportGeometry } from '../../airports/geometry.ts';
-import { GATE_WAIT, PUSHBACK_SPEED } from '../movement/aircraft-dynamics.ts';
+import {
+  GATE_WAIT,
+  PUSHBACK_SPEED,
+  SURFACE_SPACING,
+} from '../movement/aircraft-dynamics.ts';
 import { performanceFor } from '../../aircraft/performance.ts';
 import { defaultMission, missions } from '../../scenarios/missions.ts';
 import {
@@ -73,6 +77,11 @@ test('Alaska 570 can still cross 28L after an early Ground transfer and a delaye
   assert.equal(p.controller, 'tower');
   host.advance(45);
   assert.equal(p.controller, 'ground');
+  assert.equal(p.phase, 'taxi');
+  const deadline = host.view.t + 300;
+  while (p.phase !== 'parked' && !host.view.finished && host.view.t < deadline)
+    host.advance(1);
+  assert.equal(p.controller, 'ramp');
   assert.deepEqual(
     replayShift(tower, host.view.recording).planes,
     host.view.planes,
@@ -564,4 +573,79 @@ test('all 533 recorded departures retain the historical gate provenance and use 
       .filter((f) => f.arrival)
       .every((f) => !f.departureGate),
   );
+});
+
+test('a late crossing from Tango preserves the merge with an arrival from Echo in either update order', () => {
+  const tower = session('sfoSchedule@1050+15');
+  const start = tower.fresh();
+  const ids = ['AAL2411', 'HVN98'].map(
+    (flight) => start.schedule.find((f) => f.flight === flight).id,
+  );
+  isolate(start, ids);
+  while (start.t < 880.75 && !start.finished) {
+    for (const p of Object.values(start.planes)) {
+      if (p.phase === 'final' && !p.clear)
+        assert(tower.command(start, p.id, 'land').text);
+      if (p.phase === 'vacated')
+        assert(tower.command(start, p.id, 'handoffGround').text);
+    }
+    tower.step(start, 0.25);
+  }
+  const [american, vietnam] = ids.map((id) => start.planes[id]);
+  assert.equal(american.crossingRequest, '28L');
+  assert.equal(american.exitName, 'T');
+  assert.equal(vietnam.phase, 'taxi');
+  assert.equal(vietnam.exitName, 'E');
+  const runs = [false, true].map((reverse) => {
+    const shift = structuredClone(start);
+    if (reverse)
+      shift.planes = Object.fromEntries(
+        Object.entries(shift.planes).toReversed(),
+      );
+    const [a, b] = ids.map((id) => shift.planes[id]);
+    assert(tower.command(shift, a.id, 'cross', '28L').text);
+    let gap = Infinity;
+    while (!shift.finished && shift.moved !== 2) {
+      if (a.phase === 'vacated')
+        assert(tower.command(shift, a.id, 'handoffGround').text);
+      tower.step(shift, 0.25);
+      if (a.phase !== 'parked' && b.phase !== 'parked')
+        gap = Math.min(gap, Math.hypot(a.x - b.x, a.z - b.z));
+    }
+    assert(gap >= SURFACE_SPACING - 0.1, String(gap));
+    assert.equal(shift.conflicts, 0);
+    assert.deepEqual([a.phase, b.phase], ['parked', 'parked']);
+    return shift;
+  });
+  assert.deepEqual(...runs);
+});
+
+test('an opposing pushback waits for the inbound aircraft to clear the shared Concourse A approach', () => {
+  const tower = session('sfoSchedule@0+30');
+  const s = tower.fresh();
+  const [arrival, departure] = ['AIH286', 'AMX665'].map((f) =>
+    s.schedule.find((p) => p.flight === f),
+  );
+  assert.equal(arrival.arrivalStand, departure.departureStand);
+  // Request the push while the arrival is still approaching the two-way section.
+  s.planes = {};
+  s.queue = [
+    [arrival.id, arrival.rwy, 0],
+    [departure.id, departure.rwy, 437.6],
+  ];
+  while (!s.finished && s.t < 900) {
+    tower.step(s, 0.1);
+    const p = s.planes[arrival.id];
+    if (p.phase === 'final' && !p.clear)
+      assert(tower.command(s, p.id, 'land').text);
+    if (p.phase === 'vacated')
+      assert(tower.command(s, p.id, 'handoffGround').text);
+    if (p.crossingRequest)
+      assert(tower.command(s, p.id, 'cross', p.crossingRequest).text);
+    if (p.phase !== 'parked') assert(!s.planes[departure.id]);
+    if (s.planes[departure.id]?.phase === 'holding') break;
+  }
+  assert.equal(s.planes[arrival.id].phase, 'parked');
+  assert.equal(s.planes[departure.id].phase, 'holding');
+  assert.equal(s.conflicts, 0);
 });

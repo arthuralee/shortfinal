@@ -1,7 +1,7 @@
 {
   "strict": {
     "src/airports/sfo/radio-check.ts": 7,
-    "src/airports/sfo/scenarios/full-day.scenario.ts": 5,
+    "src/airports/sfo/scenarios/full-day.scenario.ts": 2,
     "src/airports/sfo/scenery/field.ts": 41,
     "src/airports/sfo/scenery/terrain/sfo-terminals.ts": 1,
     "src/airports/sfo/scenery/terrain/sfo-terrain.ts": 7,

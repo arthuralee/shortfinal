@@ -228,6 +228,9 @@ async function practiceCrossing(browser, url) {
     await namedButton(page, 'Contact ground').click();
     await advanceShift(page, 25_000);
     assert.equal(await arrival.count(), 0);
+    assert.equal(await page.locator('#moves').innerText(), '00');
+    await namedButton(page, '8×').click();
+    await advanceShift(page, 310_000 / 8);
     assert.equal(await page.locator('#moves').innerText(), '01');
     assert.deepEqual(errors, []);
     console.log(
@@ -253,9 +256,12 @@ async function departureCrossing(browser, url) {
     await departure.getByText('GATE', { exact: true }).waitFor();
     await departure.getByText('F11', { exact: true }).waitFor();
     await departure.click();
-    await page.getByText('With Ground', { exact: true }).waitFor();
+    await page.getByText('With Ramp', { exact: true }).waitFor();
     await advanceShift(page, 10_000);
     await departure.getByText('PUSH', { exact: true }).waitFor();
+    await page.getByText('With Ramp', { exact: true }).waitFor();
+    await advanceShift(page, 30_000);
+    await page.getByText('With Ground', { exact: true }).waitFor();
     await (await advanceToButton(page, 'Cross runway 01L')).click();
     await (await advanceToButton(page, 'Cross runway 01R')).click();
     const cross = await advanceToButton(page, 'Cross runway 28L');
@@ -610,6 +616,11 @@ async function fullDay(
     const arrival = strip(page, 'UAL1243');
     await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243');
     await arrival.getByText('FIN', { exact: true }).waitFor();
+    assert.equal(
+      await arrival.locator('.strip-runway small').textContent(),
+      'G9',
+    );
+    assert.match(await arrival.getAttribute('aria-label'), /Recorded gate G9/);
     const clearance = namedButton(page, 'Clear to land');
     if (mobile) {
       await arrival.tap();
@@ -1086,7 +1097,7 @@ async function radioWorkbench(browser, url) {
     await page.getByText('Clearance rejected', { exact: true }).waitFor();
     assert.match(
       await page.locator('#radio-test-detail').innerText(),
-      /still with Ground/,
+      /with Ramp/,
     );
     assert.equal(await apply.isVisible(), false);
 

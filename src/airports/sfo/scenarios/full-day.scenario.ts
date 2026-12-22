@@ -10,9 +10,13 @@ import {
   type RecordedSchedule,
 } from '../../../scenarios/scenario.ts';
 import { recordedAppearance } from './recorded-appearance.ts';
+import {
+  arrivalStandFor,
+  concourseStand,
+  historicalArrivals,
+  historicalDepartures,
+} from './recorded-gates.ts';
 import day from './sfo-day.json' with { type: 'json' };
-import gateData from './sfo-departure-gates.json' with { type: 'json' };
-import type { FlightStrip } from '../../../simulation/types.ts';
 
 const CHECK_IN = 6.5 * 1852;
 const FALLBACK_APPROACH_SPEED = 64;
@@ -27,50 +31,6 @@ const fallbackStands: Record<string, string> = {
   '28L': 'united-stand',
   '28R': 'jetblue-stand',
 };
-
-type DepartureGate = NonNullable<FlightStrip['departureGate']>;
-const historicalGates = new Map<number, DepartureGate>();
-if (gateData.date !== day.date || gateData.operationsSha256 !== day.rawSha256)
-  throw new Error('Gate assignments do not belong to the recorded SFO day');
-for (const row of gateData.departures) {
-  const match = row.match;
-  if (
-    historicalGates.has(row.operation) ||
-    (match !== 'flight-number' &&
-      match !== 'carrier-time-inferred' &&
-      match !== 'unmatched') ||
-    (match === 'unmatched'
-      ? 'gate' in row
-      : !('gate' in row) || !/^[A-G]\d+[A-Z]*$/.test(row.gate))
-  )
-    throw new Error(
-      'Invalid historical departure gate for operation ' + row.operation,
-    );
-  historicalGates.set(row.operation, {
-    match,
-    ...('gate' in row ? { gate: row.gate } : {}),
-  });
-}
-const departureOperations = day.operations.filter((op) => !op.arrival);
-if (
-  historicalGates.size !== departureOperations.length ||
-  departureOperations.some((op) => !historicalGates.has(op.operation))
-)
-  throw new Error(
-    'Historical gate manifest does not cover each departure operation',
-  );
-
-function departureStand(gate: string | undefined, runway: string) {
-  if (!gate) return fallbackStands[runway];
-  const concourse = gate[0].toLowerCase();
-  const number = Number.parseInt(gate.slice(1), 10);
-  // B and F use two representative positions each to distribute the busy streams.
-  if (concourse === 'b')
-    return number <= 13 ? 'concourse-b-north' : 'concourse-b-south';
-  if (concourse === 'f')
-    return number <= 10 ? 'concourse-f-short' : 'concourse-f-long';
-  return 'concourse-' + concourse;
-}
 
 const DEPARTURE_BUFFER = 60;
 const departureLeadTimes = new Map<string, number>();
@@ -113,10 +73,15 @@ const schedule: RecordedSchedule = {
       );
       lastArrival.set(runway, simulatedTime);
     }
-    const historicalGate = arrival ? undefined : historicalGates.get(operation);
+    const historicalGate = (
+      arrival ? historicalArrivals : historicalDepartures
+    ).get(operation);
+    const gate = historicalGate?.gate;
     const stand = arrival
-      ? undefined
-      : departureStand(historicalGate.gate, runway);
+      ? arrivalStandFor(op, gate)
+      : gate
+        ? concourseStand(gate)
+        : fallbackStands[runway];
     return {
       id: 'SFO-' + operation,
       operator: carrier,
@@ -131,9 +96,9 @@ const schedule: RecordedSchedule = {
         (arrival
           ? CHECK_IN / performance.approach
           : departureLeadTime(stand, runway, performance.taxi)),
-      ...(!arrival
-        ? { departureStand: stand, departureGate: historicalGate }
-        : {}),
+      ...(arrival
+        ? { arrivalStand: stand, arrivalGate: historicalGate }
+        : { departureStand: stand, departureGate: historicalGate }),
       type,
       appearance: recordedAppearance(operation, carrier, type),
       from: arrival ? remote : sfo.code,
@@ -156,14 +121,15 @@ export default buildScheduleWindow(
     objective:
       'Manage recorded arrivals and departures in a window you choose.',
     guide:
-      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures push back from representative concourse stands (or simulated fallback stands) and request clearance at each runway crossing and before takeoff. Arrivals handed off early return to Tower for a crossing clearance. Transfer them back to Ground after crossing.',
+      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. If only automated parking remains, the simulation can run up to four more minutes. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures push back from representative concourse stands (or simulated fallback stands) and request clearance at each runway crossing and before takeoff. Arrivals handed off early return to Tower for a crossing clearance. Transfer them back to Ground after crossing.',
     intro: 'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s.',
     active: ['01L', '01R', '28L', '28R'],
     date: day.date,
     scheduleNote:
-      'Strip times show the recorded local times from September 30, 2026. Gate labels are historical (≈ inferred), and stand positions are approximate. The simulator spaces touchdowns on each runway at least 60 seconds apart.',
+      'Strip times show the recorded local times from September 30, 2026. Gate labels come from the public records. ≈ marks an inferred gate and SIM marks a simulated assignment. The simulator spaces touchdowns on each runway at least 60 seconds apart.',
     boardDate: 'SEP 30 · PDT',
     fullDuration: true,
+    parkingGrace: 240,
     rollingBoard: true,
     approach: FALLBACK_APPROACH_SPEED,
     checkIn: CHECK_IN,
