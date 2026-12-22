@@ -1,3 +1,4 @@
+import { explicitHold } from '../pilot-reports.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type {
   Aircraft,
@@ -270,6 +271,7 @@ export function createClearances(
     ) {
       const target = crossingTarget(p);
       const m = radioCue(s, p, 'hold', 'clearance', undefined, target);
+      explicitHold(p, target);
       if (m && p.phase === 'vacated') p.acknowledgedHold = target;
       return {
         text: m?.text || 'Holding short of runway ' + target + '.',
@@ -283,6 +285,7 @@ export function createClearances(
       const route = departureLeg?.points ?? arrivalLeg(p)?.points;
       if (departureLeg) q.route = [...route];
       else q.route.push(...route);
+      delete p.pilotWait;
       p.phase = 'crossing';
       p.crossingRunway = target;
       delete p.holdShortRunway;
@@ -304,7 +307,10 @@ export function createClearances(
     }
     if (a === 'continue')
       info(s, 'Approach continues; landing not cleared.', id);
-    if (a === 'hold') cue = 'hold';
+    if (a === 'hold') {
+      explicitHold(p, p.rwy);
+      cue = 'hold';
+    }
     if (a === 'lineup' || a === 'takeoff') {
       p.clear = a;
       cue = a;

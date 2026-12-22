@@ -1,3 +1,4 @@
+import { createPilotReports } from './pilot-reports.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import type { Shift } from './types.ts';
@@ -24,6 +25,7 @@ export function createTower(mission: Mission) {
     createRunwayOccupancy(geometry);
   const events = createTowerEvents(mission);
   const { activate, info, radioCue } = events;
+  const observe = createPilotReports(geometry, physicallyOccupies, radioCue);
   const { checkRunwayConflicts, checkSeparation } = createConflictDetection(
     mission,
     geometry.protectedArea,
@@ -89,6 +91,7 @@ export function createTower(mission: Mission) {
         mergeLimits.get(p.id),
         exitDecisions.get(p.id),
       );
+      observe(tick, p, snapshot[i], snapshot);
     }
     if (tick.lastPilotCallAt !== undefined)
       s.lastPilotCallAt = tick.lastPilotCallAt;

@@ -25,8 +25,7 @@ const strip = (page, callsign) =>
   page.locator('#strips .strip').filter({ hasText: callsign });
 const namedButton = (page, name) =>
   page.getByRole('button', { name, exact: true });
-const singaporeCheckIn =
-  /Tower, Singapore thirty two, visual two eight left\./;
+const singaporeCheckIn = /Tower, Singapore thirty two, visual two eight left\./;
 
 async function openGame(browser, url, options, testClock = false) {
   const page = await browser.newPage(options);

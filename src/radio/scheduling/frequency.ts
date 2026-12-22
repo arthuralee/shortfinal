@@ -112,7 +112,8 @@ export function createFrequency() {
     start(cue: RadioCue) {
       if (cue.station === 'tower') owed = cue;
       else if (
-        owed && owed.id === cue.id &&
+        owed &&
+        owed.id === cue.id &&
         owed.scenario === cue.scenario &&
         !initiatesCall(cue)
       )

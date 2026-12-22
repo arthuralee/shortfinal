@@ -12,6 +12,7 @@ export type AircraftSnapshot = Readonly<
     | 'nextCrossingRunway'
     | 'phase'
     | 'x'
+    | 'y'
     | 'z'
     | 'requestedExit'
     | 'exitName'
@@ -45,6 +46,7 @@ export function aircraftSnapshot(p: Aircraft): AircraftSnapshot {
     nextCrossingRunway: p.nextCrossingRunway,
     phase,
     x,
+    y: p.y,
     z,
     requestedExit,
     exitName,

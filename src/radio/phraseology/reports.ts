@@ -1,0 +1,34 @@
+import type { PilotPhrase } from './pilot-radio.ts';
+
+// Game-authored position reports, separate from verbatim transcript sources.
+// A cause is mandatory so these cannot double as a clearance readback.
+type Report = Pick<PilotPhrase, 'template' | 'causes' | 'category'>;
+function report(cause: string, template: Report['template']): Report {
+  return { template, category: 'unusual', causes: [cause] };
+}
+export const reports = {
+  readyAgain: report(
+    'unanswered',
+    (c, r) => 'Tower, ' + c + ', ready at runway ' + r + '.',
+  ),
+  stillLined: report(
+    'extended-lineup',
+    (c, r) => 'Tower, ' + c + ', still in position on runway ' + r + '.',
+  ),
+  requestDeparture: report(
+    'awaiting-departure',
+    (c) => 'Tower, ' + c + ', over to departure?',
+  ),
+  requestGround: report(
+    'awaiting-ground',
+    (c, r) => 'Tower, ' + c + ', clear of runway ' + r + ', over to ground?',
+  ),
+  runwayTraffic: report(
+    'traffic-on-runway',
+    (c, r) => 'Tower, ' + c + ', traffic on runway ' + r + '.',
+  ),
+  missedExit: report(
+    'missed-exit',
+    (c) => 'Unable that exit, continuing rollout, ' + c + '.',
+  ),
+} satisfies Record<string, Report>;

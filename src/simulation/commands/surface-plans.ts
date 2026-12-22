@@ -1,3 +1,4 @@
+import { explicitHold } from '../pilot-reports.ts';
 import type {
   Aircraft,
   CommandResult,
@@ -151,7 +152,10 @@ export function createSurfacePlans(
         step.runway,
         holdRunway,
       );
-      if (m) p.acknowledgedHold = holdRunway;
+      if (m) {
+        p.acknowledgedHold = holdRunway;
+        explicitHold(p, holdRunway);
+      }
       return { text: m?.text || r.text };
     }
     if (step.action === 'cross' || step.action === 'exit') {

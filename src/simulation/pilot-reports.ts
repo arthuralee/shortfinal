@@ -1,0 +1,88 @@
+import type { Aircraft, Shift } from './types.ts';
+import type { AircraftSnapshot } from './movement/snapshot.ts';
+import type { createAirportGeometry } from '../airports/geometry.ts';
+import type { createRunwayOccupancy } from './runway-operations/occupancy.ts';
+import type { createTowerEvents } from './tower-events.ts';
+import { flightSample } from '../radio/phraseology/crew.ts';
+
+export function explicitHold(p: Aircraft, runway: string) {
+  if (p.arrival) p.pilotWait = { call: 'requestGround' };
+  else if (runway === p.rwy) p.pilotWait = { call: 'readyAgain' };
+}
+const reminders = {
+  readyAgain: { seconds: 95, cause: 'unanswered' },
+  stillLined: { seconds: 90, cause: 'extended-lineup' },
+  requestDeparture: { seconds: 32, cause: 'awaiting-departure' },
+  requestGround: { seconds: 42, cause: 'awaiting-ground' },
+};
+
+function waitingFor(p: Aircraft) {
+  switch (p.phase) {
+    case 'holding':
+      return 'readyAgain';
+    case 'lined':
+      return 'stillLined';
+    case 'airborne':
+      if (!p.arrival) return 'requestDeparture';
+      break;
+    case 'vacated':
+      if (!p.nextCrossingRunway) return 'requestGround';
+      break;
+    case 'holdingCross':
+      if (p.arrival) return 'requestGround';
+  }
+}
+
+export function createPilotReports(
+  geometry: ReturnType<typeof createAirportGeometry>,
+  occupies: ReturnType<typeof createRunwayOccupancy>['physicallyOccupies'],
+  radioCue: ReturnType<typeof createTowerEvents>['radioCue'],
+) {
+  function followUp(s: Shift, p: Aircraft) {
+    const call = waitingFor(p);
+    if (!call) return;
+    const { seconds, cause } = reminders[call];
+    if (p.pilotWait?.call !== call) {
+      p.pilotWait = { call, at: s.t + seconds + flightSample(p.id, call) * 12 };
+      return;
+    }
+    // A missing deadline records either an explicit hold or a completed reminder.
+    if (p.pilotWait.at === undefined || s.t < p.pilotWait.at) return;
+    if (
+      call !== 'stillLined' &&
+      s.lastPilotCallAt !== undefined &&
+      s.t - s.lastPilotCallAt < 5
+    )
+      return;
+    delete p.pilotWait.at;
+    radioCue(s, p, call, 'request', cause);
+  }
+
+  return function observe(
+    s: Shift,
+    p: Aircraft,
+    before: AircraftSnapshot,
+    traffic: readonly AircraftSnapshot[],
+  ) {
+    if (!s.recording.activated || p.controller !== 'tower') return;
+    if (p.phase === 'final' && p.clear === 'land' && !p.trafficReported) {
+      const remaining = p.motion.x - geometry.lane(p.rwy).threshold;
+      if (
+        remaining > 0 &&
+        remaining <= p.spd * 15 &&
+        traffic.some((other) => other.id !== p.id && occupies(other, p.rwy))
+      ) {
+        p.trafficReported = true;
+        radioCue(s, p, 'runwayTraffic', 'request', 'traffic-on-runway');
+      }
+    } else if (
+      before.phase === 'rolling' &&
+      p.arrival &&
+      before.requestedExit &&
+      !p.requestedExit &&
+      p.phase !== 'runwaystop'
+    ) {
+      radioCue(s, p, 'missedExit', 'request', 'missed-exit');
+    } else followUp(s, p);
+  };
+}

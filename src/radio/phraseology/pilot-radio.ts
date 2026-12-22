@@ -10,6 +10,7 @@ import {
 } from '../../scenarios/crossings.ts';
 import type { ShiftEvent } from '../../simulation/types.ts';
 import { variantTemplate, type Phrasing } from './variations.ts';
+import { reports } from './reports.ts';
 import { spokenRunway } from './runways.ts';
 
 export interface PilotPhrase {
@@ -208,6 +209,10 @@ export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
     ),
   });
 
+const approved: Record<string, Omit<PilotPhrase, 'source'>> = {
+  ...pilotPhrases,
+  ...reports,
+};
 function authorizedRunway(
   mission: Mission,
   id: string,
@@ -251,6 +256,9 @@ function authorizedRunway(
   const allowed = arrival
     ? [
         'visual',
+        'runwayTraffic',
+        'requestGround',
+        'missedExit',
         'land',
         'goAround',
         'ground',
@@ -265,6 +273,9 @@ function authorizedRunway(
       ]
     : [
         'departureCheckIn',
+        'readyAgain',
+        'stillLined',
+        'requestDeparture',
         'hold',
         'cross',
         'crossHold',
@@ -285,9 +296,9 @@ export function pilotMessage(
   holdRunway?: string,
   phrasing?: Phrasing,
 ): PilotMessage | null {
-  if (!mission || !key || !Object.hasOwn(pilotPhrases, key)) return null;
+  if (!mission || !key || !Object.hasOwn(approved, key)) return null;
   if (!rwy || !authorizedRunway(mission, id, key, rwy, holdRunway)) return null;
-  const entry = pilotPhrases[key];
+  const entry = approved[key];
   const template = phrasing ? variantTemplate(key, phrasing) : entry.template;
   if (!template) return null;
   const message = renderPilotPhrase(
@@ -304,7 +315,7 @@ export function pilotMessage(
 }
 
 export function renderPilotPhrase(
-  entry: PilotPhrase,
+  entry: Omit<PilotPhrase, 'source'>,
   id: string,
   key: string,
   cause: string | undefined,
@@ -345,6 +356,12 @@ export function pilotDelivery(
     visual: 'checkIn',
     departureCheckIn: 'checkIn',
     confirmLand: 'clarification',
+    readyAgain: 'checkIn',
+    stillLined: 'clarification',
+    requestDeparture: 'clarification',
+    requestGround: 'clarification',
+    runwayTraffic: 'clarification',
+    missedExit: 'unable',
     goAround: 'goAround',
     again: 'clarification',
     unableExit: 'unable',

@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { sampleDefinition } from '../../certification/fixtures/lake.ts';
+import { defineScenario, register } from '../../scenarios/scenario.ts';
+import { createTower } from '../tower.ts';
+import { replayShift } from '../replay/recording.ts';
+import { authorizeCue } from '../../server/radio-cue.ts';
+import { readbackCue } from '../../radio/scheduling/readback-api.ts';
+import { compileReadbackValidation } from '../../server/readback-validation.ts';
+import { reports } from '../../radio/phraseology/reports.ts';
+
+const [arrival, departure] = sampleDefinition.traffic;
+function exercise(traffic = sampleDefinition.traffic) {
+  const mission = defineScenario({ ...sampleDefinition, traffic });
+  const tower = createTower(mission);
+  const shift = tower.fresh();
+  tower.activate(shift);
+  function run(seconds: number) {
+    const target = shift.t + seconds;
+    while (!shift.finished && shift.t < target) tower.step(shift, 0.25);
+  }
+  const count = (radio: string) =>
+    shift.events.filter((event) => event.radio === radio).length;
+  function command(id: string, action: string) {
+    const result = tower.command(shift, id, action);
+    assert.equal(result.error, undefined);
+  }
+  return { tower, shift, count, command, run };
+}
+
+test('ready calls repeat just once unless the controller already instructed the pilot to hold', () => {
+  for (const answer of [true, false]) {
+    const { shift, tower, count, run, command } = exercise([departure]);
+    run(50);
+    assert.equal(count('readyAgain'), 0);
+    if (answer) command(departure.id, 'hold');
+    run(220);
+    assert.equal(count('readyAgain'), answer ? 0 : 1);
+    assert.deepEqual(replayShift(tower, shift.recording).events, shift.events);
+  }
+});
+test('a prolonged lineup and a missed frequency change each prompt one call without issuing a command', () => {
+  const { shift, tower, count, command, run } = exercise([departure]);
+  command(departure.id, 'lineup');
+  run(140);
+  assert.equal(count('stillLined'), 1);
+  assert.equal(count('readyAgain'), 0);
+  command(departure.id, 'takeoff');
+  run(140);
+  assert.equal(count('requestDeparture'), 1);
+  assert.equal(shift.recording.commands.length, 2);
+  assert.deepEqual(replayShift(tower, shift.recording).events, shift.events);
+});
+test('an arrival calls once after vacating unless transferred to Ground', () => {
+  for (const transfer of [false, true]) {
+    const { shift, count, command, run } = exercise([arrival]);
+    command(arrival.id, 'land');
+    while (shift.t < 160 && shift.planes[arrival.id].phase !== 'vacated')
+      run(1);
+    assert.equal(shift.planes[arrival.id].phase, 'vacated');
+    if (transfer) command(arrival.id, 'handoffGround');
+    run(130);
+    assert.equal(count('requestGround'), transfer ? 0 : 1);
+  }
+});
+test('short final reports physical traffic once with either iteration order and leaves the clearance intact', () => {
+  for (const occupied of [true, false]) {
+    for (const reverse of [true, false]) {
+      const { shift, count, command, run } = exercise();
+      if (reverse)
+        shift.planes = Object.fromEntries(
+          Object.entries(shift.planes).reverse(),
+        );
+      command(arrival.id, 'land');
+      if (occupied) command(departure.id, 'lineup');
+      run(65);
+      assert.equal(count('runwayTraffic'), Number(occupied));
+      assert.equal(shift.planes[arrival.id].clear, 'land');
+      assert.equal(count('confirmLand'), 0);
+    }
+  }
+});
+test('an exit that becomes unreachable prompts a single pilot report', () => {
+  const { shift, count, command, run } = exercise([arrival]);
+  command(arrival.id, 'land');
+  while (shift.t < 100 && shift.planes[arrival.id].phase !== 'rolling')
+    run(0.25);
+  shift.planes[arrival.id].requestedExit = 'unavailable';
+  run(2);
+  assert.equal(count('missedExit'), 1);
+});
+test('follow-ups require a matching flight, cause, direction and complete verified words', () => {
+  const mission = defineScenario(sampleDefinition);
+  const registry = register([mission]);
+  for (const [radio, entry] of Object.entries(reports)) {
+    const arriving = ['runwayTraffic', 'requestGround', 'missedExit'].includes(
+      radio,
+    );
+    const id = arriving ? arrival.id : departure.id;
+    const cue = readbackCue(mission.id, {
+      radio,
+      id,
+      rwy: '09',
+      cause: entry.causes?.[0],
+      kind: 'request',
+      text: '',
+    });
+    const line = authorizeCue(cue, registry);
+    assert.ok(line, radio);
+    assert.equal(authorizeCue({ ...cue, cause: undefined }, registry), null);
+    assert.equal(
+      authorizeCue(
+        { ...cue, id: arriving ? departure.id : arrival.id },
+        registry,
+      ),
+      null,
+    );
+    assert.equal(authorizeCue({ ...cue, rwy: '27' }, registry), null);
+    const verify = compileReadbackValidation(line.text, line.readbackContext);
+    assert.ok(verify(line.text));
+    assert.ok(!verify(line.text + ' Cleared for takeoff.'));
+  }
+});

@@ -2,6 +2,7 @@ import type { RadioCue, RadioPriority } from '../types.ts';
 
 export function radioPriority(cue: RadioCue): RadioPriority {
   switch (cue.radio ?? cue.action) {
+    case 'missedExit':
     case 'runwayTraffic':
     case 'around':
     case 'goAround':

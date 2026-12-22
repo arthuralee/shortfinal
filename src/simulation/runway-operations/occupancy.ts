@@ -7,7 +7,10 @@ export function createRunwayOccupancy(
   geometry: ReturnType<typeof createAirportGeometry>,
 ) {
   const { onRunway, protectedArea, samePavement } = geometry;
-  function physicallyOccupies(p: Aircraft, runway: string) {
+  function physicallyOccupies(
+    p: Pick<Aircraft, 'x' | 'y' | 'z' | 'phase'>,
+    runway: string,
+  ) {
     return (
       p.y <= RUNWAY_CLEAR_HEIGHT &&
       !['final', 'goaround'].includes(p.phase) &&

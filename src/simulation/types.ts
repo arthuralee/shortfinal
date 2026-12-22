@@ -84,6 +84,11 @@ export interface Aircraft
   exitName?: string;
   runwayExit?: number;
   checked?: boolean;
+  trafficReported?: boolean;
+  pilotWait?: {
+    call: 'readyAgain' | 'stillLined' | 'requestDeparture' | 'requestGround';
+    at?: number;
+  };
   crossedRunway?: string;
   arrivalCrossingIndex?: number;
   crossingRunway?: string;
