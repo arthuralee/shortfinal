@@ -13,6 +13,7 @@ import { radioRegistry } from '../../scenarios/radio.ts';
 import { scheduleWindowId } from '../../scenarios/window.ts';
 import { authorizeCue } from '../../server/radio-cue.ts';
 import { compileReadbackValidation } from '../../server/readback-validation.ts';
+import { session } from '../../session/registry.ts';
 import {
   groundCheckIn,
   groundReadback,
@@ -68,6 +69,8 @@ test('Ground parses only a complete available instruction addressed to one live 
     'United 234, taxi to runway 28R via A Lima',
     'United 234, taxi via Alfa',
     'United 234, taxi via AL',
+    'United 234, taxi via',
+    'United 234, taxi to',
     'United 234, taxi via A Lima but hold',
     'United 234, taxi to runway 28L runway 28R via A Lima',
     'United 234, taxi to via A Lima',
@@ -91,11 +94,60 @@ test('Ground parses only a complete available instruction addressed to one live 
   );
 });
 
+test('Ground parses a runway-first taxi clearance with the local station after the callsign', () => {
+  const tower = session('sfoSchedule@810+30');
+  const shift = tower.fresh('combined');
+  while (shift.t < 119) tower.step(shift, Math.min(0.05, 119 - shift.t));
+  const flight = shift.schedule.find((entry) => entry.flight === 'DAL977');
+  assert.ok(flight);
+  const parse = (text: string) =>
+    parseGround(text, shift.planes, tower.mission, tower.actionOptions);
+  const expected = { id: flight.id, action: 'taxi', destination: 'A A1' };
+  assert.deepEqual(
+    parse(
+      'Delta nine seventy-seven, San Francisco ground, runway zero one right, taxi via Alpha, Alpha one.',
+    ),
+    expected,
+  );
+  assert.deepEqual(
+    parse('SFO Ground, Delta 977, runway 01R taxi via A A1'),
+    expected,
+  );
+  for (const instruction of [
+    'Valley Ground, runway 01R taxi via A A1',
+    'San Francisco ground, runway 01L taxi via A A1',
+    'San Francisco ground, runway 01R taxi via A',
+    'San Francisco ground, runway 01R taxi via A / A1',
+    'San Francisco ground, runway 01R taxi via A A1 then hold position',
+  ])
+    assert.ok(parse('Delta 977, ' + instruction).error, instruction);
+});
+
+test('Ground requires an explicit route when several taxi routes are available', () => {
+  const parse = (text: string) =>
+    parseGround('United 234, ' + text, ground.planes, practice, () => [
+      taxi,
+      { action: 'taxi', destination: 'G' },
+    ]);
+  for (const text of ['taxi', 'taxi to runway 28L', 'runway 28L taxi'])
+    assert.match(parse(text).error ?? '', /more than one route/i, text);
+  for (const text of ['taxi via', 'taxi to', 'runway 28L taxi via'])
+    assert.ok(parse(text).error, text);
+  assert.deepEqual(parse('runway 28L taxi via A L'), {
+    id: departure.id,
+    ...taxi,
+  });
+});
+
 test('Ground crossing and Tower transfer use the second airport’s runway geometry and frequency', () => {
   const parse = (text: string, choices: CommandIntent[]) =>
     parseGround(text, valley.planes, valleyExpansion, () => choices);
   assert.deepEqual(
     parse('Valley Ground, United fifty five, cross runway two six', [crossing]),
+    { id: arrival.id, ...crossing },
+  );
+  assert.deepEqual(
+    parse('United fifty five, Valley Ground, cross runway two six', [crossing]),
     { id: arrival.id, ...crossing },
   );
   assert.ok(parse('United 55 cross runway two five', [crossing]).error);

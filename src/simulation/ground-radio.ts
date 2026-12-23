@@ -20,18 +20,39 @@ import type {
 } from './types.ts';
 
 const runway = new RegExp('^(?:runway |rwy )?' + runwayLexeme + '$');
+const runwayFirstTaxi = /^((?:runway|rwy) .+?) taxi(?: via (.+))?$/;
 const words = (value: string) =>
   value
     .toLowerCase()
     .replace(/[^a-z0-9 ]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();
+export const groundWords = (text: string) =>
+  words(
+    text
+      .replace(/(\d)\.(?=\d)/g, '$1 point ')
+      .replace(/(?<!\d)\.(?=\d)/g, 'point '),
+  );
 const isLive = (p: Aircraft) =>
   !['parked', 'departed'].includes(p.phase) && p.controller !== 'departure';
 
+function taxiParts(rest: string) {
+  const match =
+    rest.match(runwayFirstTaxi) ??
+    rest.match(/^taxi(?: (?:to )?(?!(?:to|via)(?: |$))(.+?))?(?: via (.+))?$/);
+  if (!match) return;
+  const [, target, via] = match;
+  return { target, via };
+}
+
+export function taxiTarget(rest: string): string | undefined {
+  return taxiParts(rest)?.target;
+}
+
 function taxiIntent(rest: string, p: Aircraft, choices: CommandIntent[]) {
-  const [, target, via] =
-    rest.match(/^taxi(?: (?:to )?(?!via )(.+?))?(?: via (.+))?$/) ?? [];
+  const parts = taxiParts(rest);
+  if (!parts) return { error: 'Say again the full taxi instruction.' };
+  const { target, via } = parts;
   if (target) {
     const matches = target.match(runway);
     const toParking = /^(?:the )?(?:gate|stand|parking|ramp)$/.test(target);
@@ -45,11 +66,15 @@ function taxiIntent(rest: string, p: Aircraft, choices: CommandIntent[]) {
     )
       return { error: 'Unable. That is not my assigned taxi destination.' };
   }
-  if (!via) return { action: 'taxi' };
-  const matched = choices.filter(
+  const routes = choices
+    .filter((intent) => 'action' in intent)
+    .filter((intent) => intent.action === 'taxi');
+  if (!via)
+    return routes.length > 1
+      ? { error: 'Say again the taxi route. More than one route is available.' }
+      : { action: 'taxi' };
+  const matched = routes.filter(
     (intent) =>
-      'action' in intent &&
-      intent.action === 'taxi' &&
       intent.destination &&
       new RegExp('^' + groundRoutePattern(intent.destination) + '$').test(via),
   );
@@ -97,25 +122,22 @@ function contactTower(instruction: string, frequency: string) {
   ).test(contact[1]);
 }
 
-export function parseGround(
+export function groundAddress(
   text: string,
   planes: Shift['planes'],
   mission: Mission,
-  options: (p: Aircraft) => CommandIntent[],
-): ParsedClearance {
-  if (text.length > 600 || /[?？]/.test(text))
+): { p: Aircraft; rest: string } | { error: string } {
+  if (text.length > 600 || /[?？\/／]/.test(text))
     return { error: 'Say again with one Ground instruction.' };
-  const s = words(
-    text
-      .replace(/(\d)\.(?=\d)/g, '$1 point ')
-      .replace(/(?<!\d)\.(?=\d)/g, 'point '),
-  );
+  const s = groundWords(text);
   const stations = [
     'ground',
     words(mission.airport.city + ' Ground'),
     words(mission.airport.code + ' Ground'),
   ];
-  const station = stations.find((name) => s.startsWith(name + ' '));
+  const stationPrefix = (value: string) =>
+    stations.find((name) => value === name || value.startsWith(name + ' '));
+  const station = stationPrefix(s);
   const transmission = station ? s.slice(station.length + 1) : s;
   const hits = Object.values(planes)
     .filter(isLive)
@@ -141,13 +163,40 @@ export function parseGround(
   )
     return { error: 'Say again with one full callsign at the start or end.' };
   const hit = hits[0];
-  const rest = transmission
+  const instruction = transmission
     .slice(0, hit.start)
     .concat(transmission.slice(hit.end))
     .trim();
-  const choices = options(p);
+  const followingStation =
+    !station && hit.start === 0 ? stationPrefix(instruction) : undefined;
+  return {
+    p,
+    rest: followingStation
+      ? instruction.slice(followingStation.length).trimStart()
+      : instruction,
+  };
+}
+
+export function parseGround(
+  text: string,
+  planes: Shift['planes'],
+  mission: Mission,
+  options: (p: Aircraft) => CommandIntent[],
+): ParsedClearance {
+  const address = groundAddress(text, planes, mission);
+  if ('error' in address) return address;
+  const { p, rest } = address;
+  return groundInstruction(rest, p, mission, options(p));
+}
+
+export function groundInstruction(
+  rest: string,
+  p: Aircraft,
+  mission: Mission,
+  choices: CommandIntent[],
+): ParsedClearance {
   let intent: ParsedClearance = {};
-  if (/^taxi(?:$| )/.test(rest)) {
+  if (/^taxi(?:$| )/.test(rest) || runwayFirstTaxi.test(rest)) {
     intent = taxiIntent(rest, p, choices);
   } else if (rest.startsWith('cross ')) {
     const target = rest
