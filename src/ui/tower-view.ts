@@ -327,6 +327,9 @@ export function createTowerView(
       limitScope();
     },
   });
+  $('scope-out').onclick = () => zoomScope(1 / 1.6);
+  $('scope-fit').onclick = resetScope;
+  $('scope-in').onclick = () => zoomScope(1.6);
   scope.ondblclick = resetScope;
   scope.onkeydown = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

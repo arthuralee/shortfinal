@@ -241,6 +241,20 @@ async function practiceCrossing(browser, url) {
   }
 }
 
+async function taxiwayCoverage(page: Page) {
+  await page.clock.runFor(64);
+  return page.locator('#radar').evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+    let amber = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      if (r > 100 && r > g && g > b && b < r * 0.6) amber++;
+    }
+    return amber / (width * height);
+  });
+}
+
 async function groundPositions(browser: Browser, url: string) {
   for (const role of ['ground', 'combined']) {
     const { page, errors } = await openGame(
@@ -263,6 +277,12 @@ async function groundPositions(browser: Browser, url: string) {
         'AIR RADAR',
       );
       await scope.selectOption('surface');
+      const fit = await taxiwayCoverage(page);
+      assert.ok(fit > 0.01, 'surface radar must show the taxiway network');
+      await namedButton(page, 'Zoom radar in').click();
+      assert.ok((await taxiwayCoverage(page)) > fit * 1.3);
+      await namedButton(page, 'Reset radar view').click();
+      assert.ok(Math.abs((await taxiwayCoverage(page)) - fit) < 0.005);
       const frequency = page.locator('#radio-frequency');
       assert.equal(await frequency.isVisible(), role === 'combined');
       assert.match(
