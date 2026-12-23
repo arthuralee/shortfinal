@@ -11,7 +11,10 @@ export const onGround = (p: { phase: string; motion?: Pick<Motion, 'y'> }) =>
   p.motion.y <= 4 &&
   !['final', 'parked', 'departed'].includes(p.phase);
 
-export function pathNearPoints(path: Point[], points: Point[]) {
+export function pathNearPoints(
+  path: readonly Point[],
+  points: readonly Point[],
+) {
   for (let i = 0; i < path.length; i++) {
     const [ax, az] = path[Math.max(0, i - 1)];
     const [bx, bz] = path[i];
@@ -38,7 +41,7 @@ function side([ax, az]: Point, [bx, bz]: Point, [x, z]: Point) {
   return (bx - ax) * (z - az) - (bz - az) * (x - ax);
 }
 
-export function pathsConflict(a: Point[], b: Point[]) {
+export function pathsConflict(a: readonly Point[], b: readonly Point[]) {
   if (pathNearPoints(a, b) || pathNearPoints(b, a)) return true;
   // Long intersecting segments can have every waypoint outside the spacing limit.
   for (let i = 1; i < a.length; i++) {
@@ -182,7 +185,9 @@ export function createGroundSpacing(
       // Reserve the turn out of pushback before another aircraft can enter
       // the lane the departure needs to clear the stand.
       if (p.phase === 'pushing')
-        route.push(...groundDepartures.get(p.id)!.firstTaxiPath.slice(1));
+        route.push(
+          ...groundDepartures.get(p.id, p.taxiRoute)!.firstTaxiPath.slice(1),
+        );
       // Protect the far side of an authorized crossing until it has cleared.
       // A clearance may arrive well after the original request for a gap.
       if (p.phase === 'crossing') route.push(...crossingExitPath(p).slice(1));

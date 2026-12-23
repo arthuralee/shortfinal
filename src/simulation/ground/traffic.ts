@@ -14,6 +14,11 @@ import {
   SURFACE_SPACING,
 } from '../movement/aircraft-dynamics.ts';
 import { onGround, pathNearPoints, pathsConflict } from './spacing.ts';
+import { taxiCrossingActivity, taxiTraffic } from './recommendations.ts';
+import {
+  aircraftSnapshot,
+  type AircraftSnapshot,
+} from '../movement/snapshot.ts';
 
 // Only reserve pavement an arrival can reach before the departing aircraft
 // has pushed and cleared the merge. A full inbound route can span kilometres.
@@ -45,11 +50,7 @@ export function createTraffic(
   const { directions, taxi } = airport;
   const { lane, localToWorld, tracedFeed } = geometry;
   const groundDepartures = departurePaths(mission, geometry);
-  const activePavements = new Set(
-    mission.active.map((runway) => lane(runway).pavement),
-  );
-  const activeRunway = (runway: string) =>
-    activePavements.has(lane(runway).pavement);
+  const activeRunway = taxiCrossingActivity(mission);
 
   function sync(p: Aircraft) {
     const r = lane(p.rwy),
@@ -91,12 +92,13 @@ export function createTraffic(
     slot = -1,
     spawnedAt = due,
     manualGround = false,
+    taxiRoute?: string,
   ): Aircraft {
     const f = fleet[id],
       r = lane(rwy),
       distance = mission.checkIn,
       departure = r.routes?.entry,
-      ground = groundDepartures.get(id);
+      ground = groundDepartures.get(id, taxiRoute);
     const perf = performanceFor(f.type, mission.approach);
     const atGate = !!ground?.reverse.length;
     const [x, z] =
@@ -122,6 +124,7 @@ export function createTraffic(
       pushbackAt: atGate ? spawnedAt + GATE_WAIT : undefined,
       ...strip(id, rwy, due),
       airframe: f.airframe ?? mission.airframes.get(id),
+      taxiRoute,
       clear: null,
       departureSlot: departure && !f.arrival ? slot : undefined,
       motion: {
@@ -204,11 +207,34 @@ export function createTraffic(
     const manualGround =
       s.controlMode === 'ground' || s.controlMode === 'combined';
     if (!s.queue.length) return checkIns;
+    let beforeAdmissions: Aircraft[] | undefined;
+    let snapshot: AircraftSnapshot[] | undefined;
     s.queue = admitDue(s.queue, s.t, (seed) => {
       const [id, rwy] = seed;
+      const aircraft = (beforeAdmissions ??= Object.values(s.planes));
       if (groundDepartures.has(id)) {
+        // Admissions retry each tick. Rank once an aircraft can leave its stand.
         if (groundStartBlocked(s.planes, id, manualGround)) return true;
-        const p = plane(...seed, -1, s.t, manualGround);
+        const taxiRoute = manualGround
+          ? undefined
+          : groundDepartures.recommend(
+              id,
+              () =>
+                taxiTraffic(
+                  id,
+                  (snapshot ??= aircraft
+                    .filter(onGround)
+                    .map(aircraftSnapshot)),
+                  geometry,
+                ),
+              activeRunway,
+            );
+        const route =
+          taxiRoute !== undefined &&
+          !groundStartBlocked(s.planes, id, false, taxiRoute)
+            ? taxiRoute
+            : undefined;
+        const p = plane(...seed, -1, s.t, manualGround, route);
         s.planes[id] = p;
         if (p.groundRequest) checkIns.push(p);
         return false;
@@ -254,8 +280,9 @@ export function createTraffic(
     planes: Shift['planes'],
     id: string,
     manualGround: boolean,
+    taxiRoute?: string,
   ) {
-    const route = groundDepartures.get(id);
+    const route = groundDepartures.get(id, taxiRoute);
     if (!route) return false;
     const choices = manualGround ? groundDepartures.choices(id) : [route];
     const stand = fleet[id].departureStand;

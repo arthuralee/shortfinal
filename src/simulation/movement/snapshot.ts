@@ -10,6 +10,8 @@ export type AircraftSnapshot = Readonly<
     | 'arrivalTaxi'
     | 'arrivalCrossingIndex'
     | 'groundRequest'
+    | 'taxiHeld'
+    | 'taxiRoute'
     | 'manualGround'
     | 'controller'
     | 'crossingRequest'
@@ -48,6 +50,8 @@ export function aircraftSnapshot(p: Aircraft): AircraftSnapshot {
     arrivalTaxi: p.arrivalTaxi,
     arrivalCrossingIndex: p.arrivalCrossingIndex,
     groundRequest: p.groundRequest,
+    taxiHeld: p.taxiHeld,
+    taxiRoute: p.taxiRoute,
     manualGround: p.manualGround,
     controller: p.controller,
     crossingRequest: p.crossingRequest,

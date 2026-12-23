@@ -218,7 +218,7 @@ export function createGroundManeuvers(
           !p.pushbackHeld &&
           s.t >= p.pushbackAt
         ) {
-          const path = groundDepartures.get(p.id);
+          const path = groundDepartures.get(p.id, p.taxiRoute);
           if (!path) throw new Error('Missing pushback route for ' + p.id);
           p.phase = 'pushing';
           delete p.pushbackAt;

@@ -1,6 +1,7 @@
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
 import type { Point } from '../types.ts';
+import { rankTaxiRoutes, type taxiTraffic } from './recommendations.ts';
 type Geometry = ReturnType<typeof createAirportGeometry>;
 type Paths = NonNullable<ReturnType<Geometry['groundDeparture']>>;
 
@@ -93,5 +94,15 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
       options(id).flatMap(({ label }) => (label ? [label] : [])),
     choices: (id: string) =>
       options(id).map((path) => projected(path, mission.assignments.get(id)!)),
+    recommend(
+      id: string,
+      traffic: () => ReturnType<typeof taxiTraffic>,
+      activeRunway: (runway: string) => boolean,
+    ) {
+      const routes = options(id);
+      if (routes.length < 2) return;
+      const [best] = rankTaxiRoutes(routes, traffic(), activeRunway);
+      if (best.label !== resolve(id)?.label) return best.label;
+    },
   };
 }

@@ -140,16 +140,51 @@ function certifyRadio(tower: ReturnType<typeof createTower>, plane: Aircraft) {
   }
 }
 
+function certifyCrossings(
+  mission: Mission,
+  geometry: ReturnType<typeof createAirportGeometry>,
+  plane: Aircraft,
+  crossed: string[],
+  label: string,
+) {
+  const { groundRoutes } = mission;
+  const assigned = plane.rwy;
+  if (groundRoutes.has(plane.id)) {
+    const route = plane.taxiRoute
+      ? geometry
+          .groundDepartureOptions(
+            mission.fleet[plane.id].departureStand,
+            assigned,
+          )
+          .find((r) => r.label === plane.taxiRoute)
+      : groundRoutes.get(plane.id);
+    assert(route, label + ': invalid departure route');
+    assert.deepEqual(
+      crossed,
+      route.crossings.map(({ runway }) => runway),
+      `${label}: skipped departure crossing`,
+    );
+  }
+  if (plane.arrival)
+    assert(
+      mission.arrivalCrossings
+        .get(assigned)
+        ?.some((route) => route.join() === crossed.join()),
+      `${label}: skipped arrival crossing`,
+    );
+}
+
 function exercise(
   tower: ReturnType<typeof createTower>,
   shift: ReturnType<typeof tower.fresh>,
   plane: Aircraft,
+  geometry: ReturnType<typeof createAirportGeometry>,
 ) {
-  const { airport, id, groundRoutes, recordedSchedule } = tower.mission;
+  const { airport, id, recordedSchedule } = tower.mission;
   const { motion, rwy: assigned } = plane;
   assert(motion && assigned);
   const label = `${id} ${plane.id} (${plane.type} runway ${plane.rwy})`;
-  const route = groundRoutes.get(plane.id);
+
   const position = [plane.x, plane.z, plane.y];
   const crossed: string[] = [];
   const issue = (action: string, runway = assigned) => {
@@ -235,19 +270,7 @@ function exercise(
     `${label}: aircraft did not move`,
   );
   assert.equal(shift.conflicts, 0, label);
-  if (route)
-    assert.deepEqual(
-      crossed,
-      route.crossings.map(({ runway }) => runway),
-      `${label}: skipped departure crossing`,
-    );
-  if (plane.arrival)
-    assert(
-      tower.mission.arrivalCrossings
-        .get(assigned)
-        ?.some((route) => route.join() === crossed.join()),
-      `${label}: skipped arrival crossing`,
-    );
+  certifyCrossings(tower.mission, geometry, plane, crossed, label);
 }
 
 export function certifyTraffic(mission: Mission) {
@@ -319,6 +342,6 @@ export function certifyTraffic(mission: Mission) {
     plane.due = 0;
     if (plane.pushbackAt !== undefined) plane.pushbackAt -= due;
     tower.activate(shift);
-    exercise(tower, shift, plane);
+    exercise(tower, shift, plane, geometry);
   }
 }

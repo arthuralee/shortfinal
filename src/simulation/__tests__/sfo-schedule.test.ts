@@ -147,7 +147,12 @@ test('pilot dialogue addresses the actual flight and uses its tower-frequency st
 });
 
 function taxiToCharlie(tower, shift, id, deadline) {
-  for (const { runway } of tower.mission.groundRoutes.get(id).crossings) {
+  while (!shift.planes[id] && shift.t < deadline && !shift.finished)
+    tower.step(shift, 0.05);
+  assert(shift.planes[id], 'departure admitted to the apron');
+  const { crossings } = tower.previewTaxi(id, shift.planes[id].taxiRoute);
+  assert.equal(crossings.at(-1), '28L');
+  for (const runway of crossings) {
     const holding = () => shift.planes[id]?.holdShortRunway === runway;
     while (shift.t < deadline && !shift.finished && !holding())
       tower.step(shift, 0.05);
