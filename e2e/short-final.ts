@@ -1177,6 +1177,86 @@ async function radio(browser, url) {
   }
 }
 
+async function groundDialogue(browser: Browser, url: string) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  const audio = {
+    contentType: 'audio/wav',
+    body: Buffer.from(wav([new Uint8Array(4800)], 4800)),
+  };
+  const proposals = [
+    'taxi to runway 28R via D C A L C',
+    'taxi to runway 28R via F C',
+  ];
+  let transcript = '';
+  let attempts = 0;
+  try {
+    await page.clock.install();
+    await page.route('**/api/radio/status', (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route('**/api/radio/transcribe', (route) =>
+      route.fulfill({ json: { text: transcript } }),
+    );
+    await page.route('**/api/radio/readback', (route) => route.fulfill(audio));
+    await page.route('**/api/radio/reply', (route) => {
+      const cue = route.request().postDataJSON();
+      assert.equal(cue.dialogue.situation.station, 'ground');
+      assert.equal(cue.dialogue.transmission, transcript);
+      return route.fulfill({ json: { instruction: proposals[attempts++] } });
+    });
+    await page.goto(url);
+    await chooseWindow(page, '10:30', 1);
+    await page.locator('#shift-role').selectOption('ground');
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await page.locator('#log-toggle').click();
+    await advanceShift(page, 38000);
+    await page.locator('#ptt').click();
+    await page.getByText('Hold to transmit', { exact: true }).waitFor();
+    const transmit = async (instruction: string) => {
+      transcript =
+        'United five seventy-three, San Francisco Ground, ' + instruction;
+      await page.keyboard.down('Space');
+      await delay(500);
+      await page.keyboard.up('Space');
+    };
+    const log = page.locator('#log');
+    const taxi = log
+      .locator('.clearance')
+      .filter({ hasText: /Taxi to runway two eight right/i });
+    await transmit(
+      'runway 28R taxi via Foxtrot Charlie or Delta Charlie Alpha Lima Charlie',
+    );
+    await log.getByText(/route is unavailable or ambiguous/i).waitFor();
+    assert.equal(attempts, 0);
+    const order = 'please take Foxtrot Charlie to runway two eight right';
+    await transmit(order);
+    await log.getByText(/United five seventy three, say again/i).waitFor();
+    assert.equal(attempts, 1);
+    assert.equal(await taxi.count(), 0);
+    await transmit(order);
+    await taxi.filter({ hasText: /via Foxtrot Charlie/i }).waitFor();
+    await transmit('hold position');
+    await log
+      .locator('.clearance')
+      .filter({ hasText: /Holding position/i })
+      .waitFor();
+    assert.equal(await taxi.count(), 1);
+    assert.equal(attempts, 2);
+    assert.equal(
+      await log.locator('.tx').filter({ hasText: order }).count(),
+      2,
+    );
+    console.log(
+      'PASS Ground push-to-talk rejects ambiguity and a substituted route, reads back the verified taxi route once, and accepts a direct hold.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function pilotDialogue(browser, url) {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
@@ -1422,6 +1502,7 @@ async function main() {
       await groundPositions(browser, url);
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);
+      await groundDialogue(browser, url);
       await exerciseLiveMic(browser, url);
       await radioWorkbench(browser, url);
     } else {

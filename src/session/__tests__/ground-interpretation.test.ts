@@ -215,10 +215,10 @@ test('Ground preserves the choice between two available routes', () => {
 
 test('Ground corroborates a conversational taxi route and runway', () => {
   const { ground, host } = start('combined', multiRoute, 32);
-  const resolve = offer(
-    ground,
-    'United 573, please take Foxtrot Charlie to runway two eight right',
-  );
+  const transcript =
+    'United 573, please take Foxtrot Charlie to runway two eight right';
+  refusal({ host, ground }, transcript, 'taxi to runway 28R via FC', true);
+  const resolve = offer(ground, transcript);
   assert.equal(resolve('taxi runway 28R via F C').sequence, 1);
   assert.equal(host.view.planes['SFO-46155078'].taxiRoute, 'F C');
 });
