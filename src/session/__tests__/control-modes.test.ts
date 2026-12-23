@@ -18,8 +18,8 @@ test('Ground hands off every active crossing before simulated Tower proceeds, in
   host.start();
   const s = host.view;
   const flight = Object.values(s.planes).find((p) => !p.arrival)!;
-  const direct = host.previewTaxi(flight.id, 'F C')!;
-  const perimeter = host.previewTaxi(flight.id, 'D C A L C')!;
+  const direct = host.previewTaxi(flight.id, 'A F C')!;
+  const perimeter = host.previewTaxi(flight.id, 'A L F C')!;
   assert.deepEqual(direct.crossings, ['01L', '01R', '28L']);
   assert.deepEqual(perimeter.crossings, ['28L']);
   assert.equal(host.previewTaxi(flight.id, 'Z'), undefined);
@@ -29,7 +29,13 @@ test('Ground hands off every active crossing before simulated Tower proceeds, in
   while (!s.finished) {
     for (const p of Object.values(s.planes)) {
       if (!p.groundRequest) continue;
-      const intent = host.actionOptions(p)[0];
+      const options = host.actionOptions(p);
+      const intent =
+        p.id === flight.id && p.groundRequest === 'taxi'
+          ? options.find(
+              (choice) => 'action' in choice && choice.destination === 'A F C',
+            )
+          : options[0];
       assert.ok(intent && 'action' in intent);
       if (intent.action === 'contactTower') {
         const runway = p.holdShortRunway ?? p.rwy;
@@ -69,7 +75,7 @@ test('Combined uses both transmitters once per addressed aircraft and waits for 
   assert.equal(arrival.clear, null);
   assert.equal(departure.groundRequest, 'taxi');
   const taxi =
-    'United two thirty four, taxi runway two eight left via Alpha Lima';
+    'United two thirty four, taxi runway two eight left via Yankee Alpha Lima Foxtrot Foxtrot two';
   const land =
     'San Francisco Tower, Singapore thirty two, runway two eight right cleared to land';
   assert.equal(host.transmitOn, 'both');
@@ -95,7 +101,7 @@ test('Combined uses both transmitters once per addressed aircraft and waits for 
       seats[host.voiceSeat(transcript)].send({ transcript }).error,
       undefined,
     );
-  assert.equal(departure.taxiRoute, 'A via L');
+  assert.equal(departure.taxiRoute, 'Y A L F F2');
   assert.equal(arrival.clear, 'land');
   assert.deepEqual(
     host.snapshot().history.map((entry) => entry.seat),

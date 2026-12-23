@@ -26,6 +26,16 @@ export function isGroundAction(action: string): action is GroundAction {
 
 const groundRouteTaxiways = (route: string) => route.split(/ via | /);
 
+export function groundRouteWithoutQueue(route: string, queueTaxiway: string) {
+  const taxiways = groundRouteTaxiways(route);
+  if (taxiways.length > 1 && taxiways.at(-1) === queueTaxiway)
+    return taxiways.slice(0, -1).join(' ');
+}
+
+export function matchesGroundRoute(route: string, heard: string) {
+  return new RegExp('^' + groundRoutePattern(route) + '$').test(heard);
+}
+
 export function spokenGroundRoute(route: string) {
   return groundRouteTaxiways(route).map(spokenTaxiway).join(' ');
 }

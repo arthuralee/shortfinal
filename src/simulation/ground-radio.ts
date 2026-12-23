@@ -2,7 +2,8 @@ import type { Mission } from '../scenarios/scenario.ts';
 import {
   groundPilotMessage,
   groundReadbackKey,
-  groundRoutePattern,
+  groundRouteWithoutQueue,
+  matchesGroundRoute,
 } from '../radio/phraseology/ground-radio.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import {
@@ -36,7 +37,7 @@ export const groundWords = (text: string) =>
 const isLive = (p: Aircraft) =>
   !['parked', 'departed'].includes(p.phase) && p.controller !== 'departure';
 
-function taxiParts(rest: string) {
+export function taxiParts(rest: string) {
   const match =
     rest.match(runwayFirstTaxi) ??
     rest.match(/^taxi(?: (?:to )?(?!(?:to|via)(?: |$))(.+?))?(?: via (.+))?$/);
@@ -45,11 +46,12 @@ function taxiParts(rest: string) {
   return { target, via };
 }
 
-export function taxiTarget(rest: string): string | undefined {
-  return taxiParts(rest)?.target;
-}
-
-function taxiIntent(rest: string, p: Aircraft, choices: CommandIntent[]) {
+function taxiIntent(
+  rest: string,
+  p: Aircraft,
+  choices: CommandIntent[],
+  queueTaxiway?: string,
+) {
   const parts = taxiParts(rest);
   if (!parts) return { error: 'Say again the full taxi instruction.' };
   const { target, via } = parts;
@@ -73,11 +75,13 @@ function taxiIntent(rest: string, p: Aircraft, choices: CommandIntent[]) {
     return routes.length > 1
       ? { error: 'Say again the taxi route. More than one route is available.' }
       : { action: 'taxi' };
-  const matched = routes.filter(
-    (intent) =>
-      intent.destination &&
-      new RegExp('^' + groundRoutePattern(intent.destination) + '$').test(via),
-  );
+  const matched = routes.filter(({ destination }) => {
+    if (!destination) return false;
+    if (matchesGroundRoute(destination, via)) return true;
+    if (!queueTaxiway) return false;
+    const shortened = groundRouteWithoutQueue(destination, queueTaxiway);
+    return shortened !== undefined && matchesGroundRoute(shortened, via);
+  });
   if (matched.length !== 1)
     return {
       error:
@@ -197,7 +201,12 @@ export function groundInstruction(
 ): ParsedClearance {
   let intent: ParsedClearance = {};
   if (/^taxi(?:$| )/.test(rest) || runwayFirstTaxi.test(rest)) {
-    intent = taxiIntent(rest, p, choices);
+    intent = taxiIntent(
+      rest,
+      p,
+      choices,
+      p.arrival ? undefined : mission.airport.ground?.queueTaxiways?.[p.rwy],
+    );
   } else if (rest.startsWith('cross ')) {
     const target = rest
       .slice(6)

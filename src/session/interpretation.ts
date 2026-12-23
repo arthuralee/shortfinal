@@ -2,8 +2,9 @@ import {
   groundAddress,
   groundInstruction,
   groundWords,
-  taxiTarget,
+  taxiParts,
 } from '../simulation/ground-radio.ts';
+import { matchesGroundRoute } from '../radio/phraseology/ground-radio.ts';
 import {
   radioCallPattern,
   taxiwayId,
@@ -82,8 +83,7 @@ function groundCommand(body: string) {
 
 // A successful parse proves a named runway or gate matches the assignment.
 // Also compare whether it was spoken: the execution intent omits the target.
-function taxiQualification(p: Aircraft, words: string) {
-  const target = taxiTarget(words);
+function taxiQualification(p: Aircraft, target: string | undefined) {
   if (!target || !p.arrival) return target ? p.rwy : undefined;
   const gate = target.replace(/^(?:gate|stand) /, '');
   return taxiwayId(gate) || target.replace(/^the /, '');
@@ -128,11 +128,22 @@ function corroborateGround(
   if (proposal.error || JSON.stringify(heard) !== JSON.stringify(proposal))
     return;
   if (frequency.test(body) !== frequency.test(words)) return;
-  if (
-    heard.action === 'taxi' &&
-    taxiQualification(p, body) !== taxiQualification(p, words)
-  )
-    return;
+  if (heard.action === 'taxi') {
+    const source = taxiParts(body);
+    const proposed = taxiParts(words);
+    if (
+      taxiQualification(p, source?.target) !==
+      taxiQualification(p, proposed?.target)
+    )
+      return;
+    const route = heard.destination;
+    if (
+      route &&
+      matchesGroundRoute(route, source?.via ?? '') !==
+        matchesGroundRoute(route, proposed?.via ?? '')
+    )
+      return;
+  }
   return heard;
 }
 

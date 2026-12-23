@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createAirportGeometry } from '../../airports/geometry.ts';
 import { sampleDefinition } from '../../certification/fixtures/lake.ts';
 import { defineScenario } from '../../scenarios/scenario.ts';
 import { replayShift } from '../../simulation/replay/recording.ts';
@@ -9,6 +10,8 @@ import { createShiftHost } from '../shift-host.ts';
 
 const sfo = session('sfoSchedule@810+30');
 const multiRoute = session('sfoSchedule@630+1');
+const evening = session('sfoSchedule@1200+1');
+const eveningDeparture = 'SFO-46158231';
 const id = 'SFO-46156409';
 const taxi = 'taxi to runway 01R via A A1';
 const spokenTaxi = 'taxi to runway zero one right via Alpha, Alpha one';
@@ -135,6 +138,7 @@ test('Ground rejects a model that changes the action, adds restrictions or chang
     'taxi to runway 01L via A A1',
     'taxi to runway 01 via A A1',
     'taxi to runway 01R via A',
+    'taxi to runway 01R via Y A A1',
     'taxi to runway 01R via A1 A',
     'taxi to runway 01R via A A1 A',
     'taxi via A A1',
@@ -151,12 +155,7 @@ test('Ground rejects a model that changes the action, adds restrictions or chang
     taxi,
     true,
   );
-  refusal(
-    start(),
-    'Delta 977, please taxi to runway zero one right',
-    taxi,
-    true,
-  );
+  refusal(start(), 'Delta 977, please taxi to runway zero one right', taxi);
 });
 
 test('Ground cannot repair an unsafe or ambiguous original transmission', () => {
@@ -164,7 +163,6 @@ test('Ground cannot repair an unsafe or ambiguous original transmission', () => 
     'Delta 977, please taxi to runway 01L via Alpha Alpha one',
     'Delta 977, please taxi to runway 01 via Alpha Alpha one',
     'Delta 977, please taxi to runway 01R via Bravo Bravo one',
-    'Delta 977, please taxi to runway 01R via Alpha',
     'Delta 977, please taxi to runway 01R via Alpha or Alpha one',
     'Delta 977, please ' + spokenTaxi + '?',
     'Delta 977, can you ' + spokenTaxi,
@@ -184,43 +182,138 @@ test('Ground cannot repair an unsafe or ambiguous original transmission', () => 
     refusal(start(), transcript, taxi);
 });
 
+test('Ground sends United 2409 from F11 along either cleared route to 01L', () => {
+  const geometry = createAirportGeometry(evening.mission.airport);
+  const lane = geometry.lane('01L');
+  const paths = [
+    [
+      'A M',
+      'United twenty-four zero nine San Francisco Ground, runway zero one left, taxi via Alpha Mike.',
+    ],
+    [
+      'B',
+      'United twenty four zero nine, San Francisco Ground, runway zero one left, taxi via Bravo.',
+    ],
+  ] as const;
+  const flown = paths.map(([route, transcript]) => {
+    const { host, ground } = start('combined', evening, 71);
+    const p = host.view.planes[eveningDeparture];
+    assert.equal(p.departureGate?.gate, 'F11');
+    assert.equal(p.groundRequest, 'taxi');
+    assert.ok(
+      host
+        .actionOptions(p)
+        .some((option) => 'action' in option && option.destination === route),
+    );
+    const path = host.previewTaxi(p.id, route);
+    assert.ok(path);
+    assert.deepEqual(path.crossings, []);
+    const before = host.snapshot();
+    assert.equal(host.voiceSeat(transcript), 'ground');
+    assert.equal(host.preview(transcript)?.destination, route);
+    assert.deepEqual(host.snapshot(), before);
+    assert.equal(ground.send({ transcript }).sequence, 1);
+    assert.equal(p.taxiRoute, route);
+    assert.equal(p.groundRequest, undefined);
+    assert.deepEqual(
+      p.motion.route,
+      path.taxi.slice(1).map((point) => geometry.worldToLocal(lane, point)),
+    );
+    const readbacks = host.view.events.filter(
+      (event) => event.kind === 'clearance' && event.id === p.id,
+    );
+    assert.equal(readbacks.length, 1);
+    assert.equal(readbacks[0].destination, route);
+    assert.equal(readbacks[0].rwy, '01L');
+    host.advance(5);
+    assert.deepEqual(
+      replayShift(evening, host.view.recording).planes,
+      host.view.planes,
+    );
+    return path.taxi;
+  });
+  assert.notDeepEqual(flown[0], flown[1]);
+});
+
+test('Ground can infer the final queue lead but a model cannot add or remove it', () => {
+  const shift = start('combined', evening, 71);
+  const transcript =
+    'United 2409, San Francisco Ground, please taxi to runway zero one left via ';
+  refusal(shift, transcript + 'Alpha', 'taxi runway 01L via A M', true);
+  refusal(shift, transcript + 'Alpha Mike', 'taxi runway 01L via A', true);
+  refusal(shift, transcript + 'Alpha', 'taxi runway 01L via B', true);
+  refusal(shift, transcript + 'Alpha', 'taxi runway 01R via A', true);
+  refusal(shift, transcript + 'Alpha Bravo', 'taxi runway 01L via A G B');
+  assert.equal(
+    offer(shift.ground, transcript + 'Alpha')('taxi runway 01L via A').sequence,
+    1,
+  );
+  const readback = shift.host.view.events.find(
+    (event) => event.kind === 'clearance' && event.id === eveningDeparture,
+  );
+  assert.equal(readback?.destination, 'A M');
+  assert.match(readback.text, /via Alfa Mike/i);
+});
+
 test('Ground preserves the choice between two available routes', () => {
   const shift = start('combined', multiRoute, 32);
   const departure = 'SFO-46155078';
   const { host, ground } = shift;
-  assert.ok(host.previewTaxi(departure, 'F C'));
-  assert.ok(host.previewTaxi(departure, 'D C A L C'));
+  assert.ok(host.previewTaxi(departure, 'A F C'));
+  assert.ok(host.previewTaxi(departure, 'A L F C'));
   const transcript =
-    'United five seventy-three, go ahead and taxi runway two eight right via Delta Charlie Alpha Lima Charlie';
-  refusal(shift, transcript, 'taxi runway 28R via F C', true);
+    'United five seventy-three, go ahead and taxi runway two eight right via Alpha Lima Foxtrot Charlie';
+  refusal(shift, transcript, 'taxi runway 28R via A F C', true);
   refusal(shift, transcript, 'taxi runway 28R', true);
   refusal(
     shift,
     'United 573, please taxi runway 28R',
-    'taxi runway 28R via F C',
+    'taxi runway 28R via A F C',
   );
   const ambiguous = refusal(
     shift,
-    'United 573, please taxi runway 28R via Foxtrot Charlie or Delta Charlie Alpha Lima Charlie',
-    'taxi runway 28R via D C A L C',
+    'United 573, please taxi runway 28R via Alpha Foxtrot Charlie or Alpha Lima Foxtrot Charlie',
+    'taxi runway 28R via A L F C',
   );
   assert.equal(ambiguous.dialogue, undefined);
   assert.equal(ambiguous.resolveInstruction, undefined);
   assert.equal(
-    offer(ground, transcript)('taxi runway 28R via D C A L C').sequence,
+    offer(ground, transcript)('taxi runway 28R via A L F C').sequence,
     1,
   );
-  assert.equal(host.view.planes[departure].taxiRoute, 'D C A L C');
+  assert.equal(host.view.planes[departure].taxiRoute, 'A L F C');
 });
 
 test('Ground corroborates a conversational taxi route and runway', () => {
   const { ground, host } = start('combined', multiRoute, 32);
   const transcript =
-    'United 573, please take Foxtrot Charlie to runway two eight right';
-  refusal({ host, ground }, transcript, 'taxi to runway 28R via FC', true);
+    'United 573, please take Alpha Foxtrot Charlie to runway two eight right';
+  const missingCrossing =
+    'United 573, please take Alpha Foxtrot to runway two eight right';
+  assert.equal(
+    refusal({ host, ground }, missingCrossing, 'taxi runway 28R via A F C')
+      .resolveInstruction,
+    undefined,
+  );
+  refusal({ host, ground }, transcript, 'taxi to runway 28R via AFC', true);
   const resolve = offer(ground, transcript);
-  assert.equal(resolve('taxi runway 28R via F C').sequence, 1);
-  assert.equal(host.view.planes['SFO-46155078'].taxiRoute, 'F C');
+  assert.equal(resolve('taxi runway 28R via A F C').sequence, 1);
+  assert.equal(host.view.planes['SFO-46155078'].taxiRoute, 'A F C');
+});
+
+test('Ground corroborates the full 28L taxi route through its numbered queue taxiway', () => {
+  const tower = session('sfoSchedule@645+1');
+  const shift = start('ground', tower, 80);
+  const transcript =
+    'United 2380, please taxi runway 28L via Alpha Lima Foxtrot Foxtrot two';
+  refusal(shift, transcript, 'taxi runway 28L via A L F', true);
+  refusal(shift, transcript, 'taxi runway 28L via A F F2', true);
+  refusal(shift, transcript, 'taxi runway 28R via A L F F2', true);
+  assert.equal(
+    offer(shift.ground, transcript)('taxi runway 28L via A L F F2').sequence,
+    1,
+  );
+  assert.equal(shift.host.view.planes['SFO-46155189'].taxiRoute, 'A L F F2');
 });
 
 test('a rejected Ground proposal consumes its pending interpretation', () => {
