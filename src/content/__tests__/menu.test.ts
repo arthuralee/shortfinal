@@ -38,6 +38,10 @@ test('menu timing, serialized shifts and eager certification agree for each scen
       assert.equal(loaded.id, id);
       assert.equal(loaded.parkingGrace, expected.parkingGrace);
       assert.deepEqual(loaded.seeds, expected.seeds);
+      assert.equal(
+        loaded.airport.arrivalTaxiTarget,
+        expected.airport.arrivalTaxiTarget,
+      );
       assert.deepEqual(loaded.assignments, expected.assignments);
       assert.deepEqual(loaded.groundRoutes, expected.groundRoutes);
       assert.deepEqual(

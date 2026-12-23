@@ -50,6 +50,7 @@ export interface Airport {
   departureAliases?: string[];
   departureFrequency?: string;
   groundFrequency?: string;
+  arrivalTaxiTarget?: 'the ramp' | 'parking';
   ground?: GroundNetwork;
   pavements: Record<string, { start: Point; end: Point; width?: number }>;
   directions: Record<

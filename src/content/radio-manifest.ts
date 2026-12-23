@@ -32,13 +32,21 @@ export function radioManifests(
     });
   }
   return [...missions.values()].map((m) => {
-    const { code, city, departure, departureAliases, directions } = m.airport;
+    const {
+      code,
+      city,
+      departure,
+      departureAliases,
+      arrivalTaxiTarget,
+      directions,
+    } = m.airport;
     const manifest: RadioManifest = {
       airport: {
         code,
         city,
         departure,
         departureAliases,
+        arrivalTaxiTarget,
         directions: Object.fromEntries(
           Object.entries(directions).map(([name, d]) => {
             const exits = Object.entries(d.routes?.exits ?? {}).map(

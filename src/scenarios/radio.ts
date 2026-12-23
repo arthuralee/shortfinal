@@ -7,7 +7,10 @@ type Direction = {
   routes?: { exits?: Record<string, { crossings?: Crossing[] }> };
 };
 export interface RadioMission {
-  airport: Pick<Airport, 'code' | 'city' | 'departure' | 'departureAliases'> & {
+  airport: Pick<
+    Airport,
+    'code' | 'city' | 'departure' | 'departureAliases' | 'arrivalTaxiTarget'
+  > & {
     directions: Record<string, Direction>;
   };
   assignments: ReadonlyMap<string, string>;

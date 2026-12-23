@@ -291,3 +291,48 @@ test('Taxi routes retain each named taxiway and untraced airports carry no route
     undefined,
   );
 });
+
+test('SFO arrivals request and read back the ramp in both game and synthesized radio', () => {
+  const flight: Aircraft = {
+    ...ground.planes['SINGAPORE 32'],
+    controller: 'ground',
+    phase: 'vacated',
+    groundRequest: 'taxi',
+  };
+  const intent = { action: 'taxi' };
+  const registry = radioRegistry(
+    radioManifests(new Map([[practice.id, practice]])),
+  );
+  const tx = controllerIntentTransmission(flight, intent, practice);
+  assert.ok(tx);
+  assert.match(tx.text, /taxi to the ramp[.]/);
+  assert.equal(authorizeCue(tx.cue, registry)?.text, tx.text);
+  for (const text of [tx.text, 'Singapore 32, taxi to parking']) {
+    assert.deepEqual(
+      parseGround(text, { [flight.id]: flight }, practice, () => [intent]),
+      { id: flight.id, ...intent },
+    );
+  }
+  const request = groundCheckIn(flight, practice);
+  const readback = groundReadback(flight, intent, practice);
+  assert.ok(request && readback);
+  assert.match(request.text, /request taxi to the ramp[.]/);
+  assert.match(readback.text, /^Taxi to the ramp, Singapore/);
+  for (const event of [request, readback]) {
+    const cue = authorizeCue(readbackCue(practice.id, event), registry);
+    assert.ok(cue);
+    assert.match(cue.text, /taxi to the ramp/i);
+    assert.ok(
+      compileReadbackValidation(cue.text, cue.readbackContext)(event.text),
+    );
+  }
+  assert.match(
+    groundReadback(arrival, intent, valleyExpansion)!.text,
+    /^Taxi to parking,/,
+  );
+  assert.ok(
+    parseGround('United 234, taxi to the ramp', ground.planes, practice, () => [
+      taxi,
+    ]).error,
+  );
+});

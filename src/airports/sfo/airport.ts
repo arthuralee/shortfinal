@@ -16,6 +16,7 @@ export const sfo: Airport = {
   city: 'San Francisco',
   frequency: '118.700',
   groundFrequency: '121.8',
+  arrivalTaxiTarget: 'the ramp',
   ground: SFO_GROUND,
   departure: 'NorCal Departure',
   departureAliases: ['Nor Cal Departure', 'Northern California Departure'],

@@ -265,9 +265,10 @@ function selectedFlightLabel(
   return (aircraft.callsign ?? aircraft.id) + ' · ' + status;
 }
 
-function taxiTarget(aircraft: Aircraft | undefined) {
+function taxiTarget(aircraft: Aircraft | undefined, arrivalTarget?: string) {
   if (!aircraft) return '';
   if (!aircraft.arrival) return ' to runway ' + aircraft.rwy;
+  if (arrivalTarget) return ' to ' + arrivalTarget;
   if (aircraft.arrivalGate?.gate)
     return ' to gate ' + aircraft.arrivalGate.gate;
   if (aircraft.arrivalStand)
@@ -331,12 +332,16 @@ export function createFlightPanel(
     }
   });
   let previousSignature: { shift: Shift; value: string } | undefined;
-  function commandLabel(intent: CommandIntent, aircraft: Aircraft | undefined) {
+  function commandLabel(
+    intent: CommandIntent,
+    aircraft: Aircraft | undefined,
+    arrivalTarget?: string,
+  ) {
     if ('action' in intent) {
       const label = labels[intent.action] ?? intent.action;
       if (intent.action === 'taxi') {
         const route = intent.destination ? ' via ' + intent.destination : '';
-        return label + taxiTarget(aircraft) + route;
+        return label + taxiTarget(aircraft, arrivalTarget) + route;
       }
       if (intent.action === 'crossInactive')
         return (
@@ -439,7 +444,11 @@ export function createFlightPanel(
     function commandButton(
       parent: HTMLElement,
       intent: CommandIntent,
-      label = commandLabel(intent, aircraft),
+      label = commandLabel(
+        intent,
+        aircraft,
+        tower.mission.airport.arrivalTaxiTarget,
+      ),
     ) {
       const button = append(parent, 'button', '', label);
       if (aircraft && 'action' in intent && intent.action === 'taxi') {

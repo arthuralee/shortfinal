@@ -30,6 +30,10 @@ test('compact radio records preserve authorized operations, crossings and vocabu
     for (const id of ids) {
       const expected = resolveScenario(missions, id);
       const compact = registry.get(id);
+      assert.equal(
+        compact.airport.arrivalTaxiTarget,
+        expected.airport.arrivalTaxiTarget,
+      );
       assert.deepEqual(compact.assignments, expected.assignments);
       assert.deepEqual(compact.arrivalCrossings, expected.arrivalCrossings);
       assert.deepEqual(compact.groundRadio, expected.groundRadio);

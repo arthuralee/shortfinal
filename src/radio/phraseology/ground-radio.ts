@@ -133,7 +133,7 @@ function taxiDestination(
   route?: string,
 ) {
   const target = mission.fleet[id].arrival
-    ? 'parking'
+    ? (mission.airport.arrivalTaxiTarget ?? 'parking')
     : 'runway ' + spokenRunway(assigned);
   return route ? target + ' via ' + spokenGroundRoute(route) : target;
 }
@@ -200,7 +200,10 @@ export function groundPilotMessage(
         ', ' +
         callsign +
         ', request taxi' +
-        (mission.fleet[id].arrival ? ' to parking.' : '.');
+        (mission.fleet[id].arrival
+          ? ' to ' + taxiDestination(mission, id, assigned)
+          : '') +
+        '.';
     else if (
       radio === 'groundCrossingRequest' &&
       permission.inactive.includes(rwy)
