@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { sampleDefinition } from '../../certification/fixtures/lake.ts';
+import { defineScenario } from '../../scenarios/scenario.ts';
+import { createTower } from '../../simulation/tower.ts';
+import { replayShift } from '../../simulation/replay/recording.ts';
+import { session } from '../registry.ts';
+import { createShiftHost } from '../shift-host.ts';
+
+const practice = session('sfoPacific');
+
+test('Ground hands off every active crossing before simulated Tower proceeds, including the departure runway', () => {
+  const tower = session('sfoSchedule@630+1');
+  const host = createShiftHost(tower, 'ground');
+  const ground = host.connect('ground', 'local');
+  assert.throws(() => host.connect('tower', 'local'), /simulated/);
+  host.start();
+  const s = host.view;
+  const holds: string[] = [];
+  while (!s.finished) {
+    for (const p of Object.values(s.planes)) {
+      if (!p.groundRequest) continue;
+      const intent = host.actionOptions(p)[0];
+      assert.ok(intent && 'action' in intent);
+      if (intent.action === 'contactTower') {
+        const runway = p.holdShortRunway ?? p.rwy;
+        holds.push(runway);
+        assert.ok(
+          ground.send({ id: p.id, intent: { action: 'crossInactive', runway } })
+            .error,
+        );
+        assert.equal(p.controller, 'ground');
+      } else assert.equal(intent.action, 'taxi');
+      assert.equal(ground.send({ id: p.id, intent }).error, undefined);
+    }
+    host.advance(1);
+  }
+  assert.deepEqual(holds, ['01L', '01R', '28L', '28R']);
+  assert.equal(s.conflicts, 0);
+  assert.equal(s.moved, 2);
+  assert.equal(s.score, 200);
+  assert.equal(host.playerCommands, 6);
+  assert.equal(s.recording.commands.length, 6);
+  assert.deepEqual(replayShift(tower, s.recording), {
+    ...s,
+    events: s.events.filter((e) => e.kind !== 'advisory'),
+  });
+});
+
+test('Combined uses both transmitters once per addressed aircraft and waits for both human clearances', () => {
+  const host = createShiftHost(practice, 'combined');
+  const seats = {
+    tower: host.connect('tower', 'local'),
+    ground: host.connect('ground', 'local'),
+  };
+  host.start();
+  host.advance(36);
+  const departure = host.view.planes['UNITED 234'];
+  const arrival = host.view.planes['SINGAPORE 32'];
+  assert.equal(arrival.clear, null);
+  assert.equal(departure.groundRequest, 'taxi');
+  const taxi =
+    'United two thirty four, taxi runway two eight left via Alpha Lima';
+  const land =
+    'San Francisco Tower, Singapore thirty two, runway two eight right cleared to land';
+  assert.equal(host.transmitOn, 'both');
+  const snapshot = host.snapshot();
+  assert.equal(host.voiceSeat(taxi), 'ground');
+  assert.equal(host.voiceSeat(land), 'tower');
+  assert.equal(host.preview(taxi)?.frequency, 'ground');
+  assert.equal(host.preview(land)?.radio, 'land');
+  assert.deepEqual(host.snapshot(), snapshot);
+  assert.ok(
+    seats.tower.send({ id: departure.id, intent: { action: 'taxi' } }).error,
+  );
+  assert.ok(seats.ground.send({ transcript: land }).error);
+  assert.equal(host.view.events.at(-1)?.kind, 'advisory');
+  assert.equal(host.playerCommands, 0);
+  for (const transcript of [taxi, land])
+    assert.equal(
+      seats[host.voiceSeat(transcript)].send({ transcript }).error,
+      undefined,
+    );
+  assert.equal(departure.taxiRoute, 'A via L');
+  assert.equal(arrival.clear, 'land');
+  assert.deepEqual(
+    host.snapshot().history.map((entry) => entry.seat),
+    ['ground', 'tower'],
+  );
+  host.setTransmitOn('tower');
+  assert.deepEqual(host.actionOptions(departure), []);
+  assert.equal(host.preview('United 234 hold position'), undefined);
+  host.setTransmitOn('ground');
+  assert.deepEqual(host.actionOptions(arrival), []);
+  assert.equal(
+    seats.ground.send({ transcript: 'United 234, hold position' }).sequence,
+    3,
+  );
+  assert.equal(departure.taxiHeld, true);
+  assert.equal(
+    seats.ground.send({ transcript: 'United 234, resume taxi' }).sequence,
+    4,
+  );
+  assert.deepEqual(
+    replayShift(practice, host.view.recording).planes,
+    host.view.planes,
+  );
+});
+
+test('switching transmitters cancels a delayed interpretation', () => {
+  const host = createShiftHost(practice, 'combined');
+  const seat = host.connect('tower', 'local');
+  host.start();
+  const reply = seat.send({
+    transcript:
+      'Singapore thirty-two, you are cleared to land on runway two eight right.',
+  });
+  assert.ok(reply.resolveInstruction);
+  host.setTransmitOn('ground');
+  assert.ok(reply.resolveInstruction('runway 28R cleared to land').error);
+  assert.equal(host.playerCommands, 0);
+});
+
+test('simulated Tower sequences an untraced Lake departure behind short final regardless of fleet order', () => {
+  const tower = createTower(
+    defineScenario({ ...sampleDefinition, checkIn: 2600 }),
+  );
+  function run(reverse: boolean) {
+    const s = tower.fresh('ground');
+    if (reverse)
+      s.planes = Object.fromEntries(Object.entries(s.planes).reverse());
+    tower.activate(s);
+    const id = 'UAL 77';
+    assert.equal(
+      tower.issue(s, id, { action: 'contactTower' }).error,
+      undefined,
+    );
+    while (s.t < 10) tower.step(s, 0.05);
+    assert.equal(s.planes[id].phase, 'holding');
+    assert.equal(s.planes['UAL 1243'].clear, 'land');
+    while (!s.finished) {
+      for (const p of Object.values(s.planes))
+        if (p.groundRequest === 'taxi')
+          assert.equal(
+            tower.issue(s, p.id, { action: 'taxi' }).error,
+            undefined,
+          );
+      tower.step(s, 0.05);
+    }
+    assert.equal(s.conflicts, 0);
+    assert.equal(s.moved, 2);
+    return s;
+  }
+  assert.deepEqual(run(true), run(false));
+});

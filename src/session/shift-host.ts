@@ -1,10 +1,18 @@
-import type { CommandIntent, Shift, ShiftEvent } from '../simulation/types.ts';
+import { createFrequencies } from './frequencies.ts';
+import type {
+  CommandIntent,
+  ControlMode,
+  Frequency,
+  Shift,
+  ShiftEvent,
+  TransmitOn,
+} from '../simulation/types.ts';
 import type { createTower } from '../simulation/tower.ts';
 import { isGroundDispatch } from '../simulation/ground/dispatch.ts';
 import { pendingInterpretation } from './interpretation.ts';
 import { appendShiftEvent } from '../simulation/events.ts';
 
-export type Seat = 'tower' | 'ground';
+export type Seat = Frequency;
 type Tower = ReturnType<typeof createTower>;
 type Clearance = { id: string; intent: CommandIntent };
 export type Input = Clearance | { transcript: string };
@@ -28,8 +36,9 @@ const inactive = 'The shift is not accepting commands.';
 
 // Only the host advances time. Local displays borrow a read-only view. A
 // reconnecting client receives a detached snapshot and a new input channel.
-export function createShiftHost(tower: Tower) {
-  const state = tower.fresh();
+export function createShiftHost(tower: Tower, mode?: ControlMode) {
+  const state = tower.fresh(mode);
+  const channels = createFrequencies(tower, state, mode ?? 'tower');
   const recording = state.recording;
   const history: Entry[] = [];
   const seats = new Map<Seat, { actor: string; lastId: number }>();
@@ -54,11 +63,23 @@ export function createShiftHost(tower: Tower) {
     const before = recording.commands.length;
     let result: Outcome;
     if ('transcript' in input) {
-      if (seat !== 'tower')
-        return { error: 'Only Tower can transmit clearances.' };
+      if (seat === 'ground' && (!mode || mode === 'tower'))
+        return { error: 'Ground is handling taxi automatically.' };
       if (!interpretation)
-        appendShiftEvent(state, 'tx', 'YOU · ' + input.transcript);
-      result = tower.transmit(state, input.transcript, interpretation);
+        appendShiftEvent(
+          state,
+          'tx',
+          'YOU · ' + input.transcript,
+          undefined,
+          seat,
+        );
+      const parsed =
+        seat === 'ground' ? channels.ground(input.transcript) : interpretation;
+      if (seat === 'ground' && parsed?.error) {
+        appendShiftEvent(state, 'advisory', parsed.error, parsed.id, seat);
+        return { error: parsed.error, id: parsed.id, parsed };
+      }
+      result = tower.transmit(state, input.transcript, parsed);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
         return { error: 'This instruction belongs to the other controller.' };
@@ -84,6 +105,8 @@ export function createShiftHost(tower: Tower) {
   function connect(seat: Seat, actor: string) {
     if (!actor.trim() || !['tower', 'ground'].includes(seat))
       throw new Error('Invalid controller');
+    if (mode === 'ground' && seat === 'tower')
+      throw new Error('Tower is simulated.');
     const existing = seats.get(seat);
     if (existing && existing.actor !== actor)
       throw new Error('Seat already occupied');
@@ -180,11 +203,18 @@ export function createShiftHost(tower: Tower) {
       >;
     },
     mission: tower.mission,
-    actionOptions: tower.actionOptions,
+    actionOptions: channels.actionOptions,
+    voiceSeat: channels.forVoice,
+    get transmitOn() {
+      return channels.transmitOn;
+    },
+    setTransmitOn(next: TransmitOn) {
+      channels.setTransmitOn(next);
+      pendingVoice = undefined;
+    },
     currentReport: (event: ShiftEvent) => tower.currentReport(state, event),
     occupied: (runway: string) => tower.occupied(state, runway),
-    preview: (text: string) =>
-      playing() ? tower.previewReadback(state, text) : undefined,
+    preview: (text: string) => (playing() ? channels.preview(text) : undefined),
     get tick() {
       return recording.ticks;
     },
