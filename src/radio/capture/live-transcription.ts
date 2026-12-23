@@ -96,6 +96,10 @@ export function createLiveTranscription(api: string, onMetric?: RadioMetric) {
       ) {
         end();
         reportUsage(event.usage);
+        // Live recognition can split one spoken "niner" into "nine niner".
+        // Recheck the recording instead of dropping a potentially real digit.
+        if (/\b(?:nine|9)[\s-]+niner\b/i.test(event.text))
+          return callbacks.onFailure();
         callbacks.onFinal(event.text.trim());
       } else if (event?.type === 'error' && typeof event.code === 'string') {
         end();

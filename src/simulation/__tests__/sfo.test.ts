@@ -915,24 +915,18 @@ assert.match(
   ).text,
   /line up and wait/i,
 );
-assert.equal(
-  rollout.planes[departureId].phase,
-  'turning',
-  'Tower can issue an unsafe line-up',
-);
+assert.equal(rollout.planes[departureId].phase, 'turning');
 stepToPhase(rollout, departureId, 'lined');
-assert.match(
-  rollout.events.find((e) => e.kind === 'alert').text,
-  /Runway 28L conflict/,
-);
+assert.equal(rollout.conflicts, 0, 'the arrival has passed the lineup point');
+assert(!rollout.activeConflict);
 
 const overlap = sameRunway();
 const overlapLead = overlap.planes[firstArrival];
 const overlapDeparture = overlap.planes[departureId];
 overlapLead.phase = 'rolling';
 overlapDeparture.phase = 'lined';
-Object.assign(overlapLead.motion, { x: 1200, y: 0, z: 0, spd: 30 });
-Object.assign(overlapDeparture.motion, { x: 2900, y: 0, z: 0 });
+Object.assign(overlapLead.motion, { x: 2900, y: 0, z: 0, spd: 70 });
+Object.assign(overlapDeparture.motion, { x: 2300, y: 0, z: 0 });
 sfoStep(overlap, 0.05);
 assert.equal(overlap.conflicts, 1);
 assert(overlap.activeConflict);
@@ -999,7 +993,7 @@ assert(Math.abs(impact.separationFailure.distance - 44) < 1e-7);
 assert.equal(impact.score, 0);
 assert.match(impact.events.at(-1).text, /within 44 m.*Shift failed/i);
 console.log(
-  'PASS: Unsafe line-up, scored runway occupancy, manual go-around and handoff, and a failed shift under 45 m.',
+  'PASS: Lineup behind a rollout, conflicting paths, manual go-around and handoff, and a failed shift under 45 m.',
 );
 
 assert.throws(() => sfoFresh('sfoBay'), /Unknown scenario/);

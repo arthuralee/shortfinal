@@ -109,6 +109,28 @@ export function createAirportGeometry(airport: Airport) {
     const to = worldToLocal(r, b);
     return clip(r, from, [to[0] - from[0], to[1] - from[1]], width);
   }
+  function pathUntilClear(
+    area: ReturnType<typeof lane>,
+    start: Point,
+    route: Point[],
+  ) {
+    const path = [start];
+    let from = start;
+    for (const to of route) {
+      if (!onRunway(area, to)) {
+        const hit = segmentThrough(area, from, to, area.clear);
+        if (hit)
+          path.push([
+            from[0] + hit.far * (to[0] - from[0]),
+            from[1] + hit.far * (to[1] - from[1]),
+          ]);
+        break;
+      }
+      path.push(to);
+      from = to;
+    }
+    return path;
+  }
   function departureQueue(id: string): Point[] {
     const r = runway(id);
     const entry = r.routes?.entry;
@@ -350,6 +372,7 @@ export function createAirportGeometry(airport: Airport) {
     lane: runway,
     protectedArea,
     onRunway,
+    pathUntilClear,
     samePavement,
     segmentThrough,
     localToWorld,

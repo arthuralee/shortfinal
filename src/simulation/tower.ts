@@ -29,7 +29,8 @@ export function createTower(mission: Mission) {
   const reports = createPilotReports(geometry, physicallyOccupies, radioCue);
   const { checkRunwayConflicts, checkSeparation } = createConflictDetection(
     mission,
-    geometry.protectedArea,
+    geometry,
+    exits,
     physicallyOccupies,
     info,
   );

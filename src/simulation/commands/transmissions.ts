@@ -72,7 +72,11 @@ export function createTowerTransmissions(
   const departureNames = [
     airport.departure,
     ...(airport.departureAliases ?? []),
-  ];
+  ].map((name) =>
+    name
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/ departure$/i, '(?: departure)?'),
+  );
   const handoff = new RegExp(
     '\\b(contact|switch to) +(?:' + departureNames.join('|') + ')\\b',
     'gi',

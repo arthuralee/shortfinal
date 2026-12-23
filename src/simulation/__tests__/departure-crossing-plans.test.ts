@@ -29,6 +29,55 @@ function advanceUntil(host: ShiftHost, done: () => boolean, seconds: number) {
   assert(done(), `Did not reach the expected phase by ${deadline}.`);
 }
 
+test('American 2358 can line up and wait while United 901 crosses 01R, but cannot start its takeoff without a conflict', () => {
+  const tower = session('sfoSchedule@819+30');
+  const host = createShiftHost(tower);
+  const seat = host.connect('tower', 'local');
+  const say = (transcript: string) => seat.send({ transcript });
+  host.start();
+  host.advance(205);
+  const united = say(
+    'United niner zero one cross runway 01L then cross runway 01R',
+  );
+  assert.equal(united.sequence, 1);
+  host.advance(19);
+  const american = say('American 2358 runway 01R line up and wait');
+  assert.equal(american.sequence, 2);
+  const crossing = host.view.planes[united.id];
+  const waiting = host.view.planes[american.id];
+  const score = host.view.score;
+  host.advance(13);
+  assert.equal(crossing.crossingRunway, '01R');
+  assert.equal(waiting.phase, 'turning');
+  assert.equal(host.view.conflicts, 0);
+  host.advance(5);
+  assert.equal(waiting.phase, 'lined');
+  assert.equal(crossing.crossingRunway, '01R');
+  assert(host.occupied('01R'));
+  assert.equal(host.view.activeConflict, false);
+  assert.equal(host.view.conflicts, 0);
+  assert.equal(host.view.score, score);
+
+  const early = host.snapshot().state;
+  assert(tower.command(early, waiting.id, 'takeoff').text);
+  tower.step(early, 0.05);
+  assert.equal(early.conflicts, 1);
+  assert(early.activeConflict);
+  assert.match(early.events.at(-1).text, /Runway 01R conflict/);
+
+  advanceUntil(host, () => !crossing.crossingRunway, 20);
+  assert.equal(say('American 2358 runway 01R cleared for takeoff').sequence, 3);
+  advanceUntil(host, () => waiting.phase === 'airborne', 60);
+  const handoff = 'American twenty-three fifty eight contact NorCal.';
+  assert.equal(host.preview(handoff)?.radio, 'departure');
+  assert.equal(say(handoff).sequence, 4);
+  assert.equal(waiting.controller, 'departure');
+  assert.equal(host.view.conflicts, 0);
+  const replay = replayShift(tower, host.view.recording);
+  assert.equal(replay.conflicts, 0);
+  assert.deepEqual(replay.planes, host.view.planes);
+});
+
 test('United 901 accepts the recorded clearance once by voice or click and holds short after both crossings', () => {
   const voice = createShiftHost(sfo);
   const click = createShiftHost(sfo);
@@ -52,6 +101,8 @@ test('United 901 accepts the recorded clearance once by voice or click and holds
     'United 901 cross 01L, cross 01R, hold short 28R',
     'United 901 cross 01L, hold short 01R, cross 01R',
     'United 902 cross 01L, cross 01R, hold short 28L',
+    'United niner zero two cross 01L, cross 01R, hold short 28L',
+    'United niner one cross 01L, cross 01R, hold short 28L',
   ]) {
     assert.equal(voice.preview(line), undefined, line);
     assert(talk.send({ transcript: line }).error, line);
@@ -73,6 +124,12 @@ test('United 901 accepts the recorded clearance once by voice or click and holds
 
   const preview = voice.preview(transcript);
   assert(preview);
+  for (const variant of ['niner', '9er', '9-er']) {
+    assert.deepEqual(
+      voice.preview(transcript.replace('nine', variant)),
+      preview,
+    );
+  }
   assert.deepEqual(voice.view.planes, before.planes);
   assert.deepEqual(voice.view.recording, before.recording);
   assert.deepEqual(preview.crossingRunways, ['01L', '01R']);

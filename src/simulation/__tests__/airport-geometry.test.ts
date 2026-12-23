@@ -266,7 +266,7 @@ test('runway validation rejects exits out of rollout order or missing a usable r
   assert.throws(() => scenario(field), /Invalid runway positions.*27/);
 });
 
-test('reciprocal directions reserve before lineup and score one shared pavement conflict', () => {
+test('reciprocal lineups reserve the same pavement and conflict once cleared toward each other', () => {
   const departures = [
     { ...arrival, id: 'UAL 56', rwy: '27', arrival: false },
     { ...arrival, id: 'UAL 57', rwy: '09', arrival: false },
@@ -288,8 +288,59 @@ test('reciprocal directions reserve before lineup and score one shared pavement 
   )
     tower.step(shift, 0.05);
   assert(Object.values(shift.planes).every((p) => p.phase === 'lined'));
+  assert(tower.occupied(shift, '27'));
+  assert.equal(shift.conflicts, 0);
+  assert(tower.command(shift, departures[1].id, 'takeoff').text);
+  tower.step(shift, 0.05);
   assert.equal(shift.conflicts, 1);
   assert(shift.activeConflict);
+});
+
+test('a reciprocal crossing past a lineup still requires physical separation', () => {
+  const tower = createTower(
+    scenario(airport(), [
+      { ...arrival, id: 'UAL 56', arrival: false, rwy: '09' },
+      { ...arrival, id: 'UAL 55', arrival: false, rwy: '18' },
+    ]),
+  );
+  const shift = tower.fresh();
+  const departure = shift.planes['UAL 56'];
+  const crossing = shift.planes['UAL 55'];
+  assert(tower.command(shift, departure.id, 'lineup').text);
+  while (departure.phase === 'turning' && !shift.finished)
+    tower.step(shift, 0.05);
+  assert.equal(departure.phase, 'lined');
+  const { lane, worldToLocal } = createAirportGeometry(tower.mission.airport);
+  const placeCrossing = (x: number) => {
+    const local = (z: number) => worldToLocal(lane(crossing.rwy), [x, z]);
+    [crossing.motion.x, crossing.motion.z] = local(0);
+    crossing.motion.route = [local(100)];
+    crossing.phase = 'crossing';
+    crossing.crossingRunway = '27';
+  };
+  placeCrossing(500);
+  crossing.motion.route.push(
+    worldToLocal(lane(crossing.rwy), [departure.x, 70]),
+  );
+  tower.step(shift, 0.05);
+  assert.equal(
+    shift.conflicts,
+    0,
+    'taxi after clearing the pavement is independent',
+  );
+  const converging = structuredClone(shift);
+  converging.planes[crossing.id].motion.route = [
+    worldToLocal(lane(crossing.rwy), [departure.x, 0]),
+    worldToLocal(lane(crossing.rwy), [departure.x, 100]),
+  ];
+  tower.step(converging, 0.05);
+  assert.equal(converging.conflicts, 1);
+  assert(!converging.separationFailure);
+  placeCrossing(departure.x + 20);
+  tower.step(shift, 0.05);
+  assert(shift.separationFailure);
+  assert.equal(shift.conflicts, 1);
+  assert(shift.finished);
 });
 
 test('a traced connector can cross a perpendicular runway after leaving the arrival strip', () => {

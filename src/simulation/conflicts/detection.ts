@@ -1,18 +1,22 @@
 import type { createAirportGeometry } from '../../airports/geometry.ts';
-import type { Aircraft, Shift } from '../types.ts';
+import type { Aircraft, Point, Shift } from '../types.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
 import type { createTowerEvents } from '../tower-events.ts';
 import type { createRunwayOccupancy } from '../runway-operations/occupancy.ts';
+import type { createRunwayExits } from '../runway-operations/exits.ts';
+import { pathsConflict } from '../ground/spacing.ts';
 import { MIN_SEPARATION } from '../movement/aircraft-dynamics.ts';
 
 export function createConflictDetection(
   mission: Mission,
-  protectedArea: ReturnType<typeof createAirportGeometry>['protectedArea'],
+  geometry: ReturnType<typeof createAirportGeometry>,
+  exits: ReturnType<typeof createRunwayExits>,
   physicallyOccupies: ReturnType<
     typeof createRunwayOccupancy
   >['physicallyOccupies'],
   info: ReturnType<typeof createTowerEvents>['info'],
 ) {
+  const { lane, protectedArea, localToWorld, pathUntilClear } = geometry;
   const {
     airport: { directions },
     active,
@@ -30,6 +34,29 @@ export function createConflictDetection(
     JSON.stringify([a.id, b.id].sort());
   const pairNames = (a: Aircraft, b: Aircraft) =>
     (a.callsign ?? a.id) + ' and ' + (b.callsign ?? b.id);
+  function remainingRoute(p: Aircraft): Point[] {
+    const q = p.motion;
+    if (p.phase === 'rolling' && p.arrival) {
+      // Touchdown precedes the first exit allocation by one tick.
+      const exit = exits.usedExit(p) ?? exits.feasibleExits(p.rwy, q)[0];
+      if (exit) return exit.exit;
+      return [[Math.max(0, q.x - q.spd ** 2 / (2 * q.perf.brake)), 0]];
+    }
+    if (
+      p.phase === 'rolling' ||
+      (p.phase === 'turning' && p.clear === 'takeoff')
+    )
+      return [...q.route, [0, 0]];
+    return q.route;
+  }
+  function runwayPath(p: Aircraft, area: ReturnType<typeof protectedArea>) {
+    const r = lane(p.rwy);
+    return pathUntilClear(
+      area,
+      [p.x, p.z],
+      remainingRoute(p).map((point) => localToWorld(r, point)),
+    );
+  }
   function checkRunwayConflicts(s: Shift, planes: readonly Aircraft[]) {
     const previous = new Set(s.runwayConflicts);
     const current = new Set<string>();
@@ -37,10 +64,14 @@ export function createConflictDetection(
       const usesRunway = (p: Aircraft) =>
         directions[p.crossingRunway ?? p.rwy].pavement === pavement;
       const occupants = planes.filter((p) => physicallyOccupies(p, r.rwy));
+      if (occupants.length < 2) continue;
+      const paths = occupants.map((p) => runwayPath(p, r));
       for (let i = 0; i < occupants.length; i++) {
         const a = occupants[i];
-        for (const b of occupants.slice(i + 1)) {
+        for (let j = i + 1; j < occupants.length; j++) {
+          const b = occupants[j];
           if (!usesRunway(a) && !usesRunway(b)) continue;
+          if (!pathsConflict(paths[i], paths[j])) continue;
           const pair = pairKey(a, b);
           if (!previous.has(pair) && !current.has(pair)) {
             s.conflicts++;
@@ -51,7 +82,7 @@ export function createConflictDetection(
                 r.rwy +
                 ' conflict: ' +
                 pairNames(a, b) +
-                ' occupying the runway together.',
+                ' have overlapping paths.',
               a.id,
               'alert',
             );

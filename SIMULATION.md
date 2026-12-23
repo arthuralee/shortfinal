@@ -12,9 +12,11 @@ Tower looks up the scheduled type in `src/aircraft/performance.ts`. Each type in
 
 A turnoff is reachable when the remaining distance is sufficient to brake to the lower of the aircraft's exit speed and the turn limit from the taxiway trace. The pilot can refuse an unreachable exit without replacing the active clearance. A reachable turnoff can still be blocked by traffic. If no turnoff remains, the aircraft brakes straight ahead.
 
-ICAO wake categories are descriptive only. They have no effect on spacing, clearances, warnings or scores. The existing 45 m proximity test and runway occupancy rules are unchanged.
+ICAO wake categories are descriptive only. They have no effect on spacing, clearances, warnings or scores.
 
 ## Runway boundaries
+
+While two aircraft occupy the same protected runway area, the simulator checks their remaining paths under the current clearances. Lineup ends at the waiting point. Takeoff extends down the runway. An arrival follows its selected exit or brakes to a stop if none is reachable. Paths that come within the 80 m surface spacing buffer before leaving the runway area count as a potential conflict, even if one aircraft may clear first. Actual separation below 45 m in three dimensions ends the shift anywhere on the field.
 
 Runway occupancy and crossing authority use the active airport geometry and the aircraft’s current clearance. A departure may receive several consecutive crossings in one clearance. Each must follow the route in order, and any final hold must name the next runway. The pilot reads back the full instruction once. Each crossing becomes active when the aircraft reaches that hold point. An arrival handed to Ground before a required crossing returns to Tower at the hold line. The pilot waits for explicit crossing clearance and a new Ground handoff, which Tower can combine in one instruction.
 

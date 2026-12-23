@@ -153,6 +153,23 @@ test('two live flights with a shared callsign never get a model-selected target'
 
 test('handoffs respect the local station, explicit frequency and actual airborne phase', () => {
   const { host, seat } = start(lake);
+  const short = 'United 77 contact Lakeside';
+  assert.deepEqual(lake.parse(short + ' 123.45', host.view.planes), {
+    id: 'UAL 77',
+    action: 'handoff',
+  });
+  assert.match(seat.send({ transcript: short }).error, /current position/);
+  assert.match(
+    lake.parse(short + ' 123.35', host.view.planes).error,
+    /frequency/,
+  );
+  for (const line of [
+    'United 77 contact NorCal',
+    'United 77 do not contact Lakeside',
+    short + ' when ready',
+    short + ' Approach',
+  ])
+    assert(lake.parse(line, host.view.planes).error, line);
   const transfer =
     'United seventy seven, make the switch to Lakeside Departure';
   assert.match(

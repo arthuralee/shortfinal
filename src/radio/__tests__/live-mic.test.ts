@@ -271,6 +271,44 @@ test('PTT sends live PCM, prepares one correction-safe readback, and applies the
   assert(mic.track.stopped);
 });
 
+test('a possible split niner gets one recording check without guessing the flight number', async (t) => {
+  const final = 'United niner zero one cross runway 01L';
+  const repeated = 'United nine niner zero one cross runway 01L';
+  const answers = [final, repeated];
+  const mic = await setup(t, {
+    upload: () => Response.json({ text: answers.shift() }),
+  });
+  for (const text of [final, repeated, repeated]) {
+    assert(mic.radio.start(false, scenario));
+    const socket = mic.sockets.at(-1);
+    socket.open();
+    await mic.record();
+    await mic.stop();
+    socket.receive({ type: 'final', text });
+    await advanceEvents();
+  }
+  assert.equal(mic.uploads.length, 2);
+  assert.deepEqual(mic.transcripts, [final, final, repeated]);
+});
+
+test('disarming during a niner recheck cancels the recording and ignores a late result', async (t) => {
+  const pending = Promise.withResolvers<Response>();
+  const mic = await setup(t, { upload: () => pending.promise });
+  const socket = mic.sockets[0];
+  socket.open();
+  assert(mic.radio.start(false, scenario));
+  await mic.record();
+  await mic.stop();
+  socket.receive({ type: 'final', text: 'United 9 niner zero one cross 01L' });
+  await advanceEvents();
+  assert.equal(mic.uploads.length, 1);
+  mic.radio.disarm();
+  assert(mic.uploads[0].signal.aborted);
+  pending.resolve(Response.json({ text: 'United 901 cross 01L' }));
+  await advanceEvents();
+  assert.deepEqual(mic.transcripts, []);
+});
+
 test('failure after commit uploads once, discards the pending readback, and ignores old socket events', async (t) => {
   const mic = await setup(t, {
     upload: () =>

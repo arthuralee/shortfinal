@@ -5,9 +5,8 @@ import { session } from '../../session/registry.ts';
 import type { Aircraft, Shift } from '../types.ts';
 
 const tower = session('sfoSchedule@609+3');
-const { lane, localToWorld, arrivalExits } = createAirportGeometry(
-  tower.mission.airport,
-);
+const { lane, localToWorld, worldToLocal, arrivalExits } =
+  createAirportGeometry(tower.mission.airport);
 const dt = 0.05;
 
 function runUntil(shift: Shift, time: number) {
@@ -162,6 +161,35 @@ test('a taxi follower leaves the tick-start gap in front of it', () => {
     tower.step(shift, dt);
     assert(follower.motion.x < 1180);
     assert.equal(shift.conflicts, 0);
+  });
+});
+
+test('a changed rollout exit can put a crossing in the path of an arrival', () => {
+  const initial = traffic();
+  const arrivals = initial.schedule.filter(({ arrival }) => arrival);
+  const landing = initial.planes[arrivals.find((p) => p.rwy === '28L').id];
+  const crossing = initial.planes[arrivals.find((p) => p.rwy === '28R').id];
+  landing.phase = 'rolling';
+  place(landing, 2300, 0, 30);
+  crossing.phase = 'crossing';
+  crossing.crossingRunway = '28L';
+  const crossAt = (z: number) =>
+    worldToLocal(lane('28R'), localToWorld(lane('28L'), [1280, z]));
+  place(crossing, ...crossAt(-30));
+  crossing.motion.route = [crossAt(100)];
+
+  compareInsertionOrders(initial, (shift) => {
+    assert(tower.command(shift, landing.id, 'exit', 'E').text);
+    tower.step(shift, dt);
+    assert.equal(shift.conflicts, 0);
+    assert(tower.command(shift, landing.id, 'exit', 'D').text);
+    tower.step(shift, dt);
+    assert(shift.activeConflict);
+    assert.equal(shift.conflicts, 1);
+    assert(tower.command(shift, landing.id, 'exit', 'E').text);
+    tower.step(shift, dt);
+    assert(!shift.activeConflict);
+    assert.equal(shift.conflicts, 1);
   });
 });
 

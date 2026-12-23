@@ -148,7 +148,7 @@ export function radioCallPattern(id: string) {
     4: '(?:four|for)',
     5: '(?:five|fife)',
     8: '(?:eight|ate)',
-    9: '(?:nine|niner)',
+    9: '(?:nine|niner|9[- ]?er)',
   };
   const digitWord = (d: string) => digitWords[d] ?? RADIO_DIGITS[Number(d)];
   if (call.kind === 'registration') {
@@ -211,7 +211,7 @@ export function radioCallPattern(id: string) {
         .join('|') +
       '|alpha|juliet)\\b)';
   const suffix =
-    '(?! +(?:[0-9]+|zero|oh|one|two|three|four|five|six|seven|eight|nine|niner)\\b)';
+    '(?! +(?:[0-9]+|zero|oh|one|two|three|four|five|six|seven|eight|nine|niner|9er)\\b)';
   const aliases = [...(groups ? [groups] : []), units, grouped, n];
   return new RegExp(
     '\\b' +
