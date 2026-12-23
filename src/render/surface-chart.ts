@@ -40,7 +40,7 @@ export function drawSurfaceLabels(
   labels: [string, number, number][],
 ) {
   const scale = sx(1) - sx(0);
-  const placed: { x: number; y: number; half: number }[] = [];
+  const placed: { x: number; y: number; half: number; text: string }[] = [];
   const size = scale > 0.12 ? 11 : 10;
   g.save();
   g.font = '700 ' + size + 'px monospace';
@@ -63,12 +63,13 @@ export function drawSurfaceLabels(
     if (
       placed.some(
         (p) =>
-          Math.abs(p.x - x) < p.half + half + spacing + 1 &&
-          Math.abs(p.y - y) < size + spacing,
+          (taxi && p.text === text && Math.hypot(x - p.x, y - p.y) < 74) ||
+          (Math.abs(p.x - x) < p.half + half + spacing + 1 &&
+            Math.abs(p.y - y) < size + spacing),
       )
     )
       return;
-    placed.push({ x, y, half });
+    placed.push({ x, y, half, text });
     chartLabels?.push({ x: x - half, y: y - size / 2, w: 2 * half, h: size });
     g.fillStyle = taxi ? '#ffda83' : '#edf6ff';
     g.strokeText(text, x, y);

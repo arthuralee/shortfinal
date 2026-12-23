@@ -204,3 +204,28 @@ test('radar hits use the nearest symbol or its visible tag, independent of calls
   assert.equal(pickRadarTarget(hits, 36, 21), 'flight-1');
   assert.equal(pickRadarTarget(hits, 110, 80), null);
 });
+
+test('long taxiways repeat at spaced positions, including beyond the primary label', () => {
+  const { airport } = sfoScenery;
+  setScenery(airport, sfoScenery);
+  const map = surfaceMap(airport);
+  const { g } = recordingContext();
+  const labels: Point[] = [];
+  g.fillText = (name, x, y) => {
+    if (name === 'A') labels.push([x, y]);
+  };
+  const w = 700,
+    h = 530;
+  map.radar({
+    g,
+    ...radarProjection(w, h, map.bounds),
+    w,
+    h,
+    edge: '',
+    secondary: '',
+  });
+  assert.ok(labels.length >= 3);
+  for (const [i, [x, y]] of labels.entries())
+    for (const [a, b] of labels.slice(i + 1))
+      assert.ok(Math.hypot(a - x, b - y) >= 70);
+});

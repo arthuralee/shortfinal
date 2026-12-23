@@ -30,9 +30,16 @@ function strokePath(
 
 function createSurfaceMap(scenery: AirportScenery) {
   const { airport, surface } = scenery;
-  const labels = [...(surface?.labels ?? [])].sort(
-    (a, b) => a[0].length - b[0].length,
-  );
+  const seen = new Set<string>();
+  const primary: [string, number, number][] = [];
+  const repeats: typeof primary = [];
+  for (const label of surface?.labels ?? []) {
+    (seen.has(label[0]) ? repeats : primary).push(label);
+    seen.add(label[0]);
+  }
+  const labels = primary
+    .sort((a, b) => a[0].length - b[0].length)
+    .concat(repeats);
   const geometry = createAirportGeometry(airport);
   const runways = runwayDiagram(airport);
   const taxiways = [

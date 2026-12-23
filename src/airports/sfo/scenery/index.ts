@@ -2,6 +2,7 @@ import type { AirportScenery } from '../../../render/scenery.ts';
 import { renderTerminals } from './terrain/sfo-roofs.ts';
 import {
   SFO_TAXI_LABELS,
+  SFO_RADAR_REPEATS,
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
 } from './terrain/sfo-pavement.ts';
@@ -20,7 +21,7 @@ export default {
   surface: {
     taxiways: SFO_TAXI_PAVEMENT,
     aprons: SFO_APRON_PAVEMENT,
-    labels: SFO_TAXI_LABELS,
+    labels: [...SFO_TAXI_LABELS, ...SFO_RADAR_REPEATS],
   },
   field: drawSfoField,
   radarTerrain: drawSfoRadarTerrain,
