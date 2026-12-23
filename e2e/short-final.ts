@@ -241,6 +241,72 @@ async function practiceCrossing(browser, url) {
   }
 }
 
+async function groundPositions(browser: Browser, url: string) {
+  for (const role of ['ground', 'combined']) {
+    const { page, errors } = await openGame(
+      browser,
+      url,
+      { viewport: { width: 1440, height: 900 } },
+      true,
+    );
+    try {
+      await chooseWindow(page, '10:30', 1);
+      await page.locator('#shift-role').selectOption(role);
+      await page.locator('#radio-mode').selectOption('text');
+      await page.locator('#start').click();
+      await page.locator('#startscreen').waitFor({ state: 'hidden' });
+      const scope = page.locator('#scope-mode');
+      assert.equal(await scope.inputValue(), 'surface');
+      await scope.selectOption('air');
+      assert.equal(
+        await page.locator('#scope-title').textContent(),
+        'AIR RADAR',
+      );
+      await scope.selectOption('surface');
+      const frequency = page.locator('#radio-frequency');
+      assert.equal(await frequency.isVisible(), role === 'combined');
+      assert.match(
+        await page.locator('.frequency-box strong').innerText(),
+        /121[.]800/,
+      );
+      await strip(page, 'UAL573').click();
+      await advanceShift(page, 40_000);
+      const taxi = namedButton(page, 'Clear to taxi to runway 28R · F C');
+      await taxi.waitFor();
+      if (role === 'combined') {
+        assert.equal(await frequency.inputValue(), 'both');
+        await frequency.selectOption('tower');
+        assert.equal(await taxi.count(), 0);
+        await frequency.selectOption('ground');
+      }
+      await taxi.click();
+      await namedButton(page, 'Hold position').click();
+      await namedButton(page, 'Resume taxi').click();
+      await namedButton(page, '8×').click();
+      await advanceShift(page, 125_000 / 8);
+      assert.equal(await namedButton(page, 'Cross runway 01L').count(), 0);
+      await namedButton(page, 'Contact tower').click();
+      if (role === 'combined') {
+        await frequency.selectOption('both');
+        await namedButton(page, 'Cross runway 01L').click();
+        await advanceShift(page, 22_000 / 8);
+        await namedButton(page, 'Contact ground').click();
+      }
+      await advanceShift(page, 42_000 / 8);
+      await strip(page, 'UAL573').click();
+      await namedButton(page, 'Contact tower').waitFor();
+      assert.deepEqual(errors, []);
+      console.log(
+        'PASS ' +
+          role +
+          ' taxi, hold, resume, active crossing and return to Ground.',
+      );
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 async function departureCrossing(browser, url) {
   const { page, errors } = await openGame(
     browser,
@@ -1194,6 +1260,7 @@ async function main() {
       await practiceCrossing(browser, url);
       await lateGoAround(browser, url);
       await departureCrossing(browser, url);
+      await groundPositions(browser, url);
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);
       await exerciseLiveMic(browser, url);
