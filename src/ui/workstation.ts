@@ -21,7 +21,10 @@ export function bindWorkstation(
       $<HTMLButtonElement>('pause').focus();
     desk.inert = hidden;
     requiredElement('.radio').inert = hidden;
-    if (hidden) radio.closeLog();
+    if (hidden) {
+      $('flight-actions').hidePopover();
+      radio.closeLog();
+    }
   }
   async function fullscreen() {
     try {
@@ -75,7 +78,6 @@ export function bindWorkstation(
   );
   window.addEventListener('keydown', (e) => {
     if (
-      $<HTMLDialogElement>('aircraft-inspector').open ||
       $<HTMLDialogElement>('guide').open ||
       $<HTMLDialogElement>('debrief').open ||
       e.metaKey ||
@@ -111,7 +113,8 @@ export function bindWorkstation(
       !e.repeat &&
       e.code === 'Escape' &&
       !host()?.view.finished &&
-      !document.fullscreenElement
+      !document.fullscreenElement &&
+      !$('flight-actions').matches(':popover-open')
     ) {
       pause(!host()?.paused);
     }

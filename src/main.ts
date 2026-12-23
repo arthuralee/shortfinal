@@ -7,7 +7,6 @@ import { byId as $, requiredElement } from './ui/dom.ts';
 import { createFlightPanel } from './ui/flight-panel.ts';
 import { hasFlightStrip } from './ui/flight-board.ts';
 import { createTowerView } from './ui/tower-view.ts';
-import { bindInspector } from './ui/inspection.ts';
 import { bindRadio } from './ui/radio-panel.ts';
 import { bindWorkstation } from './ui/workstation.ts';
 import { bindShiftSetup } from './ui/shift-setup.ts';
@@ -25,13 +24,13 @@ function current() {
 }
 const hud = createHud();
 const view = createTowerView(current, () => selected);
-const openInspect = bindInspector(current, pause);
 const radio = bindRadio(() => host, transmit, update);
 const environment = bindEnvironment(radio);
 const controls = bindWorkstation(() => host, view, radio, pause);
 const renderFlightPanel = createFlightPanel(
   {
     strips: $('strips'),
+    menu: $('flight-actions'),
     commands: $('commands'),
     selectedLabel: $('selectedlabel'),
     boardDate: $('board-date'),
@@ -44,7 +43,6 @@ const renderFlightPanel = createFlightPanel(
     },
     onIssue: issue,
     onPreview: view.previewTaxi,
-    onInspect: openInspect,
   },
 );
 

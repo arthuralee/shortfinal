@@ -7,7 +7,13 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { chromium, devices, type Browser, type Page } from 'playwright';
+import {
+  chromium,
+  devices,
+  type Browser,
+  type Locator,
+  type Page,
+} from 'playwright';
 import { wav } from '../src/server/voice.ts';
 import { session } from '../src/session/registry.ts';
 import { practice } from '../src/airports/sfo/scenarios/practice.scenario.ts';
@@ -303,25 +309,33 @@ async function groundPositions(browser: Browser, url: string) {
       await taxi.hover();
       if (role === 'combined') {
         assert.equal(await frequency.inputValue(), 'both');
+        await namedButton(page, 'Close flight controls').click();
         await frequency.selectOption('tower');
+        await strip(page, 'UAL573').click();
         assert.equal(await taxi.count(), 0);
+        await namedButton(page, 'Close flight controls').click();
         await frequency.selectOption('ground');
+        await strip(page, 'UAL573').click();
       }
       await taxi.click();
       await namedButton(page, 'Hold position').click();
       await namedButton(page, 'Resume taxi').click();
       await namedButton(page, '8×').click();
       await advanceShift(page, 125_000 / 8);
+      await strip(page, 'UAL573').click();
       assert.equal(await namedButton(page, 'Cross runway 01L').count(), 0);
       await namedButton(page, 'Contact tower').click();
       if (role === 'combined') {
+        await namedButton(page, 'Close flight controls').click();
         await frequency.selectOption('both');
+        await strip(page, 'UAL573').click();
         await namedButton(page, 'Cross runway 01L').click();
         await advanceShift(page, 22_000 / 8);
         await namedButton(page, 'Contact ground').click();
       }
       await advanceShift(page, 42_000 / 8);
-      await strip(page, 'UAL573').click();
+      if (await page.locator('#flight-actions').isHidden())
+        await strip(page, 'UAL573').click();
       await namedButton(page, 'Contact tower').waitFor();
       assert.deepEqual(errors, []);
       console.log(
@@ -507,7 +521,12 @@ async function finishPracticeWithClicks(page: Page) {
     [55, 'JBU2634', 'Contact departure'],
   ] as const) {
     if (seconds) await advanceShift(page, (seconds * 1000) / 8);
-    await strip(page, callsign).click();
+    const flight = strip(page, callsign);
+    if (
+      (await flight.getAttribute('aria-pressed')) !== 'true' ||
+      (await page.locator('#flight-actions').isHidden())
+    )
+      await flight.click();
     if (clearance.startsWith('Exit at'))
       await page.locator('#commands summary').click();
     const command = namedButton(page, clearance);
@@ -654,6 +673,59 @@ async function practiceRadioFallbacks(browser: Browser, url: string) {
   }
 }
 
+async function checkWorkstationOverlays(
+  page: Page,
+  arrival: Locator,
+  mobile: boolean,
+) {
+  const activate = (control: Locator) =>
+    mobile ? control.tap() : control.click();
+  const layout = () =>
+    page.evaluate(() => [
+      document.documentElement.scrollHeight,
+      ...Array.from(
+        document.querySelectorAll('#viewport,.desk,.radio,#radar,#strips'),
+        (element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [x, y, width, height];
+        },
+      ),
+    ]);
+  const initial = await layout();
+  const log = page.locator('#log-toggle');
+  await activate(log);
+  await page.locator('#communications').waitFor();
+  assert.deepEqual(
+    await layout(),
+    initial,
+    'opening Log must not resize the workstation',
+  );
+  await activate(log);
+  const menu = page.locator('#flight-actions');
+  assert.ok(await menu.isHidden());
+  await activate(arrival);
+  await menu.getByText(/UAL 1243/).waitFor();
+  assert.equal(await namedButton(page, 'Inspect 3D').count(), 0);
+  assert.deepEqual(
+    await layout(),
+    initial,
+    'strip controls must float above the workstation',
+  );
+  await activate(namedButton(page, 'Close flight controls'));
+  await menu.waitFor({ state: 'hidden' });
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
+  await activate(arrival);
+  await menu.waitFor();
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('#paused-banner').isHidden());
+  await activate(arrival);
+  await menu.waitFor();
+  await activate(page.locator('#scope-title'));
+  await menu.waitFor({ state: 'hidden' });
+  assert.deepEqual(await layout(), initial);
+}
+
 async function fullDay(
   browser,
   url,
@@ -715,6 +787,7 @@ async function fullDay(
       'G9',
     );
     assert.match(await arrival.getAttribute('aria-label'), /Recorded gate G9/);
+    await checkWorkstationOverlays(page, arrival, mobile);
     const clearance = namedButton(page, 'Clear to land');
     if (mobile) {
       await arrival.tap();
@@ -819,10 +892,7 @@ async function sfo(browser, url) {
     await arrival.click();
     await namedButton(page, 'Clear to land').click();
     await arrival.getByText('LAND', { exact: true }).waitFor();
-    await namedButton(page, 'Inspect 3D').click();
-    await page.locator('#inspect-webgl.ready').waitFor({ timeout: 30_000 });
-    await page.locator('#inspect-right').click();
-    await page.locator('#inspect-close').click();
+    assert.equal(await namedButton(page, 'Inspect 3D').count(), 0);
     await page.locator('#paused-banner').waitFor({ state: 'hidden' });
     assert(resources.includes('/models/equipment/b738-scimitar.glb'));
     assert(resources.includes('/models/liveries/ual-b738.webp'));
@@ -1309,7 +1379,7 @@ async function main() {
       await fullDay(browser, url, devices['iPhone 13'], { mobile: true });
       await sfo(browser, url);
       console.log(
-        'PASS SFO custom hour fleet, UAL1243 landing clearance, WebGL tower, camera controls, and 3D aircraft inspector.',
+        'PASS SFO custom hour fleet, UAL1243 landing clearance, WebGL tower, camera controls, and strip clearances.',
       );
       await workbench(browser, url);
       console.log(

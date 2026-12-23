@@ -121,24 +121,10 @@ async function exerciseAirport(
     );
     const arrival = page.getByRole('button', { name: /^UAL 1243,/ });
     await arrival.click();
-    await page.clock.resume();
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === path &&
-          response.status() === 404,
-      ),
-      page
-        .getByRole('button', { name: 'Inspect 3D' })
-        .click({ noWaitAfter: true }),
-    ]);
-    if (unavailable === 'paint')
-      await page.locator('#inspect-webgl.ready').waitFor();
-    else await page.locator('#inspect-canvas').waitFor();
-    await page.waitForLoadState('networkidle');
-    assert(assetMissing, `Expected unavailable ${unavailable} asset: ${path}`);
-    await page.locator('#inspect-close').click();
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500));
+    assert.equal(
+      await page.getByRole('button', { name: 'Inspect 3D' }).count(),
+      0,
+    );
     await page.getByRole('button', { name: 'Clear to land' }).click();
     await arrival.getByText('LAND', { exact: true }).waitFor();
     await page.locator('#log-toggle').click();
@@ -149,6 +135,7 @@ async function exerciseAirport(
       .waitFor();
     await page.locator('#log-toggle').click();
     if (unavailable === 'paint') {
+      await arrival.click();
       await advanceUntil(
         page,
         arrival.locator('.strip-state[data-state="CLR"]'),
@@ -189,6 +176,19 @@ async function exerciseAirport(
         'Canvas tower remains available',
       );
     }
+    assert(!assetMissing, 'The Canvas shift should not fetch aircraft models');
+    await page.clock.resume();
+    await page.goto(
+      url + '/debug/?tab=aircraft&aircraft=b738-scimitar--ual-b738',
+    );
+    if (unavailable === 'paint') {
+      await page
+        .locator('#aircraft-render-label')
+        .filter({ hasText: 'Live 3D' })
+        .waitFor();
+      await page.locator('#orbit-right').click();
+    } else await page.locator('#aircraft-preview').waitFor();
+    assert(assetMissing, `Expected unavailable ${unavailable} asset: ${path}`);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

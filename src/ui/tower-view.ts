@@ -16,7 +16,7 @@ import {
 } from '../render/view-math.ts';
 type GraphicsModule = typeof import('../render/tower-3d.ts');
 let glModule: Promise<GraphicsModule | null> | null = null;
-export const get3d = () =>
+const get3d = () =>
   (glModule ??= import('../render/tower-3d.ts').catch(() => null));
 
 export function createTowerView(

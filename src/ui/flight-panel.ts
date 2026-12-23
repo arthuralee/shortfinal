@@ -16,6 +16,7 @@ import {
 import type { ShiftHost } from '../session/shift-host.ts';
 
 interface StripOptions {
+  menu: HTMLElement;
   aircraft: Aircraft | undefined;
   mode: ControlMode;
   selected: string | null;
@@ -24,6 +25,7 @@ interface StripOptions {
 }
 
 interface FlightPanelElements {
+  menu: HTMLElement;
   strips: HTMLElement;
   commands: HTMLElement;
   selectedLabel: HTMLElement;
@@ -35,7 +37,6 @@ interface FlightPanelActions {
   onSelect(id: string): void;
   onIssue(id: string, intent: CommandIntent): void;
   onPreview(path?: readonly Point[]): void;
-  onInspect(aircraft: Aircraft): void;
 }
 
 const labels: Record<string, string> = {
@@ -56,10 +57,6 @@ const labels: Record<string, string> = {
   holdPushback: 'Hold pushback',
   releasePushback: 'Release pushback',
 };
-
-export function aircraftDescription(aircraft: FlightStrip) {
-  return aircraft.strip || aircraft.type || '';
-}
 
 const phases: Record<string, [string, string]> = {
   holding: ['HOLD SHORT', 'HOLD'],
@@ -171,7 +168,7 @@ function renderStrip(
   aircraft: FlightStrip,
   options: StripOptions,
 ) {
-  const { aircraft: live, selected, kind, onSelect } = options;
+  const { aircraft: live, selected, kind, onSelect, menu } = options;
   const strip = append(group, 'button', 'strip');
   strip.type = 'button';
   strip.setAttribute('aria-pressed', String(selected === aircraft.id));
@@ -179,7 +176,19 @@ function renderStrip(
   strip.dataset.kind = kind;
   strip.dataset.queued = String(!live);
   strip.disabled = !live;
-  strip.onclick = () => onSelect(aircraft.id);
+  if (selected === aircraft.id) strip.setAttribute('popovertarget', menu.id);
+  strip.onclick = (event) => {
+    event.preventDefault();
+    const open = selected !== aircraft.id || !menu.matches(':popover-open');
+    onSelect(aircraft.id);
+    menu.togglePopover(open);
+    if (open && !event.detail)
+      menu
+        .querySelector<HTMLElement>(
+          '#commands button:enabled, #commands summary',
+        )
+        ?.focus({ preventScroll: true });
+  };
   const {
     label,
     state,
@@ -248,7 +257,7 @@ function selectedFlightLabel(
   mode: ControlMode,
 ) {
   if (!aircraft) return '';
-  let status = mode === 'tower' ? 'click controls' : aircraft.controller;
+  let status = mode === 'tower' ? 'Tower' : aircraft.controller;
   if (aircraft.crossingRequest) {
     status =
       (aircraft.arrival ? 'Pilot' : 'Ground') +
@@ -300,13 +309,23 @@ function setupTaxiPreview(
 export function createFlightPanel(
   {
     strips,
+    menu,
     commands,
     selectedLabel,
     boardDate,
     trafficCount,
   }: FlightPanelElements,
-  { onSelect, onIssue, onPreview, onInspect }: FlightPanelActions,
+  { onSelect, onIssue, onPreview }: FlightPanelActions,
 ) {
+  menu.addEventListener('beforetoggle', (e) => {
+    if (e.newState === 'closed') {
+      onPreview();
+      if (menu.contains(document.activeElement))
+        strips
+          .querySelector<HTMLElement>('[aria-pressed="true"]')
+          ?.focus({ preventScroll: true });
+    }
+  });
   let previousSignature: { shift: Shift; value: string } | undefined;
   function commandLabel(intent: CommandIntent, aircraft: Aircraft | undefined) {
     if ('action' in intent) {
@@ -395,6 +414,7 @@ export function createFlightPanel(
       append(group, 'h3', 'strip-heading', title);
       for (const row of board[kind]) {
         renderStrip(group, row, {
+          menu,
           aircraft: shift.planes[row.id],
           mode,
           selected,
@@ -405,6 +425,8 @@ export function createFlightPanel(
       if (!board[kind].length) append(group, 'p', 'strip-empty', 'None');
     }
 
+    if (commands.dataset.selected !== selected || shift.finished)
+      menu.hidePopover();
     commands.dataset.selected = selected ?? '';
     onPreview();
     commands.replaceChildren();
@@ -431,15 +453,11 @@ export function createFlightPanel(
     );
     for (const intent of intents)
       if (!compound.includes(intent)) commandButton(commands, intent);
-    if (started && aircraft && !shift.finished) {
-      append(commands, 'button', '', 'Inspect 3D').onclick = () =>
-        onInspect(aircraft);
-    }
     if (compound.length) {
-      const menu = append(commands, 'details', 'compound-clearances');
-      menu.open = !!compoundWasOpen;
-      append(menu, 'summary', '', 'Compound clearances');
-      const choices = append(menu, 'div', 'compound-choices');
+      const group = append(commands, 'details', 'compound-clearances');
+      group.open = !!compoundWasOpen;
+      append(group, 'summary', '', 'Compound clearances');
+      const choices = append(group, 'div', 'compound-choices');
       for (const intent of compound) commandButton(choices, intent);
     }
     if (aircraft && !intents.length)

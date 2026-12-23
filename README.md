@@ -67,8 +67,8 @@ npm run verify
 The same verification runs on pull requests and pushes to `main`. It runs the architecture checks, typecheck, Sites build, Node tests, smoke test, a temporary fictional airport in Chromium, desktop and touch WebGL checks, and the Cloudflare build. It requires no provider credentials. For a shorter cycle, `npm test` runs through the Node tests, including automatic certification of the discovered content.
 
 The smoke test picks a custom SFO shift against a loopback build. Use
-`npm run test:e2e` for desktop and touch coverage, SFO WebGL, and the aircraft
-inspector. To use an installed Chromium, set `CHROMIUM_PATH` to its executable.
+`npm run test:e2e` for desktop and touch coverage, SFO WebGL, and the debug workbench
+aircraft viewer. To use an installed Chromium, set `CHROMIUM_PATH` to its executable.
 The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio
 verification and the checks required before pushing.
 
@@ -105,7 +105,7 @@ Run `npm run benchmark` on a quiet machine or use `npm run benchmark -- --node-o
 
 The next build discovers airport, scenario and visual definition files automatically. A new airport appears in the debug plan as soon as it has a definition. Add its first scenario to make it playable.
 
-The menu downloads summaries, a compact timetable for the selected scenario and an optional airport still. Set `menuImage` on the airport to a URL under `public/` such as `/airports/sfo/menu.jpg`. Without one the menu uses a gradient. Pressing **Take the tower** loads the chosen airport and scenario. The 3D view prepares models within two simulated minutes of use and limits mesh and paint downloads to four at once. The Canvas view skips these downloads. The inspector can load an individual model on demand.
+The menu downloads summaries, a compact timetable for the selected scenario and an optional airport still. Set `menuImage` on the airport to a URL under `public/` such as `/airports/sfo/menu.jpg`. Without one the menu uses a gradient. Pressing **Take the tower** loads the chosen airport and scenario. The 3D view prepares models within two simulated minutes of use and limits mesh and paint downloads to four at once. The Canvas view skips these downloads. The debug workbench can load an individual model on demand.
 
 The build derives radio permissions from the same scenarios. Run the content tests against both the full missions and generated data when changing recorded windows, runway assignments or crossings.
 
