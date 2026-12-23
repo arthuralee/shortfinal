@@ -168,9 +168,8 @@ export function radioCallPattern(id: string) {
   }
   const { digits: n, suffix: letters } = call;
   const grouped = spokenNumber(n);
-  const units = [...n]
-    .map((d) => '(?:' + d + '|' + digitWord(d) + ')')
-    .join(' +');
+  const units = (digits: string) =>
+    [...digits].map((d) => '(?:' + d + '|' + digitWord(d) + ')').join(' +');
   // ASR may mix grouped digits with words, e.g. "20 eighty three",
   // "two 17", or "2 one seven"; expand only the exact matching flight.
   const groups =
@@ -181,8 +180,7 @@ export function radioCallPattern(id: string) {
               '(?:' +
               g +
               '|' +
-              radioPair(g) +
-              (g.length === 1 ? '|' + digitWord(g) : '') +
+              (g.length === 1 || g.startsWith('0') ? units(g) : radioPair(g)) +
               ')',
           )
           .join(' +')
@@ -212,7 +210,7 @@ export function radioCallPattern(id: string) {
       '|alpha|juliet)\\b)';
   const suffix =
     '(?! +(?:[0-9]+|zero|oh|one|two|three|four|five|six|seven|eight|nine|niner|9er)\\b)';
-  const aliases = [...(groups ? [groups] : []), units, grouped, n];
+  const aliases = [...(groups ? [groups] : []), units(n), grouped, n];
   return new RegExp(
     '\\b' +
       carrier +
