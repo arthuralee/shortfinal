@@ -36,7 +36,7 @@ function lakeRamp(): Scenario {
         },
       },
       ground: {
-        stands: { s1: { pushback: 'push', departures: { '09': [['out']] } } },
+        stands: { s1: { pushback: 'push', departures: { '09': ['out'] } } },
         segments: {
           push: [
             [2200, -280],

@@ -241,7 +241,7 @@ test('ground validation rejects missing joins and unmarked or unreachable crossi
     stands: {
       A1: {
         pushback: 'push',
-        departures: { '27': [['west', 'through', 'east']] },
+        departures: { '27': ['east'] },
       },
     },
     segments: {

@@ -25,6 +25,12 @@ export interface GroundNetwork {
   segments: Record<string, Point[]>;
   // Directed exits per incoming segment. Coincident pavement does not imply a turn.
   turns: Record<string, string[]>;
+  // Ordered taxiway designators per segment. Empty lists mark ramp connectors.
+  taxiways?: Record<string, string[]>;
+  // Additional taxiways on the runway queue beyond its entry segment.
+  queueExtensions?: Record<string, string[]>;
+  // Final queue turns that can be left implicit in a unique spoken route.
+  queueTaxiways?: Record<string, string>;
   crossings?: Record<string, string>;
   // Runway → exit → stand. The last segment is the Ramp-controlled parking leg.
   arrivals?: Record<string, Record<string, Record<string, string[]>>>;
@@ -33,8 +39,8 @@ export interface GroundNetwork {
     string,
     {
       pushback: string;
-      departures: Record<string, string[][]>;
-      departureLabels?: Record<string, string[]>;
+      // Runway → segments authorized to join its queue from this stand.
+      departures: Record<string, string[]>;
     }
   >;
 }

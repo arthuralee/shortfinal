@@ -8,7 +8,7 @@ function valleyApron() {
   const field = airport();
   field.ground = {
     stands: {
-      north: { pushback: 'push', departures: { '27': [['spine', 'east']] } },
+      north: { pushback: 'push', departures: { '27': ['east'] } },
     },
     segments: {
       push: [
@@ -39,19 +39,20 @@ test('a coincident endpoint cannot authorize a turn on an alternate or staging p
   const ground = field.ground!;
   certifyAirport(field);
   const alternate = ['spine', 'bypass'];
-  ground.stands.north.departures['27'].push(alternate);
-  assert.throws(
-    () => certifyAirport(field),
-    /Forbidden ground turn.*spine to bypass/,
-  );
-  ground.stands.north.departures['27'].pop();
+  ground.stands.north.departures['27'].push('bypass');
+  assert.equal(createAirportGeometry(field).groundPaths().length, 1);
   ground.staging = { '27': alternate };
   assert.throws(
     () => createAirportGeometry(field).groundDeparture(undefined, '27'),
     /Forbidden ground turn/,
   );
   ground.turns.spine.push('bypass');
-  assert.equal(createAirportGeometry(field).groundPaths().length, 2);
+  assert.throws(
+    () => createAirportGeometry(field).groundPaths(),
+    /Missing taxiway/,
+  );
+  ground.taxiways = { spine: ['A'], east: ['A'], bypass: ['B'] };
+  assert.equal(createAirportGeometry(field).groundPaths().length, 3);
   certifyAirport(field);
 });
 
@@ -99,4 +100,61 @@ test('one marked crossing cannot authorize a second traversal of the same runway
   ];
   ground.crossings = { bypass: '27' };
   assert.throws(() => certifyAirport(field), /Repeated ground crossing.*27/);
+});
+
+test('departure routing skips loops and stops at the first authorized queue join', () => {
+  const field = valleyApron();
+  const ground = field.ground!;
+  ground.segments.out = [
+    [1200, 100],
+    [1200, 250],
+  ];
+  ground.segments.back = [
+    [1200, 250],
+    [1200, 100],
+  ];
+  ground.turns.spine.push('out');
+  ground.turns.out = ['back'];
+  ground.turns.back = ['east', 'out'];
+  ground.segments.after = [
+    [1460, 100],
+    [1600, 100],
+  ];
+  ground.turns.east = ['after'];
+  ground.stands.north.departures['27'].push('after');
+  const routes = createAirportGeometry(field).groundDepartureOptions(
+    'north',
+    '27',
+  );
+  assert.equal(routes.length, 1);
+  assert.deepEqual(routes[0].taxi, [
+    [1000, 100],
+    [1200, 100],
+    [1460, 100],
+  ]);
+});
+
+test('alternate paths require complete, distinct, well-formed taxiway names', () => {
+  const field = valleyApron();
+  const ground = field.ground!;
+  ground.turns.spine.push('bypass');
+  ground.stands.north.departures['27'].push('bypass');
+  ground.taxiways = { spine: ['A'], east: ['A'] };
+  const options = () =>
+    createAirportGeometry(field).groundDepartureOptions('north', '27');
+  assert.throws(options, /Missing taxiway designations on bypass/);
+  ground.taxiways.bypass = ['A'];
+  assert.throws(options, /Ambiguous taxi route/);
+  ground.taxiways.bypass = ['A B'];
+  assert.throws(options, /Invalid taxiway designation/);
+  ground.taxiways.bypass = ['A', 'B'];
+  assert.deepEqual(
+    options().map((r) => r.label),
+    ['A', 'A B'],
+  );
+  ground.queueTaxiways = { '27': 'B C' };
+  assert.throws(options, /Invalid queue taxiway/);
+  delete ground.queueTaxiways;
+  ground.queueExtensions = { '99': ['C'] };
+  assert.throws(options, /Invalid queue extension/);
 });

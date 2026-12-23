@@ -31,10 +31,10 @@ function departureMission() {
     stands: {
       A1: {
         pushback: 'push',
-        departures: { '27': [['taxi', 'cross', 'hold'], ['perimeter']] },
-        departureLabels: { '27': ['A', 'B'] },
+        departures: { '27': ['hold', 'perimeter'] },
       },
     },
+    taxiways: { taxi: ['A'], cross: ['A'], hold: ['A'], perimeter: ['B'] },
     crossings: { cross: '36' },
     segments: {
       push: [
@@ -88,6 +88,8 @@ test('manual taxi holds, a reciprocal active crossing and handoffs replay in Com
     { action: 'taxi', destination: 'A' },
     { action: 'taxi', destination: 'B' },
   ]);
+  assert.ok(tower.execute(shift, p.id, { action: 'taxi' }).error);
+  assert.equal(p.groundRequest, 'taxi');
   assert.ok(
     tower.execute(shift, p.id, { action: 'taxi', destination: 'C' }).error,
   );

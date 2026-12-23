@@ -25,9 +25,7 @@ export function createConflictDetection(
     [
       ...active,
       ...[...mission.arrivalCrossings.values()].flat(2),
-      ...[...mission.groundRoutes.values()].flatMap((route) =>
-        route.crossings.map((crossing) => crossing.runway),
-      ),
+      ...Object.values(mission.airport.ground?.crossings ?? {}),
     ].map((runway) => [directions[runway].pavement, protectedArea(runway)]),
   );
   const pairKey = (a: Aircraft, b: Aircraft) =>

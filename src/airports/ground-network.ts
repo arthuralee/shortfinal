@@ -1,3 +1,4 @@
+import { departureRouting } from './departure-routing.ts';
 import type { Airport, GroundNetwork } from './types.ts';
 import type { Point } from '../simulation/types.ts';
 
@@ -45,18 +46,6 @@ function checkJunctions(code: string, network: GroundNetwork) {
     if (!Object.hasOwn(segments, id) || network.crossings?.[id])
       throw new Error(`Invalid pushback at ${code}: ${id}`);
   }
-  for (const { departures, departureLabels } of Object.values(stands)) {
-    for (const [runway, labels] of Object.entries(departureLabels ?? {})) {
-      if (
-        departures[runway]?.length !== labels.length ||
-        labels.some(
-          (label) => !/^[A-Z]+\d*(?:(?: via | )[A-Z]+\d*)*$/.test(label),
-        ) ||
-        new Set(labels).size !== labels.length
-      )
-        throw new Error(`Invalid ground route labels at ${code} for ${runway}`);
-    }
-  }
   for (const [from, exits] of Object.entries(turns)) {
     if (!Object.hasOwn(segments, from) || new Set(exits).size !== exits.length)
       throw new Error(`Invalid ground junction at ${code}: ${from}`);
@@ -75,12 +64,13 @@ function checkJunctions(code: string, network: GroundNetwork) {
 }
 
 export function createGroundNetwork(
-  { code, ground }: Airport,
+  { code, ground, directions }: Airport,
   runwayQueue: (runway: string) => Point[],
   arrivalEndpoint: (runway: string, exit: string) => Point | undefined,
   validatePath: (path: Point[], crossing?: string) => void,
 ) {
   const pushbacks = ground && checkJunctions(code, ground);
+  const routing = ground && departureRouting(ground, Object.keys(directions));
 
   function trace(
     ground: GroundNetwork,
@@ -134,21 +124,26 @@ export function createGroundNetwork(
     return { taxi, parking };
   }
 
-  function groundDepartureOptions(standId: string | undefined, runway: string) {
+  function buildOptions(standId: string | undefined, runway: string) {
     const stand = standId ? ground?.stands[standId] : undefined;
     const staging = ground?.staging?.[runway];
     const alternatives = standId
-      ? stand?.departures[runway]
+      ? stand && routing?.paths(stand.pushback, stand.departures[runway] ?? [])
       : staging && [staging];
     if (!ground || !alternatives?.length) {
       if (!standId) return [];
       throw new Error(
-        `No ground departure route at ${code} from ${standId} to ${runway}`,
+        `No ground departure route to hold join at ${code} from ${standId} to ${runway}`,
       );
     }
+    if (alternatives.length > 1 && !ground.taxiways)
+      throw new Error(
+        'Missing taxiway designations for alternate routes at ' + code,
+      );
     const pushback = stand ? ground.segments[stand.pushback] : [];
     const queue = runwayQueue(runway);
-    return alternatives.map((segments, index) => {
+    const labels = new Set<string>();
+    return alternatives.map((segments) => {
       const start = pushback.at(-1) ?? ground.segments[segments[0]]?.[0];
       if (!start || !segments.length)
         throw new Error(`Missing ground route start at ${code} for ${runway}`);
@@ -166,7 +161,12 @@ export function createGroundNetwork(
       const tail = [taxi.at(-1)!, ...queue.slice(join + 1)];
       validatePath(tail);
       taxi.push(...tail.slice(1));
-      const label = stand?.departureLabels?.[runway]?.[index];
+      const label = routing?.label(segments, runway);
+      if (label && labels.has(label))
+        throw new Error(
+          `Ambiguous taxi route at ${code} from ${standId} to ${runway}: ${label}`,
+        );
+      if (label) labels.add(label);
       return {
         ...(label ? { label } : {}),
         pushback,
@@ -178,13 +178,19 @@ export function createGroundNetwork(
     });
   }
 
+  const options = new Map<string, ReturnType<typeof buildOptions>>();
+  function groundDepartureOptions(standId: string | undefined, runway: string) {
+    const key = JSON.stringify([standId, runway]);
+    let routes = options.get(key);
+    if (!routes) {
+      routes = buildOptions(standId, runway);
+      routes.sort((a, b) => a.length - b.length);
+      options.set(key, routes);
+    }
+    return routes;
+  }
   function groundDeparture(standId: string | undefined, runway: string) {
-    const routes = groundDepartureOptions(standId, runway);
-    return routes.length
-      ? routes.reduce((best, route) =>
-          route.length < best.length ? route : best,
-        )
-      : undefined;
+    return groundDepartureOptions(standId, runway).at(0);
   }
 
   function groundPaths() {

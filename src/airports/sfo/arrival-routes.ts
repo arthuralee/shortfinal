@@ -1,6 +1,6 @@
 import type { Point } from '../../simulation/types.ts';
 import type { GroundNetwork } from '../types.ts';
-import { sfoSegments } from './ground-segments.ts';
+import { bravoB5, sfoSegments } from './ground-segments.ts';
 
 // World-coordinate continuations of the runway-local taxi exit tails.
 const exitLeftE: Point = [-783.17, -193.56];
@@ -63,7 +63,7 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
     [-1708, -365],
     [-1737, -311],
     [-1762, -266],
-    [-1784, -225],
+    bravoB5,
     [-1801, -199],
     [-1804, -187],
     [-1792, -176],
@@ -117,9 +117,9 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
   'park-F-short': sfoSegments['F-short-pushback'].toReversed(),
   'park-G': [
     gRamp,
-    [-1735, -180],
-    [-1736, -164],
-    ...sfoSegments['G-pushback'].slice(0, 3).toReversed(),
+    [-1735, -181],
+    [-1731, -176],
+    ...sfoSegments['G-pushback'].slice(0, -2).toReversed(),
   ],
 };
 

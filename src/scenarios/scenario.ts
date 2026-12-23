@@ -277,6 +277,7 @@ export function defineScenario({ traffic, ...config }: Scenario) {
       seeds,
       fleet,
       groundRoutes,
+      groundDepartureOptions: geometry.groundDepartureOptions,
       arrivalCrossings,
     }),
   };

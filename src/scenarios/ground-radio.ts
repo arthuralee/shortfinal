@@ -1,3 +1,4 @@
+import type { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
 import type { TrafficSeed } from '../simulation/types.ts';
 
@@ -15,12 +16,16 @@ export function groundRadioPermissions({
   seeds,
   fleet,
   groundRoutes,
+  groundDepartureOptions,
   arrivalCrossings,
 }: {
   airport: Airport;
   active: string[];
   seeds: TrafficSeed[];
   fleet: Record<string, { arrival?: boolean; departureStand?: string }>;
+  groundDepartureOptions: ReturnType<
+    typeof createAirportGeometry
+  >['groundDepartureOptions'];
   groundRoutes: ReadonlyMap<string, { label?: string } | undefined>;
   arrivalCrossings: ReadonlyMap<string, string[][]>;
 }) {
@@ -34,17 +39,13 @@ export function groundRadioPermissions({
     const stand = flight.departureStand
       ? network?.stands[flight.departureStand]
       : undefined;
-    const staging = network?.staging?.[runway];
-    const paths = stand?.departures[runway] ?? (staging ? [staging] : []);
+    const paths = flight.arrival
+      ? []
+      : groundDepartureOptions(flight.departureStand, runway);
     const crossings = flight.arrival
       ? (arrivalCrossings.get(runway) ?? [])
-      : paths.map((path) =>
-          path.flatMap((segment) => {
-            const target = network?.crossings?.[segment];
-            return target ? [target] : [];
-          }),
-        );
-    const routes = stand?.departureLabels?.[runway] ?? [];
+      : paths.map((path) => path.crossings.map((c) => c.runway));
+    const routes = paths.flatMap(({ label }) => (label ? [label] : []));
     const defaultRoute = groundRoutes.get(id)?.label;
     if (!routes.length && !crossings.some((route) => route.length) && !stand)
       continue;

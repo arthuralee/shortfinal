@@ -128,13 +128,15 @@ test('SFO departure alternatives and staging routes avoid reversals', () => {
 
 test('Practice Golf, Foxtrot and perimeter routes preserve crossing order through Charlie', () => {
   const standId = 'jetblue-stand';
-  const stand = ground.stands[standId];
+
   for (const runway of ['28L', '28R']) {
     const charlie = runway === '28R' ? ['28L'] : [];
+    const end = runway === '28R' ? 'C' : 'F2';
     for (const [label, expected] of [
-      ['G', ['01L', '01R']],
-      ['F', ['01L', '01R']],
-      ['A via L', []],
+      ['A G L F ' + end, ['01L', '01R']],
+      ['A G B F ' + end, ['01L', '01R']],
+      ['Y A L F ' + end, []],
+      ['A L F ' + end, []],
     ] as const) {
       const selected = geometry
         .groundDepartureOptions(standId, runway)

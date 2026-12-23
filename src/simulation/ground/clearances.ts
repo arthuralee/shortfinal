@@ -77,6 +77,10 @@ export function createGroundClearances(
   ): CommandResult {
     if (runway !== undefined && runway !== p.rwy)
       return { error: 'Aircraft is assigned runway ' + p.rwy + '.' };
+    if (destination === undefined && available.length > 1)
+      return {
+        error: 'Say again the taxi route. More than one route is available.',
+      };
     if (
       destination !== undefined &&
       !available.some((option) => option.destination === destination)

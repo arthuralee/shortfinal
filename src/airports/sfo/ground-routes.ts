@@ -1,118 +1,103 @@
-import { sfoTurns } from './ground-turns.ts';
 import type { GroundNetwork } from '../types.ts';
 import { sfoArrivals, sfoArrivalSegments } from './arrival-routes.ts';
+import { sfoDepartureLinks } from './departure-links.ts';
 import { sfoSegments } from './ground-segments.ts';
+import { sfoTurns } from './ground-turns.ts';
 
-const alpha = ['Y-to-B-south', 'toSouthA', 'A', 'A-south', 'A-to-A1'];
-const charlieApron = ['jetBlueApron', 'Y-to-apron'];
-const perimeter = [...alpha, 'L2', 'L', 'limaNorth'];
-const golf = ['gStart', 'gWest', 'g01L', 'gMid', 'g01R', 'gEast', 'limaNorth'];
-const foxtrotEast = ['fWestEnd', 'f01L', 'fMid', 'f01R', 'fEast'];
-const foxtrot = ['gStart', 'fWest', ...foxtrotEast];
-const charlie = ['F-to-hold', 'F-south', 'F-to-C', 'C28L'];
-const toPerimeter = [
-  'D-to-C',
-  'C-to-apron',
-  ...charlieApron,
-  ...perimeter,
-  'F',
-];
-const southLabels = {
-  '01L': ['M'],
-  '01R': ['A A1'],
-  '28L': ['A via L'],
-  '28R': ['A L C'],
+// Entry segments end on a traced queue. A segment may also continue past
+// that junction, e.g. aircraft pass the 28L queue en route to Charlie.
+const departures = {
+  '01L': ['G-to-M', 'apron-to-M', 'M-to-01L', 'B-F-to-01L-queue'],
+  '01R': ['A1'],
+  '28L': ['F-to-hold'],
+  '28R': ['C28L'],
 };
-const northLabels = {
-  '01L': ['D C G M'],
-  '01R': ['D C A A1'],
-  '28L': ['F', 'D C A L'],
-  '28R': ['F C', 'D C A L C'],
+const concourseC = { pushback: 'jetBluePushback', departures };
+
+// FAA designators in travel order. Segment IDs describe internal junctions,
+// not radio names. Short ramp leads and the fixed run-up to Bravo are implicit.
+const taxiways: GroundNetwork['taxiways'] = {
+  'G-to-F-long': ['A'],
+  'F-long-to-short': ['A'],
+  'F-short-to-E': ['A'],
+  'E-to-delta-fork': ['A'],
+  'E-to-north-fork': ['A'],
+  'delta-north': ['A'],
+  'delta-south': ['A'],
+  'delta-to-north-fork': [],
+  'north-fork-to-F': ['F'],
+  'D-to-C': ['A'],
+  'C-to-G': ['A'],
+  'C-to-apron': ['A'],
+  'A-G-to-C': ['A'],
+  'C-to-A': ['A'],
+  'A-C-to-H': ['A'],
+  'A-H-to-M-junction': ['A'],
+  'A-north-to-M': ['A'],
+  'A-M-to-A-south': ['A'],
+  'A-to-south': ['M4', 'M1'],
+  'A-west-to-A': ['M1', 'A'],
+  'A-west-to-A-join': ['M1'],
+  'A-west-to-M': ['A'],
+  'B-south-to-A': ['A'],
+  'B-south-to-M': ['A'],
+  'M-west': ['M'],
+  'M-to-01L': ['M'],
+  unitedApron: ['Y'],
+  jetBlueApron: ['Y'],
+  'Y-to-apron': ['Y'],
+  'Y-to-B-south': ['Y'],
+  'apron-to-M': ['H', 'B'],
+  toSouthA: ['Y', 'A'],
+  A: ['A'],
+  'A-south': ['A'],
+  'A-to-A1': ['A'],
+  A1: ['A1'],
+  L2: ['L'],
+  L: ['L'],
+  limaNorth: ['L'],
+  gStart: ['A'],
+  'G-to-M': ['G', 'B'],
+  gWest: ['G'],
+  g01L: ['G'],
+  gMid: ['G'],
+  g01R: ['G'],
+  gEast: ['G', 'L'],
+  fWest: ['G', 'B'],
+  fWestEnd: ['F'],
+  f01L: ['F'],
+  fMid: ['F'],
+  f01R: ['F'],
+  fEast: ['F'],
+  F: ['F'],
+  'F-to-hold': ['F'],
+  'F-south': ['F'],
+  'F-to-C': ['F'],
+  C28L: ['C'],
+  'F-long-to-B1': [],
+  'B1-to-B-K': ['B'],
+  'A-K-to-B-east': ['K', 'B'],
+  'B-K-to-28L-D': ['B'],
+  'B-28L-D-to-28R-D': ['B'],
+  'B-28R-D-to-28L-T': ['B'],
+  'B-28L-T-to-28R-T': ['B'],
+  'B-28R-T-to-28L-E': ['B'],
+  'B-E-to-F-junction': ['B'],
+  'B-F-to-01L-queue': ['B'],
+  'B-to-H-to-A': ['H', 'A'],
+  'B-to-F': ['F'],
+  'E-to-B': ['A', 'B'],
+  'D-to-W-to-B': ['A', 'W', 'B'],
+  'B-F-to-W': ['B'],
+  'G-to-B5': ['B5'],
+  'B5-to-B1': ['B'],
 };
-
-const northToE = 'F-short-to-E';
-const northDepartures = (
-  toE: string[],
-): GroundNetwork['stands'][string]['departures'] => ({
-  '01L': [
-    [...toE, 'E-to-delta-fork', 'delta-south', 'D-to-C', 'C-to-G', 'G-to-M'],
-  ],
-  '01R': [
-    [
-      ...toE,
-      'E-to-delta-fork',
-      'delta-south',
-      'D-to-C',
-      'C-to-apron',
-      ...charlieApron,
-      ...alpha,
-      'A1',
-    ],
-  ],
-  '28L': [
-    [
-      ...toE,
-      'E-to-north-fork',
-      'north-fork-to-F',
-      ...foxtrotEast,
-      'F',
-      'F-to-hold',
-    ],
-    [...toE, 'E-to-delta-fork', 'delta-south', ...toPerimeter, 'F-to-hold'],
-  ],
-  '28R': [
-    [
-      ...toE,
-      'E-to-north-fork',
-      'north-fork-to-F',
-      ...foxtrotEast,
-      'F',
-      ...charlie,
-    ],
-    [...toE, 'E-to-delta-fork', 'delta-south', ...toPerimeter, ...charlie],
-  ],
-});
-const southDepartures = (
-  toA: string[],
-  toM: string[],
-): GroundNetwork['stands'][string]['departures'] => ({
-  '01L': [[...toM, 'M-to-01L']],
-  '01R': [[...toA, 'A-south', 'A-to-A1', 'A1']],
-  '28L': [
-    [...toA, 'A-south', 'A-to-A1', 'L2', 'L', 'limaNorth', 'F', 'F-to-hold'],
-  ],
-  '28R': [
-    [...toA, 'A-south', 'A-to-A1', 'L2', 'L', 'limaNorth', 'F', ...charlie],
-  ],
-});
-
-const concourseC: GroundNetwork['stands'][string] = {
-  pushback: 'jetBluePushback',
-  departureLabels: {
-    '01L': ['G M'],
-    '01R': ['A A1'],
-    '28L': ['G', 'F', 'A via L'],
-    '28R': ['G', 'F', 'A via L'],
-  },
-  departures: {
-    '01L': [['gStart', 'G-to-M']],
-    '01R': [[...charlieApron, ...alpha, 'A1']],
-    '28L': [
-      [...golf, 'F', 'F-to-hold'],
-      [...foxtrot, 'F', 'F-to-hold'],
-      [...charlieApron, ...perimeter, 'F', 'F-to-hold'],
-    ],
-    '28R': [
-      [...golf, 'F', ...charlie],
-      [...foxtrot, 'F', ...charlie],
-      [...charlieApron, ...perimeter, 'F', ...charlie],
-    ],
-  },
-};
-
 export const SFO_GROUND: GroundNetwork = {
-  segments: { ...sfoSegments, ...sfoArrivalSegments },
+  segments: { ...sfoSegments, ...sfoArrivalSegments, ...sfoDepartureLinks },
   turns: sfoTurns,
+  taxiways,
+  queueExtensions: { '28L': ['F2'] },
+  queueTaxiways: { '01L': 'M', '01R': 'A1', '28L': 'F2' },
   arrivals: sfoArrivals,
   crossings: {
     g01L: '01L',
@@ -126,101 +111,16 @@ export const SFO_GROUND: GroundNetwork = {
     '28R': ['F-to-C', 'C28L'],
   },
   stands: {
-    'concourse-a': {
-      pushback: 'A-pushback',
-      departureLabels: southLabels,
-      departures: southDepartures(
-        ['A-to-south', 'A-west-to-A'],
-        ['A-to-south', 'A-west-to-A-join', 'A-west-to-M'],
-      ),
-    },
-    'concourse-b-north': {
-      pushback: 'unitedPushback',
-      departureLabels: southLabels,
-      departures: {
-        '01L': [['unitedApron', 'apron-to-M']],
-        '01R': [['unitedApron', ...alpha, 'A1']],
-        '28L': [['unitedApron', ...perimeter, 'F', 'F-to-hold']],
-        '28R': [['unitedApron', ...perimeter, 'F', ...charlie]],
-      },
-    },
-    'concourse-b-south': {
-      pushback: 'B-south-pushback',
-      departureLabels: southLabels,
-      departures: southDepartures(['B-south-to-A'], ['B-south-to-M']),
-    },
-    'concourse-d': {
-      pushback: 'D-pushback',
-      departureLabels: {
-        ...northLabels,
-        '01L': ['C G M'],
-        '01R': ['C A A1'],
-        '28L': ['F', 'C A L'],
-        '28R': ['F C', 'C A L C'],
-      },
-      departures: {
-        '01L': [['D-to-C', 'C-to-G', 'G-to-M']],
-        '01R': [['D-to-C', 'C-to-apron', ...charlieApron, ...alpha, 'A1']],
-        '28L': [
-          [
-            'delta-north',
-            'delta-to-north-fork',
-            'north-fork-to-F',
-            ...foxtrotEast,
-            'F',
-            'F-to-hold',
-          ],
-          [...toPerimeter, 'F-to-hold'],
-        ],
-        '28R': [
-          [
-            'delta-north',
-            'delta-to-north-fork',
-            'north-fork-to-F',
-            ...foxtrotEast,
-            'F',
-            ...charlie,
-          ],
-          [...toPerimeter, ...charlie],
-        ],
-      },
-    },
-    'concourse-e': {
-      pushback: 'E-pushback',
-      departureLabels: northLabels,
-      departures: northDepartures([]),
-    },
-    'concourse-f-long': {
-      pushback: 'F-long-pushback',
-      departureLabels: northLabels,
-      departures: northDepartures(['F-long-to-short', northToE]),
-    },
-    'concourse-f-short': {
-      pushback: 'F-short-pushback',
-      departureLabels: northLabels,
-      departures: northDepartures([northToE]),
-    },
-    'concourse-g': {
-      pushback: 'G-pushback',
-      departureLabels: northLabels,
-      departures: northDepartures(['G-to-F-long', 'F-long-to-short', northToE]),
-    },
-
-    // United's international Practice flight keeps the perimeter route.
-    'united-stand': {
-      pushback: 'unitedPushback',
-      departureLabels: {
-        '01R': ['A A1'],
-        '28L': ['A via L'],
-        '28R': ['A L C'],
-      },
-      departures: {
-        '01R': [['unitedApron', ...alpha, 'A1']],
-        '28L': [['unitedApron', ...perimeter, 'F', 'F-to-hold']],
-        '28R': [['unitedApron', ...perimeter, 'F', ...charlie]],
-      },
-    },
-    'jetblue-stand': concourseC,
+    'concourse-a': { pushback: 'A-pushback', departures },
+    'concourse-b-north': { pushback: 'unitedPushback', departures },
+    'concourse-b-south': { pushback: 'B-south-pushback', departures },
     'concourse-c': concourseC,
+    'concourse-d': { pushback: 'D-pushback', departures },
+    'concourse-e': { pushback: 'E-pushback', departures },
+    'concourse-f-long': { pushback: 'F-long-pushback', departures },
+    'concourse-f-short': { pushback: 'F-short-pushback', departures },
+    'concourse-g': { pushback: 'G-pushback', departures },
+    'united-stand': { pushback: 'unitedPushback', departures },
+    'jetblue-stand': concourseC,
   },
 };

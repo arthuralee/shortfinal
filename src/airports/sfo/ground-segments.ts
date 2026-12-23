@@ -17,6 +17,12 @@ const bravoNorth: Point = [-717.86, 603.72];
 const bravoSouth: Point = [-899.49, 960.14];
 const mikeMerge: Point = [-972, 1003];
 const mikeFeed: Point = [-913.77, 1047.52];
+const alphaCharlie: Point = [-831, 626];
+const alphaHotel: Point = [-969, 846];
+const alphaNorthMike: Point = [-1030, 954];
+const alphaMike: Point = [-1015, 1010];
+const alphaSouth: Point = [-1080, 1150];
+export const bravoB5: Point = [-1784, -225];
 
 const foxtrotHold: Point = [510.28, 579.9];
 // Apron positions are representative (not surveyed individual gate centers).
@@ -27,6 +33,27 @@ const foxtrotMerge: Point = [37, 315];
 const northFork: Point = [-605, -25];
 const deltaFork: Point = [-625, 15];
 const deltaSpine: Point[] = [deltaFork, [-605, 110], dJoin];
+const bravoFoxtrot: Point = [-535, 20];
+const bravoWhiskey: Point = [-527, 235];
+const bravoNorthSpine: Point[] = [
+  [-506, 71],
+  [-505, 98],
+  [-514, 127],
+  [-523, 160],
+  [-524, 190],
+  [-523, 212],
+  bravoWhiskey,
+];
+const bravoSouthSpine: Point[] = [
+  bravoWhiskey,
+  [-550, 278],
+  [-573, 314],
+  [-599, 362],
+  [-623, 408],
+  [-647, 454],
+  [-661, 480],
+  [-683, 507],
+];
 
 export const sfoSegments: GroundNetwork['segments'] = {
   unitedPushback: [
@@ -50,9 +77,52 @@ export const sfoSegments: GroundNetwork['segments'] = {
   'Y-to-apron': [bravoNorthRamp, apronMerge],
   'Y-to-B-south': [apronMerge, bravoSouthRamp],
   toSouthA: [bravoSouthRamp, [-1047, 945], [-1074, 991], alphaMikeJoin],
-  A: [alphaMikeJoin, [-1090, 1087], [-1080, 1150]],
+  A: [alphaMikeJoin, [-1090, 1087], alphaSouth],
+  'A-G-to-C': [
+    charlieApproach,
+    [-755, 513],
+    [-784, 537],
+    [-802, 559],
+    [-816, 586],
+    alphaCharlie,
+  ],
+  'C-to-A': [
+    jetBluePushback,
+    [-845, 567],
+    [-847, 580],
+    [-844, 590],
+    [-835, 601],
+    [-829, 611],
+    alphaCharlie,
+  ],
+  'A-C-to-H': [
+    alphaCharlie,
+    [-854, 667],
+    [-883, 719],
+    [-914, 768],
+    [-943, 803],
+    alphaHotel,
+  ],
+  'A-H-to-M-junction': [alphaHotel, [-987, 876], [-1011, 914], alphaNorthMike],
+  'A-north-to-M': [
+    alphaNorthMike,
+    [-1037, 973],
+    [-1038, 988],
+    [-1033, 1001],
+    [-1025, 1008],
+    alphaMike,
+  ],
+  'A-M-to-A-south': [
+    alphaNorthMike,
+    [-1056, 991],
+    [-1076, 1028],
+    [-1086, 1060],
+    [-1090, 1092],
+    [-1088, 1123],
+    alphaSouth,
+  ],
   'A-south': [
-    [-1080, 1150],
+    alphaSouth,
     [-1062, 1212],
     [-1058, 1250],
     [-1058, 1282],
@@ -167,20 +237,8 @@ export const sfoSegments: GroundNetwork['segments'] = {
   ],
   fWest: [
     golfJunction,
-    [-683, 507],
-    [-661, 480],
-    [-647, 454],
-    [-623, 408],
-    [-599, 362],
-    [-573, 314],
-    [-550, 278],
-    [-527, 235],
-    [-523, 212],
-    [-524, 190],
-    [-523, 160],
-    [-514, 127],
-    [-505, 98],
-    [-506, 71],
+    ...bravoSouthSpine.toReversed(),
+    ...bravoNorthSpine.slice(0, -1).reverse(),
     [-503, 55],
     fJoin,
   ],
@@ -260,20 +318,16 @@ export const sfoSegments: GroundNetwork['segments'] = {
     [-1300, 995],
     [-1215, 1040],
   ],
-  'A-west-to-A': [
-    [-1215, 1040],
-    [-1120, 1070],
-    [-1070, 1130],
-    [-1080, 1150],
-  ],
+  'A-west-to-A': [[-1215, 1040], [-1120, 1070], [-1070, 1130], alphaSouth],
   'A-west-to-A-join': [[-1215, 1040], [-1130, 1055], alphaMikeJoin],
-  'A-west-to-M': [alphaMikeJoin, [-1055, 1021], [-1015, 1010], mikeMerge],
+  'A-west-to-M': [alphaMikeJoin, [-1055, 1021], alphaMike],
+  'M-west': [alphaMike, mikeMerge],
   'B-south-to-A': [
     [-1020, 920],
     [-1035, 975],
     [-1057, 1040],
     [-1070, 1100],
-    [-1080, 1150],
+    alphaSouth,
   ],
   'B-south-to-M': [
     [-1020, 920],
@@ -281,6 +335,70 @@ export const sfoSegments: GroundNetwork['segments'] = {
     [-999, 978],
     [-984, 994],
     mikeMerge,
+  ],
+  'B-F-to-W': [bravoFoxtrot, [-520, 38], [-510, 54], ...bravoNorthSpine],
+  'B-F-to-01L-queue': [
+    ...bravoSouthSpine,
+    [-689, 521],
+    [-698, 534],
+    [-698, 556],
+    [-703, 578],
+    bravoNorth,
+  ],
+  'B-E-to-F-junction': [
+    [-783.17, -193.56],
+    [-749, -175],
+    [-712, -155],
+    [-677, -135],
+    [-652, -118],
+    [-626, -112],
+    [-604, -108],
+    [-583, -94],
+    [-568, -75],
+    [-560, -47],
+    [-551, -13],
+    [-544, 7],
+    bravoFoxtrot,
+  ],
+  'B-to-F': [bravoFoxtrot, [-521, 37], [-508, 46], fJoin],
+  'E-to-B': [northFork, [-583, -17], [-564, -9], [-550, 4], bravoFoxtrot],
+  'D-to-W-to-B': [
+    dJoin,
+    [-606, 174],
+    [-601, 197],
+    [-591, 211],
+    [-575, 221],
+    [-552, 223],
+    [-539, 225],
+    [-530, 230],
+    bravoWhiskey,
+  ],
+  'B-to-H-to-A': [
+    bravoNorth,
+    [-764.376, 692.242],
+    [-810.004, 781.231],
+    [-831, 822],
+    [-842, 844],
+    [-855, 856],
+    [-868, 859],
+    [-884, 854],
+    [-912, 840],
+    [-931, 828],
+    [-946, 827],
+    [-955, 830],
+    alphaHotel,
+  ],
+  'A-K-to-B-east': [
+    [-1200, -295],
+    [-1206, -303],
+    [-1206, -314],
+    [-1198, -334],
+    [-1186, -353],
+    [-1171, -369],
+    [-1157, -378],
+    [-1143, -380],
+    [-1127, -375],
+    [-1107.59, -365.15],
   ],
   'M-to-01L': [mikeMerge, [-955, 1009], [-938, 1019], [-925, 1032], mikeFeed],
   'apron-to-M': [
@@ -326,7 +444,20 @@ export const sfoSegments: GroundNetwork['segments'] = {
     [-1790, -35],
     [-1770, -80],
     [-1750, -130],
+    [-1731, -165],
+    [-1729, -175],
     [-1735, -185],
+  ],
+  'G-to-B5': [
+    [-1735, -185],
+    [-1744, -189],
+    [-1753, -187],
+    [-1763, -183],
+    [-1775, -181],
+    [-1787, -183],
+    [-1793, -190],
+    [-1795, -207],
+    bravoB5,
   ],
   A1: [
     [-942, 1401],
