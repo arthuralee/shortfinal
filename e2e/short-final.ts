@@ -363,6 +363,8 @@ async function groundPositions(browser: Browser, url: string) {
           after.width > before.width,
       );
       assert(await air.isVisible());
+      for (const tools of await page.locator('.scope-tools').all())
+        assert(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth));
       await namedButton(page, 'Restore').click();
       const fit = await taxiwayCoverage(page);
       await namedButton(page, '01s').click();
@@ -956,6 +958,12 @@ async function fullDay(
       const air = page.locator('#air-radar'),
         surface = page.locator('#radar');
       assert((await air.isVisible()) && (await surface.isHidden()));
+      for (const group of await page.locator('.strip-group').all()) {
+        assert(
+          await group.evaluate((el) => el.clientHeight >= 60),
+          'Each strip column must have space for a full strip and its heading',
+        );
+      }
       await page.locator('#surface-tab').tap();
       assert((await surface.isVisible()) && (await air.isHidden()));
       await namedButton(page, '28s').tap();
