@@ -1,10 +1,11 @@
+import { surfacePilotMessage } from '../radio/phraseology/surface-radio.ts';
 import { choosePhrasing } from '../radio/phraseology/variations.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import {
   groundCheckIn as checkIn,
   groundReadback as readback,
 } from './ground-radio.ts';
-import type { Aircraft, Shift, CommandIntent } from './types.ts';
+import type { Aircraft, Shift, CommandIntent, SurfaceAction } from './types.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import { aircraftOrder } from './movement/snapshot.ts';
 
@@ -38,6 +39,51 @@ export function createTowerEvents(mission: Mission) {
       if (key !== 'again' && key !== 'unableExit') s.lastPilotCallAt = s.t;
     }
     return m;
+  }
+  function surfaceReadback(s: Shift, p: Aircraft, actions: SurfaceAction[]) {
+    const [first, next] = actions;
+    if (first.action === 'exit' || (p.arrival && next?.action === 'cross')) {
+      const message = surfacePilotMessage(mission, p.id, p.rwy, actions);
+      if (message) {
+        s.events.push({ ...message, t: s.t });
+        s.lastPilotCallAt = s.t;
+      }
+      return message;
+    }
+    if (first.action === 'handoffGround')
+      return radioCue(s, p, 'ground', 'clearance');
+    if (!next)
+      return radioCue(s, p, first.action, 'clearance', undefined, first.runway);
+    if (next.action === 'handoffGround')
+      return radioCue(
+        s,
+        p,
+        'crossGround',
+        'clearance',
+        undefined,
+        first.runway,
+      );
+    if (next.action === 'hold')
+      return radioCue(
+        s,
+        p,
+        'crossHold',
+        'clearance',
+        undefined,
+        first.runway,
+        next.runway,
+      );
+    const last = actions.at(-1);
+    return radioCue(
+      s,
+      p,
+      'crossSequence',
+      'clearance',
+      undefined,
+      p.rwy,
+      last?.action === 'hold' ? last.runway : undefined,
+      actions.flatMap((step) => (step.action === 'cross' ? [step.runway] : [])),
+    );
   }
   function groundReadback(s: Shift, p: Aircraft, intent: CommandIntent) {
     const event = readback(p, intent, mission);
@@ -79,6 +125,7 @@ export function createTowerEvents(mission: Mission) {
     radioCue,
     activate,
     startGoAround,
+    surfaceReadback,
     groundReadback,
     groundCheckIn,
   };

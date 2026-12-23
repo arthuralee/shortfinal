@@ -214,6 +214,10 @@ async function practiceCrossing(browser, url) {
     assert((await page.locator('#strips').boundingBox()).height >= 55);
     await menu.click();
     await namedButton(page, 'Exit at Tango').click();
+    assert.match(
+      await page.locator('#log').textContent(),
+      /Tango, Singapore thirty two\./i,
+    );
     await advanceShift(page, 52_000);
     await arrival.click();
     await namedButton(page, 'Contact ground').click();
@@ -541,6 +545,13 @@ async function finishPracticeWithClicks(page: Page) {
     assert(await command.isVisible(), `${callsign} can ${clearance}`);
     await command.click();
     assert.ok(await page.locator('#flight-actions').isHidden(), clearance);
+    if (clearance.startsWith('Exit at')) {
+      const expected =
+        callsign === 'SIA32'
+          ? /Tango, cross two eight left, over to ground, Singapore/i
+          : /Delta, cross two eight left, over to ground, United/i;
+      await page.locator('#log .clearance').getByText(expected).waitFor();
+    }
   }
   await advanceShift(page, 500);
   const debrief = page.locator('#debrief[open]');

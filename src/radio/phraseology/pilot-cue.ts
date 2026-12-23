@@ -6,6 +6,7 @@ interface PilotCue {
   rwy?: string;
   destination?: string;
   holdRunway?: string;
+  actions?: import('../../simulation/types.ts').SurfaceAction[];
   crossingRunways?: string[];
   scenario: string;
 }
@@ -25,6 +26,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
           'rwy',
           'holdRunway',
           'crossingRunways',
+          'actions',
           'destination',
           'scenario',
         ].includes(k),
@@ -48,5 +50,18 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
     )
   )
     return null;
+  if (cue.radio === 'surface') {
+    if (
+      !Array.isArray(cue.actions) ||
+      [
+        cue.cause,
+        cue.holdRunway,
+        cue.crossingRunways,
+        cue.phrasing,
+        cue.destination,
+      ].some((value) => value !== undefined)
+    )
+      return null;
+  } else if (cue.actions !== undefined) return null;
   return cue;
 }

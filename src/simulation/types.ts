@@ -110,7 +110,6 @@ export interface Aircraft
   acknowledgedHold?: string;
   missedApproach?: boolean;
   surfacePlan?: SurfaceAction[];
-  surfacePlanAcknowledged?: boolean;
 }
 
 export interface ShiftEvent {
@@ -124,6 +123,7 @@ export interface ShiftEvent {
   rwy?: string;
   holdRunway?: string;
   crossingRunways?: string[];
+  actions?: SurfaceAction[];
   cause?: string;
   phrasing?: import('../radio/phraseology/variations.ts').Phrasing;
 }

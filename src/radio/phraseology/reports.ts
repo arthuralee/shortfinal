@@ -36,6 +36,7 @@ export const reports = {
     'traffic-on-runway',
     (c, r) => 'Tower, ' + c + ', traffic on runway ' + r + '.',
   ),
+  unablePlan: report('plan-blocked', (c) => 'Unable, ' + c + '.'),
   missedExit: report(
     'missed-exit',
     (c) => 'Unable that exit, continuing rollout, ' + c + '.',

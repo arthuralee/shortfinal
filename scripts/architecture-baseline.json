@@ -36,9 +36,6 @@
     "src/debug/workbench.ts": {
       "showPlane": 25
     },
-    "src/radio/phraseology/controller-radio.ts": {
-      "surfaceInstruction": 28
-    },
     "src/radio/phraseology/surface-clearance.ts": {
       "parseSurface": 24
     },
@@ -54,9 +51,6 @@
     },
     "src/server/voice.ts": {
       "voiceAPI": 22
-    },
-    "src/simulation/commands/clearances.ts": {
-      "applyCommand": 32
     },
     "src/simulation/ground/maneuvers.ts": {
       "stepGround": 32

@@ -36,7 +36,6 @@ export function stepArrivalRollout(
     );
     delete p.requestedExit;
     delete p.surfacePlan;
-    delete p.surfacePlanAcknowledged;
   }
   if (!arrivalExit) {
     delete p.exitName;

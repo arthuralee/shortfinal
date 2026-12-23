@@ -484,7 +484,11 @@ assert.match(
   /not modeled/,
 );
 assert.deepEqual(arrival, before);
-assert(voice('Singapore 32 exit at Delta, hold short 28L', planTest).text);
+const holdTime = planTest.t;
+assert.equal(
+  voice('Singapore 32 exit at Delta, hold short 28L', planTest).text,
+  'Delta, hold short two eight left, Singapore thirty two.',
+);
 while (!['holdingCross', 'runwaystop'].includes(arrival.phase))
   sfoStep(planTest, 0.05);
 assert.equal(arrival.phase, 'holdingCross');
@@ -492,7 +496,8 @@ assert.equal(arrival.exitName, 'D');
 assert(!arrival.groundHandoff);
 assert(!sfoOccupied(planTest, '28L'));
 assert.equal(
-  planTest.events.filter((e) => e.id === target && e.radio === 'hold').length,
+  planTest.events.filter((e) => e.id === target && e.radio && e.t >= holdTime)
+    .length,
   1,
 );
 assert(

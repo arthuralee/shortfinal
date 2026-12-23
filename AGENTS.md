@@ -54,6 +54,8 @@ Read other aircraft from the tick snapshot when choosing movement or resolving c
 
 ## Radio
 
+Read back the complete accepted instruction once on the acceptance tick. Keep pending actions separate from that readback. Test a revised clearance before execution, a rejected revision, and a later inability to comply. A new frequency check-in belongs at the actual transfer.
+
 Reserve each call in the shift transcript before scheduling audio. Show a line once at speech onset or on fallback. A partial transcript may prepare audio but only the final transcript may change the live simulation. Send microphone samples only from the push-to-talk interval. Commit once on release and allow at most one speculative readback per transmission. Verify the complete generated transcript before releasing audio. Test a corrected final command and a late response after disarming. Keep generated audio in browser memory and exclude dialogue from reuse. Check both click-only Practice and playback timing when changing delivery.
 
 Scope all radio requests to an explicit scenario or recorded window. Derive pronunciation variants from the authorized callsign and wording in the shared identity and phraseology modules. Apply the same flight eligibility rules to surface, tower and correction parsing. Include a wrong-number case and a second airport when changing verification. Reserve quota before each paid provider operation, including follow-up synthesis. Keep provider logs numeric and exclude transcripts, identifiers and recordings.

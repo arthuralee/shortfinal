@@ -1,3 +1,4 @@
+import { surfacePilotMessage } from './phraseology/surface-radio.ts';
 import { groundPilotMessage } from './phraseology/ground-radio.ts';
 import missions from '#content/radio';
 import {
@@ -32,18 +33,21 @@ export function pilotCue(payload: unknown, registry = missions) {
       : destination !== undefined
   )
     return null;
-  const event = ground
-    ? groundPilotMessage(cue, mission)
-    : pilotMessage(
-        cue.id,
-        cue.radio,
-        cue.cause,
-        cue.rwy,
-        mission,
-        cue.holdRunway,
-        cue.phrasing,
-        cue.crossingRunways,
-      );
+  const event =
+    radio === 'surface'
+      ? surfacePilotMessage(mission, cue.id, cue.rwy, cue.actions)
+      : ground
+        ? groundPilotMessage(cue, mission)
+        : pilotMessage(
+            cue.id,
+            cue.radio,
+            cue.cause,
+            cue.rwy,
+            mission,
+            cue.holdRunway,
+            cue.phrasing,
+            cue.crossingRunways,
+          );
   if (!event) return null;
   const callsign = mission.fleet[event.id]?.callsign ?? event.id;
   return pilotDelivery(

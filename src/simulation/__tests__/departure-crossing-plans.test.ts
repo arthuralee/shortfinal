@@ -176,7 +176,6 @@ test('United 901 accepts the recorded clearance once by voice or click and holds
   assert.equal(airplane.rwy, '28L');
   assert.equal(airplane.controller, 'tower');
   assert.equal(airplane.surfacePlan, undefined);
-  assert.equal(airplane.surfacePlanAcknowledged, undefined);
   assert.equal(airplane.crossingRunway, undefined);
   assert.equal(airplane.spd, 0);
   assert.equal(airplane.clear, null);

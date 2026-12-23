@@ -42,10 +42,18 @@ test('rollout buttons and voice apply the same ordered clearance', () => {
   const previous = structuredClone(click);
   assert(tower.execute(click, id, { actions: bad.actions }).error);
   assert.deepEqual(click, previous);
-  assert.deepEqual(tower.execute(click, id, intent), {
-    text: 'Exit at taxiway T; continuing rollout.',
-  });
-  assert(tower.transmit(voice, text).text);
+  const start = click.events.length;
+  const accepted =
+    'Tango, cross two eight left, over to ground, Singapore thirty two.';
+  assert.deepEqual(tower.execute(click, id, intent), { text: accepted });
+  assert.equal(tower.transmit(voice, text).text, accepted);
+  const readback = click.events.at(-1);
+  assert.equal(readback.t, click.t);
+  assert.deepEqual(readback.actions, intent.actions);
+  assert.deepEqual(click, voice);
+  assert.equal(aircraft.phase, 'rolling');
+  assert.equal(aircraft.controller, 'tower');
+  assert.deepEqual(aircraft.surfacePlan, intent.actions.slice(1));
   for (
     let i = 0;
     i < 4000 && !click.finished && aircraft.controller !== 'ground';
@@ -56,6 +64,10 @@ test('rollout buttons and voice apply the same ordered clearance', () => {
   }
   assert.equal(aircraft.controller, 'ground');
   assert.equal(aircraft.crossedRunway, '28L');
+  assert.deepEqual(
+    click.events.slice(start).filter((e) => e.id === id && e.radio),
+    [readback],
+  );
   assert.deepEqual(click, voice);
 });
 

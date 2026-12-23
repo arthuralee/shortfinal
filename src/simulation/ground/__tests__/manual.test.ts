@@ -95,12 +95,25 @@ test('manual taxi holds, a reciprocal active crossing and handoffs replay in Com
     tower.execute(shift, p.id, { action: 'taxi', destination: 'A' }).text,
   );
   waitFor(tower, shift, () => p.groundSpeed > 2);
+  const priorRoute = structuredClone(p.motion.route);
+  const firstEvent = shift.events.length;
   assert.ok(tower.execute(shift, p.id, { action: 'holdTaxi' }).text);
+  assert.equal(shift.events.at(-1)?.radio, 'groundHoldTaxi');
+  assert.equal(shift.events.at(-1)?.t, shift.t);
+  assert.deepEqual(p.motion.route, priorRoute);
   waitFor(tower, shift, () => p.groundSpeed === 0);
   const heldAt = p.motion.x;
   tower.step(shift, 2);
   assert.equal(p.motion.x, heldAt);
   assert.ok(tower.execute(shift, p.id, { action: 'resumeTaxi' }).text);
+  assert.equal(shift.events.at(-1)?.t, shift.t);
+  assert.deepEqual(
+    shift.events
+      .slice(firstEvent)
+      .filter((e) => e.kind === 'clearance')
+      .map((e) => e.radio),
+    ['groundHoldTaxi', 'groundResumeTaxi'],
+  );
   waitFor(tower, shift, () => p.groundRequest === 'crossing');
   assert.equal(p.holdShortRunway, '36');
   assert.deepEqual(tower.actionOptions(p), [{ action: 'contactTower' }]);

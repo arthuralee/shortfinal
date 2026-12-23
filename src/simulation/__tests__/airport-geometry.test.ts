@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAirportGeometry } from '../../airports/geometry.ts';
 import { pathsConflict } from '../ground/spacing.ts';
+import { register } from '../../scenarios/scenario.ts';
+import { readbackCue } from '../../radio/scheduling/readback-api.ts';
+import { authorizeCue } from '../../server/radio-cue.ts';
+import { compileReadbackValidation } from '../../server/readback-validation.ts';
 import { createTower } from '../tower.ts';
 
 import { airport, scenario } from '../../certification/fixtures/valley.ts';
@@ -153,10 +157,34 @@ test('arrival holds before each configured crossing and follows a compound plan 
     shift.planes,
   );
   assert(parsed.actions);
-  assert(tower.clearance(shift, p.id, parsed.actions).text);
+  const start = shift.events.length;
+  assert.equal(
+    tower.clearance(shift, p.id, parsed.actions).text,
+    'Cross two six, cross two five, over to ground, United fifty five.',
+  );
+  const event = shift.events.at(-1);
+  assert.equal(event.t, shift.t);
+  const cue = readbackCue(shift.mode, event);
+  const registry = register([tower.mission]);
+  const line = authorizeCue(cue, registry);
+  assert(line);
+  const matches = compileReadbackValidation(line.text, line.readbackContext);
+  assert(matches(line.text));
+  assert(!matches(line.text.replace('two five', 'two six')));
+  assert.equal(
+    authorizeCue(
+      { ...cue, actions: [parsed.actions[1], parsed.actions[0]] },
+      registry,
+    ),
+    null,
+  );
   assert(tower.occupied(shift, '26'));
   stepUntil(() => p.phase === 'parked');
   assert.equal(shift.conflicts, 0);
+  assert.deepEqual(
+    shift.events.slice(start).filter((e) => e.radio),
+    [event],
+  );
   assert.deepEqual(
     shift.events
       .filter(({ text }) => text.includes('crossed and clear'))

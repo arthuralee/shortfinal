@@ -226,6 +226,10 @@ export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
 const approved: Record<string, Omit<PilotPhrase, 'source'>> = {
   ...pilotPhrases,
   ...reports,
+  continue: {
+    category: 'normal',
+    template: (c) => 'Continuing approach, ' + c + '.',
+  },
 };
 function authorizedRunway(
   mission: Mission,
@@ -277,6 +281,7 @@ function authorizedRunway(
         'requestCrossing',
         'missedExit',
         'land',
+        'continue',
         'goAround',
         'ground',
         'confirmLand',
@@ -286,6 +291,7 @@ function authorizedRunway(
         'crossGround',
         'crossHold',
         'hold',
+        'unablePlan',
         'again',
       ]
     : [
@@ -299,6 +305,7 @@ function authorizedRunway(
         'lineup',
         'takeoff',
         'departure',
+        'unablePlan',
         'again',
       ];
   return allowed.includes(key);
@@ -424,6 +431,7 @@ export function pilotDelivery(
     goAround: 'goAround',
     again: 'clarification',
     unableExit: 'unable',
+    unablePlan: 'unable',
   };
   return {
     ...event,

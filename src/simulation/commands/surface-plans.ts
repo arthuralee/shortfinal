@@ -19,23 +19,21 @@ export function createSurfacePlans(
     'feasibleExits' | 'namedExit' | 'usedExit'
   >,
   groundDepartures: ReturnType<typeof createTraffic>['groundDepartures'],
-  events: Pick<ReturnType<typeof createTowerEvents>, 'info' | 'radioCue'>,
+  events: Pick<
+    ReturnType<typeof createTowerEvents>,
+    'info' | 'surfaceReadback' | 'radioCue'
+  >,
   commandError: (
     aircraft: Aircraft,
     action: string,
     destination?: string,
   ) => string | undefined,
-  applyCommand: (
-    shift: Shift,
-    id: string,
-    action: string,
-    destination?: string,
-    options?: { quiet?: boolean },
-  ) => CommandResult,
+  startCrossing: (p: Aircraft) => void,
+  transferGround: (s: Shift, p: Aircraft) => void,
   activeRunway: (runway: string) => boolean,
 ) {
   const { feasibleExits, namedExit, usedExit } = exits;
-  const { info, radioCue } = events;
+  const { info, surfaceReadback, radioCue } = events;
 
   function departureCrossings(p: Aircraft) {
     if (p.groundLeg === undefined) return [];
@@ -64,7 +62,7 @@ export function createSurfacePlans(
     if (
       !Array.isArray(actions) ||
       !actions.length ||
-      !actions.every(isSurfaceAction)
+      !Array.from(actions).every(isSurfaceAction)
     )
       return 'Unable in our current position.';
     const first = actions[0];
@@ -162,112 +160,63 @@ export function createSurfacePlans(
     return plannedCrossings;
   }
 
-  function advanceCrossAndHold(
-    s: Shift,
-    p: Aircraft,
-    runway: string,
-    holdRunway: string,
-    quiet: boolean,
-  ): CommandResult {
-    const result = applyCommand(s, p.id, 'cross', runway, { quiet: true });
-    if (result.error) return result;
-    const m = quiet
-      ? null
-      : radioCue(s, p, 'crossHold', 'clearance', undefined, runway, holdRunway);
-    if (quiet || m) {
-      p.acknowledgedHold = holdRunway;
-      explicitHold(p, holdRunway);
+  // Only the unexecuted tail belongs to the aircraft. Consuming it never
+  // acknowledges the original clearance again.
+  function advanceSurfacePlan(s: Shift, p: Aircraft, actions: SurfaceAction[]) {
+    const [step, ...remaining] = actions;
+    delete p.surfacePlan;
+    switch (step.action) {
+      case 'exit':
+        if (step.exit === 'when able') delete p.requestedExit;
+        else p.requestedExit = step.exit;
+        break;
+      case 'cross':
+        startCrossing(p);
+        if (remaining[0]?.action === 'hold') {
+          p.acknowledgedHold = remaining[0].runway;
+          explicitHold(p, remaining[0].runway);
+          return;
+        }
+        break;
+      case 'hold':
+        explicitHold(p, step.runway);
+        if (p.phase === 'vacated') p.acknowledgedHold = step.runway;
+        return;
+      case 'handoffGround':
+        transferGround(s, p);
+        return;
     }
-    return { text: m?.text || result.text };
+    if (remaining.length) p.surfacePlan = structuredClone(remaining);
   }
 
-  function advanceDepartureSequence(
-    s: Shift,
-    p: Aircraft,
-    runway: string,
-    remaining: SurfaceAction[],
-    quiet: boolean,
-  ): CommandResult {
-    const result = applyCommand(s, p.id, 'cross', runway, { quiet: true });
-    if (result.error) return result;
-    p.surfacePlan = remaining;
-    p.surfacePlanAcknowledged = true;
-    if (quiet) return result;
-    const last = remaining.at(-1);
-    const m = radioCue(
-      s,
-      p,
-      'crossSequence',
-      'clearance',
-      undefined,
-      p.rwy,
-      last?.action === 'hold' ? last.runway : undefined,
-      [
-        runway,
-        ...remaining.flatMap(({ action, runway }) =>
-          action === 'cross' ? [runway] : [],
-        ),
-      ],
-    );
-    return { text: m?.text || result.text };
-  }
-
-  function advanceSurfacePlan(
+  function acceptSurfacePlan(
     s: Shift,
     p: Aircraft,
     actions: SurfaceAction[],
-    quiet = false,
   ): CommandResult {
-    const [step, ...remaining] = actions;
-    if (!step) return { text: 'Clearance complete.' };
-    if (
-      !p.arrival &&
-      step.action === 'cross' &&
-      remaining[0]?.action === 'cross'
-    )
-      return advanceDepartureSequence(s, p, step.runway, remaining, quiet);
-    const next =
-      step.action === 'cross' && remaining.length === 1 ? remaining[0] : null;
-    if (step.action === 'cross' && next?.action === 'hold')
-      return advanceCrossAndHold(s, p, step.runway, next.runway, quiet);
-    const crossGround = next?.action === 'handoffGround';
-    const r = applyCommand(s, p.id, step.action, step.exit ?? step.runway, {
-      quiet: quiet || crossGround,
-    });
-    if (r.error) return r;
-    if (step.action === 'cross' || step.action === 'exit') {
-      if (remaining.length) p.surfacePlan = remaining;
-      else delete p.surfacePlan;
-      if (crossGround) {
-        p.surfacePlanAcknowledged = true;
-        const m = radioCue(
-          s,
-          p,
-          'crossGround',
-          'clearance',
-          undefined,
-          step.runway,
-        );
-        return { text: m?.text || r.text };
-      }
-      return r;
-    }
-    return remaining.length ? advanceSurfacePlan(s, p, remaining) : r;
+    const readback = surfaceReadback(s, p, actions);
+    advanceSurfacePlan(s, p, actions);
+    return { text: readback?.text ?? 'Clearance accepted.' };
   }
+
   function resumeSurfacePlan(s: Shift, p: Aircraft) {
-    const plan = p.surfacePlan,
-      quiet = p.surfacePlanAcknowledged;
-    delete p.surfacePlan;
-    delete p.surfacePlanAcknowledged;
+    const plan = p.surfacePlan;
     if (!plan?.length) return;
-    const result = advanceSurfacePlan(s, p, plan, quiet);
-    if (result.error) info(s, result.error, p.id, 'advisory');
+    const [step] = plan;
+    const error = commandError(p, step.action, step.exit ?? step.runway);
+    if (error) {
+      delete p.surfacePlan;
+      info(s, error, p.id, 'advisory');
+      radioCue(s, p, 'unablePlan', 'reply', 'plan-blocked');
+      return;
+    }
+    advanceSurfacePlan(s, p, plan);
   }
 
   return {
     departureCrossings,
     surfacePlanError,
-    advanceSurfacePlan,
+    acceptSurfacePlan,
     resumeSurfacePlan,
   };
 }

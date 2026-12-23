@@ -111,16 +111,15 @@ test('follow-ups require a matching flight, cause, direction and complete verifi
     const line = authorizeCue(cue, registry);
     assert.ok(line, radio);
     assert.equal(authorizeCue({ ...cue, cause: undefined }, registry), null);
-    assert.equal(
-      authorizeCue(
-        {
-          ...cue,
-          id: crossing ? 'UNITED 234' : arriving ? departure.id : arrival.id,
-        },
-        registry,
-      ),
-      null,
+    const other = authorizeCue(
+      {
+        ...cue,
+        id: crossing ? 'UNITED 234' : arriving ? departure.id : arrival.id,
+      },
+      registry,
     );
+    if (radio === 'unablePlan') assert.ok(other);
+    else assert.equal(other, null);
     assert.equal(
       authorizeCue({ ...cue, rwy: crossing ? '28R' : '27' }, registry),
       null,

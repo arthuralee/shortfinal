@@ -428,7 +428,7 @@ test('shared exits keep arrivals separated with a named clearance or when both e
       assert.deepEqual(clearance.actions, [{ action: 'exit', exit: 'T' }]);
       assert.match(
         tower.clearance(s, clearance.id, clearance.actions).text,
-        /Exit at taxiway T/,
+        /^Tango, United/,
       );
     } else {
       until(s, 485, 0.05);
