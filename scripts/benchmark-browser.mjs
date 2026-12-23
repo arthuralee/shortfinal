@@ -301,10 +301,14 @@ async function benchmarkPaidRadio(browser, url) {
       [55, 'JBU2634', 'Contact departure'],
     ]) {
       await advance(seconds);
-      await page
+      const flight = page
         .locator('#strips .strip')
-        .filter({ hasText: callsign })
-        .click();
+        .filter({ hasText: callsign });
+      if (
+        (await flight.getAttribute('aria-pressed')) !== 'true' ||
+        (await page.locator('#flight-actions').isHidden())
+      )
+        await flight.click();
       if (command.startsWith('Exit at'))
         await page.locator('#commands summary').click();
       await namedButton(page, command).click();
