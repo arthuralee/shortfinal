@@ -20,14 +20,17 @@ const el = {
   setPointerCapture: (id) => captured.push(id),
   getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 180 }),
 };
-const drags = [],
+const taps = [],
+  drags = [],
   pinches = [];
 bindSurfaceGestures(el, {
+  tap: (p) => taps.push(p),
   pan: (...p) => drags.push(p),
   pinch: (scale, a, b) => pinches.push([scale, a, b]),
 });
 const fire = (name, id, x, y, pointerType = 'touch') =>
   listen.get(name)({
+    type: name,
     pointerType,
     pointerId: id,
     clientX: x,
@@ -80,6 +83,24 @@ webkit('gesturestart', 1);
 webkit('gesturechange', 2);
 assert.equal(pinches.length, 3, 'Safari and pointer events do not double-zoom');
 fire('pointerup', 4, 40, 40);
+fire('pointerdown', 5, 55, 50);
+fire('pointerdown', 6, 75, 50);
+fire('pointerup', 6, 75, 50);
+fire('pointerup', 5, 55, 50);
+fire('pointerdown', 7, 20, 20);
+fire('pointermove', 7, 45, 45);
+fire('pointerup', 7, 20, 20);
+fire('pointerdown', 8, 70, 80);
+fire('pointercancel', 8, 70, 80);
+assert.deepEqual(taps, [], 'drag, pinch, and cancellation do not select');
+fire('pointerdown', 9, 10, 14);
+fire('pointerup', 9, 11, 13);
+fire('pointerdown', 10, 41, 55, 'mouse');
+fire('pointerup', 10, 41, 55, 'mouse');
+assert.deepEqual(taps, [
+  { x: 11, y: 13 },
+  { x: 41, y: 55 },
+]);
 
 const w = 300,
   h = 145;
@@ -133,7 +154,7 @@ assert.equal(clampViewZoom(0.1, TOWER_ZOOM), 0.5);
 assert.equal(clampViewZoom(0.1, RADAR_ZOOM), 0.5);
 
 globalThis.devicePixelRatio = 1;
-function draw(airport, coords, view) {
+function draw(airport, coords, view, select = true) {
   const labels = [],
     paths = [];
   let current = [];
@@ -176,9 +197,36 @@ function draw(airport, coords, view) {
       airport,
       planes: { [id]: { id, phase: 'final', heading: 0, ...coords } },
     };
-  radar(canvas, s, id, view, airport === 'SFO' ? practice : lakeExpansion);
-  return { labels, paths };
+  const hits = radar(
+    canvas,
+    s,
+    select ? id : null,
+    view,
+    airport === 'SFO' ? practice : lakeExpansion,
+  );
+  return { labels, paths, hits };
 }
+const approach = { x: -1050, z: 80, arrival: true, rwy: '09' };
+const runwayLabel = (view, select = true) =>
+  draw('LKE', approach, view, select).labels.find(
+    ([text]) => text === 'RWY 09',
+  );
+assert.equal(runwayLabel({}, false), undefined);
+const tag = runwayLabel({});
+assert(tag, 'selecting an arrival marks its runway');
+assert(
+  Math.abs(runwayLabel({ dx: -0.1 })[1] - tag[1] + 30) < 1e-8,
+  'runway marker follows the chart',
+);
+assert(
+  runwayLabel({ dx: 1 })[1] < w - 30,
+  'offscreen runway keeps a readable edge tag',
+);
+assert.equal(
+  draw('LKE', approach, { dx: 1 }).hits.length,
+  0,
+  'offscreen tracks cannot be picked',
+);
 for (const [airport, coords] of [
   ['SFO', { x: 0, z: 0 }],
   ['LKE', { x: -1050, z: 0 }],

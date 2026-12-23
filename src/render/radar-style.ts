@@ -14,6 +14,7 @@ export const scopeInk = {
   dim: '#dbe9f3',
   selected: '#a8edff',
   alert: '#ff9b83',
+  destination: '#ffda65',
 };
 const airbornePhases = new Set(['final', 'airborne', 'goaround']);
 const movingGroundPhases = new Set([

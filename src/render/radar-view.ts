@@ -1,7 +1,7 @@
 import { flightIdentity } from '../aircraft/identity.ts';
 import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { Mission } from '../scenarios/scenario.ts';
-import { sceneryFor, type AirportScenery, type LabelBox } from './scenery.ts';
+import { sceneryFor, type LabelBox } from './scenery.ts';
 import { radarProjection } from './view-math.ts';
 import { radarBackground } from './radar-background.ts';
 import { scopeInk, trackMetrics } from './radar-style.ts';
@@ -9,6 +9,7 @@ import {
   isSurfaceTarget,
   surfaceMap,
   type RadarMode,
+  type RadarDestination,
 } from './surface-radar.ts';
 import { size, poly, line } from './canvas-view.ts';
 
@@ -62,41 +63,52 @@ export function layoutScopeLabel(
   }
   return fallback;
 }
+export interface RadarHit {
+  id: string;
+  x: number;
+  y: number;
+  box?: LabelBox;
+}
+
+export function pickRadarTarget(
+  hits: readonly RadarHit[],
+  x: number,
+  y: number,
+) {
+  let nearest = 12;
+  let id: string | null = null;
+  for (const hit of hits) {
+    const b = hit.box;
+    if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
+      return hit.id;
+    const d = Math.hypot(hit.x - x, hit.y - y);
+    if (d < nearest) {
+      nearest = d;
+      id = hit.id;
+    }
+  }
+  return id;
+}
+
 export function radar(
   canvas: HTMLCanvasElement,
-  shift: Shift,
+  s: Shift,
   selected: string | null,
   view: Parameters<typeof radarProjection>[3],
   mission: Mission,
   mode: RadarMode = 'air',
   taxiPreview?: readonly Point[],
-) {
-  const surface = mode === 'surface' ? surfaceMap(mission.airport) : undefined;
-  return renderRadar(
-    canvas,
-    shift,
-    selected,
-    view,
-    surface?.bounds ?? mission.bounds,
-    surface ?? sceneryFor(mission.airport),
-    surface,
-    taxiPreview,
-  );
-}
-
-export function renderRadar(
-  canvas: HTMLCanvasElement,
-  s: Shift,
-  selected: string | null,
-  view: Parameters<typeof radarProjection>[3],
-  bounds: Mission['bounds'],
-  scenery: Pick<AirportScenery, 'radar' | 'radarTerrain'>,
-  surface?: ReturnType<typeof surfaceMap>,
-  taxiPreview?: readonly Point[],
-) {
+): RadarHit[] {
   const [g, w, h] = size(canvas);
-  if (!w || !h) return;
-  const projection = radarProjection(w, h, bounds, view);
+  if (!w || !h) return [];
+  const surface = mode === 'surface' ? surfaceMap(mission.airport) : undefined;
+  const scenery = surface ?? sceneryFor(mission.airport);
+  const projection = radarProjection(
+    w,
+    h,
+    surface?.bounds ?? mission.bounds,
+    view,
+  );
   const compact = w < 220 || h < 105;
   const legend = radarBackground(canvas, g, w, h, projection, scenery);
   const aircraft = selected && s.planes[selected];
@@ -116,7 +128,90 @@ export function renderRadar(
       : ({ phase }) => !['departed', 'parked'].includes(phase),
   );
   const markers = drawScopeTracks(g, projection, w, h, traffic, selected);
-  drawTrackLabels(g, markers, legend, w, h, compact);
+  const occupied: LabelBox[] = [legend];
+  const destination =
+    aircraft && (surface ?? surfaceMap(mission.airport)).destination(aircraft);
+  if (destination) {
+    drawDestination(
+      g,
+      projection,
+      destination,
+      markers,
+      occupied,
+      legend.chartLabels,
+      w,
+      h,
+    );
+  }
+  drawTrackLabels(g, markers, legend.chartLabels, occupied, w, h, compact);
+  return markers;
+}
+
+function drawDestination(
+  g: CanvasRenderingContext2D,
+  { sx, sz }: ReturnType<typeof radarProjection>,
+  destination: RadarDestination,
+  markers: RadarHit[],
+  occupied: LabelBox[],
+  chart: LabelBox[],
+  w: number,
+  h: number,
+) {
+  const { point, label } = destination;
+  const px = sx(point[0]),
+    py = sz(point[1]);
+  const x = Math.max(8, Math.min(w - 8, px));
+  const y = Math.max(8, Math.min(h - 8, py));
+  const color = scopeInk.destination;
+  if (px !== x || py !== y) {
+    const angle = Math.atan2(py - y, px - x);
+    const dx = Math.cos(angle),
+      dy = Math.sin(angle);
+    poly(
+      g,
+      [
+        [x + 7 * dx, y + 7 * dy],
+        [x - 5 * dx + 6 * dy, y - 5 * dy - 6 * dx],
+        [x - 5 * dx - 6 * dy, y - 5 * dy + 6 * dx],
+      ],
+      color,
+      scopeInk.back,
+    );
+  } else {
+    g.beginPath();
+    g.arc(x, y, 6, 0, 2 * Math.PI);
+    g.lineWidth = 4;
+    g.strokeStyle = scopeInk.back;
+    g.stroke();
+    g.lineWidth = 2;
+    g.strokeStyle = color;
+    g.stroke();
+    g.lineWidth = 1;
+  }
+  g.font = 'bold 10px monospace';
+  const neighbors = markers.map((p) => ({
+    x: p.x - 5,
+    y: p.y - 5,
+    w: 10,
+    h: 10,
+  }));
+  const box = layoutScopeLabel(
+    x,
+    y,
+    g.measureText(label).width,
+    w,
+    h,
+    [...occupied, ...neighbors],
+    15,
+    chart,
+  );
+  occupied.push({ x: x - 6, y: y - 6, w: 12, h: 12 });
+  if (!box) return;
+  occupied.push(box);
+  g.fillStyle = color;
+  g.fillRect(box.x, box.y, box.w, box.h);
+  g.fillStyle = scopeInk.back;
+  g.fillText(label, box.x + 3, box.y + 11);
 }
 function drawScopeTracks(
   g: CanvasRenderingContext2D,
@@ -127,7 +222,13 @@ function drawScopeTracks(
   selected: string | null,
 ) {
   const ink = scopeInk;
-  const markers = [];
+  const markers: (RadarHit & {
+    active: boolean;
+    alert: boolean;
+    c: string;
+    label: string;
+    detail: string;
+  })[] = [];
   for (const a of traffic) {
     const x = sx(a.x),
       y = sz(a.z);
@@ -176,6 +277,7 @@ function drawScopeTracks(
       );
     }
     markers.push({
+      id: a.id,
       x,
       y,
       c,
@@ -190,7 +292,8 @@ function drawScopeTracks(
 function drawTrackLabels(
   g: CanvasRenderingContext2D,
   markers: ReturnType<typeof drawScopeTracks>,
-  legend: LabelBox & { chartLabels: LabelBox[] },
+  chartLabels: LabelBox[],
+  placed: LabelBox[],
   w: number,
   h: number,
   compact: boolean,
@@ -202,7 +305,6 @@ function drawTrackLabels(
       Number(b.active) -
       (Number(a.alert) * 2 + Number(a.active)),
   );
-  const placed: LabelBox[] = [legend];
   for (const a of markers) {
     const label = a.label,
       detail = !compact || a.active || a.alert ? a.detail : '';
@@ -230,7 +332,7 @@ function drawTrackLabels(
         h,
         opts,
         showDetail ? 23 : 13,
-        legend.chartLabels,
+        chartLabels,
       );
     if (!q && showDetail) {
       g.font = font;
@@ -242,11 +344,12 @@ function drawTrackLabels(
         h,
         opts,
         13,
-        legend.chartLabels,
+        chartLabels,
       );
       showDetail = false;
     }
     if (!q) continue;
+    a.box = q;
     placed.push(q);
     const ex = Math.max(q.x, Math.min(q.x + q.w, a.x)),
       ey = Math.max(q.y, Math.min(q.y + q.h, a.y));

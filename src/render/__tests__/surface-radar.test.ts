@@ -7,6 +7,9 @@ import sfoScenery from '../../airports/sfo/scenery/index.ts';
 import { setScenery } from '../scenery.ts';
 import { radarProjection } from '../view-math.ts';
 import { runwayDiagram } from '../runway-diagram.ts';
+import { pickRadarTarget } from '../radar-view.ts';
+import { practice } from '../../airports/sfo/scenarios/practice.scenario.ts';
+import { createTower } from '../../simulation/tower.ts';
 import { surfaceMap } from '../surface-radar.ts';
 
 test('surface map frames the airfield and draws the traced arrival crossing connectors', () => {
@@ -119,4 +122,85 @@ test('Surface draws the registered SFO pavement and names at phone and desktop s
   });
   map.radar({ g, ...p, w, h, edge: '', secondary: '' });
   assert.ok(names.has('B3'));
+});
+
+test('selection shows the runway hold through a crossing and the assigned stand after landing', () => {
+  const { airport } = practice;
+  const map = surfaceMap(airport);
+  const aircraft = createTower(practice).fresh('combined').planes;
+  const departure = aircraft['UNITED 234'];
+  const hold = createAirportGeometry(airport)
+    .groundDeparture('united-stand', departure.rwy)!
+    .taxi.at(-1);
+  const target = { point: hold, label: 'RWY 28L' };
+  assert.deepEqual(map.destination(departure), target);
+  assert.deepEqual(
+    map.destination({
+      ...departure,
+      phase: 'holdingCross',
+      nextCrossingRunway: '01L',
+    }),
+    target,
+  );
+  assert.equal(map.destination({ ...departure, phase: 'rolling' }), undefined);
+
+  const arrival = aircraft['SINGAPORE 32'];
+  assert.equal(map.destination(arrival)?.label, 'RWY 28R');
+  const ground = airport.ground!;
+  const point =
+    ground.segments[ground.stands[arrival.arrivalStand!].pushback][0];
+  const landed = {
+    ...arrival,
+    y: 0,
+    phase: 'vacated' as const,
+    nextCrossingRunway: '28L',
+  };
+  assert.deepEqual(map.destination(landed), { point, label: 'STAND' });
+  assert.deepEqual(
+    map.destination({
+      ...landed,
+      arrivalGate: { match: 'flight-number', gate: 'A7' },
+    }),
+    { point, label: 'GATE A7' },
+  );
+  assert.equal(map.destination({ ...landed, phase: 'parked' }), undefined);
+  assert.equal(map.destination({ ...arrival, phase: 'goaround' }), undefined);
+});
+
+test('reciprocal and perpendicular runways use their own thresholds and hold points', () => {
+  const map = surfaceMap(valleyExpansion.airport);
+  const plane = createTower(practice).fresh().planes['UNITED 234'];
+  assert.deepEqual(
+    map.destination({ ...plane, rwy: '09', arrival: true, phase: 'final' }),
+    { point: [170, 0], label: 'RWY 09' },
+  );
+  assert.deepEqual(map.destination({ ...plane, rwy: '18' }), {
+    point: [675, 255],
+    label: 'RWY 18',
+  });
+  const taxi = {
+    ...plane,
+    arrival: true,
+    rwy: '09',
+    phase: 'taxi' as const,
+    motion: { ...plane.motion, route: [[100, 40] as Point] },
+  };
+  assert.equal(
+    map.destination({ ...taxi, nextCrossingRunway: '18' }),
+    undefined,
+  );
+  assert.deepEqual(map.destination(taxi), {
+    point: [1450, -40],
+    label: 'APRON',
+  });
+});
+
+test('radar hits use the nearest symbol or its visible tag, independent of callsign', () => {
+  const hits = [
+    { id: 'flight-1', x: 25, y: 32, box: { x: 35, y: 10, w: 60, h: 14 } },
+    { id: 'flight-2', x: 31, y: 30 },
+  ];
+  assert.equal(pickRadarTarget(hits, 30, 30), 'flight-2');
+  assert.equal(pickRadarTarget(hits, 36, 21), 'flight-1');
+  assert.equal(pickRadarTarget(hits, 110, 80), null);
 });

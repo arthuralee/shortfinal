@@ -4,6 +4,7 @@ import { sceneryFor } from '../render/scenery.ts';
 import { append, byId as $, requiredElement } from './dom.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
 
+import { pickRadarTarget, type RadarHit } from '../render/radar-view.ts';
 import { cab, radar } from '../render/views.ts';
 import type { RadarMode } from '../render/surface-radar.ts';
 import { bindSurfaceGestures } from './surface-gestures.ts';
@@ -22,6 +23,7 @@ const get3d = () =>
 export function createTowerView(
   host: () => ShiftHost,
   selection: () => string | null,
+  select: (id: string | null) => void,
 ) {
   const cam = {
     pan: 0.22,
@@ -255,9 +257,11 @@ export function createTowerView(
       changeCabZoom(scale);
     },
   });
+  let hits: RadarHit[] = [];
   const scope = $<HTMLCanvasElement>('radar');
   const scopeSelector = $<HTMLSelectElement>('scope-mode');
   function setScopeMode(mode: RadarMode) {
+    hits = [];
     scopeMode = mode;
     scopeView = scopeViews[mode];
     scopeSelector.value = mode;
@@ -270,7 +274,7 @@ export function createTowerView(
     scope.setAttribute(
       'aria-label',
       (mode === 'air' ? 'Air radar map.' : 'Ground radar map.') +
-        ' Scroll, pinch or use plus and minus to zoom. Drag or use arrow keys to pan. Double-click or press zero to reset.',
+        ' Tap an aircraft or its label to show its destination. Scroll, pinch or use plus and minus to zoom. Drag or use arrow keys to pan. Double-click or press zero to reset.',
     );
   }
   $('scope-control').hidden = false;
@@ -308,6 +312,17 @@ export function createTowerView(
     { passive: false },
   );
   bindSurfaceGestures(scope, {
+    tap({ x, y }) {
+      const b = scope.getBoundingClientRect();
+      if (!b.width || !b.height) return;
+      select(
+        pickRadarTarget(
+          hits,
+          ((x - b.left) * scope.clientWidth) / b.width,
+          ((y - b.top) * scope.clientHeight) / b.height,
+        ),
+      );
+    },
     pan(dx, dy) {
       if (!scope.clientWidth || !scope.clientHeight) return;
       scopeView.dx += dx / scope.clientWidth;
@@ -380,7 +395,7 @@ export function createTowerView(
       plan?.advance(host().view.t);
       renderScene(now, conditions);
       const tower = host();
-      radar(
+      hits = radar(
         scope,
         tower.view,
         selection(),

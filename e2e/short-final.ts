@@ -17,6 +17,10 @@ import {
 import { wav } from '../src/server/voice.ts';
 import { session } from '../src/session/registry.ts';
 import { practice } from '../src/airports/sfo/scenarios/practice.scenario.ts';
+import { radarProjection } from '../src/render/view-math.ts';
+import { surfaceMap } from '../src/render/surface-radar.ts';
+import { setScenery } from '../src/render/scenery.ts';
+import sfoScenery from '../src/airports/sfo/scenery/index.ts';
 import { performanceFor } from '../src/aircraft/performance.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -272,12 +276,36 @@ async function taxiwayCoverage(page: Page) {
   });
 }
 
+async function selectRadarDeparture(page: Page, touch: boolean) {
+  const scope = page.locator('#radar');
+  const tower = session('sfoSchedule@630+1');
+  const plane = Object.values(tower.fresh('ground').planes).find(
+    (p) => p.flight === 'UAL573',
+  );
+  assert(plane);
+  setScenery(tower.mission.airport, sfoScenery);
+  const { bounds } = surfaceMap(tower.mission.airport);
+  const [w, h] = await scope.evaluate((el) => [
+    el.clientWidth,
+    el.clientHeight,
+  ]);
+  const { sx, sz } = radarProjection(w, h, bounds);
+  const position = { x: sx(plane.x), y: sz(plane.z) };
+  if (touch) await scope.tap({ position });
+  else await scope.click({ position });
+  const selected = strip(page, 'UAL573');
+  assert.equal(await selected.getAttribute('aria-pressed'), 'true');
+  assert.ok(await page.locator('#flight-actions').isHidden());
+  await scope.click({ position: { x: 15, y: 15 } });
+  assert.equal(await selected.getAttribute('aria-pressed'), 'false');
+}
+
 async function groundPositions(browser: Browser, url: string) {
   for (const role of ['ground', 'combined']) {
     const { page, errors } = await openGame(
       browser,
       url,
-      { viewport: { width: 1440, height: 900 } },
+      { viewport: { width: 1440, height: 900 }, hasTouch: role === 'combined' },
       true,
     );
     try {
@@ -300,6 +328,7 @@ async function groundPositions(browser: Browser, url: string) {
       assert.ok((await taxiwayCoverage(page)) > fit * 1.3);
       await namedButton(page, 'Reset radar view').click();
       assert.ok(Math.abs((await taxiwayCoverage(page)) - fit) < 0.005);
+      await selectRadarDeparture(page, role === 'combined');
       const frequency = page.locator('#radio-frequency');
       assert.equal(await frequency.isVisible(), role === 'combined');
       assert.match(

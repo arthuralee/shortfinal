@@ -382,6 +382,7 @@ export function createAirportGeometry(airport: Airport) {
     lineEntry,
     arrivalExits,
     taxiPaths,
+    departureQueue,
     groundDeparture,
     groundDepartureOptions,
     groundArrival,

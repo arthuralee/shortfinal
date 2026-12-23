@@ -8,6 +8,11 @@ import type { radarProjection } from './view-math.ts';
 
 export type RadarMode = 'air' | 'surface';
 
+export interface RadarDestination {
+  point: Point;
+  label: string;
+}
+
 type ScopeProjection = ReturnType<typeof radarProjection>;
 
 function strokePath(
@@ -34,8 +39,16 @@ function createSurfaceMap(scenery: AirportScenery) {
     ...geometry.taxiPaths(),
     ...Object.values(airport.ground?.segments ?? {}),
   ];
-  const stands = Object.values(airport.ground?.stands ?? {}).map(
-    ({ pushback }) => airport.ground!.segments[pushback][0],
+  const stands = new Map<string, Point>();
+  if (airport.ground) {
+    for (const [id, stand] of Object.entries(airport.ground.stands))
+      stands.set(id, airport.ground.segments[stand.pushback][0]);
+  }
+  const holds = new Map(
+    Object.keys(airport.directions).map((id) => [
+      id,
+      geometry.departureQueue(id).at(-1),
+    ]),
   );
   const points = [
     ...runways.flatMap(({ outline }) => outline),
@@ -73,8 +86,41 @@ function createSurfaceMap(scenery: AirportScenery) {
         for (const path of taxiways) strokePath(view, path, '#aa894e', 1);
       for (const { a, b } of runways) strokePath(view, [a, b], '#90a5ad', 1);
       g.fillStyle = '#e0be7d';
-      for (const [x, z] of stands) g.fillRect(sx(x) - 1, sz(z) - 1, 3, 3);
+      for (const [x, z] of stands.values())
+        g.fillRect(sx(x) - 1, sz(z) - 1, 3, 3);
       drawSurfaceLabels(view, runways, labels);
+    },
+    destination(a: Aircraft): RadarDestination | undefined {
+      const label = 'RWY ' + a.rwy;
+      if (a.arrival && a.phase === 'final') {
+        const lane = geometry.lane(a.rwy);
+        return {
+          point: geometry.localToWorld(lane, [lane.threshold, 0]),
+          label,
+        };
+      }
+      if (!isSurfaceTarget(a)) return;
+      if (!a.arrival) {
+        if (['turning', 'lined', 'rolling', 'runwaystop'].includes(a.phase))
+          return;
+        const point = holds.get(a.rwy);
+        if (point) return { point, label };
+        return;
+      }
+      const stand = a.arrivalStand && stands.get(a.arrivalStand);
+      if (stand)
+        return {
+          point: stand,
+          label: a.arrivalGate?.gate ? 'GATE ' + a.arrivalGate.gate : 'STAND',
+        };
+      // Only the final apron leg is a destination on fields without stands.
+      if (a.phase !== 'taxi' || a.nextCrossingRunway) return;
+      const end = a.motion.route.at(-1);
+      if (end)
+        return {
+          point: geometry.localToWorld(geometry.lane(a.rwy), end),
+          label: 'APRON',
+        };
     },
     route(
       g: CanvasRenderingContext2D,
@@ -82,7 +128,8 @@ function createSurfaceMap(scenery: AirportScenery) {
       aircraft: Aircraft,
       preview?: readonly Point[],
     ) {
-      if (preview && aircraft.groundRequest === 'taxi') {
+      if (aircraft.groundRequest === 'taxi') {
+        if (!preview) return;
         g.save();
         g.setLineDash([5, 3]);
         strokePath({ g, ...projection }, preview, '#87f1fd', 2);

@@ -23,7 +23,12 @@ function current() {
   return host;
 }
 const hud = createHud();
-const view = createTowerView(current, () => selected);
+function selectAircraft(id: string | null) {
+  selected = id;
+  if (!id) view.untrack();
+  update();
+}
+const view = createTowerView(current, () => selected, selectAircraft);
 const radio = bindRadio(() => host, transmit, update);
 const environment = bindEnvironment(radio);
 const controls = bindWorkstation(() => host, view, radio, pause);
@@ -37,10 +42,7 @@ const renderFlightPanel = createFlightPanel(
     trafficCount: $('trafficcount'),
   },
   {
-    onSelect(id) {
-      selected = id;
-      update();
-    },
+    onSelect: selectAircraft,
     onIssue: issue,
     onPreview: view.previewTaxi,
   },
@@ -93,11 +95,20 @@ function update() {
   if (!host?.started) return;
   const { view: s, started, paused } = host;
   radio.update();
-  if (selected && !hasFlightStrip(s.planes[selected], s.controlMode)) {
+  const aircraft = selected ? s.planes[selected] : undefined;
+  if (
+    selected &&
+    (!aircraft || aircraft.phase === 'departed' || aircraft.phase === 'parked')
+  ) {
     selected = null;
     view.untrack();
   }
-  renderFlightPanel(s, { selected, started, paused, tower: host });
+  renderFlightPanel(s, {
+    selected: hasFlightStrip(aircraft, s.controlMode) ? selected : null,
+    started,
+    paused,
+    tower: host,
+  });
   hud(host);
   if (s.finished && !$<HTMLDialogElement>('debrief').open)
     debrief(host, radio.finish);

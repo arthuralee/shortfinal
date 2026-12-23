@@ -12,7 +12,7 @@ import { sceneryFor, type AirportScenery } from './scenery.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import { drawAircraft } from './aircraft-art.ts';
 import { size, poly, line } from './canvas-view.ts';
-export { layoutScopeLabel, radar, renderRadar } from './radar-view.ts';
+export { layoutScopeLabel, radar } from './radar-view.ts';
 const frac = (x: number) => x - Math.floor(x),
   rng = (x: number) => frac(Math.sin(x * 778.1) * 43758.545);
 const dot = (

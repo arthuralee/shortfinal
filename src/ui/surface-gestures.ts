@@ -3,16 +3,28 @@ interface Contact {
   y: number;
 }
 interface Gestures {
+  tap?(p: Contact): void;
   pan(dx: number, dy: number): void;
   pinch(scale: number, before: Contact, after: Contact): void;
 }
 
 // Pointer capture keeps a gesture local to its owning instrument. Each
 // movement is incremental so adding/removing a finger never jumps the view.
-export function bindSurfaceGestures(el: HTMLElement, { pan, pinch }: Gestures) {
+export function bindSurfaceGestures(
+  el: HTMLElement,
+  { pan, pinch, tap }: Gestures,
+) {
   const touches = new Map<number, Contact>();
   let drag: (Contact & { id: number }) | null = null,
     webKitScale: number | null = null;
+  let candidate: (Contact & { id: number }) | null = null;
+  function checkTap(e: PointerEvent) {
+    if (
+      candidate?.id === e.pointerId &&
+      Math.hypot(candidate.x - e.clientX, candidate.y - e.clientY) > 5
+    )
+      candidate = null;
+  }
   const xy = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
   const pair = () => {
     if (touches.size !== 2) return null;
@@ -24,6 +36,8 @@ export function bindSurfaceGestures(el: HTMLElement, { pan, pinch }: Gestures) {
     };
   };
   function capture(e: PointerEvent) {
+    if (tap)
+      candidate = touches.size > 1 ? null : { id: e.pointerId, ...xy(e) };
     try {
       el.setPointerCapture(e.pointerId);
     } catch {
@@ -42,6 +56,7 @@ export function bindSurfaceGestures(el: HTMLElement, { pan, pinch }: Gestures) {
     }
   });
   el.addEventListener('pointermove', (e) => {
+    checkTap(e);
     const old = touches.get(e.pointerId);
     if (old) {
       const before = pair(),
@@ -67,6 +82,11 @@ export function bindSurfaceGestures(el: HTMLElement, { pan, pinch }: Gestures) {
     }
   });
   function release(e: PointerEvent) {
+    checkTap(e);
+    if (candidate?.id === e.pointerId) {
+      candidate = null;
+      if (e.type === 'pointerup') tap?.(xy(e));
+    }
     touches.delete(e.pointerId);
     if (drag?.id === e.pointerId) drag = null;
   }
@@ -82,6 +102,7 @@ export function bindSurfaceGestures(el: HTMLElement, { pan, pinch }: Gestures) {
     'gesturestart',
     (e) => {
       e.preventDefault();
+      candidate = null;
       if (!touches.size && !drag) webKitScale = 1;
     },
     { passive: false },
