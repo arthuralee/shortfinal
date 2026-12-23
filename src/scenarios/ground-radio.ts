@@ -2,6 +2,7 @@ import type { Airport } from '../airports/types.ts';
 import type { TrafficSeed } from '../simulation/types.ts';
 
 export interface GroundRadioPermission {
+  defaultRoute?: string;
   routes: string[];
   crossings: string[][];
   inactive: string[];
@@ -13,12 +14,14 @@ export function groundRadioPermissions({
   active,
   seeds,
   fleet,
+  groundRoutes,
   arrivalCrossings,
 }: {
   airport: Airport;
   active: string[];
   seeds: TrafficSeed[];
   fleet: Record<string, { arrival?: boolean; departureStand?: string }>;
+  groundRoutes: ReadonlyMap<string, { label?: string } | undefined>;
   arrivalCrossings: ReadonlyMap<string, string[][]>;
 }) {
   const permissions = new Map<string, GroundRadioPermission>();
@@ -42,10 +45,12 @@ export function groundRadioPermissions({
           }),
         );
     const routes = stand?.departureLabels?.[runway] ?? [];
+    const defaultRoute = groundRoutes.get(id)?.label;
     if (!routes.length && !crossings.some((route) => route.length) && !stand)
       continue;
     permissions.set(id, {
       routes,
+      ...(defaultRoute ? { defaultRoute } : {}),
       crossings,
       inactive: [...new Set(crossings.flat())].filter(
         (target) => !activePavements.has(airport.directions[target].pavement),

@@ -142,15 +142,36 @@ export function groundControllerInstruction(
   cue: GroundCue & { action?: string },
   mission: RadioMission,
 ) {
-  if (cue.action && isGroundAction(cue.action))
-    return groundInstruction(cue, cue.action, mission, false);
+  if (cue.action && isGroundAction(cue.action)) {
+    const destination = groundRadioRoute(cue, cue.action, mission);
+    const line = groundInstruction(
+      { ...cue, destination },
+      cue.action,
+      mission,
+      false,
+    );
+    if (line) return { line, destination };
+  }
+}
+
+function groundRadioRoute(
+  cue: GroundCue,
+  action: GroundAction,
+  mission: RadioMission,
+) {
+  return (
+    cue.destination ??
+    (action === 'taxi'
+      ? mission.groundRadio?.get(cue.id)?.defaultRoute
+      : undefined)
+  );
 }
 
 export function groundPilotMessage(
   cue: GroundCue & { radio: string },
   mission: RadioMission,
 ) {
-  const { id, radio, rwy, destination } = cue;
+  const { id, radio, rwy } = cue;
   const assigned = mission.assignments.get(id);
   const permission = mission.groundRadio?.get(id) ?? noGroundRoutes;
   if (!assigned || !rwy) return null;
@@ -159,9 +180,17 @@ export function groundPilotMessage(
     (candidate): candidate is GroundAction =>
       isGroundAction(candidate) && instructions[candidate] === radio,
   );
+  const destination = action
+    ? groundRadioRoute(cue, action, mission)
+    : cue.destination;
   let text;
   if (action) {
-    const line = groundInstruction(cue, action, mission, true);
+    const line = groundInstruction(
+      { ...cue, destination },
+      action,
+      mission,
+      true,
+    );
     if (line) text = line + ', ' + callsign + '.';
   } else if (destination === undefined) {
     const station = mission.airport.city + ' Ground';

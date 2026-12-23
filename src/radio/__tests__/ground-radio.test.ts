@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { defineScenario } from '../../scenarios/scenario.ts';
+import { sampleDefinition } from '../../certification/fixtures/lake.ts';
 import {
   valleyExpansion,
+  valleyFlights,
   valleyRecorded,
 } from '../../certification/fixtures/valley.ts';
 import { radioManifests } from '../../content/radio-manifest.ts';
@@ -18,6 +21,7 @@ import {
 import { createTower } from '../../simulation/tower.ts';
 import type { Aircraft, CommandIntent } from '../../simulation/types.ts';
 import { controllerIntentTransmission } from '../controller-transmission.ts';
+import { groundRoutePattern } from '../phraseology/ground-radio.ts';
 import { readbackCue } from '../scheduling/readback-api.ts';
 
 const practice = missions.get('sfoPacific')!;
@@ -120,6 +124,23 @@ test('Ground crossing and Tower transfer use the second airport’s runway geome
       ?.cause,
     'ground-return',
   );
+  const reciprocal = defineScenario({
+    ...valleyExpansion,
+    traffic: valleyFlights,
+    active: [...valleyExpansion.active, '08'],
+    airport: {
+      ...valleyExpansion.airport,
+      directions: {
+        ...valleyExpansion.airport.directions,
+        '08': { pavement: 'near', reverse: true },
+      },
+    },
+  });
+  assert.equal(groundReadback(atCrossing, crossing, reciprocal), undefined);
+  assert.equal(
+    groundCheckIn(atCrossing, reciprocal)?.radio,
+    'groundTowerRequest',
+  );
 });
 
 test('Ground synthesis accepts only scenario-scoped cue fields and equivalent readbacks', () => {
@@ -136,6 +157,21 @@ test('Ground synthesis accepts only scenario-scoped cue fields and equivalent re
   assert.equal(controller.voice, 'alloy');
   const pilotEvent = groundReadback(departure, taxi, practice);
   assert.ok(pilotEvent);
+  const defaultIntent = parseGround(
+    'United 234, taxi to runway 28L',
+    ground.planes,
+    practice,
+    () => [taxi],
+  );
+  assert.deepEqual(defaultIntent, { id: departure.id, action: 'taxi' });
+  assert.deepEqual(
+    groundReadback(departure, { action: 'taxi' }, practice),
+    pilotEvent,
+  );
+  assert.equal(
+    controllerIntentTransmission(departure, { action: 'taxi' }, practice)?.text,
+    transmission.text,
+  );
   const cue = readbackCue(practice.id, pilotEvent);
   const pilot = authorizeCue(cue, registry);
   assert.ok(pilot);
@@ -169,5 +205,37 @@ test('Ground synthesis accepts only scenario-scoped cue fields and equivalent re
       registry,
     ),
     null,
+  );
+});
+
+test('Taxi routes retain each named taxiway and untraced airports carry no route label', () => {
+  for (const [label, spoken] of [
+    ['F C', 'foxtrot charlie'],
+    ['G C', 'golf charlie'],
+  ]) {
+    const route = new RegExp('^' + groundRoutePattern(label) + '$');
+    assert.ok(route.test(spoken));
+    assert.ok(route.test(label.toLowerCase()));
+    assert.equal(route.test(label.toLowerCase().replace(' ', '')), false);
+    assert.equal(route.test('charlie'), false);
+  }
+  const lake = defineScenario(sampleDefinition);
+  const state = createTower(lake).fresh('combined');
+  const flight = state.planes['UAL 77'];
+  assert.ok(flight);
+  const registry = radioRegistry(radioManifests(new Map([[lake.id, lake]])));
+  const intent = { action: 'taxi' };
+  const event = groundReadback(flight, intent, lake);
+  assert.ok(event);
+  assert.equal(event.destination, undefined);
+  assert.match(event.text, /Taxi to runway zero nine/);
+  assert.ok(authorizeCue(readbackCue(lake.id, event), registry));
+  assert.equal(
+    groundReadback(flight, { ...intent, destination: 'F' }, lake),
+    undefined,
+  );
+  assert.equal(
+    groundReadback(flight, { action: 'crossInactive', runway: '09' }, lake),
+    undefined,
   );
 });

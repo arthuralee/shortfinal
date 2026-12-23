@@ -181,17 +181,23 @@ function towerCueInstruction(payload: ControllerCue, mission: Mission) {
 
 export function controllerMessage(payload: ControllerCue, mission: Mission) {
   const { id, station, actions, destination } = payload;
-  if (station === 'tower' && destination !== undefined) return null;
-  const line =
-    station === 'ground'
-      ? actions === undefined
-        ? groundControllerInstruction(payload, mission)
-        : undefined
-      : towerCueInstruction(payload, mission);
   const callsign = mission.fleet[id]?.callsign ?? id;
-  return line
-    ? controllerDelivery(id, callsign, line, station, destination)
-    : null;
+  if (station === 'ground') {
+    if (actions !== undefined) return null;
+    const instruction = groundControllerInstruction(payload, mission);
+    return instruction
+      ? controllerDelivery(
+          id,
+          callsign,
+          instruction.line,
+          station,
+          instruction.destination,
+        )
+      : null;
+  }
+  if (destination !== undefined) return null;
+  const line = towerCueInstruction(payload, mission);
+  return line ? controllerDelivery(id, callsign, line) : null;
 }
 
 export function controllerDelivery(
