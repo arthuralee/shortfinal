@@ -100,8 +100,16 @@ export function renderRadar(
   const compact = w < 220 || h < 105;
   const legend = radarBackground(canvas, g, w, h, projection, scenery);
   const aircraft = selected && s.planes[selected];
-  if (surface && aircraft && isSurfaceTarget(aircraft))
+  if (surface && aircraft && isSurfaceTarget(aircraft)) {
+    // Keep live routes below the names already painted into the cached chart.
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, w, h);
+    for (const box of legend.chartLabels) g.rect(box.x, box.y, box.w, box.h);
+    g.clip('evenodd');
     surface.route(g, projection, aircraft, taxiPreview);
+    g.restore();
+  }
   const traffic = Object.values(s.planes).filter(
     surface
       ? isSurfaceTarget
