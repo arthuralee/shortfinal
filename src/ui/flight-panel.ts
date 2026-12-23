@@ -1,4 +1,7 @@
-import { suggestedCommands } from './taxi-suggestions.ts';
+import {
+  taxiSuggestions,
+  type TaxiSuggestionHost,
+} from './taxi-suggestions.ts';
 import type {
   Aircraft,
   CommandIntent,
@@ -374,7 +377,7 @@ export function createFlightPanel(
       selected: string | null;
       started: boolean;
       paused: boolean;
-      tower: Pick<ShiftHost, 'mission' | 'actionOptions' | 'previewTaxi'>;
+      tower: TaxiSuggestionHost & Pick<ShiftHost, 'actionOptions'>;
     },
   ) {
     const planes = Object.values(shift.planes);
@@ -429,7 +432,11 @@ export function createFlightPanel(
           mode,
           selected,
           kind,
-          onSelect,
+          onSelect: (id) => {
+            if (id === selected && aircraft?.groundRequest === 'taxi')
+              previousSignature = undefined;
+            onSelect(id);
+          },
         });
       }
       if (!board[kind].length) append(group, 'p', 'strip-empty', 'None');
@@ -442,6 +449,7 @@ export function createFlightPanel(
     commands.replaceChildren();
     selectedLabel.textContent = selectedFlightLabel(aircraft, mode);
     const disabled = !started || paused || shift.finished;
+    const { intents, preview } = taxiSuggestions(options, aircraft?.id, tower);
     function commandButton(
       parent: HTMLElement,
       intent: CommandIntent,
@@ -453,7 +461,7 @@ export function createFlightPanel(
     ) {
       const button = append(parent, 'button', '', label);
       if (aircraft && 'action' in intent && intent.action === 'taxi') {
-        const route = tower.previewTaxi(aircraft.id, intent.destination);
+        const route = preview(intent.destination);
         if (route) setupTaxiPreview(button, route, onPreview);
       }
       button.disabled = disabled;
@@ -464,11 +472,6 @@ export function createFlightPanel(
         onIssue(aircraft.id, intent);
       };
     }
-    const intents = suggestedCommands(
-      options,
-      (route) =>
-        tower.previewTaxi(aircraft!.id, route)?.crossings.length ?? Infinity,
-    );
     const compound = intents.filter(
       (intent) => 'actions' in intent && intent.actions.length > 1,
     );
