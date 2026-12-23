@@ -31,7 +31,11 @@ export interface GroundNetwork {
   staging?: Record<string, string[]>;
   stands: Record<
     string,
-    { pushback: string; departures: Record<string, string[][]> }
+    {
+      pushback: string;
+      departures: Record<string, string[][]>;
+      departureLabels?: Record<string, string[]>;
+    }
   >;
 }
 

@@ -1,3 +1,6 @@
+export type ControlMode = 'tower' | 'ground' | 'combined';
+export type Frequency = 'tower' | 'ground';
+export type TransmitOn = Frequency | 'both';
 export type Point = [x: number, z: number];
 export type TrafficSeed = [id: string, runway: string, due: number];
 
@@ -79,6 +82,10 @@ export interface Aircraft
   color: string;
   motion: Motion;
   controller: 'ramp' | 'ground' | 'tower' | 'departure';
+  manualGround?: boolean;
+  groundRequest?: 'taxi' | 'crossing' | 'tower';
+  taxiHeld?: boolean;
+  taxiRoute?: string;
   groundLeg?: number;
   // Remaining waypoint counts at the end of the exit and at the Ramp boundary.
   arrivalTaxi?: Readonly<{ afterExit: number; parking: number }>;
@@ -107,6 +114,8 @@ export interface Aircraft
 }
 
 export interface ShiftEvent {
+  frequency?: Frequency;
+  destination?: string;
   kind: string;
   text: string;
   t?: number;
@@ -120,6 +129,7 @@ export interface ShiftEvent {
 }
 
 export interface Shift {
+  controlMode?: ControlMode;
   recording: import('./replay/recording.ts').Recording;
   mode: string;
   airport: string;

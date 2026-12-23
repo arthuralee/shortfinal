@@ -131,25 +131,19 @@ test('Practice Golf, Foxtrot and perimeter routes preserve crossing order throug
   const stand = ground.stands[standId];
   for (const runway of ['28L', '28R']) {
     const charlie = runway === '28R' ? ['28L'] : [];
-    for (const segment of ['g01L', 'f01L', 'L2']) {
-      const option = stand.departures[runway]?.find((path) =>
-        path.includes(segment),
-      );
-      assert.ok(option, `${segment} to ${runway}`);
-      const selected = createAirportGeometry({
-        ...sfo,
-        ground: {
-          ...ground,
-          stands: {
-            ...ground.stands,
-            [standId]: { ...stand, departures: { [runway]: [option] } },
-          },
-        },
-      }).groundDeparture(standId, runway)!;
+    for (const [label, expected] of [
+      ['G', ['01L', '01R']],
+      ['F', ['01L', '01R']],
+      ['A via L', []],
+    ] as const) {
+      const selected = geometry
+        .groundDepartureOptions(standId, runway)
+        .find((route) => route.label === label);
+      assert.ok(selected, `${label} to ${runway}`);
       assert.deepEqual(
         selected.crossings.map((crossing) => crossing.runway),
-        [...(segment === 'L2' ? [] : ['01L', '01R']), ...charlie],
-        `${segment} to ${runway}`,
+        [...expected, ...charlie],
+        `${label} to ${runway}`,
       );
     }
     const route = geometry.groundDeparture(standId, runway)!;

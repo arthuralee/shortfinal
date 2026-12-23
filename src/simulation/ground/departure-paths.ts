@@ -43,23 +43,45 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
   // Flights may share a route but cross the same pavement in opposite
   // directions. Project into each runway's frame on first admission.
   const byPath = new WeakMap<Paths, Map<string, ReturnType<typeof project>>>();
+  const byStand = new Map<string, Paths[]>();
+  function options(id: string) {
+    if (!mission.groundRoutes.has(id)) return [];
+    const stand = mission.fleet[id].departureStand;
+    const runway = mission.assignments.get(id)!;
+    const key = JSON.stringify([stand, runway]);
+    let routes = byStand.get(key);
+    if (!routes) {
+      routes = geometry.groundDepartureOptions(stand, runway);
+      byStand.set(key, routes);
+    }
+    return routes;
+  }
+  function get(id: string, route?: string) {
+    const path =
+      route === undefined
+        ? mission.groundRoutes.get(id)
+        : options(id).find(({ label }) => label === route);
+    if (path) return projected(path, mission.assignments.get(id)!);
+  }
+  function projected(path: Paths, runway: string) {
+    let byRunway = byPath.get(path);
+    if (!byRunway) {
+      byRunway = new Map();
+      byPath.set(path, byRunway);
+    }
+    let result = byRunway.get(runway);
+    if (!result) {
+      result = project(path, runway);
+      byRunway.set(runway, result);
+    }
+    return result;
+  }
   return {
     has: (id: string) => mission.groundRoutes.has(id),
-    get(id: string) {
-      const path = mission.groundRoutes.get(id);
-      if (!path) return;
-      const runway = mission.assignments.get(id)!;
-      let byRunway = byPath.get(path);
-      if (!byRunway) {
-        byRunway = new Map();
-        byPath.set(path, byRunway);
-      }
-      let result = byRunway.get(runway);
-      if (!result) {
-        result = project(path, runway);
-        byRunway.set(runway, result);
-      }
-      return result;
-    },
+    get,
+    labels: (id: string) =>
+      options(id).flatMap(({ label }) => (label ? [label] : [])),
+    choices: (id: string) =>
+      options(id).map((path) => projected(path, mission.assignments.get(id)!)),
   };
 }

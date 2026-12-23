@@ -148,7 +148,12 @@ export function createAirportGeometry(airport: Airport) {
         `Invalid ground crossing at ${airport.code}: ${crossing}`,
       );
   }
-  const { groundDeparture, groundPaths, groundArrival } = createGroundNetwork(
+  const {
+    groundDeparture,
+    groundDepartureOptions,
+    groundPaths,
+    groundArrival,
+  } = createGroundNetwork(
     airport,
     departureQueue,
     (id, exit) => {
@@ -346,6 +351,7 @@ export function createAirportGeometry(airport: Airport) {
     protectedArea,
     onRunway,
     samePavement,
+    segmentThrough,
     localToWorld,
     worldToLocal,
     tracedExits,
@@ -354,6 +360,7 @@ export function createAirportGeometry(airport: Airport) {
     arrivalExits,
     taxiPaths,
     groundDeparture,
+    groundDepartureOptions,
     groundArrival,
     groundPaths,
   };

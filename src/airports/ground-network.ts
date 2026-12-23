@@ -45,6 +45,18 @@ function checkJunctions(code: string, network: GroundNetwork) {
     if (!Object.hasOwn(segments, id) || network.crossings?.[id])
       throw new Error(`Invalid pushback at ${code}: ${id}`);
   }
+  for (const { departures, departureLabels } of Object.values(stands)) {
+    for (const [runway, labels] of Object.entries(departureLabels ?? {})) {
+      if (
+        departures[runway]?.length !== labels.length ||
+        labels.some(
+          (label) => !/^[A-Z]+\d*(?:(?: via | )[A-Z]+\d*)*$/.test(label),
+        ) ||
+        new Set(labels).size !== labels.length
+      )
+        throw new Error(`Invalid ground route labels at ${code} for ${runway}`);
+    }
+  }
   for (const [from, exits] of Object.entries(turns)) {
     if (!Object.hasOwn(segments, from) || new Set(exits).size !== exits.length)
       throw new Error(`Invalid ground junction at ${code}: ${from}`);
@@ -122,7 +134,7 @@ export function createGroundNetwork(
     return { taxi, parking };
   }
 
-  function options(standId: string | undefined, runway: string) {
+  function groundDepartureOptions(standId: string | undefined, runway: string) {
     const stand = standId ? ground?.stands[standId] : undefined;
     const staging = ground?.staging?.[runway];
     const alternatives = standId
@@ -136,7 +148,7 @@ export function createGroundNetwork(
     }
     const pushback = stand ? ground.segments[stand.pushback] : [];
     const queue = runwayQueue(runway);
-    return alternatives.map((segments) => {
+    return alternatives.map((segments, index) => {
       const start = pushback.at(-1) ?? ground.segments[segments[0]]?.[0];
       if (!start || !segments.length)
         throw new Error(`Missing ground route start at ${code} for ${runway}`);
@@ -154,7 +166,9 @@ export function createGroundNetwork(
       const tail = [taxi.at(-1)!, ...queue.slice(join + 1)];
       validatePath(tail);
       taxi.push(...tail.slice(1));
+      const label = stand?.departureLabels?.[runway]?.[index];
       return {
+        ...(label ? { label } : {}),
         pushback,
         taxi,
         crossings,
@@ -165,7 +179,7 @@ export function createGroundNetwork(
   }
 
   function groundDeparture(standId: string | undefined, runway: string) {
-    const routes = options(standId, runway);
+    const routes = groundDepartureOptions(standId, runway);
     return routes.length
       ? routes.reduce((best, route) =>
           route.length < best.length ? route : best,
@@ -177,10 +191,12 @@ export function createGroundNetwork(
     if (!ground) return [];
     return [
       ...Object.entries(ground.stands).flatMap(([id, stand]) =>
-        Object.keys(stand.departures).flatMap((runway) => options(id, runway)),
+        Object.keys(stand.departures).flatMap((runway) =>
+          groundDepartureOptions(id, runway),
+        ),
       ),
       ...Object.keys(ground.staging ?? {}).flatMap((runway) =>
-        options(undefined, runway),
+        groundDepartureOptions(undefined, runway),
       ),
     ];
   }
@@ -189,5 +205,10 @@ export function createGroundNetwork(
     for (const [id, path] of Object.entries(ground.segments))
       validatePath(path, ground.crossings?.[id]);
   }
-  return { groundDeparture, groundPaths, groundArrival };
+  return {
+    groundDeparture,
+    groundDepartureOptions,
+    groundPaths,
+    groundArrival,
+  };
 }
