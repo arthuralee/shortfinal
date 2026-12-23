@@ -260,3 +260,51 @@ test('only automated parking can extend a fixed shift and the extra time is boun
   assert(complete.t > 150 && complete.t < 270);
   assert.equal(complete.moved, 1);
 });
+
+test('automated Ground steers an arrival around a busy taxiway without recording an extra command', () => {
+  for (const busy of [false, true]) {
+    const scenario = lakeRamp();
+    const ground = scenario.airport.ground!;
+    ground.segments.bypass = [
+      [1800, -120],
+      [1940, -250],
+      [2100, -180],
+    ];
+    ground.turns.bypass = ['parking'];
+    ground.arrivals!['09'].A.push('bypass');
+    ground.taxiways = {
+      out: ['D'],
+      inbound: ['B'],
+      bypass: ['C'],
+      parking: [],
+      south: ['S'],
+    };
+    ground.segments.apron = [
+      [1970, -120],
+      [1970, -340],
+    ];
+    ground.segments.south = [
+      [1970, -340],
+      [150, -180],
+      [90, -10],
+    ];
+    ground.stands.s2 = { pushback: 'apron', departures: { '09': ['south'] } };
+    ground.turns.apron = ['south'];
+    if (busy)
+      scenario.traffic.push({
+        ...sampleDefinition.traffic[1],
+        departureStand: 's2',
+        due: 113,
+      });
+    const tower = createTower(defineScenario(scenario));
+    const s = tower.fresh();
+    tower.activate(s);
+    const [p] = Object.values(s.planes);
+    assert.ok(tower.command(s, p.id, 'land').text);
+    while (p.phase !== 'vacated' && !s.finished) tower.step(s, 0.5);
+    assert.ok(tower.command(s, p.id, 'handoffGround').text);
+    assert.equal(p.taxiRoute, busy ? 'C' : 'B');
+    assert.equal(s.recording.commands.length, 2);
+    assert.deepEqual(replayShift(tower, s.recording), s);
+  }
+});
