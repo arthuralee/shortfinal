@@ -161,6 +161,7 @@ export function createTower(mission: Mission) {
     step,
     occupied,
     taxiPaths: geometry.taxiPaths,
+    previewTaxi: groundDepartures.preview,
     available,
     actionOptions,
   };

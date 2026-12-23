@@ -1,3 +1,4 @@
+import type { Point } from '../simulation/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
 import { sceneryFor } from '../render/scenery.ts';
 import { append, byId as $, requiredElement } from './dom.ts';
@@ -32,6 +33,7 @@ export function createTowerView(
   };
   const defaultScope = () => ({ zoom: 1, dx: 0, dy: 0 });
   const scopeViews = { air: defaultScope(), surface: defaultScope() };
+  let taxiPreview: readonly Point[] | undefined;
   let scopeMode: RadarMode = 'air';
   let scopeView = scopeViews.air;
   type TowerWorld = ReturnType<GraphicsModule['createTower3D']>;
@@ -360,6 +362,9 @@ export function createTowerView(
   return {
     prepare,
     fallback,
+    previewTaxi(path?: readonly Point[]) {
+      taxiPreview = path;
+    },
     centerView,
     trackSelected,
     toggleTags() {
@@ -379,6 +384,7 @@ export function createTowerView(
         scopeView,
         tower.mission,
         scopeMode,
+        taxiPreview,
       );
       return perspective;
     },

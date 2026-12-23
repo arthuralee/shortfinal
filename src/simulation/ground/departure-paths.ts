@@ -56,11 +56,13 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
     }
     return routes;
   }
+  function resolve(id: string, route?: string) {
+    return route === undefined
+      ? mission.groundRoutes.get(id)
+      : options(id).find(({ label }) => label === route);
+  }
   function get(id: string, route?: string) {
-    const path =
-      route === undefined
-        ? mission.groundRoutes.get(id)
-        : options(id).find(({ label }) => label === route);
+    const path = resolve(id, route);
     if (path) return projected(path, mission.assignments.get(id)!);
   }
   function projected(path: Paths, runway: string) {
@@ -77,6 +79,14 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
     return result;
   }
   return {
+    preview(id: string, route?: string) {
+      const path = resolve(id, route);
+      if (!path) return;
+      return {
+        taxi: path.taxi.map(([x, z]): Point => [x, z]),
+        crossings: path.crossings.map(({ runway }) => runway),
+      };
+    },
     has: (id: string) => mission.groundRoutes.has(id),
     get,
     labels: (id: string) =>

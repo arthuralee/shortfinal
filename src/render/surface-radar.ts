@@ -79,7 +79,15 @@ function createSurfaceMap(airport: Airport) {
       g: CanvasRenderingContext2D,
       projection: ScopeProjection,
       aircraft: Aircraft,
+      preview?: readonly Point[],
     ) {
+      if (preview && aircraft.groundRequest === 'taxi') {
+        g.save();
+        g.setLineDash([5, 3]);
+        strokePath({ g, ...projection }, preview, '#87f1fd', 2);
+        g.restore();
+        return;
+      }
       const runway = geometry.lane(aircraft.rwy);
       const path: Point[] = [
         [aircraft.x, aircraft.z],

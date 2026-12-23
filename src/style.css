@@ -317,3 +317,5 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
  #startscreen .brief{transform:none}
  #startscreen .brief h1{font-size:clamp(54px,11vh,94px)}
 }
+
+.taxi-crossings{display:block;margin-top:2px;color:#fed38a;font:600 9px/1.2 var(--mono)}

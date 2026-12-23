@@ -16,6 +16,14 @@ test('Ground hands off every active crossing before simulated Tower proceeds, in
   assert.throws(() => host.connect('tower', 'local'), /simulated/);
   host.start();
   const s = host.view;
+  const flight = Object.values(s.planes).find((p) => !p.arrival)!;
+  const direct = host.previewTaxi(flight.id, 'F C')!;
+  const perimeter = host.previewTaxi(flight.id, 'D C A L C')!;
+  assert.deepEqual(direct.crossings, ['01L', '01R', '28L']);
+  assert.deepEqual(perimeter.crossings, ['28L']);
+  assert.equal(host.previewTaxi(flight.id, 'Z'), undefined);
+  assert.equal(flight.taxiRoute, undefined);
+  assert.equal(host.playerCommands, 0);
   const holds: string[] = [];
   while (!s.finished) {
     for (const p of Object.values(s.planes)) {

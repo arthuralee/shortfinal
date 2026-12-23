@@ -3,6 +3,7 @@ import type {
   CommandIntent,
   ControlMode,
   FlightStrip,
+  Point,
   Shift,
 } from '../simulation/types.ts';
 import { spokenTaxiway } from '../radio/phraseology/radio-performance.ts';
@@ -33,6 +34,7 @@ interface FlightPanelElements {
 interface FlightPanelActions {
   onSelect(id: string): void;
   onIssue(id: string, intent: CommandIntent): void;
+  onPreview(path?: readonly Point[]): void;
   onInspect(aircraft: Aircraft): void;
 }
 
@@ -46,7 +48,7 @@ const labels: Record<string, string> = {
   hold: 'Hold short',
   handoff: 'Contact departure',
   handoffGround: 'Contact ground',
-  taxi: 'Clear to taxi',
+  taxi: 'Taxi',
   holdTaxi: 'Hold position',
   resumeTaxi: 'Resume taxi',
   contactTower: 'Contact tower',
@@ -282,6 +284,19 @@ function clearanceStatus(aircraft: Aircraft, mode: ControlMode) {
   );
 }
 
+function setupTaxiPreview(
+  button: HTMLButtonElement,
+  route: NonNullable<ReturnType<ShiftHost['previewTaxi']>>,
+  preview: FlightPanelActions['onPreview'],
+) {
+  const detail = route.crossings.length
+    ? 'Crossings · ' + route.crossings.join(' / ')
+    : 'No runway crossings';
+  append(button, 'small', 'taxi-crossings', detail);
+  button.onpointerenter = button.onfocus = () => preview(route.taxi);
+  button.onpointerleave = button.onblur = () => preview();
+}
+
 export function createFlightPanel(
   {
     strips,
@@ -290,14 +305,14 @@ export function createFlightPanel(
     boardDate,
     trafficCount,
   }: FlightPanelElements,
-  { onSelect, onIssue, onInspect }: FlightPanelActions,
+  { onSelect, onIssue, onPreview, onInspect }: FlightPanelActions,
 ) {
   let previousSignature: { shift: Shift; value: string } | undefined;
   function commandLabel(intent: CommandIntent, aircraft: Aircraft | undefined) {
     if ('action' in intent) {
       const label = labels[intent.action] ?? intent.action;
       if (intent.action === 'taxi') {
-        const route = intent.destination ? ' · ' + intent.destination : '';
+        const route = intent.destination ? ' via ' + intent.destination : '';
         return label + taxiTarget(aircraft) + route;
       }
       if (intent.action === 'crossInactive')
@@ -330,7 +345,7 @@ export function createFlightPanel(
       selected: string | null;
       started: boolean;
       paused: boolean;
-      tower: Pick<ShiftHost, 'mission' | 'actionOptions'>;
+      tower: Pick<ShiftHost, 'mission' | 'actionOptions' | 'previewTaxi'>;
     },
   ) {
     const planes = Object.values(shift.planes);
@@ -391,6 +406,7 @@ export function createFlightPanel(
     }
 
     commands.dataset.selected = selected ?? '';
+    onPreview();
     commands.replaceChildren();
     selectedLabel.textContent = selectedFlightLabel(aircraft, mode);
     const disabled = !started || paused || shift.finished;
@@ -400,6 +416,10 @@ export function createFlightPanel(
       label = commandLabel(intent, aircraft),
     ) {
       const button = append(parent, 'button', '', label);
+      if (aircraft && 'action' in intent && intent.action === 'taxi') {
+        const route = tower.previewTaxi(aircraft.id, intent.destination);
+        if (route) setupTaxiPreview(button, route, onPreview);
+      }
       button.disabled = disabled;
       button.type = 'button';
       button.onclick = () => {

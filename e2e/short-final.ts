@@ -271,8 +271,16 @@ async function groundPositions(browser: Browser, url: string) {
       );
       await strip(page, 'UAL573').click();
       await advanceShift(page, 40_000);
-      const taxi = namedButton(page, 'Clear to taxi to runway 28R · F C');
+      const taxi = namedButton(
+        page,
+        'Taxi to runway 28R via F C Crossings · 01L / 01R / 28L',
+      );
       await taxi.waitFor();
+      await namedButton(
+        page,
+        'Taxi to runway 28R via D C A L C Crossings · 28L',
+      ).hover();
+      await taxi.hover();
       if (role === 'combined') {
         assert.equal(await frequency.inputValue(), 'both');
         await frequency.selectOption('tower');

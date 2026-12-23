@@ -43,6 +43,7 @@ const renderFlightPanel = createFlightPanel(
       update();
     },
     onIssue: issue,
+    onPreview: view.previewTaxi,
     onInspect: openInspect,
   },
 );

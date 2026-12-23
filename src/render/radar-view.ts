@@ -1,5 +1,5 @@
 import { flightIdentity } from '../aircraft/identity.ts';
-import type { Aircraft, Shift } from '../simulation/types.ts';
+import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import { sceneryFor, type AirportScenery } from './scenery.ts';
 import { radarProjection } from './view-math.ts';
@@ -67,6 +67,7 @@ export function radar(
   view: Parameters<typeof radarProjection>[3],
   mission: Mission,
   mode: RadarMode = 'air',
+  taxiPreview?: readonly Point[],
 ) {
   const surface = mode === 'surface' ? surfaceMap(mission.airport) : undefined;
   return renderRadar(
@@ -77,6 +78,7 @@ export function radar(
     surface?.bounds ?? mission.bounds,
     surface ?? sceneryFor(mission.airport),
     surface,
+    taxiPreview,
   );
 }
 
@@ -88,6 +90,7 @@ export function renderRadar(
   bounds: Mission['bounds'],
   scenery: Pick<AirportScenery, 'radar' | 'radarTerrain'>,
   surface?: ReturnType<typeof surfaceMap>,
+  taxiPreview?: readonly Point[],
 ) {
   const [g, w, h] = size(canvas);
   if (!w || !h) return;
@@ -96,7 +99,7 @@ export function renderRadar(
   const legend = radarBackground(canvas, g, w, h, projection, scenery);
   const aircraft = selected && s.planes[selected];
   if (surface && aircraft && isSurfaceTarget(aircraft))
-    surface.route(g, projection, aircraft);
+    surface.route(g, projection, aircraft, taxiPreview);
   const traffic = Object.values(s.planes).filter(
     surface
       ? isSurfaceTarget
