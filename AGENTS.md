@@ -42,13 +42,15 @@ Keep airport coordinates, taxiways and shared exit resources in the airport pack
 
 Use runway-local coordinates for traced entry and arrival routes, and world coordinates for ground network segments. Give each arrival exit its own ordered crossing connectors, using an explicit trace for transverse or complex geometry. An empty traced exit map marks a departure-only direction. Connect departure paths to modeled runway queues or hold points. For each assigned arrival stand, connect every usable exit to the stand through permitted turns. Keep runway crossings in the explicit exit sequence. The last segment belongs to Ramp and must end at the physical start of pushback. Mark each segment that crosses a runway. Exercise takeoff, signed exits, reciprocal occupancy and crossing holds with the Valley fixtures before generalizing from SFO.
 
+Keep selectable taxi labels in the same order as their departure paths. Derive the radar preview, hold points and radio permissions from those paths. A waiting arrival still needs space to leave its runway exit before receiving taxi clearance.
+
 Declare allowed turns by incoming segment in `ground.turns`, including the transition from pushback. Give shared pavement one trace and reverse it for a permitted opposite direction. A geometric intersection can require spacing without allowing a turn. Check the assembled path through the queue for abrupt reversals and verify that unmarked paths stay clear of the full protected strip. Exercise competing arrivals and departures at the same junction, including reversed aircraft order, a delayed crossing, a blocked exit and opposing traffic at the same stand.
 
 ## Scenarios and simulation
 
 Keep scenario IDs independent of airport codes. Reserve `@start+minutes` for recorded windows. Use the same admission rules at startup and on later ticks. Include a non-SFO fixture when changing airport-dependent parsing or traffic behavior.
 
-Read other aircraft from the tick snapshot when choosing movement or resolving contention. Use a stable tie-break for simultaneous requests. Verify changes against reversed aircraft order and replay. Route player actions through `tower.execute` once. Deferred actions and automated Ground movement must not add a second player command. A transfer changes responsibility, while an outstanding runway crossing still requires Tower clearance.
+Read other aircraft from the tick snapshot when choosing movement or resolving contention. Use a stable tie-break for simultaneous requests. Verify changes against reversed aircraft order and replay. Route player actions through `tower.execute` once. Deferred actions and automated Ground movement must not add a second player command. A transfer changes responsibility without authorizing a crossing. With a player on Ground, use pavement activity to assign crossings to Tower or Ground. Keep both seats manual in combined shifts. Test the same crossing in Ground and combined modes, including the wait for taxi after transfer and any deferred handoff. Record the position and accepted player commands so replay can reproduce simulated decisions without recording them as player actions.
 
 ## Radio
 

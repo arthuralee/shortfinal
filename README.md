@@ -1,6 +1,14 @@
 # Short Final
 
-A voice-first tower-control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute traffic window, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Presets open at the first check-in. Custom shifts open four minutes before the selected period, and all shifts stay open four minutes after it. If only automated taxi to the stands remains, the simulation can run up to four more minutes to finish parking. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
+A voice-first airport control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute traffic window, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Presets open at the first check-in. Custom shifts open four minutes before the selected period, and all shifts stay open four minutes after it. If only automated taxi to the stands remains, the simulation can run up to four more minutes to finish parking. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
+
+## Choose a position
+
+- **Tower** works arrivals, departures and runway crossings. Simulated Ground handles taxi.
+- **Ground** handles taxi between Ramp and Tower. Ramp manages pushback and final parking. You can hold a pushback, choose a departure route, hold or resume taxi, and clear an arrival to parking. Transfer aircraft to Tower at active runway crossings and at the departure hold. Issue crossings of inactive runways yourself.
+- **Tower + Ground** leaves both positions to you. Start with Practice or a quiet window. Select **Both** to transmit on both frequencies, or select a single position to limit voice and click controls. The addressed aircraft acts once. Use the Air and Surface radar selector to switch views.
+
+Try a one-minute SFO window at **10:30** as Ground. Select UAL573 after pushback. Hover over or focus a taxi option to preview its path on Surface radar. The Foxtrot Charlie route crosses 01L, 01R and 28L. The longer perimeter route crosses only 28L. Try “United five seventy three, taxi to runway two eight right via Foxtrot Charlie.” At each runway hold, say “United five seventy three, contact Tower.” Taxi clearance alone never authorizes a runway crossing.
 
 ## Tower conditions
 
@@ -27,7 +35,7 @@ node --env-file=.env.local scripts/dev.mjs
 
 The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Press **Enable mic**, hold **Space** to transmit, and release when done. While Space is held, the browser streams microphone audio through the server to OpenAI. Releasing Space finalizes the transmission. If live capture or transport is unavailable, the browser can upload the completed recording instead. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
 
-The simulator parses standard clearances locally, including common greetings and sign-offs. Pilots answer direct landing and takeoff clearance checks from the simulated clearance and assigned runway. For a question or unfamiliar wording addressed to one pilot, the radio can send the final transcript and simulated aircraft state to OpenAI. The model can answer a question, ask for clarification, or suggest a standard instruction. The simulator checks the suggestion against the original words, including runway order and restrictions, before applying its usual clearance rules. If it cannot verify the instruction, the pilot asks you to repeat it.
+The simulator parses standard clearances locally, including common greetings and sign-offs. Pilots answer direct landing and takeoff clearance checks from the simulated clearance and assigned runway. On Tower, for a question or unfamiliar wording addressed to one pilot, the radio can send the final transcript and simulated aircraft state to OpenAI. The model can answer a question, ask for clarification, or suggest a standard instruction. The simulator checks the suggestion against the original words, including runway order and restrictions, before applying its usual clearance rules. If it cannot verify the instruction, the pilot asks you to repeat it.
 
 Pilots listen for a gap before checking in. An unanswered departure may call again after about 100 seconds of simulation time. An explicit hold silences that reminder. Expect a position report after an extended lineup, a request for an overdue handoff, or a traffic report on short final if the runway is still occupied. These calls leave control with you.
 
