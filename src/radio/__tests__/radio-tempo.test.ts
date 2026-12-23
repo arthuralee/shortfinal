@@ -59,7 +59,7 @@ for (const hz of [24000, 48000]) {
     assert.deepEqual(out.getChannelData(0), fast);
   }
 }
-assert.equal(DEFAULT_RADIO_TEMPO, 1.25);
+assert.equal(DEFAULT_RADIO_TEMPO, 1.4);
 assert.equal(pilotRadioTempo(), 1.35);
 const pilots = ['SINGAPORE 32', 'UNITED 234', 'UNITED 876', 'JETBLUE 2634'];
 const speeds = pilots.map(pilotRadioTempo);

@@ -1,6 +1,6 @@
 // Time-compress as overlapping chunks of the original PCM at the original
 // sample rate. Match each seam to a nearby waveform before cross-fading.
-export const DEFAULT_RADIO_TEMPO = 1.25;
+export const DEFAULT_RADIO_TEMPO = 1.4;
 const pilotTempo = 1.35;
 
 export function pilotRadioTempo(id?: string) {

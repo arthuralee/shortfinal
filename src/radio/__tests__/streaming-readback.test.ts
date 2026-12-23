@@ -314,6 +314,24 @@ test('schedules verified PCM ahead of EOF, re-buffers gaps, and retains queue or
   queue.silence();
 });
 
+test('clicked Tower and Ground calls play faster at their original level', async (t) => {
+  for (const station of ['tower', 'ground']) {
+    const bytes = waveform(2);
+    const { context, say, requests, queue } = setup([String(bytes.length)]);
+    t.after(() => queue.silence());
+    say('SIA32', station);
+    requests[0].send(bytes);
+    requests[0].close();
+    await flush();
+    const voices = context.voices();
+    assert.equal(voices.length, 2);
+    for (const { node } of voices) {
+      assert.equal(node.buffer.length, Math.round(blockFrames / 1.4));
+      assert.equal(node.output, context.destination);
+    }
+  }
+});
+
 test('a partial transcript can buffer PCM, and only its exact final match can play it', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const bytes = waveform(4);
