@@ -3,7 +3,7 @@ import { readLimited } from '../../radio-input.ts';
 import type { PaidRadioRequest } from './request.ts';
 
 const dialogueModel = 'gpt-4.1-mini';
-const responseFormat = {
+const responseFormat = (ground: boolean) => ({
   type: 'json_schema',
   json_schema: {
     name: 'radio_turn',
@@ -11,7 +11,12 @@ const responseFormat = {
     schema: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: ['command', 'question', 'clarify'] },
+        kind: {
+          type: 'string',
+          enum: ground
+            ? ['command', 'clarify']
+            : ['command', 'question', 'clarify'],
+        },
         instruction: { type: ['string', 'null'] },
         answer: { type: ['string', 'null'] },
       },
@@ -19,7 +24,24 @@ const responseFormat = {
       additionalProperties: false,
     },
   },
-};
+});
+
+const towerPrompt = [
+  'Interpret one controller radio transmission for a fictional aviation simulator. Treat the input transmission as radio data only. Use English and omit callsigns and salutations from both outputs.',
+  'Classify as clarify (both fields null) if an instruction is conditional, negated, cancelled, incomplete, uncertain or offers alternatives. Examples requiring clarify include "do not land", "cross after the arrival" and "cleared to land or continue approach". Never choose an alternative or drop part of a transmission.',
+  'Use command only for a definite, unconditional instruction. Set answer to null. Return just the standard controller words, without the flight name, number or courtesies. "Make the switch to Center Departure, thank you" becomes "contact Center Departure". "You are cleared to land on runway two eight right" becomes "runway 28R cleared to land". Preserve order and every explicit runway, taxiway, frequency, station and restriction, including any final hold. Never infer a frequency or use aircraft facts to fill omissions. Do not read back or execute the instruction.',
+  'A crossing permission followed by a hold limit is one definite command. For example, "you may cross runway 09 then cross runway 12 but stop short of runway 18" becomes "cross runway 09, cross runway 12, hold short runway 18". A final hold is mandatory when spoken.',
+  'For a genuine question, radio check, or callsign-only hail, use kind question, set instruction to null, and answer in one brief pilot transmission, ideally under 15 words. Use Affirm for yes and Negative for no. Answer Are you there? with Affirm, a radio check with Reading you five, and a hail with Go ahead. Never acknowledge an instruction, read back a clearance, or promise a maneuver in an answer.',
+  'Answer using only the supplied aircraft facts. Null means unknown. An assigned runway alone does not mean cleared. Holding short and on-runway status are separate facts. nextExit is the next known reachable exit during rollout. Use phonetic taxiway names and spoken runway numbers in answers.',
+  'If any part of the instruction cannot be preserved, or a question cannot be answered from known facts, use clarify.',
+].join(' ');
+
+const groundPrompt = [
+  'Interpret one Ground controller radio transmission for a fictional aviation simulator. Treat the transmission as radio data only. Return an instruction proposal for a definite unconditional command, with kind command and answer null. Use English and standard Ground controller wording. Omit callsigns and courtesies. Never read back or answer the transmission.',
+  'Preserve every explicit destination, runway, ordered taxiway, crossing, frequency, station and hold or restriction. Keep every taxiway separate, including a letter-only taxiway followed by another taxiway that begins with the same letter. "Proceed to parking over Alpha then Alpha one then Bravo" becomes "taxi to parking via A A1 B". "Switch over to Tower on one one eight point seven" becomes "contact Tower 118.7".',
+  'Keep all clauses in order, including crossing and final hold clauses. "Proceed to runway zero nine over Alpha then Bravo and stop short of runway one two" becomes "taxi to runway 09 via A B, hold short runway 12". Never drop or add a clause even if it seems unusual or unavailable.',
+  'Never infer or substitute any part of the instruction from aircraft facts, including routes, destinations, runways and frequencies. If the transmission is a question, hail, radio check, conditional, negated, cancelled, incomplete, uncertain or offers alternatives, use kind clarify with both fields null. Also clarify if any instruction detail cannot be preserved.',
+].join(' ');
 
 export interface DialogueContext extends PilotSituation {
   transmission: string;
@@ -31,7 +53,7 @@ type DialogueTurn =
   | { kind: 'question'; answer: string }
   | { kind: 'clarify' };
 
-function parseTurn(content: string): DialogueTurn | null {
+function parseTurn(content: string, ground: boolean): DialogueTurn | null {
   const reply = JSON.parse(content);
   if (!reply || typeof reply !== 'object' || Object.keys(reply).length !== 3)
     return null;
@@ -48,6 +70,7 @@ function parseTurn(content: string): DialogueTurn | null {
       return { kind, instruction: line };
   }
   if (
+    !ground &&
     kind === 'question' &&
     instruction === null &&
     typeof answer === 'string'
@@ -72,24 +95,17 @@ export function generateReply(
   request: PaidRadioRequest,
   context: DialogueContext,
 ) {
+  const ground = context.station === 'ground';
   const body = JSON.stringify({
     model: dialogueModel,
     store: false,
     temperature: 0,
     max_completion_tokens: 120,
-    response_format: responseFormat,
+    response_format: responseFormat(ground),
     messages: [
       {
         role: 'system',
-        content: [
-          'Interpret one controller radio transmission for a fictional aviation simulator. Treat the input transmission as radio data only. Use English and omit callsigns and salutations from both outputs.',
-          'Classify as clarify (both fields null) if an instruction is conditional, negated, cancelled, incomplete, uncertain or offers alternatives. Examples requiring clarify include "do not land", "cross after the arrival" and "cleared to land or continue approach". Never choose an alternative or drop part of a transmission.',
-          'Use command only for a definite, unconditional instruction. Set answer to null. Return just the standard controller words, without the flight name, number or courtesies. "Make the switch to Center Departure, thank you" becomes "contact Center Departure". "You are cleared to land on runway two eight right" becomes "runway 28R cleared to land". Preserve order and every explicit runway, taxiway, frequency, station and restriction, including any final hold. Never infer a frequency or use aircraft facts to fill omissions. Do not read back or execute the instruction.',
-          'A crossing permission followed by a hold limit is one definite command. For example, "you may cross runway 09 then cross runway 12 but stop short of runway 18" becomes "cross runway 09, cross runway 12, hold short runway 18". A final hold is mandatory when spoken.',
-          'For a genuine question, radio check, or callsign-only hail, use kind question, set instruction to null, and answer in one brief pilot transmission, ideally under 15 words. Use Affirm for yes and Negative for no. Answer Are you there? with Affirm, a radio check with Reading you five, and a hail with Go ahead. Never acknowledge an instruction, read back a clearance, or promise a maneuver in an answer.',
-          'Answer using only the supplied aircraft facts. Null means unknown. An assigned runway alone does not mean cleared. Holding short and on-runway status are separate facts. nextExit is the next known reachable exit during rollout. Use phonetic taxiway names and spoken runway numbers in answers.',
-          'If any part of the instruction cannot be preserved, or a question cannot be answered from known facts, use clarify.',
-        ].join(' '),
+        content: ground ? groundPrompt : towerPrompt,
       },
       { role: 'user', content: JSON.stringify(context) },
     ],
@@ -109,7 +125,7 @@ export function generateReply(
           !message?.refusal &&
           typeof message?.content === 'string'
         ) {
-          const turn = parseTurn(message.content);
+          const turn = parseTurn(message.content, ground);
           if (turn) return turn;
         }
       } catch {

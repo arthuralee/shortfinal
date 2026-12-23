@@ -3,6 +3,7 @@ import { runwayId, runwayLexeme } from '../radio/phraseology/runways.ts';
 import { crewDirection } from '../radio/phraseology/crew.ts';
 import missions from '#content/radio';
 import { controllerCue, pilotCue } from '../radio/authorization.ts';
+import type { PilotSituation } from '../radio/types.ts';
 import type { DialogueContext } from './providers/openai/dialogue.ts';
 
 const pilots = ['marin', 'cedar', 'coral', 'verse', 'echo'];
@@ -65,6 +66,7 @@ export function clearanceStatus({ callsign, context }: DialogueRequest) {
       /^(?:are you|confirm(?: you are)?) (?:still )?cleared (to land|for take ?off)\b(.*)$/,
     );
   if (!question) return;
+  if (context.station === 'ground') return { kind: 'clarify' as const };
   const action = question[1] === 'to land' ? 'land' : 'takeoff';
   const rest = question[2].trim();
   const runway = rest.match(statusRunway);
@@ -105,25 +107,10 @@ function validDistance(value: unknown): value is number | null {
   return value === null || within(value, 1000);
 }
 
-export function dialogueRequest(cue: unknown): DialogueRequest | null {
-  if (!record(cue)) return null;
-  const { id, scenario, dialogue } = cue;
-  if (
-    typeof id !== 'string' ||
-    typeof scenario !== 'string' ||
-    !record(dialogue)
-  )
-    return null;
-  const { transmission, situation, textOnly } = dialogue;
-  if (
-    typeof transmission !== 'string' ||
-    !transmission.trim() ||
-    transmission.length > 600 ||
-    (textOnly !== undefined && typeof textOnly !== 'boolean') ||
-    !record(situation)
-  )
-    return null;
+function dialogueSituation(situation: unknown): PilotSituation | null {
+  if (!record(situation)) return null;
   const {
+    station,
     phase,
     clearance,
     altitudeAgl,
@@ -140,6 +127,7 @@ export function dialogueRequest(cue: unknown): DialogueRequest | null {
   const taxiway = (v: unknown): v is string | null =>
     v === null || (typeof v === 'string' && /^[A-Z][0-9]?$/.test(v));
   if (
+    (station !== undefined && station !== 'ground') ||
     typeof phase !== 'string' ||
     !/^[a-zA-Z]{1,20}$/.test(phase) ||
     !validClearance(clearance) ||
@@ -155,6 +143,40 @@ export function dialogueRequest(cue: unknown): DialogueRequest | null {
     !validDistance(distanceFinalNm)
   )
     return null;
+  return {
+    ...(station === 'ground' ? { station } : {}),
+    phase,
+    clearance,
+    altitudeAgl,
+    speedKnots,
+    onRunway,
+    holdingShort,
+    nextExit,
+    exitTaxiway,
+    destination,
+    distanceFinalNm,
+  };
+}
+
+export function dialogueRequest(cue: unknown): DialogueRequest | null {
+  if (!record(cue)) return null;
+  const { id, scenario, dialogue } = cue;
+  if (
+    typeof id !== 'string' ||
+    typeof scenario !== 'string' ||
+    !record(dialogue)
+  )
+    return null;
+  const { transmission, textOnly } = dialogue;
+  if (
+    typeof transmission !== 'string' ||
+    !transmission.trim() ||
+    transmission.length > 600 ||
+    (textOnly !== undefined && typeof textOnly !== 'boolean')
+  )
+    return null;
+  const situation = dialogueSituation(dialogue.situation);
+  if (!situation) return null;
   const mission = missions.get(scenario);
   const assignedRunway = mission?.assignments.get(id);
   if (!mission || !assignedRunway) return null;
@@ -170,19 +192,6 @@ export function dialogueRequest(cue: unknown): DialogueRequest | null {
     crew: pilot.crew,
     callsign: mission.fleet[id].callsign ?? id,
     textOnly: textOnly === true,
-    context: {
-      transmission,
-      assignedRunway,
-      phase,
-      clearance,
-      altitudeAgl,
-      speedKnots,
-      onRunway,
-      holdingShort,
-      nextExit,
-      exitTaxiway,
-      destination,
-      distanceFinalNm,
-    },
+    context: { transmission, assignedRunway, ...situation },
   };
 }

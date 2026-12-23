@@ -445,7 +445,14 @@ export function bindRadio(
           id,
           dialogue: { ...dialogue, textOnly: !audibleRadio() },
         },
-        { kind: 'reply', radio: 'dialogue', id, t: s.t, text: '' },
+        {
+          kind: 'reply',
+          radio: 'dialogue',
+          frequency: dialogue.situation.station ?? 'tower',
+          id,
+          t: s.t,
+          text: '',
+        },
         audibleRadio(),
         onInstruction,
       );

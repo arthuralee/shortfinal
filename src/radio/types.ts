@@ -1,4 +1,5 @@
 export interface PilotSituation {
+  station?: 'ground';
   phase: string;
   clearance: string | null;
   altitudeAgl: number;

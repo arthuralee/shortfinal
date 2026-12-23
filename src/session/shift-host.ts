@@ -9,7 +9,7 @@ import type {
 } from '../simulation/types.ts';
 import type { createTower } from '../simulation/tower.ts';
 import { isGroundDispatch } from '../simulation/ground/dispatch.ts';
-import { pendingInterpretation } from './interpretation.ts';
+import { groundDialogue, pendingInterpretation } from './interpretation.ts';
 import { appendShiftEvent } from '../simulation/events.ts';
 
 export type Seat = Frequency;
@@ -46,7 +46,7 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
     tower: new Map<string, number>(),
     ground: new Map<string, number>(),
   };
-  let pendingVoice: symbol | undefined;
+  const pendingVoice = new Map<Seat, symbol>();
   let paused = false,
     remaining = 0,
     automatic = 0;
@@ -74,11 +74,10 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
           seat,
         );
       const parsed =
-        seat === 'ground' ? channels.ground(input.transcript) : interpretation;
-      if (seat === 'ground' && parsed?.error) {
-        appendShiftEvent(state, 'advisory', parsed.error, parsed.id, seat);
-        return { error: parsed.error, id: parsed.id, parsed };
-      }
+        interpretation ??
+        (seat === 'ground' ? channels.ground(input.transcript) : undefined);
+      if (seat === 'ground' && parsed?.error)
+        return groundFailure(input.transcript, parsed, !!interpretation);
       result = tower.transmit(state, input.transcript, parsed);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
@@ -102,6 +101,22 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
     return { ...result, sequence };
   }
 
+  function groundFailure(
+    text: string,
+    parsed: ReturnType<Tower['parse']>,
+    proposed: boolean,
+  ): Outcome {
+    const { id, error } = parsed;
+    if (id && !proposed) {
+      const dialogue = groundDialogue(tower, state, id, text);
+      if (dialogue) return { id, parsed, dialogue };
+    }
+    if (error) appendShiftEvent(state, 'advisory', error, id, 'ground');
+    if (id && proposed)
+      tower.radioCue(state, state.planes[id]!, 'again', 'reply');
+    return { id, parsed, error };
+  }
+
   function connect(seat: Seat, actor: string) {
     if (!actor.trim() || !['tower', 'ground'].includes(seat))
       throw new Error('Invalid controller');
@@ -119,7 +134,7 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
         return { error: 'Duplicate or out-of-order command.' };
       connection.lastId = commandId;
       lastIds[seat].set(actor, commandId);
-      if (seat === 'tower') pendingVoice = undefined;
+      pendingVoice.delete(seat);
       if (!playing()) return { error: inactive };
       if (tick !== recording.ticks) return { error: 'Stale shift tick.' };
       const result = apply(
@@ -136,12 +151,14 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
         state,
         result.id,
         transmission,
+        seat,
       );
-      const token = (pendingVoice = Symbol());
+      const token = Symbol();
+      pendingVoice.set(seat, token);
       result.resolveInstruction = (instruction) => {
-        if (!current() || !playing() || pendingVoice !== token)
+        if (!current() || !playing() || pendingVoice.get(seat) !== token)
           return { error: inactive };
-        pendingVoice = undefined;
+        pendingVoice.delete(seat);
         const parsed = check(instruction);
         if (!parsed) return { error: 'Stale radio reply.' };
         return apply(
@@ -211,7 +228,7 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
     },
     setTransmitOn(next: TransmitOn) {
       channels.setTransmitOn(next);
-      pendingVoice = undefined;
+      pendingVoice.clear();
     },
     currentReport: (event: ShiftEvent) => tower.currentReport(state, event),
     occupied: (runway: string) => tower.occupied(state, runway),
@@ -245,7 +262,7 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
       if (!recording.activated) tower.activate(state);
     },
     pause(value: boolean) {
-      if (value) pendingVoice = undefined;
+      if (value) pendingVoice.clear();
       if (recording.activated && !state.finished) paused = value;
     },
     advance(seconds: number) {

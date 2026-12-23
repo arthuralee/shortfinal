@@ -4,6 +4,7 @@ import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type {
   Aircraft,
   CommandResult,
+  Frequency,
   ParsedClearance,
   Shift,
 } from '../types.ts';
@@ -39,20 +40,30 @@ export function createTowerTransmissions(
   events: Pick<ReturnType<typeof createTowerEvents>, 'info' | 'radioCue'>,
 ) {
   const { info, radioCue } = events;
-  function pilotSituation(p: Aircraft): PilotSituation | null {
-    if (
-      !p ||
-      !towerCanAddress(p) ||
-      (p.controller !== 'tower' && !p.crossingRequest)
-    )
-      return null;
+  function canRespond(p: Aircraft, station: Frequency) {
+    if (station === 'ground')
+      return (
+        p.manualGround &&
+        (p.controller === 'ground' ||
+          (p.controller === 'ramp' && p.phase === 'gate'))
+      );
+    return (
+      towerCanAddress(p) && (p.controller === 'tower' || !!p.crossingRequest)
+    );
+  }
+  function pilotSituation(
+    p: Aircraft,
+    station: Frequency = 'tower',
+  ): PilotSituation | null {
+    if (!p || !canRespond(p, station)) return null;
     const nextExit =
       p.phase === 'rolling' && p.arrival
         ? feasibleExits(p.rwy, p.motion).find((route) => route.name)?.name
         : null;
     return {
+      ...(station === 'ground' ? { station } : {}),
       phase: p.phase,
-      clearance: p.clear,
+      clearance: p.clear ?? null,
       altitudeAgl: Math.max(0, Math.round(p.y * 3.281)),
       speedKnots: Math.max(0, Math.round(p.spd * 1.944)),
       onRunway: p.crossingRunway ?? (reservation(p, p.rwy) ? p.rwy : null),

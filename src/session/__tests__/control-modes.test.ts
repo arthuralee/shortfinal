@@ -76,6 +76,11 @@ test('Combined uses both transmitters once per addressed aircraft and waits for 
   const snapshot = host.snapshot();
   assert.equal(host.voiceSeat(taxi), 'ground');
   assert.equal(host.voiceSeat(land), 'tower');
+  assert.equal(
+    host.voiceSeat('Singapore thirty two, are you cleared to land?'),
+    'tower',
+  );
+  assert.equal(host.voiceSeat('United 234, Ground, can you taxi?'), 'ground');
   assert.equal(host.preview(taxi)?.frequency, 'ground');
   assert.equal(host.preview(land)?.radio, 'land');
   assert.deepEqual(host.snapshot(), snapshot);

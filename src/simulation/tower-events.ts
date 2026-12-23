@@ -35,7 +35,14 @@ export function createTowerEvents(mission: Mission) {
       crossingRunways,
     );
     if (m) {
-      s.events.push({ ...m, kind, t: s.t });
+      const groundRepeat =
+        key === 'again' && p.manualGround && p.controller !== 'tower';
+      s.events.push({
+        ...m,
+        kind,
+        t: s.t,
+        ...(groundRepeat ? { frequency: 'ground' } : {}),
+      });
       if (key !== 'again' && key !== 'unableExit') s.lastPilotCallAt = s.t;
     }
     return m;

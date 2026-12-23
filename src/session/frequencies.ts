@@ -9,7 +9,7 @@ import type {
   TransmitOn,
 } from '../simulation/types.ts';
 import { isGroundDispatch } from '../simulation/ground/dispatch.ts';
-import { parseGround } from '../simulation/ground-radio.ts';
+import { groundAddress, parseGround } from '../simulation/ground-radio.ts';
 
 type Tower = ReturnType<typeof createTower>;
 
@@ -28,12 +28,19 @@ export function createFrequencies(
     if (transmitOn !== 'both') return transmitOn;
     // Both keys both transmitters. Exactly one seat can act on the call.
     const { city, code } = tower.mission.airport;
-    const parsed = ground(
-      normalizeTowerAddress(text, state.planes, [city, code]),
+    // Identify the receiver without requiring an executable Ground command.
+    // Each seat still validates the original transmission, including questions.
+    const address = groundAddress(
+      normalizeTowerAddress(text, state.planes, [city, code]).replace(
+        /[?？]/g,
+        ' ',
+      ),
+      state.planes,
+      tower.mission,
     );
-    const p = parsed.id && state.planes[parsed.id];
-    if (!p) return 'ground';
-    return p.controller === 'tower' ? 'tower' : 'ground';
+    return 'p' in address && address.p.controller === 'tower'
+      ? 'tower'
+      : 'ground';
   }
   function actionOptions(p: Aircraft) {
     const options = tower.actionOptions(p);

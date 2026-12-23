@@ -19,7 +19,7 @@
     "src/server/cloudflare.ts": 2,
     "src/server/radio-usage.ts": 3,
     "src/server/readback-validation.ts": 2,
-    "src/simulation/commands/transmissions.ts": 9,
+    "src/simulation/commands/transmissions.ts": 8,
     "src/simulation/conflicts/detection.ts": 2,
     "src/simulation/runway-operations/exits.ts": 2
   },
@@ -45,9 +45,6 @@
     },
     "src/render/tower-3d.ts": {
       "render": 26
-    },
-    "src/server/radio-cue.ts": {
-      "dialogueRequest": 27
     },
     "src/server/voice.ts": {
       "voiceAPI": 22
