@@ -150,7 +150,10 @@ async function lateGoAround(browser, url) {
     ).approach;
     const touchdown = practice.checkIn / approach;
     await advanceShift(page, Math.floor((touchdown - 3) * 1000));
+    await arrival.tap();
     await namedButton(page, 'Go around').tap();
+    assert.ok(await page.locator('#flight-actions').isHidden());
+    await arrival.tap();
     const departure = namedButton(page, 'Contact departure');
     assert.equal(await departure.count(), 0);
     await advanceShift(page, 1_500);
@@ -201,6 +204,7 @@ async function practiceCrossing(browser, url) {
     await arrival.click();
     await namedButton(page, 'Clear to land').click();
     await advanceShift(page, 62_000);
+    await arrival.click();
     const menu = page.locator('#commands summary');
     await menu.click();
     await namedButton(
@@ -211,7 +215,9 @@ async function practiceCrossing(browser, url) {
     await menu.click();
     await namedButton(page, 'Exit at Tango').click();
     await advanceShift(page, 52_000);
+    await arrival.click();
     await namedButton(page, 'Contact ground').click();
+    await arrival.click();
     await page
       .getByText('With Ground · Will return to Tower for runway 28L')
       .waitFor();
@@ -231,6 +237,7 @@ async function practiceCrossing(browser, url) {
     await arrival.getByText('XING', { exact: true }).waitFor();
     assert.equal(await arrival.locator('.strip-request').count(), 0);
     await advanceShift(page, 20_000);
+    await arrival.click();
     await namedButton(page, 'Contact ground').click();
     await advanceShift(page, 25_000);
     assert.equal(await arrival.count(), 0);
@@ -309,16 +316,19 @@ async function groundPositions(browser: Browser, url: string) {
       await taxi.hover();
       if (role === 'combined') {
         assert.equal(await frequency.inputValue(), 'both');
-        await namedButton(page, 'Close flight controls').click();
+        await namedButton(page, 'Close').click();
         await frequency.selectOption('tower');
         await strip(page, 'UAL573').click();
         assert.equal(await taxi.count(), 0);
-        await namedButton(page, 'Close flight controls').click();
+        await namedButton(page, 'Close').click();
         await frequency.selectOption('ground');
         await strip(page, 'UAL573').click();
       }
       await taxi.click();
+      assert.ok(await page.locator('#flight-actions').isHidden());
+      await strip(page, 'UAL573').click();
       await namedButton(page, 'Hold position').click();
+      await strip(page, 'UAL573').click();
       await namedButton(page, 'Resume taxi').click();
       await namedButton(page, '8×').click();
       await advanceShift(page, 125_000 / 8);
@@ -326,16 +336,15 @@ async function groundPositions(browser: Browser, url: string) {
       assert.equal(await namedButton(page, 'Cross runway 01L').count(), 0);
       await namedButton(page, 'Contact tower').click();
       if (role === 'combined') {
-        await namedButton(page, 'Close flight controls').click();
         await frequency.selectOption('both');
         await strip(page, 'UAL573').click();
         await namedButton(page, 'Cross runway 01L').click();
         await advanceShift(page, 22_000 / 8);
+        await strip(page, 'UAL573').click();
         await namedButton(page, 'Contact ground').click();
       }
       await advanceShift(page, 42_000 / 8);
-      if (await page.locator('#flight-actions').isHidden())
-        await strip(page, 'UAL573').click();
+      await strip(page, 'UAL573').click();
       await namedButton(page, 'Contact tower').waitFor();
       assert.deepEqual(errors, []);
       console.log(
@@ -371,13 +380,16 @@ async function departureCrossing(browser, url) {
     await advanceShift(page, 30_000);
     await page.getByText('With Ground', { exact: true }).waitFor();
     await (await advanceToButton(page, 'Cross runway 01L')).click();
+    await departure.click();
     await (await advanceToButton(page, 'Cross runway 01R')).click();
+    await departure.click();
     const cross = await advanceToButton(page, 'Cross runway 28L');
     assert.equal(await namedButton(page, 'Clear for takeoff').count(), 0);
     await cross.click();
     await departure.getByText('XING', { exact: true }).waitFor();
     await advanceShift(page, 65_000);
     await departure.getByText('HOLD', { exact: true }).waitFor();
+    await departure.click();
     await namedButton(page, 'Clear for takeoff').waitFor();
     assert.deepEqual(errors, []);
     console.log(
@@ -403,6 +415,7 @@ async function unsafeLanding(browser, url) {
     const departure = strip(page, 'SIA31');
     await departure.click();
     await (await advanceToButton(page, 'Cross runway 28L')).click();
+    await departure.click();
     const lineup = await advanceToButton(page, 'Line up & wait');
     // Let the earlier ACA741 missed approach pass before lining up for UAL3774.
     await advanceShift(page, 60_000);
@@ -521,17 +534,13 @@ async function finishPracticeWithClicks(page: Page) {
     [55, 'JBU2634', 'Contact departure'],
   ] as const) {
     if (seconds) await advanceShift(page, (seconds * 1000) / 8);
-    const flight = strip(page, callsign);
-    if (
-      (await flight.getAttribute('aria-pressed')) !== 'true' ||
-      (await page.locator('#flight-actions').isHidden())
-    )
-      await flight.click();
+    await strip(page, callsign).click();
     if (clearance.startsWith('Exit at'))
       await page.locator('#commands summary').click();
     const command = namedButton(page, clearance);
     assert(await command.isVisible(), `${callsign} can ${clearance}`);
     await command.click();
+    assert.ok(await page.locator('#flight-actions').isHidden(), clearance);
   }
   await advanceShift(page, 500);
   const debrief = page.locator('#debrief[open]');
@@ -659,6 +668,7 @@ async function practiceRadioFallbacks(browser: Browser, url: string) {
           .getByText(/Daily radio limit reached/)
           .waitFor();
         assert(await page.locator('#ptt').isDisabled());
+        await arrival.click();
         await namedButton(page, 'Go around').click();
         await arrival.getByText('G/A', { exact: true }).waitFor();
         await tx(/go around/i).waitFor();
@@ -711,7 +721,10 @@ async function checkWorkstationOverlays(
     initial,
     'strip controls must float above the workstation',
   );
-  await activate(namedButton(page, 'Close flight controls'));
+  await activate(namedButton(page, 'Close'));
+  assert.ok(
+    await arrival.locator('.strip-state[data-state="FIN"]').isVisible(),
+  );
   await menu.waitFor({ state: 'hidden' });
   assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
   await activate(arrival);
@@ -797,6 +810,7 @@ async function fullDay(
       await clearance.click();
     }
     await arrival.getByText('LAND', { exact: true }).waitFor();
+    assert.ok(await page.locator('#flight-actions').isHidden());
     if (checkPause) {
       assert.match(
         await page.locator('.visibility').innerText(),

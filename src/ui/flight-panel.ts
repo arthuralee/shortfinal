@@ -184,9 +184,7 @@ function renderStrip(
     menu.togglePopover(open);
     if (open && !event.detail)
       menu
-        .querySelector<HTMLElement>(
-          '#commands button:enabled, #commands summary',
-        )
+        .querySelector<HTMLElement>('button:enabled, summary')
         ?.focus({ preventScroll: true });
   };
   const {
@@ -306,6 +304,10 @@ function setupTaxiPreview(
   button.onpointerleave = button.onblur = () => preview();
 }
 
+function canFanOut(intents: CommandIntent[], compound: CommandIntent[]) {
+  return !compound.length && intents.length > 0 && intents.length <= 3;
+}
+
 export function createFlightPanel(
   {
     strips,
@@ -320,6 +322,8 @@ export function createFlightPanel(
   menu.addEventListener('beforetoggle', (e) => {
     if (e.newState === 'closed') {
       onPreview();
+      commands.querySelector('details')?.removeAttribute('open');
+      commands.scrollTop = 0;
       if (menu.contains(document.activeElement))
         strips
           .querySelector<HTMLElement>('[aria-pressed="true"]')
@@ -445,12 +449,15 @@ export function createFlightPanel(
       button.disabled = disabled;
       button.type = 'button';
       button.onclick = () => {
-        if (aircraft) onIssue(aircraft.id, intent);
+        if (!aircraft) return;
+        menu.hidePopover();
+        onIssue(aircraft.id, intent);
       };
     }
     const compound = intents.filter(
       (intent) => 'actions' in intent && intent.actions.length > 1,
     );
+    menu.classList.toggle('fan', canFanOut(intents, compound));
     for (const intent of intents)
       if (!compound.includes(intent)) commandButton(commands, intent);
     if (compound.length) {

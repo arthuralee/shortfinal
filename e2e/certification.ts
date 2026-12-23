@@ -162,6 +162,7 @@ async function exerciseAirport(
         departure.locator('.strip-state[data-state="AIR"]'),
         90,
       );
+      await departure.click();
       await page
         .getByRole('button', { name: 'Contact departure', exact: true })
         .click();
