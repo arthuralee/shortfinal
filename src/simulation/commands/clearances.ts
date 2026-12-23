@@ -57,6 +57,7 @@ export function createClearances(
   );
   const ground = createGroundClearances(
     traffic,
+    exits,
     clearOfApronTraffic,
     taxiToApron,
     startCrossing,

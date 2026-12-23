@@ -1,3 +1,4 @@
+import { createApronAccess } from '../ground/apron-access.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft } from '../types.ts';
 import type { AircraftSnapshot } from '../movement/snapshot.ts';
@@ -51,6 +52,10 @@ export function createRunwayExits(
           ? route.name === p.exitName
           : route.exit[0][0] === p.runwayExit,
       );
+  const { blockedArrival, crossingBlocked, taxiBlocked } = createApronAccess(
+    geometry,
+    usedExit,
+  );
   const arrivalLeg = (p: Aircraft) =>
     usedExit(p)?.crossings[p.arrivalCrossingIndex ?? 0];
   const namedExit = (p: Aircraft, name: string) =>
@@ -111,6 +116,8 @@ export function createRunwayExits(
       const r = lane(p.rwy);
       const entranceClear = (route: RunwayExit) => {
         if (granted.has(exitResource(route))) return false;
+        if (!route.crossings.length && blockedArrival(p, route, planes))
+          return false;
         const [wx, wz] = localToWorld(r, route.exit[0]);
         return !taxiing.some(
           (o) => Math.hypot(o.x - wx, o.z - wz) < SURFACE_SPACING,
@@ -132,5 +139,13 @@ export function createRunwayExits(
     return decisions;
   }
 
-  return { usedExit, arrivalLeg, namedExit, feasibleExits, allocateExits };
+  return {
+    crossingBlocked,
+    taxiBlocked,
+    usedExit,
+    arrivalLeg,
+    namedExit,
+    feasibleExits,
+    allocateExits,
+  };
 }

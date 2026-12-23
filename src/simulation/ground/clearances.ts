@@ -1,3 +1,4 @@
+import type { createRunwayExits } from '../runway-operations/exits.ts';
 import type {
   Aircraft,
   CommandIntent,
@@ -14,6 +15,10 @@ type GroundIntent = Extract<CommandIntent, { action: string }>;
 
 export function createGroundClearances(
   traffic: ReturnType<typeof createTraffic>,
+  exits: Pick<
+    ReturnType<typeof createRunwayExits>,
+    'taxiBlocked' | 'crossingBlocked'
+  >,
   clearOfApronTraffic: ReturnType<
     typeof createGroundSpacing
   >['clearOfApronTraffic'],
@@ -55,7 +60,7 @@ export function createGroundClearances(
       return {
         error: 'Ground instruction unavailable from our current position.',
       };
-    if (action === 'taxi') return clearTaxi(p, intent, available);
+    if (action === 'taxi') return clearTaxi(s, p, intent, available);
     if (destination !== undefined)
       return { error: 'This Ground instruction does not take a taxi route.' };
     if (action === 'holdTaxi' || action === 'resumeTaxi') {
@@ -71,6 +76,7 @@ export function createGroundClearances(
   }
 
   function clearTaxi(
+    s: Shift,
     p: Aircraft,
     { runway, destination }: GroundIntent,
     available: GroundIntent[],
@@ -87,6 +93,16 @@ export function createGroundClearances(
     )
       return {
         error: 'Unable, that taxi route is unavailable from our position.',
+      };
+    const path =
+      !p.arrival && groundDepartures.get(p.id, destination)?.firstTaxiPath;
+    if (
+      path &&
+      exits.taxiBlocked(path, Object.values(s.planes).map(aircraftSnapshot))
+    )
+      return {
+        error:
+          'Unable, opposing taxi traffic. Hold position or choose another route.',
       };
     delete p.groundRequest;
     if (p.arrival) {
@@ -110,12 +126,14 @@ export function createGroundClearances(
       return {
         error: 'Unable, our next hold is runway ' + (target ?? p.rwy) + '.',
       };
-    if (
-      target &&
-      p.arrival &&
-      !clearOfApronTraffic(p, Object.values(s.planes).map(aircraftSnapshot))
-    )
-      return { error: 'Unable, traffic is blocking the crossing exit.' };
+    if (target && p.arrival) {
+      const snapshot = Object.values(s.planes).map(aircraftSnapshot);
+      if (
+        !clearOfApronTraffic(p, snapshot) ||
+        exits.crossingBlocked(p, snapshot)
+      )
+        return { error: 'Unable, traffic is blocking the crossing exit.' };
+    }
     delete p.groundRequest;
     if (action === 'crossInactive') {
       startCrossing(p);

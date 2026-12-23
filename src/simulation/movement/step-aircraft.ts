@@ -35,7 +35,11 @@ export function createAircraftStep(
   exits: ReturnType<typeof createRunwayExits>,
   spacing: ReturnType<typeof createGroundSpacing>,
   events: ReturnType<typeof createTowerEvents>,
-  resumeSurfacePlan: (shift: Shift, aircraft: Aircraft) => void,
+  resumeSurfacePlan: (
+    shift: Shift,
+    aircraft: Aircraft,
+    planes: readonly AircraftSnapshot[],
+  ) => void,
 ) {
   const { info, radioCue, startGoAround } = events;
   const stepGround = createGroundManeuvers(
@@ -133,7 +137,9 @@ export function createAircraftStep(
           });
         break;
       default:
-        stepGround(s, p, dt, distance, planes, mergeLimit, resumeSurfacePlan);
+        stepGround(s, p, dt, distance, planes, mergeLimit, (shift, aircraft) =>
+          resumeSurfacePlan(shift, aircraft, planes),
+        );
     }
     sync(p);
   }

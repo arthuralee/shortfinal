@@ -1,3 +1,7 @@
+import {
+  aircraftSnapshot,
+  type AircraftSnapshot,
+} from '../movement/snapshot.ts';
 import { explicitHold } from '../pilot-reports.ts';
 import type {
   Aircraft,
@@ -16,7 +20,7 @@ export const crossingTarget = (p: Aircraft) =>
 export function createSurfacePlans(
   exits: Pick<
     ReturnType<typeof createRunwayExits>,
-    'feasibleExits' | 'namedExit' | 'usedExit'
+    'feasibleExits' | 'namedExit' | 'usedExit' | 'crossingBlocked'
   >,
   groundDepartures: ReturnType<typeof createTraffic>['groundDepartures'],
   events: Pick<
@@ -189,21 +193,38 @@ export function createSurfacePlans(
     if (remaining.length) p.surfacePlan = structuredClone(remaining);
   }
 
+  const blockedExit =
+    'Unable, opposing taxi traffic is blocking the crossing exit.';
+
   function acceptSurfacePlan(
     s: Shift,
     p: Aircraft,
     actions: SurfaceAction[],
   ): CommandResult {
+    if (
+      actions[0].action === 'cross' &&
+      p.arrival &&
+      exits.crossingBlocked(p, Object.values(s.planes).map(aircraftSnapshot))
+    )
+      return { error: blockedExit };
     const readback = surfaceReadback(s, p, actions);
     advanceSurfacePlan(s, p, actions);
     return { text: readback?.text ?? 'Clearance accepted.' };
   }
 
-  function resumeSurfacePlan(s: Shift, p: Aircraft) {
+  function resumeSurfacePlan(
+    s: Shift,
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+  ) {
     const plan = p.surfacePlan;
     if (!plan?.length) return;
     const [step] = plan;
-    const error = commandError(p, step.action, step.exit ?? step.runway);
+    const error =
+      commandError(p, step.action, step.exit ?? step.runway) ??
+      (step.action === 'cross' && exits.crossingBlocked(p, planes)
+        ? blockedExit
+        : undefined);
     if (error) {
       delete p.surfacePlan;
       info(s, error, p.id, 'advisory');
