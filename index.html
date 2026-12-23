@@ -25,11 +25,37 @@
  </div>
  <div class="desk" aria-label="Controller workstation">
   <div class="desk-shell" aria-hidden="true"></div>
-  <section class="scope instrument" aria-label="Surface radar">
-   <div class="scope-housing"><div class="hardware-title"><span><i></i> <span id="scope-title">SURFACE RADAR</span></span><label id="scope-control" hidden><span class="sr-only">Radar view</span><select id="scope-mode"><option value="surface">Surface</option><option value="air">Air</option></select></label><span aria-label="North up">N ↑</span></div><div class="radar-screen"><canvas id="radar" tabindex="0" aria-label="Ground radar map. Scroll, pinch or use plus and minus to zoom; drag or use arrow keys to pan; double-click or press zero to reset." title="Scroll or pinch to zoom · drag to pan · double-click to reset"></canvas></div><div class="scope-tools"><div class="scope-zoom"><button id="scope-out" type="button" aria-label="Zoom radar out">−</button><button id="scope-fit" type="button" aria-label="Reset radar view">Fit</button><button id="scope-in" type="button" aria-label="Zoom radar in">+</button></div><span class="scope-id"><span id="runwaylamp"></span> <span id="runwayread">RWY 27 · CLEAR</span></span><span class="screw" aria-hidden="true"></span></div></div>
+  <div class="radar-tabs" role="group" aria-label="Radar view">
+   <button type="button" id="surface-tab" aria-controls="surface-panel">Surface</button>
+   <button type="button" id="air-tab" aria-controls="air-panel">Air</button>
+  </div>
+  <section class="scope instrument" id="surface-panel" aria-label="Surface radar">
+   <div class="scope-housing">
+    <div class="hardware-title"><span><i></i> Surface</span><button type="button" id="expand-surface" aria-pressed="false">Expand</button></div>
+    <div id="finals" aria-label="Nearest arrivals on final"></div>
+    <div class="radar-screen"><canvas id="radar" tabindex="0" aria-label="Surface radar map"></canvas></div>
+    <div class="scope-tools">
+     <button type="button" class="fit" aria-label="Reset surface radar">Airport</button>
+     <div id="runway-presets"></div>
+     <button type="button" class="locate" aria-label="Frame selection on surface radar">Selected</button>
+     <button type="button" class="out" aria-label="Zoom surface radar out">−</button><button type="button" class="in" aria-label="Zoom surface radar in">+</button>
+    </div>
+   </div>
+  </section>
+  <section class="scope instrument" id="air-panel" aria-label="Air radar">
+   <div class="scope-housing">
+    <div class="hardware-title"><span><i></i> Air</span><span aria-label="North up">N ↑</span></div>
+    <div class="radar-screen"><canvas id="air-radar" tabindex="0" aria-label="Air radar map"></canvas></div>
+    <div class="scope-tools">
+     <button type="button" class="fit" aria-label="Reset air radar">Approach</button>
+     <button type="button" id="wide-air">Wide</button>
+     <button type="button" class="locate" aria-label="Frame selection on air radar">Selected</button>
+     <button type="button" class="out" aria-label="Zoom air radar out">−</button><button type="button" class="in" aria-label="Zoom air radar in">+</button>
+    </div>
+   </div>
   </section>
   <section class="traffic instrument" aria-label="Flight progress strips">
-   <div class="hardware-title"><span><i></i> FLIGHT STRIPS</span><span class="unit" id="trafficcount">3 ACTIVE</span></div>
+   <div class="hardware-title"><span><i></i> FLIGHT STRIPS</span><span class="scope-id"><span id="runwaylamp"></span> <span id="runwayread"></span></span><span class="unit" id="trafficcount">3 ACTIVE</span></div>
    <div id="board-date" class="board-date"></div><div id="strips" class="strips"></div>
    <section class="actions" id="flight-actions" popover="auto" aria-labelledby="selectedlabel">
     <div id="commands"></div>
@@ -94,7 +120,7 @@
  </section>
  <div id="paused-banner" class="paused-banner" hidden><span>SIMULATION PAUSED</span><strong>On hold</strong><button id="resume" class="primary" type="button">Resume shift</button></div>
 </main>
-<dialog id="guide"><div class="dialog-body"><div class="eyebrow" id="guide-station">Tower</div><h2>Quick reference</h2><p>Choose Enable mic once before using the radio. Then hold <kbd>Space</kbd> or the radio button and speak immediately. Release to send the call. While the mic is armed, the input stays ready but audio is recorded and sent to OpenAI only when you hold transmit. Pause the shift to turn the mic off. If phone playback pauses, use Resume audio in the radio panel. The game does not store recordings. Drag the tower view to look around; scroll or pinch to zoom. Desktop shortcuts: R resets the camera, T tracks a selected flight, G toggles tags, and D hides the workstation. Flight strips and click controls work without a mic. Full radio voices both clicked clearances and pilot replies. Pilot voices only skips controller speech. Both modes support the mic even when muted. Text only disables voice requests and the mic. Airport sounds control engines, wind and rain independently of the radio mode. Weather changes the view and sound while clearance rules stay the same. The Log shows recent calls, including skipped audio. Choose Download full log in Log or at debrief to save the transcript and replay data on your device before starting another shift.</p><label class="ambient-switch"><input type="checkbox" id="guide-sound" checked>Airport sounds</label><p id="shift-guide"></p><p>This is a game, not an ATC training tool. <a href="/graphics-credits.html" target="_blank" rel="noopener">Graphics credits</a> · <a href="/radio-check.html" target="_blank" rel="noopener">Radio timing check</a> · <a href="/debug/">Debug workbench</a></p><button class="primary close">Back to tower</button></div></dialog>
+<dialog id="guide"><div class="dialog-body"><div class="eyebrow" id="guide-station">Tower</div><h2>Quick reference</h2><p>Choose Enable mic once before using the radio. Then hold <kbd>Space</kbd> or the radio button and speak immediately. Release to send the call. While the mic is armed, the input stays ready but audio is recorded and sent to OpenAI only when you hold transmit. Pause the shift to turn the mic off. If phone playback pauses, use Resume audio in the radio panel. The game does not store recordings. Drag the tower view to look around; scroll or pinch to zoom toward the pointer. Pan and zoom each radar independently. Double-click a map or press zero to reset. Select a flight and press Selected to frame it. Desktop shortcuts: R resets the camera, T tracks a selected flight, G toggles tags, and D hides the workstation. Flight strips and click controls work without a mic. Full radio voices both clicked clearances and pilot replies. Pilot voices only skips controller speech. Both modes support the mic even when muted. Text only disables voice requests and the mic. Airport sounds control engines, wind and rain independently of the radio mode. Weather changes the view and sound while clearance rules stay the same. The Log shows recent calls, including skipped audio. Choose Download full log in Log or at debrief to save the transcript and replay data on your device before starting another shift.</p><label class="ambient-switch"><input type="checkbox" id="guide-sound" checked>Airport sounds</label><p id="shift-guide"></p><p>This is a game, not an ATC training tool. <a href="/graphics-credits.html" target="_blank" rel="noopener">Graphics credits</a> · <a href="/radio-check.html" target="_blank" rel="noopener">Radio timing check</a> · <a href="/debug/">Debug workbench</a></p><button class="primary close">Back to tower</button></div></dialog>
 <dialog id="debrief"><div class="dialog-body"><div class="eyebrow">SHIFT DEBRIEF</div><h2>Frequency closed</h2><div id="summary"></div><button type="button" id="debrief-download">Download full log</button> <button class="primary" id="restart">Play this shift again</button> <button id="choose-again">Choose a shift</button></div></dialog>
 <noscript>This game needs JavaScript.</noscript>
 <script type="module" src="/src/main.ts"></script></body></html>

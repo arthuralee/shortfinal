@@ -39,7 +39,7 @@ export function createHud() {
         $('shift-guide').textContent =
           mode === 'tower'
             ? guide
-            : 'Select a flight strip to issue a clearance. Ground works taxi and inactive runway crossings. Tower clears takeoffs, landings and active runway crossings. Use the Air and Surface selector to change radar views.' +
+            : 'Select a flight strip to issue a clearance. Ground works taxi and inactive runway crossings. Tower clears takeoffs, landings and active runway crossings. Use the surface presets to focus on runway ends. On smaller screens tap Air or Surface to switch maps.' +
               (mode === 'combined'
                 ? ' The Transmit selector determines which position can issue clearances. Both positions remain audible.'
                 : '');

@@ -67,7 +67,7 @@ async function chooseWindow(page, start: string, minutes: number) {
 
 // Run normal simulation frames without tying time to software WebGL throughput.
 async function advanceShift(page, milliseconds: number) {
-  const canvases = page.locator('#cab, #cab3d, #radar');
+  const canvases = page.locator('#cab, #cab3d, #radar, #air-radar');
   await canvases.evaluateAll((elements) =>
     elements.forEach((element) => element.setAttribute('hidden', '')),
   );
@@ -350,19 +350,30 @@ async function groundPositions(browser: Browser, url: string) {
       await page.locator('#radio-mode').selectOption('text');
       await page.locator('#start').click();
       await page.locator('#startscreen').waitFor({ state: 'hidden' });
-      const scope = page.locator('#scope-mode');
-      assert.equal(await scope.inputValue(), 'surface');
-      await scope.selectOption('air');
-      assert.equal(
-        await page.locator('#scope-title').textContent(),
-        'AIR RADAR',
+      const surface = page.locator('#radar');
+      const air = page.locator('#air-radar');
+      assert((await air.isVisible()) && (await surface.isVisible()));
+      const before = await surface.boundingBox();
+      await namedButton(page, 'Expand').click();
+      const after = await surface.boundingBox();
+      assert(
+        before &&
+          after &&
+          after.height > before.height * 1.5 &&
+          after.width > before.width,
       );
-      await scope.selectOption('surface');
+      assert(await air.isVisible());
+      await namedButton(page, 'Restore').click();
       const fit = await taxiwayCoverage(page);
-      assert.ok(fit > 0.01, 'surface radar must show the taxiway network');
-      await namedButton(page, 'Zoom radar in').click();
+      await namedButton(page, '01s').click();
       assert.ok((await taxiwayCoverage(page)) > fit * 1.3);
-      await namedButton(page, 'Reset radar view').click();
+      await namedButton(page, 'Reset surface radar').click();
+      await namedButton(page, 'Wide').click();
+      assert.ok(Math.abs((await taxiwayCoverage(page)) - fit) < 0.005);
+      assert.ok(fit > 0.01, 'surface radar must show the taxiway network');
+      await namedButton(page, 'Zoom surface radar in').click();
+      assert.ok((await taxiwayCoverage(page)) > fit * 1.3);
+      await namedButton(page, 'Reset surface radar').click();
       assert.ok(Math.abs((await taxiwayCoverage(page)) - fit) < 0.005);
       await selectRadarDeparture(page, role === 'combined');
       const frequency = page.locator('#radio-frequency');
@@ -788,7 +799,9 @@ async function checkWorkstationOverlays(
     page.evaluate(() => [
       document.documentElement.scrollHeight,
       ...Array.from(
-        document.querySelectorAll('#viewport,.desk,.radio,#radar,#strips'),
+        document.querySelectorAll(
+          '#viewport,.desk,.radio,#radar,#air-radar,#strips',
+        ),
         (element) => {
           const { x, y, width, height } = element.getBoundingClientRect();
           return [x, y, width, height];
@@ -800,7 +813,11 @@ async function checkWorkstationOverlays(
   await activate(log);
   await page.locator('#communications').waitFor();
   if (mobile || smoke) {
-    const text = await downloadLog(page, page.locator('#communications'), mobile);
+    const text = await downloadLog(
+      page,
+      page.locator('#communications'),
+      mobile,
+    );
     assert.match(text, /sfoSchedule@1020\+5/);
     assert.match(text, /UAL 1243/);
   }
@@ -833,7 +850,7 @@ async function checkWorkstationOverlays(
   assert.ok(await page.locator('#paused-banner').isHidden());
   await activate(arrival);
   await menu.waitFor();
-  await activate(page.locator('#scope-title'));
+  await activate(page.locator('#trafficcount'));
   await menu.waitFor({ state: 'hidden' });
   assert.deepEqual(await layout(), initial);
 }
@@ -935,6 +952,24 @@ async function fullDay(
       'G9',
     );
     assert.match(await arrival.getAttribute('aria-label'), /Recorded gate G9/);
+    if (mobile) {
+      const air = page.locator('#air-radar'),
+        surface = page.locator('#radar');
+      assert((await air.isVisible()) && (await surface.isHidden()));
+      await page.locator('#surface-tab').tap();
+      assert((await surface.isVisible()) && (await air.isHidden()));
+      await namedButton(page, '28s').tap();
+      await page.clock.runFor(64);
+      await page.locator('#finals button').filter({ hasText: 'UAL1243' }).tap();
+      assert((await air.isVisible()) && (await surface.isHidden()));
+      assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
+      await page.locator('#surface-tab').tap();
+      assert.equal(
+        await namedButton(page, '28s').getAttribute('aria-pressed'),
+        'true',
+      );
+      await page.locator('#air-tab').tap();
+    }
     await checkWorkstationOverlays(page, arrival, mobile);
     const clearance = namedButton(page, 'Clear to land');
     if (mobile) {
@@ -1028,6 +1063,10 @@ async function sfo(browser, url) {
       .waitFor();
     const bearing = await page.locator('#bearing').innerText();
     await page.mouse.move(340, 190);
+    await page.mouse.wheel(0, -150);
+    await page.locator('#bearing').filter({ hasNotText: bearing }).waitFor();
+    await page.mouse.wheel(0, 150);
+    await page.locator('#bearing').filter({ hasText: bearing }).waitFor();
     await page.mouse.down();
     await page.mouse.move(420, 195, { steps: 4 });
     await page.mouse.up();
@@ -1325,7 +1364,9 @@ async function groundDialogue(browser: Browser, url: string) {
     assert.equal(attempts, 1);
     assert.equal(await taxi.count(), 0);
     await transmit(order);
-    await taxi.filter({ hasText: /via Al(?:f|ph)a Foxtrot Charlie/i }).waitFor();
+    await taxi
+      .filter({ hasText: /via Al(?:f|ph)a Foxtrot Charlie/i })
+      .waitFor();
     await transmit('hold position');
     await log
       .locator('.clearance')
@@ -1438,12 +1479,10 @@ async function arrivalTaxiByVoice(browser: Browser, url: string) {
     await delay(500);
     await page.keyboard.up('Space');
     const log = page.locator('#log');
-    const readback = log
-      .locator('.clearance')
-      .filter({
-        hasText:
-          /Taxi to the ramp via Bravo Bravo five Al(?:f|ph)a Yankee Al(?:f|ph)a Mike one Mike four, Singapore/i,
-      });
+    const readback = log.locator('.clearance').filter({
+      hasText:
+        /Taxi to the ramp via Bravo Bravo five Al(?:f|ph)a Yankee Al(?:f|ph)a Mike one Mike four, Singapore/i,
+    });
     await readback.waitFor();
     await taxiRequest.waitFor({ state: 'hidden' });
     assert.equal(await arrival.getAttribute('aria-pressed'), 'true');

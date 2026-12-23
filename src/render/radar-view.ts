@@ -125,12 +125,16 @@ export function radar(
   const traffic = Object.values(s.planes).filter(
     surface
       ? isSurfaceTarget
-      : ({ phase }) => !['departed', 'parked'].includes(phase),
+      : (plane) =>
+          !['departed', 'parked'].includes(plane.phase) &&
+          !isSurfaceTarget(plane),
   );
   const markers = drawScopeTracks(g, projection, w, h, traffic, selected);
   const occupied: LabelBox[] = [legend];
   const destination =
-    aircraft && (surface ?? surfaceMap(mission.airport)).destination(aircraft);
+    aircraft &&
+    (surface || !isSurfaceTarget(aircraft)) &&
+    (surface ?? surfaceMap(mission.airport)).destination(aircraft);
   if (destination) {
     drawDestination(
       g,

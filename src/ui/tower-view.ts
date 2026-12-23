@@ -5,13 +5,11 @@ import { sceneryFor } from '../render/scenery.ts';
 import { append, byId as $, requiredElement } from './dom.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
 
-import { pickRadarTarget, type RadarHit } from '../render/radar-view.ts';
-import { cab, radar } from '../render/views.ts';
-import type { RadarMode } from '../render/surface-radar.ts';
-import { bindSurfaceGestures } from './surface-gestures.ts';
+import { cab } from '../render/views.ts';
+import { bindRadarPanel } from './radar-panel.ts';
+import { bindSurfaceGestures, wheelPixels } from './surface-gestures.ts';
 import {
   TOWER_ZOOM,
-  RADAR_ZOOM,
   clampViewZoom,
   cabMullions,
   cabSill,
@@ -34,11 +32,13 @@ export function createTowerView(
     tags: false,
     tracking: false,
   };
-  const defaultScope = () => ({ zoom: 1, dx: 0, dy: 0 });
-  const scopeViews = { air: defaultScope(), surface: defaultScope() };
   let taxiPreview: readonly Point[] | undefined;
-  let scopeMode: RadarMode = 'air';
-  let scopeView = scopeViews.air;
+  const radars = bindRadarPanel({
+    host,
+    selection,
+    select,
+    preview: () => taxiPreview,
+  });
   type TowerWorld = ReturnType<GraphicsModule['createTower3D']>;
   let plan: ReturnType<GraphicsModule['planFleet']> | undefined;
   let world3d: TowerWorld | null = null;
@@ -56,11 +56,9 @@ export function createTowerView(
   async function prepare() {
     fallback();
     centerView();
-    Object.assign(scopeViews.air, defaultScope());
-    Object.assign(scopeViews.surface, defaultScope());
-    const mode = host().view.controlMode ?? 'tower';
-    $('game').dataset.position = mode;
-    setScopeMode(mode === 'tower' ? 'air' : 'surface');
+    taxiPreview = undefined;
+    $('game').dataset.position = host().view.controlMode ?? 'tower';
+    radars.reset();
     const token = generation;
     const canvas = $<HTMLCanvasElement>('cab3d');
     const mission = host().mission;
@@ -233,9 +231,6 @@ export function createTowerView(
     );
     updateBearing();
   }
-  const wheelPixels = (e: WheelEvent, elt: HTMLElement) =>
-    e.deltaY *
-    (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? elt.clientHeight : 1);
   $<HTMLCanvasElement>('cab').addEventListener(
     'wheel',
     (e) => {
@@ -279,126 +274,6 @@ export function createTowerView(
       changeCabZoom(scale, before);
     },
   });
-  let hits: RadarHit[] = [];
-  const scope = $<HTMLCanvasElement>('radar');
-  const scopeSelector = $<HTMLSelectElement>('scope-mode');
-  function setScopeMode(mode: RadarMode) {
-    hits = [];
-    scopeMode = mode;
-    scopeView = scopeViews[mode];
-    scopeSelector.value = mode;
-    $('scope-title').textContent =
-      mode === 'air' ? 'AIR RADAR' : 'SURFACE RADAR';
-    requiredElement('.scope').setAttribute(
-      'aria-label',
-      mode === 'air' ? 'Air radar' : 'Surface radar',
-    );
-    scope.setAttribute(
-      'aria-label',
-      (mode === 'air' ? 'Air radar map.' : 'Ground radar map.') +
-        ' Tap an aircraft or its label to show its destination. Scroll, pinch or use plus and minus to zoom. Drag or use arrow keys to pan. Double-click or press zero to reset.',
-    );
-  }
-  $('scope-control').hidden = false;
-  scopeSelector.onchange = () =>
-    setScopeMode(scopeSelector.value === 'surface' ? 'surface' : 'air');
-  function resetScope() {
-    Object.assign(scopeView, defaultScope());
-  }
-  function limitScope() {
-    const m = 0.25 + scopeView.zoom * 0.5;
-    scopeView.dx = clamp(scopeView.dx, -m, m);
-    scopeView.dy = clamp(scopeView.dy, -m, m);
-  }
-  function zoomScope(scale: number, x = 0, y = 0) {
-    const zoom = clampViewZoom(scopeView.zoom * scale, RADAR_ZOOM),
-      ratio = zoom / scopeView.zoom;
-    scopeView.dx = x + (scopeView.dx - x) * ratio;
-    scopeView.dy = y + (scopeView.dy - y) * ratio;
-    scopeView.zoom = zoom;
-    limitScope();
-  }
-  scope.addEventListener(
-    'wheel',
-    (e) => {
-      if (!e.deltaY || e.metaKey) return;
-      e.preventDefault();
-      const b = scope.getBoundingClientRect();
-      if (!b.width || !b.height) return;
-      zoomScope(
-        Math.exp(-clamp(wheelPixels(e, scope), -200, 200) * 0.003),
-        (e.clientX - b.left) / b.width - 0.5,
-        (e.clientY - b.top) / b.height - 0.5,
-      );
-    },
-    { passive: false },
-  );
-  bindSurfaceGestures(scope, {
-    tap({ x, y }) {
-      const b = scope.getBoundingClientRect();
-      if (!b.width || !b.height) return;
-      select(
-        pickRadarTarget(
-          hits,
-          ((x - b.left) * scope.clientWidth) / b.width,
-          ((y - b.top) * scope.clientHeight) / b.height,
-        ),
-      );
-    },
-    pan(dx, dy) {
-      if (!scope.clientWidth || !scope.clientHeight) return;
-      scopeView.dx += dx / scope.clientWidth;
-      scopeView.dy += dy / scope.clientHeight;
-      limitScope();
-    },
-    pinch(scale, before, after) {
-      const b = scope.getBoundingClientRect();
-      if (!b.width || !b.height) return;
-      zoomScope(
-        scale,
-        (before.x - b.left) / b.width - 0.5,
-        (before.y - b.top) / b.height - 0.5,
-      );
-      scopeView.dx += (after.x - before.x) / b.width;
-      scopeView.dy += (after.y - before.y) / b.height;
-      limitScope();
-    },
-  });
-  $('scope-out').onclick = () => zoomScope(1 / 1.6);
-  $('scope-fit').onclick = resetScope;
-  $('scope-in').onclick = () => zoomScope(1.6);
-  scope.ondblclick = resetScope;
-  scope.onkeydown = (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    switch (e.key) {
-      case '+':
-      case '=':
-        zoomScope(1.2);
-        break;
-      case '-':
-        zoomScope(1 / 1.2);
-        break;
-      case '0':
-        resetScope();
-        break;
-      case 'ArrowLeft':
-        scopeView.dx -= 0.08;
-        break;
-      case 'ArrowRight':
-        scopeView.dx += 0.08;
-        break;
-      case 'ArrowUp':
-        scopeView.dy -= 0.08;
-        break;
-      case 'ArrowDown':
-        scopeView.dy += 0.08;
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-    limitScope();
-  };
   return {
     prepare,
     fallback,
@@ -416,16 +291,7 @@ export function createTowerView(
     paint(now: number, conditions: Conditions) {
       plan?.advance(host().view.t);
       renderScene(now, conditions);
-      const tower = host();
-      hits = radar(
-        scope,
-        tower.view,
-        selection(),
-        scopeView,
-        tower.mission,
-        scopeMode,
-        taxiPreview,
-      );
+      radars.paint();
       return perspective;
     },
   };

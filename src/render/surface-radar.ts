@@ -71,6 +71,19 @@ function createSurfaceMap(scenery: AirportScenery) {
     }),
     { xMin: Infinity, xMax: -Infinity, zMin: Infinity, zMax: -Infinity },
   );
+  function routePoints(
+    aircraft: Aircraft,
+    preview?: readonly Point[],
+  ): readonly Point[] {
+    if (aircraft.groundRequest === 'taxi') return preview ?? [];
+    const runway = geometry.lane(aircraft.rwy);
+    return [
+      [aircraft.x, aircraft.z],
+      ...aircraft.motion.route.map((point) =>
+        geometry.localToWorld(runway, point),
+      ),
+    ];
+  }
   const padding = 110;
   return {
     bounds: {
@@ -129,6 +142,7 @@ function createSurfaceMap(scenery: AirportScenery) {
           label: 'APRON',
         };
     },
+    routePoints,
     route(
       g: CanvasRenderingContext2D,
       projection: ScopeProjection,
@@ -143,14 +157,7 @@ function createSurfaceMap(scenery: AirportScenery) {
         g.restore();
         return;
       }
-      const runway = geometry.lane(aircraft.rwy);
-      const path: Point[] = [
-        [aircraft.x, aircraft.z],
-        ...aircraft.motion.route.map((point) =>
-          geometry.localToWorld(runway, point),
-        ),
-      ];
-      strokePath({ g, ...projection }, path, '#91ffbe', 2);
+      strokePath({ g, ...projection }, routePoints(aircraft), '#91ffbe', 2);
     },
   };
 }

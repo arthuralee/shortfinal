@@ -138,3 +138,7 @@ export function bindSurfaceGestures(
     { passive: false },
   );
 }
+
+export const wheelPixels = (e: WheelEvent, elt: HTMLElement) =>
+  e.deltaY *
+  (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? elt.clientHeight : 1);

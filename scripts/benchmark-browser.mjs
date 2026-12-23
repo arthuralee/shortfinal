@@ -91,7 +91,7 @@ async function benchmarkDownloadAndFrames(browser, url) {
     await namedButton(page, '8×').click();
     await page.evaluate(async () => {
       const nativeFrame = window.requestAnimationFrame.bind(window);
-      const canvases = [...document.querySelectorAll('#cab, #radar')];
+      const canvases = [...document.querySelectorAll('#cab, #radar, #air-radar')];
       let pending = [];
       window.requestAnimationFrame = (callback) => pending.push(callback);
       let now = await new Promise(nativeFrame);
@@ -244,7 +244,7 @@ async function benchmarkPaidRadio(browser, url) {
       page.goto(url),
     ]);
     await page.evaluate(() => {
-      for (const canvas of document.querySelectorAll('#cab, #cab3d, #radar'))
+      for (const canvas of document.querySelectorAll('#cab, #cab3d, #radar, #air-radar'))
         canvas.hidden = true;
       window.requestAnimationFrame = (callback) =>
         window.setTimeout(() => callback(performance.now()), 100);

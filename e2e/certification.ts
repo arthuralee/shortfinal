@@ -55,7 +55,7 @@ async function stageCatalog(directory: string) {
 }
 
 async function advanceUntil(page: Page, target: Locator, seconds: number) {
-  const scenes = page.locator('#cab, #radar');
+  const scenes = page.locator('#cab, #radar, #air-radar');
   await scenes.evaluateAll((elements) =>
     elements.forEach((element) => element.setAttribute('hidden', '')),
   );
