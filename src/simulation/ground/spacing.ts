@@ -73,6 +73,20 @@ export function createGroundSpacing(
       ...(route.crossings[index + 1] ? [] : route.ground),
     ].map((point) => localToWorld(lane(p.rwy), point));
   }
+  function apronTaxiPath(p: AircraftSnapshot) {
+    const laneForAircraft = lane(p.rwy);
+    const remaining = [...p.motion.route];
+    if (
+      p.manualGround &&
+      !p.arrivalTaxi &&
+      (p.phase === 'vacated' || p.groundRequest === 'taxi')
+    )
+      remaining.push(...(usedExit(p)?.ground ?? []));
+    return [
+      [p.x, p.z] as Point,
+      ...remaining.map((point) => localToWorld(laneForAircraft, point)),
+    ];
+  }
   function clearOfApronTraffic(
     p: Aircraft,
     planes: readonly AircraftSnapshot[],
@@ -89,12 +103,7 @@ export function createGroundSpacing(
           (o.crossingRequest ||
             (o.controller === 'ground' && aircraftOrder(o, p) < 0)));
       if (!apronTaxi && !crossingHasPriority) return false;
-      const otherPath = apronTaxi
-        ? [
-            [o.x, o.z] as Point,
-            ...o.motion.route.map((point) => localToWorld(lane(o.rwy), point)),
-          ]
-        : crossingExitPath(o);
+      const otherPath = apronTaxi ? apronTaxiPath(o) : crossingExitPath(o);
       return pathsConflict(path, otherPath);
     });
   }

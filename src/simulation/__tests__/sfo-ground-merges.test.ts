@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { session } from '../../session/registry.ts';
+import { createAirportGeometry } from '../../airports/geometry.ts';
+import { createGroundSpacing } from '../ground/spacing.ts';
+import { departurePaths } from '../ground/departure-paths.ts';
+import { createRunwayExits } from '../runway-operations/exits.ts';
+import { aircraftSnapshot } from '../movement/snapshot.ts';
 import type { Shift } from '../types.ts';
 
 const tower = session('sfoSchedule@0+1440');
@@ -78,3 +83,68 @@ for (const second of ['DAL1598', 'SWA4521']) {
     });
   }
 }
+
+test('SFO Taxiway T arrival awaiting a taxi clearance protects the Taxiway D crossing exit', () => {
+  const bank = session('sfoSchedule@630+30');
+  const mission = bank.mission;
+  const geometry = createAirportGeometry(mission.airport);
+  const exits = createRunwayExits(
+    geometry,
+    Object.keys(mission.airport.directions),
+  );
+  const spacing = createGroundSpacing(
+    geometry,
+    departurePaths(mission, geometry),
+    exits.usedExit,
+  );
+  const shift = bank.fresh('combined');
+  shift.planes = {};
+  const arrivals = ['SWA4542', 'UAL1257'].map((flight) => {
+    const strip = shift.schedule.find(
+      (p) => p.flight === flight && p.rwy === '28R',
+    );
+    assert.ok(strip);
+    return strip;
+  });
+  shift.queue = arrivals.map(({ id }) => [id, '28R', 0]);
+  bank.step(shift, dt);
+  const [preceding, holding] = arrivals.map(({ id }) => shift.planes[id]);
+  preceding.exitName = 'T';
+  preceding.phase = 'vacated';
+  preceding.arrivalCrossingIndex = 1;
+  const r = geometry.lane('28R');
+  [preceding.x, preceding.z] = geometry.localToWorld(
+    r,
+    exits.usedExit(preceding)!.crossings[0].points.at(-1)!,
+  );
+  preceding.y = preceding.motion.y = 0;
+  holding.exitName = 'D';
+  holding.phase = 'holdingCross';
+  holding.nextCrossingRunway = '28L';
+  [holding.x, holding.z] = geometry.localToWorld(
+    r,
+    exits.usedExit(holding)!.exit.at(-1)!,
+  );
+  holding.y = holding.motion.y = 0;
+
+  const gap = () =>
+    spacing.clearOfApronTraffic(
+      holding,
+      [preceding, holding].map(aircraftSnapshot),
+    );
+  assert.equal(
+    gap(),
+    false,
+    'The first aircraft just vacated and has no active taxi route yet',
+  );
+  preceding.phase = 'taxi';
+  preceding.controller = 'ground';
+  preceding.groundRequest = 'taxi';
+  assert.equal(
+    gap(),
+    false,
+    'The first aircraft is still awaiting a Ground taxi clearance',
+  );
+  preceding.phase = 'parked';
+  assert.equal(gap(), true);
+});
