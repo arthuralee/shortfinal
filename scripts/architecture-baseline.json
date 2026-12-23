@@ -19,8 +19,6 @@
     "src/server/cloudflare.ts": 2,
     "src/server/radio-usage.ts": 3,
     "src/server/readback-validation.ts": 2,
-    "src/simulation/commands/clearances.ts": 1,
-    "src/simulation/commands/surface-plans.ts": 1,
     "src/simulation/commands/transmissions.ts": 9,
     "src/simulation/conflicts/detection.ts": 2,
     "src/simulation/runway-operations/exits.ts": 2
@@ -39,8 +37,7 @@
       "showPlane": 25
     },
     "src/radio/phraseology/controller-radio.ts": {
-      "surfaceInstruction": 28,
-      "controllerMessage": 22
+      "surfaceInstruction": 28
     },
     "src/radio/phraseology/surface-clearance.ts": {
       "parseSurface": 24
@@ -59,11 +56,7 @@
       "voiceAPI": 22
     },
     "src/simulation/commands/clearances.ts": {
-      "commandError": 23,
-      "applyCommand": 39
-    },
-    "src/simulation/commands/surface-plans.ts": {
-      "surfacePlanError": 34
+      "applyCommand": 32
     },
     "src/simulation/ground/maneuvers.ts": {
       "stepGround": 32
