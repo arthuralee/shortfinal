@@ -300,6 +300,42 @@ async function selectRadarDeparture(page: Page, touch: boolean) {
   assert.equal(await selected.getAttribute('aria-pressed'), 'false');
 }
 
+async function eveningTaxi(browser: Browser, url: string) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 1440, height: 900 } },
+    true,
+  );
+  try {
+    await chooseWindow(page, '20:00', 1);
+    await page.locator('#shift-role').selectOption('ground');
+    await page.locator('#radio-mode').selectOption('text');
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await namedButton(page, '8×').click();
+    await advanceShift(page, 9_000);
+    await strip(page, 'UAL2409').click();
+    const via = (route: string) =>
+      namedButton(
+        page,
+        'Taxi to runway 01L via ' + route + ' No runway crossings',
+      );
+    await via('A M').hover();
+    await via('B').hover();
+    assert.equal(await page.locator('.taxi-crossings').count(), 3);
+    await via('B').click();
+    assert.match(
+      (await page.locator('#log').textContent()) ?? '',
+      /via Bravo/i,
+    );
+    assert.deepEqual(errors, []);
+    console.log('PASS United 2409 Alpha Mike and Bravo choices from F11.');
+  } finally {
+    await page.close();
+  }
+}
+
 async function groundPositions(browser: Browser, url: string) {
   for (const role of ['ground', 'combined']) {
     const { page, errors } = await openGame(
@@ -339,12 +375,13 @@ async function groundPositions(browser: Browser, url: string) {
       await advanceShift(page, 40_000);
       const taxi = namedButton(
         page,
-        'Taxi to runway 28R via F C Crossings · 01L / 01R / 28L',
+        'Taxi to runway 28R via A F C Crossings · 01L / 01R / 28L',
       );
       await taxi.waitFor();
+      assert.equal(await page.locator('.taxi-crossings').count(), 3);
       await namedButton(
         page,
-        'Taxi to runway 28R via D C A L C Crossings · 28L',
+        'Taxi to runway 28R via A L F C Crossings · 28L',
       ).hover();
       await taxi.hover();
       if (role === 'combined') {
@@ -1215,8 +1252,8 @@ async function groundDialogue(browser: Browser, url: string) {
     body: Buffer.from(wav([new Uint8Array(4800)], 4800)),
   };
   const proposals = [
-    'taxi to runway 28R via D C A L C',
-    'taxi to runway 28R via F C',
+    'taxi to runway 28R via A L F C',
+    'taxi to runway 28R via A F C',
   ];
   let transcript = '';
   let attempts = 0;
@@ -1256,17 +1293,17 @@ async function groundDialogue(browser: Browser, url: string) {
       .locator('.clearance')
       .filter({ hasText: /Taxi to runway two eight right/i });
     await transmit(
-      'runway 28R taxi via Foxtrot Charlie or Delta Charlie Alpha Lima Charlie',
+      'runway 28R taxi via Alpha Foxtrot Charlie or Alpha Lima Foxtrot Charlie',
     );
     await log.getByText(/route is unavailable or ambiguous/i).waitFor();
     assert.equal(attempts, 0);
-    const order = 'please take Foxtrot Charlie to runway two eight right';
+    const order = 'please take Alpha Foxtrot Charlie to runway two eight right';
     await transmit(order);
     await log.getByText(/United five seventy three, say again/i).waitFor();
     assert.equal(attempts, 1);
     assert.equal(await taxi.count(), 0);
     await transmit(order);
-    await taxi.filter({ hasText: /via Foxtrot Charlie/i }).waitFor();
+    await taxi.filter({ hasText: /via Al(?:f|ph)a Foxtrot Charlie/i }).waitFor();
     await transmit('hold position');
     await log
       .locator('.clearance')
@@ -1528,6 +1565,7 @@ async function main() {
       await practiceCrossing(browser, url);
       await lateGoAround(browser, url);
       await departureCrossing(browser, url);
+      await eveningTaxi(browser, url);
       await groundPositions(browser, url);
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);

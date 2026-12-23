@@ -1,3 +1,4 @@
+import { suggestedCommands } from './taxi-suggestions.ts';
 import type {
   Aircraft,
   CommandIntent,
@@ -379,13 +380,13 @@ export function createFlightPanel(
     const planes = Object.values(shift.planes);
     const mode = shift.controlMode ?? 'tower';
     const aircraft = selected ? shift.planes[selected] : undefined;
-    const intents = aircraft ? tower.actionOptions(aircraft) : [];
+    const options = aircraft ? tower.actionOptions(aircraft) : [];
     const signature = JSON.stringify([
       selected,
       started,
       paused,
       shift.finished,
-      intents,
+      options,
       planes.map((p) => [
         p.id,
         p.phase,
@@ -463,6 +464,11 @@ export function createFlightPanel(
         onIssue(aircraft.id, intent);
       };
     }
+    const intents = suggestedCommands(
+      options,
+      (route) =>
+        tower.previewTaxi(aircraft!.id, route)?.crossings.length ?? Infinity,
+    );
     const compound = intents.filter(
       (intent) => 'actions' in intent && intent.actions.length > 1,
     );
