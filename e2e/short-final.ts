@@ -754,6 +754,42 @@ async function fullDay(
       await namedButton(page, 'SFO · Full Day').getAttribute('aria-pressed'),
       'true',
     );
+    const traffic = page.getByRole('group', {
+      name: 'Recorded traffic by half hour',
+    });
+    const opening = traffic.getByRole('button', { name: /^17:00–17:30/ });
+    if (mobile) await opening.tap();
+    else await opening.click();
+    const startTime = page.locator('#shift-start-time');
+    const duration = page.locator('#shift-duration');
+    assert.equal(await startTime.inputValue(), '17:00');
+    assert.equal(await duration.inputValue(), '30');
+    if (!mobile) {
+      const from = await opening.boundingBox();
+      const earlier = await traffic
+        .getByRole('button', { name: /^16:00–16:30/ })
+        .boundingBox();
+      assert(from && earlier);
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(
+        earlier.x + earlier.width / 2,
+        earlier.y + earlier.height + 3,
+        { steps: 5 },
+      );
+      assert.equal(await startTime.inputValue(), '16:00');
+      assert.equal(await duration.inputValue(), '90');
+      assert.equal(
+        await traffic.getByRole('button', { pressed: true }).count(),
+        3,
+      );
+      await page.mouse.up();
+      assert.match(await brief.textContent(), /16:00–17:30 PDT/);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Space');
+      assert.equal(await startTime.inputValue(), '17:30');
+      assert.equal(await duration.inputValue(), '30');
+    }
     await presets.getByRole('button', { name: /Easy.*11 flights/ }).click();
     assert.match(
       await brief.textContent(),

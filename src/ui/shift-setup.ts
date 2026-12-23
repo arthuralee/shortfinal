@@ -12,6 +12,8 @@ import {
 import { append, byId, requiredElement } from './dom.ts';
 import type { ControlMode } from '../simulation/types.ts';
 
+const TRAFFIC_BIN_MINUTES = 30;
+
 const positions: Record<ControlMode, { button: string; brief: string }> = {
   tower: {
     button: 'Take the tower',
@@ -65,6 +67,9 @@ export function bindShiftSetup(
   const duration = byId<HTMLInputElement>('shift-duration');
   const presets = byId('traffic-presets');
   const histogram = byId('traffic-histogram');
+  let trafficBars: HTMLButtonElement[] = [];
+  let tabStop = 0;
+  let drag: { pointerId: number; anchor: number; end: number } | undefined;
   let selected = entries.find((entry) => entry.default) ?? entries[0]!;
   let schedule: Timetable | undefined;
   let nextStart: number | undefined;
@@ -128,6 +133,54 @@ export function bindShiftSetup(
     nextTraffic.hidden = next === undefined;
   }
 
+  function setTrafficTabStop(index: number) {
+    trafficBars[tabStop]!.tabIndex = -1;
+    trafficBars[index]!.tabIndex = 0;
+    tabStop = index;
+  }
+
+  function setWindow(from: number, minutes: number) {
+    startTime.value = scheduleTime(from);
+    duration.value = String(minutes);
+    adjustWindow();
+  }
+
+  function selectTrafficBins(anchor: number, end: number) {
+    setWindow(
+      Math.min(anchor, end) * TRAFFIC_BIN_MINUTES,
+      (Math.abs(end - anchor) + 1) * TRAFFIC_BIN_MINUTES,
+    );
+  }
+
+  function trafficBinAt(clientX: number) {
+    const { left, width } = histogram.getBoundingClientRect();
+    const index = Math.floor(((clientX - left) / width) * trafficBars.length);
+    return Math.max(0, Math.min(index, trafficBars.length - 1));
+  }
+
+  histogram.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || drag || !schedule || !canChoose()) return;
+    const index = trafficBinAt(event.clientX);
+    event.preventDefault();
+    histogram.setPointerCapture(event.pointerId);
+    trafficBars[index]!.focus({ preventScroll: true });
+    drag = { pointerId: event.pointerId, anchor: index, end: index };
+    selectTrafficBins(index, index);
+  });
+  function extendTrafficDrag(event: PointerEvent) {
+    if (drag?.pointerId !== event.pointerId || !schedule || !canChoose())
+      return;
+    const end = trafficBinAt(event.clientX);
+    if (end === drag.end) return;
+    drag.end = end;
+    selectTrafficBins(drag.anchor, end);
+  }
+  histogram.addEventListener('pointermove', extendTrafficDrag);
+  histogram.addEventListener('pointerup', extendTrafficDrag);
+  histogram.addEventListener('lostpointercapture', (event) => {
+    if (drag?.pointerId === event.pointerId) drag = undefined;
+  });
+
   function adjustWindow() {
     if (!schedule || !canChoose()) return;
     const activeSchedule = schedule;
@@ -146,9 +199,17 @@ export function bindShiftSetup(
       );
     });
     const to = valid ? from + minutes : -1;
-    [...histogram.children].forEach((bar, i) =>
-      bar.classList.toggle('in-window', from < (i + 1) * 30 && to > i * 30),
+    trafficBars.forEach((bar, index) =>
+      bar.setAttribute(
+        'aria-pressed',
+        String(
+          from < (index + 1) * TRAFFIC_BIN_MINUTES &&
+            to > index * TRAFFIC_BIN_MINUTES,
+        ),
+      ),
     );
+    if (Number.isFinite(from) && !histogram.contains(document.activeElement))
+      setTrafficTabStop(Math.floor(from / TRAFFIC_BIN_MINUTES));
     if (!valid) {
       notice('Choose a start time and a duration that ends by midnight.');
       return;
@@ -188,19 +249,58 @@ export function bindShiftSetup(
   function showSchedule(schedule: Timetable | undefined) {
     presets.replaceChildren();
     histogram.replaceChildren();
+    trafficBars = [];
+    tabStop = 0;
+    drag = undefined;
     panel.hidden = !schedule;
     if (!schedule) return;
     byId('shift-zone').textContent = schedule.timeZoneLabel;
     const counts = Array.from(
-      { length: 48 },
-      (_, i) => windowPreview(schedule, i * 30, 30).count,
+      { length: MINUTES_PER_DAY / TRAFFIC_BIN_MINUTES },
+      (_, index) =>
+        windowPreview(
+          schedule,
+          index * TRAFFIC_BIN_MINUTES,
+          TRAFFIC_BIN_MINUTES,
+        ).count,
     );
     const peak = Math.max(1, ...counts);
-    for (const count of counts)
-      append(histogram, 'span').style.setProperty(
-        '--traffic',
-        `${(100 * count) / peak}%`,
+    trafficBars = counts.map((count, index) => {
+      const button = append(histogram, 'button');
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.style.setProperty('--traffic', `${(100 * count) / peak}%`);
+      button.setAttribute(
+        'aria-label',
+        `${scheduleTime(index * TRAFFIC_BIN_MINUTES)}–${scheduleTime((index + 1) * TRAFFIC_BIN_MINUTES)}, ${flightCount(count)}`,
       );
+      button.onfocus = () => setTrafficTabStop(index);
+      button.onclick = (event) => {
+        if (event.detail === 0 && canChoose()) selectTrafficBins(index, index);
+      };
+      button.onkeydown = (event) => {
+        let next: number;
+        switch (event.key) {
+          case 'ArrowLeft':
+            next = Math.max(0, index - 1);
+            break;
+          case 'ArrowRight':
+            next = Math.min(trafficBars.length - 1, index + 1);
+            break;
+          case 'Home':
+            next = 0;
+            break;
+          case 'End':
+            next = trafficBars.length - 1;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        trafficBars[next]!.focus();
+      };
+      return button;
+    });
     const choices = schedule.presets.map((preset) => ({
       ...preset,
       count: windowPreview(schedule, preset.start, preset.minutes).count,
@@ -227,11 +327,7 @@ export function bindShiftSetup(
       );
       if (preset === quietest)
         append(button, 'small', 'preset-recommendation', 'Lighter traffic');
-      button.onclick = () => {
-        startTime.value = scheduleTime(preset.start);
-        duration.value = String(preset.minutes);
-        adjustWindow();
-      };
+      button.onclick = () => setWindow(preset.start, preset.minutes);
     }
   }
 
@@ -263,9 +359,7 @@ export function bindShiftSetup(
           start: 0,
           minutes: MINUTES_PER_DAY,
         };
-      startTime.value = scheduleTime(window.start);
-      duration.value = String(window.minutes);
-      adjustWindow();
+      setWindow(window.start, window.minutes);
     } else {
       show(mission);
     }
@@ -314,12 +408,11 @@ export function bindShiftSetup(
 
   nextTraffic.addEventListener('click', () => {
     if (nextStart === undefined || !canChoose()) return;
-    startTime.value = scheduleTime(nextStart);
-    duration.value = String(
+    setWindow(
+      nextStart,
       Math.min(duration.valueAsNumber, MINUTES_PER_DAY - nextStart),
     );
     startTime.focus();
-    adjustWindow();
   });
   startTime.addEventListener('input', adjustWindow);
   duration.addEventListener('input', adjustWindow);
