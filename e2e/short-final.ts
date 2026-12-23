@@ -1323,6 +1323,121 @@ async function groundDialogue(browser: Browser, url: string) {
   }
 }
 
+async function arrivalTaxiByVoice(browser: Browser, url: string) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  const audio = {
+    contentType: 'audio/wav',
+    body: Buffer.from(wav([new Uint8Array(4800)], 4800)),
+  };
+  const route = 'B B5 A Y A M1 M4';
+  const transcript =
+    'Singapore thirty two, San Francisco Ground, taxi via Bravo Bravo five Alpha Yankee Alpha Mike one Mike four to the ramp';
+  const readbacks: string[] = [];
+  let uploads = 0;
+  try {
+    await page.clock.install();
+    await page.route('**/api/radio/status', (request) =>
+      request.fulfill({ json: { enabled: true } }),
+    );
+    await page.route('**/api/radio/transcribe', (request) => {
+      uploads++;
+      return request.fulfill({ json: { text: transcript } });
+    });
+    await page.route('**/api/radio/readback', (request) => {
+      const cue = request.request().postDataJSON();
+      if (cue.radio === 'groundTaxi' && cue.id === 'SINGAPORE 32')
+        readbacks.push(cue.destination);
+      return request.fulfill(audio);
+    });
+    await page.goto(url);
+    await namedButton(page, 'Practice').click();
+    await page.locator('#shift-role').selectOption('ground');
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await page.locator('#log-toggle').click();
+    await namedButton(page, '8×').click();
+    await advanceShift(page, 19_000);
+    await namedButton(page, '8×').click();
+    const arrival = strip(page, 'SIA32');
+    const taxiRequest = arrival.getByText('Requests taxi', { exact: true });
+    await taxiRequest.waitFor();
+    await arrival.click();
+    await namedButton(page, 'Taxi to the ramp No runway crossings').hover();
+    assert.equal(
+      await page.getByRole('button', { name: /via B B5/ }).count(),
+      0,
+    );
+
+    const radar = page.locator('#radar');
+    const [width, height] = await radar.evaluate((el) => [
+      el.clientWidth,
+      el.clientHeight,
+    ]);
+    setScenery(practice.airport, sfoScenery);
+    const projection = radarProjection(
+      width,
+      height,
+      surfaceMap(practice.airport).bounds,
+    );
+    // This point lies on the B5 branch, beyond the other paths to the stand.
+    const x = projection.sx(-1722);
+    const y = projection.sz(-339);
+    const showsClearedRoute = () =>
+      radar.evaluate(
+        (canvas: HTMLCanvasElement, { x, y }) => {
+          const px = Math.round((x * canvas.width) / canvas.clientWidth);
+          const py = Math.round((y * canvas.height) / canvas.clientHeight);
+          const { data } = canvas
+            .getContext('2d')!
+            .getImageData(px - 3, py - 3, 7, 7);
+          return data.some(
+            (red, i) =>
+              i % 4 === 0 &&
+              red > 120 &&
+              red < 170 &&
+              data[i + 1] > 225 &&
+              data[i + 2] > 165 &&
+              data[i + 2] < 215,
+          );
+        },
+        { x, y },
+      );
+    assert.equal(await showsClearedRoute(), false);
+
+    await page.locator('#ptt').click();
+    await page.getByText('Hold to transmit', { exact: true }).waitFor();
+    await page.keyboard.down('Space');
+    await delay(500);
+    await page.keyboard.up('Space');
+    const log = page.locator('#log');
+    const readback = log
+      .locator('.clearance')
+      .filter({
+        hasText:
+          /Taxi to the ramp via Bravo Bravo five Al(?:f|ph)a Yankee Al(?:f|ph)a Mike one Mike four, Singapore/i,
+      });
+    await readback.waitFor();
+    await taxiRequest.waitFor({ state: 'hidden' });
+    assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
+    await page.clock.runFor(64);
+    assert.equal(await showsClearedRoute(), true);
+    assert.equal(await readback.count(), 1);
+    assert.equal(
+      await log.locator('.tx').filter({ hasText: transcript }).count(),
+      1,
+    );
+    assert.deepEqual(readbacks, [route]);
+    assert.equal(uploads, 1);
+    console.log(
+      'PASS Singapore 32 took a voice-only arrival route via Bravo five and showed it on surface radar.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function pilotDialogue(browser, url) {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
@@ -1570,6 +1685,7 @@ async function main() {
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);
       await groundDialogue(browser, url);
+      await arrivalTaxiByVoice(browser, url);
       await exerciseLiveMic(browser, url);
       await radioWorkbench(browser, url);
     } else {
