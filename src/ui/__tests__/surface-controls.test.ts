@@ -95,6 +95,9 @@ for (const [x, y] of [
   const dx = Math.max(q.x - x, x - q.x - q.w, 0),
     dy = Math.max(q.y - y, y - q.y - q.h, 0);
   assert(Math.hypot(dx, dy) < 13, 'leader stays close to true marker');
+  const nearChart = layoutScopeLabel(x, y, 40, w, h, [], 14, [q]);
+  assert(nearChart, 'a taxiway name cannot suppress an aircraft tag');
+  if (x === w * 0.5) assert.notDeepEqual(nearChart, q);
   const q2 = layoutScopeLabel(x, y, 40, w, h, [q]);
   if (x === w * 0.5) assert(q2 && JSON.stringify(q2) !== JSON.stringify(q));
   else if (q2) assert.notDeepEqual(q2, q); // An exact corner can only fit one label.

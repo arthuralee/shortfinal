@@ -1,7 +1,7 @@
 import { flightIdentity } from '../aircraft/identity.ts';
 import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { Mission } from '../scenarios/scenario.ts';
-import { sceneryFor, type AirportScenery } from './scenery.ts';
+import { sceneryFor, type AirportScenery, type LabelBox } from './scenery.ts';
 import { radarProjection } from './view-math.ts';
 import { radarBackground } from './radar-background.ts';
 import { scopeInk, trackMetrics } from './radar-style.ts';
@@ -14,7 +14,6 @@ import { size, poly, line } from './canvas-view.ts';
 
 // A label may flip sides near the edge, but its measured box and leader
 // remain tied to the marker's actual projected position.
-type LabelBox = { x: number; y: number; w: number; h: number };
 export function layoutScopeLabel(
   x: number,
   y: number,
@@ -23,6 +22,7 @@ export function layoutScopeLabel(
   h: number,
   occupied: LabelBox[] = [],
   bh = 14,
+  chartLabels: LabelBox[] = [],
 ) {
   const margin = 2,
     pad = 3,
@@ -54,11 +54,13 @@ export function layoutScopeLabel(
     boxAt(left, y - bh / 2),
   ];
   const avoidMarker = { x: x - 4, y: y - 4, w: 8, h: 8 };
-  return (
-    bars.find(
-      (q) => !meets(q, avoidMarker) && !occupied.some((o) => meets(q, o)),
-    ) ?? null
-  );
+  let fallback: LabelBox | null = null;
+  for (const q of bars) {
+    if (meets(q, avoidMarker) || occupied.some((o) => meets(q, o))) continue;
+    if (!chartLabels.some((o) => meets(q, o))) return q;
+    fallback ??= q;
+  }
+  return fallback;
 }
 export function radar(
   canvas: HTMLCanvasElement,
@@ -180,7 +182,7 @@ function drawScopeTracks(
 function drawTrackLabels(
   g: CanvasRenderingContext2D,
   markers: ReturnType<typeof drawScopeTracks>,
-  legend: LabelBox,
+  legend: LabelBox & { chartLabels: LabelBox[] },
   w: number,
   h: number,
   compact: boolean,
@@ -192,7 +194,7 @@ function drawTrackLabels(
       Number(b.active) -
       (Number(a.alert) * 2 + Number(a.active)),
   );
-  const placed = [legend];
+  const placed: LabelBox[] = [legend];
   for (const a of markers) {
     const label = a.label,
       detail = !compact || a.active || a.alert ? a.detail : '';
@@ -212,7 +214,16 @@ function drawTrackLabels(
       .map((p) => ({ x: p.x - 5, y: p.y - 5, w: 10, h: 10 }));
     const opts = [...placed, ...neighbors];
     let showDetail = !!detail,
-      q = layoutScopeLabel(a.x, a.y, tw, w, h, opts, showDetail ? 23 : 13);
+      q = layoutScopeLabel(
+        a.x,
+        a.y,
+        tw,
+        w,
+        h,
+        opts,
+        showDetail ? 23 : 13,
+        legend.chartLabels,
+      );
     if (!q && showDetail) {
       g.font = font;
       q = layoutScopeLabel(
@@ -223,6 +234,7 @@ function drawTrackLabels(
         h,
         opts,
         13,
+        legend.chartLabels,
       );
       showDetail = false;
     }

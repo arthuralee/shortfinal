@@ -1,10 +1,10 @@
-import type { AirportScenery } from './scenery.ts';
+import type { AirportScenery, LabelBox } from './scenery.ts';
 import { scopeInk, drawScopeGrid } from './radar-style.ts';
 import type { radarProjection } from './view-math.ts';
 
 type Scenery = Pick<AirportScenery, 'radar' | 'radarTerrain'>;
 type Projection = ReturnType<typeof radarProjection>;
-type Legend = ReturnType<typeof drawScopeGrid>;
+type Legend = ReturnType<typeof drawScopeGrid> & { chartLabels: LabelBox[] };
 const layers = new WeakMap<
   HTMLCanvasElement,
   { image: HTMLCanvasElement; key: string; scenery: Scenery; legend: Legend }
@@ -24,7 +24,9 @@ export function radarBackground(
   function paint(context: CanvasRenderingContext2D) {
     context.fillStyle = scopeInk.back;
     context.fillRect(0, 0, w, h);
+    const chartLabels: LabelBox[] = [];
     const view = {
+      chartLabels,
       g: context,
       sx,
       sz,
@@ -36,7 +38,7 @@ export function radarBackground(
     scenery.radarTerrain?.(view);
     const legend = drawScopeGrid(context, w, h, { sx, sz }, w < 220 || h < 105);
     scenery.radar(view);
-    return legend;
+    return { ...legend, chartLabels };
   }
   if (!canvas.ownerDocument) return paint(g);
   // The projection is affine. Origin and scale also cover bounds changes.

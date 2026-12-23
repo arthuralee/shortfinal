@@ -22,7 +22,15 @@ interface FieldView {
   h: number;
 }
 
+export interface LabelBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface RadarView {
+  chartLabels?: LabelBox[];
   g: CanvasRenderingContext2D;
   sx(x: number): number;
   sz(z: number): number;
@@ -42,6 +50,11 @@ export interface AirportScenery {
   field(view: FieldView): void;
   radarTerrain?(view: RadarView): void;
   radar(view: RadarView): void;
+  surface?: {
+    taxiways: number[][][][];
+    aprons: number[][][][];
+    labels: [string, number, number][];
+  };
   buildings?: readonly TerminalFootprint[];
   camera?: { x: number; y: number; z: number };
   world?(
