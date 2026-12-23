@@ -16,21 +16,27 @@ export function groundRadioPermissions({
   seeds,
   fleet,
   groundRoutes,
-  groundDepartureOptions,
+  geometry,
   arrivalCrossings,
 }: {
   airport: Airport;
   active: string[];
   seeds: TrafficSeed[];
-  fleet: Record<string, { arrival?: boolean; departureStand?: string }>;
-  groundDepartureOptions: ReturnType<
-    typeof createAirportGeometry
-  >['groundDepartureOptions'];
+  fleet: Record<
+    string,
+    { arrival?: boolean; arrivalStand?: string; departureStand?: string }
+  >;
+  geometry: Pick<
+    ReturnType<typeof createAirportGeometry>,
+    'arrivalExits' | 'groundArrivalOptions' | 'groundDepartureOptions'
+  >;
   groundRoutes: ReadonlyMap<string, { label?: string } | undefined>;
   arrivalCrossings: ReadonlyMap<string, string[][]>;
 }) {
   const permissions = new Map<string, GroundRadioPermission>();
   const network = airport.ground;
+  const { arrivalExits, groundArrivalOptions, groundDepartureOptions } =
+    geometry;
   const activePavements = new Set(
     active.map((runway) => airport.directions[runway].pavement),
   );
@@ -39,13 +45,24 @@ export function groundRadioPermissions({
     const stand = flight.departureStand
       ? network?.stands[flight.departureStand]
       : undefined;
-    const paths = flight.arrival
+    const departurePaths = flight.arrival
       ? []
       : groundDepartureOptions(flight.departureStand, runway);
+    const arrivalStand = flight.arrival && flight.arrivalStand;
+    const arrivalPaths = arrivalStand
+      ? arrivalExits(runway).flatMap(({ name }) =>
+          name ? groundArrivalOptions(runway, name, arrivalStand) : [],
+        )
+      : [];
     const crossings = flight.arrival
       ? (arrivalCrossings.get(runway) ?? [])
-      : paths.map((path) => path.crossings.map((c) => c.runway));
-    const routes = paths.flatMap(({ label }) => (label ? [label] : []));
+      : departurePaths.map((path) => path.crossings.map((c) => c.runway));
+    const paths: { label?: string }[] = flight.arrival
+      ? arrivalPaths
+      : departurePaths;
+    const routes = [
+      ...new Set(paths.flatMap(({ label }) => (label ? [label] : []))),
+    ];
     const defaultRoute = groundRoutes.get(id)?.label;
     if (!routes.length && !crossings.some((route) => route.length) && !stand)
       continue;

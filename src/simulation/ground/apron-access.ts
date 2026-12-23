@@ -59,8 +59,13 @@ export function createApronAccess(
     );
   }
 
-  function taxiBlocked(path: Point[], planes: readonly AircraftSnapshot[]) {
+  function taxiBlocked(
+    path: Point[],
+    planes: readonly AircraftSnapshot[],
+    self?: string,
+  ) {
     return planes.some((o) => {
+      if (o.id === self) return false;
       if (!o.arrival)
         return o.phase === 'taxiIn' && usesOpposingEdges(remaining(o), path);
       if (o.arrivalTaxi) return usesOpposingEdges(remaining(o), path);

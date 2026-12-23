@@ -2,8 +2,7 @@ import type { Mission } from '../scenarios/scenario.ts';
 import {
   groundPilotMessage,
   groundReadbackKey,
-  groundRouteWithoutQueue,
-  matchesGroundRoute,
+  matchGroundRoute,
 } from '../radio/phraseology/ground-radio.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import {
@@ -38,6 +37,9 @@ const isLive = (p: Aircraft) =>
   !['parked', 'departed'].includes(p.phase) && p.controller !== 'departure';
 
 export function taxiParts(rest: string) {
+  const trailingTarget = rest.match(/^taxi via (.+?) to (.+)$/);
+  if (trailingTarget)
+    return { target: trailingTarget[2], via: trailingTarget[1] };
   const match =
     rest.match(runwayFirstTaxi) ??
     rest.match(/^taxi(?: (?:to )?(?!(?:to|via)(?: |$))(.+?))?(?: via (.+))?$/);
@@ -46,11 +48,33 @@ export function taxiParts(rest: string) {
   return { target, via };
 }
 
+export function taxiRouteMatch(
+  p: Aircraft,
+  mission: Mission,
+  route: string,
+  via: string,
+) {
+  const permission = mission.groundRadio.get(p.id);
+  const routeIndex = permission?.routes.indexOf(route) ?? -1;
+  // Arrival crossing permissions belong to runway exits, before ramp routing.
+  const crossings = p.arrival ? [] : permission?.crossings[routeIndex];
+  const match = matchGroundRoute(
+    route,
+    via,
+    p.arrival ? undefined : mission.airport.ground?.queueTaxiways?.[p.rwy],
+    crossings !== undefined,
+  );
+  // An inferred crossing route still competes with other partial matches.
+  if (match && !match.exact && crossings?.length)
+    return { exact: false, spoken: undefined };
+  return match;
+}
+
 function taxiIntent(
   rest: string,
   p: Aircraft,
   choices: CommandIntent[],
-  queueTaxiway?: string,
+  mission: Mission,
 ) {
   const parts = taxiParts(rest);
   if (!parts) return { error: 'Say again the full taxi instruction.' };
@@ -58,7 +82,7 @@ function taxiIntent(
   if (target) {
     const matches = target.match(runway);
     const toParking = /^(?:the )?(?:gate|stand|parking|ramp)$/.test(target);
-    const gate = target.replace(/^(?:gate|stand) /, '');
+    const gate = target.replace(/^(?:the )?(?:gate|stand) /, '');
     const assignedGate = p.arrivalGate?.gate?.toLowerCase();
     if (
       p.arrival
@@ -72,22 +96,22 @@ function taxiIntent(
     .filter((intent) => 'action' in intent)
     .filter((intent) => intent.action === 'taxi');
   if (!via)
-    return routes.length > 1
+    return !p.arrival && routes.length > 1
       ? { error: 'Say again the taxi route. More than one route is available.' }
       : { action: 'taxi' };
-  const matched = routes.filter(({ destination }) => {
-    if (!destination) return false;
-    if (matchesGroundRoute(destination, via)) return true;
-    if (!queueTaxiway) return false;
-    const shortened = groundRouteWithoutQueue(destination, queueTaxiway);
-    return shortened !== undefined && matchesGroundRoute(shortened, via);
+  const matched = routes.flatMap((intent) => {
+    const match =
+      intent.destination && taxiRouteMatch(p, mission, intent.destination, via);
+    return match ? [{ intent, ...match }] : [];
   });
-  if (matched.length !== 1)
+  const exact = matched.filter((match) => match.exact);
+  const preferred = exact.length ? exact : matched;
+  if (preferred.length !== 1 || preferred[0].spoken === undefined)
     return {
       error:
         'Say again the taxi route. That route is unavailable or ambiguous.',
     };
-  return matched[0];
+  return preferred[0].intent;
 }
 
 const groundVerbs: [RegExp, string][] = [
@@ -201,12 +225,7 @@ export function groundInstruction(
 ): ParsedClearance {
   let intent: ParsedClearance = {};
   if (/^taxi(?:$| )/.test(rest) || runwayFirstTaxi.test(rest)) {
-    intent = taxiIntent(
-      rest,
-      p,
-      choices,
-      p.arrival ? undefined : mission.airport.ground?.queueTaxiways?.[p.rwy],
-    );
+    intent = taxiIntent(rest, p, choices, mission);
   } else if (rest.startsWith('cross ')) {
     const target = rest
       .slice(6)
@@ -228,7 +247,9 @@ export function groundInstruction(
       'action' in option &&
       intent.action === option.action &&
       intent.runway === option.runway &&
-      ((intent.action === 'taxi' && intent.destination === undefined) ||
+      ((intent.action === 'taxi' &&
+        !p.arrival &&
+        intent.destination === undefined) ||
         intent.destination === option.destination),
   );
   if (!permitted)

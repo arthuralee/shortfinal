@@ -1,3 +1,5 @@
+import { arrivalPaths } from '../ground/arrival-paths.ts';
+import type { AircraftSnapshot } from '../movement/snapshot.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type {
   Aircraft,
@@ -55,28 +57,14 @@ export function createClearances(
     transferGround,
     activeRunway,
   );
+  const inbound = arrivalPaths(geometry, exits);
   const ground = createGroundClearances(
     traffic,
     exits,
     clearOfApronTraffic,
-    taxiToApron,
+    inbound,
     startCrossing,
   );
-
-  function taxiToApron(p: Aircraft) {
-    const exit = usedExit(p);
-    if (!exit) throw new Error('Missing runway exit for ' + p.id);
-    p.motion.route.push(...exit.ground);
-    if (!p.arrivalStand) return;
-    if (!exit.name) throw new Error('Unnamed exit for ' + p.id);
-    const arrival = geometry.groundArrival(p.rwy, exit.name, p.arrivalStand);
-    const r = lane(p.rwy);
-    const afterExit = arrival.taxi
-      .slice(1)
-      .map((point) => geometry.worldToLocal(r, point));
-    p.motion.route.push(...afterExit);
-    p.arrivalTaxi = { afterExit: afterExit.length, parking: arrival.parking };
-  }
 
   function exitRefusal(p: Aircraft, name: string) {
     if (
@@ -324,7 +312,11 @@ export function createClearances(
     delete p.crossingRequest;
     delete p.acknowledgedHold;
   }
-  function transferGround(s: Shift, p: Aircraft) {
+  function transferGround(
+    s: Shift,
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+  ) {
     p.groundHandoff = true;
     p.controller = 'ground';
     if (p.manualGround) {
@@ -335,7 +327,8 @@ export function createClearances(
     } else if (p.nextCrossingRunway)
       p.towerReturnAt = s.t + GROUND_RETURN_SECONDS;
     if (p.arrival && p.phase !== 'holdingCross') p.phase = 'taxi';
-    if (!p.manualGround && !p.nextCrossingRunway) taxiToApron(p);
+    if (p.arrival && !p.manualGround && !p.nextCrossingRunway)
+      inbound.start(p, planes);
   }
   function applyCommand(
     s: Shift,
@@ -402,5 +395,6 @@ export function createClearances(
     available,
     actionOptions,
     resumeSurfacePlan,
+    previewArrival: inbound.preview,
   };
 }

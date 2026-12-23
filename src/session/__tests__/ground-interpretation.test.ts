@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAirportGeometry } from '../../airports/geometry.ts';
 import { sampleDefinition } from '../../certification/fixtures/lake.ts';
+import { radioManifests } from '../../content/radio-manifest.ts';
+import { controllerIntentTransmission } from '../../radio/controller-transmission.ts';
+import { readbackCue } from '../../radio/scheduling/readback-api.ts';
+import { radioRegistry } from '../../scenarios/radio.ts';
 import { defineScenario } from '../../scenarios/scenario.ts';
+import { authorizeCue } from '../../server/radio-cue.ts';
+import { compileReadbackValidation } from '../../server/readback-validation.ts';
 import { replayShift } from '../../simulation/replay/recording.ts';
 import { createTower } from '../../simulation/tower.ts';
 import { session } from '../registry.ts';
@@ -299,6 +305,174 @@ test('Ground corroborates a conversational taxi route and runway', () => {
   const resolve = offer(ground, transcript);
   assert.equal(resolve('taxi runway 28R via A F C').sequence, 1);
   assert.equal(host.view.planes['SFO-46155078'].taxiRoute, 'A F C');
+});
+
+function lakeArrival() {
+  const mission = defineScenario({
+    ...sampleDefinition,
+    id: 'lake-arrival',
+    traffic: [
+      {
+        ...sampleDefinition.traffic[0],
+        arrivalStand: 's1',
+        arrivalGate: { gate: 'E11', match: 'flight-number' },
+      },
+    ],
+    airport: {
+      ...sampleDefinition.airport,
+      directions: {
+        '09': {
+          pavement: '09',
+          routes: {
+            entry: {
+              queue: [[2910, 90]],
+              feed: [[2910, 60]],
+              line: [[2872, 0]],
+            },
+            exits: {
+              A: {
+                exit: [
+                  [1350, 0],
+                  [1345, 20],
+                  [1345, 200],
+                ],
+                ground: [[1200, 200]],
+              },
+            },
+          },
+        },
+      },
+      ground: {
+        arrivals: { '09': { A: ['lead'] } },
+        stands: { s1: { parking: 'park', pushback: 'push', departures: {} } },
+        segments: {
+          lead: [
+            [1800, -120],
+            [1900, -150],
+          ],
+          east: [
+            [1900, -150],
+            [2030, -152],
+            [2100, -180],
+          ],
+          west: [
+            [1900, -150],
+            [1940, -205],
+            [2100, -180],
+          ],
+          merge: [
+            [2100, -180],
+            [2150, -200],
+          ],
+          park: [
+            [2150, -200],
+            [2200, -280],
+          ],
+          push: [
+            [2200, -280],
+            [2150, -200],
+          ],
+        },
+        turns: {
+          lead: ['east', 'west'],
+          east: ['merge'],
+          west: ['merge'],
+          merge: ['park'],
+        },
+        taxiways: {
+          lead: ['N'],
+          east: ['E4'],
+          west: ['W', 'R'],
+          merge: ['Q'],
+          park: [],
+        },
+      },
+    },
+  });
+  const shift = start('combined', createTower(mission), 0);
+  const { host } = shift;
+  const [p] = Object.values(host.view.planes);
+  const tower = host.connect('tower', 'local-tower');
+  assert.ok(tower.send({ id: p.id, intent: { action: 'land' } }).sequence);
+  while (p.phase !== 'vacated' && !host.view.finished) host.advance(0.5);
+  assert.ok(
+    tower.send({ id: p.id, intent: { action: 'handoffGround' } }).sequence,
+  );
+  assert.equal(p.groundRequest, 'taxi');
+  return { ...shift, p, mission };
+}
+
+test('Lake Ground requires a unique arrival route and preserves spoken gate and taxiways in AI interpretation', () => {
+  const shift = lakeArrival();
+  const { host, ground, p, mission } = shift;
+  const call = 'United twelve forty-three, Lake Ground, ';
+  const east = 'taxi to gate E11 via N E4 Q';
+  const west = 'taxi to gate E11 via N W R Q';
+  for (const instruction of [
+    'please taxi to gate Echo one two via November Echo four Quebec',
+    'please taxi to gate Echo one one via November Quebec',
+    'please taxi to gate Echo one one via Echo four November Quebec',
+    'please taxi to gate Echo one one via November Echo four Quebec then cross runway 09',
+  ]) {
+    const result = refusal(shift, call + instruction, east);
+    assert.equal(result.resolveInstruction, undefined);
+  }
+  const shortened =
+    call + 'please taxi via November Whiskey Quebec to the gate Echo one one';
+  for (const proposal of [
+    west,
+    'taxi to gate E11 via N R Q',
+    'taxi to parking via N W Q',
+  ])
+    refusal(shift, shortened, proposal, true);
+  refusal(shift, call + 'please ' + west, east, true);
+  assert.equal(
+    offer(ground, shortened)('taxi to gate E11 via N W Q').error,
+    undefined,
+  );
+  assert.equal(p.taxiRoute, 'N W R Q');
+  const readbacks = host.view.events.filter(
+    (event) => event.kind === 'clearance' && event.radio === 'groundTaxi',
+  );
+  assert.equal(readbacks.length, 1);
+  const [readback] = readbacks;
+  assert.equal(readback.destination, 'N W R Q');
+  assert.match(
+    readback.text,
+    /^Taxi to parking via November Whiskey Romeo Quebec/,
+  );
+  const registry = radioRegistry(
+    radioManifests(new Map([[mission.id, mission]])),
+  );
+  const cue = readbackCue(mission.id, readback);
+  const pilot = authorizeCue(cue, registry);
+  assert.ok(pilot);
+  const valid = compileReadbackValidation(pilot.text, pilot.readbackContext);
+  assert.ok(valid('Taxi to parking via N W R Q, United 1243.'));
+  assert.equal(valid('Taxi to parking via N W Q, United 1243.'), false);
+  assert.equal(valid('Taxi to parking via N E4 Q, United 1243.'), false);
+  assert.equal(authorizeCue({ ...cue, destination: 'N W Q' }, registry), null);
+  const controller = controllerIntentTransmission(
+    p,
+    { action: 'taxi', destination: 'N W R Q' },
+    mission,
+  );
+  assert.ok(controller);
+  assert.equal(authorizeCue(controller.cue, registry)?.text, controller.text);
+  host.advance(5);
+  assert.deepEqual(
+    replayShift(createTower(mission), host.view.recording).planes,
+    host.view.planes,
+  );
+});
+
+test('Lake Ground accepts a plain taxi to parking with more than one named path', () => {
+  const { p, host, ground } = lakeArrival();
+  const transcript = 'United 1243, Lake Ground, taxi to parking';
+  assert.equal(host.preview(transcript)?.destination, undefined);
+  assert.equal(ground.send({ transcript }).error, undefined);
+  assert.equal(p.groundRequest, undefined);
+  assert.equal(p.taxiRoute, 'N E4 Q');
 });
 
 test('Ground corroborates the full 28L taxi route through its numbered queue taxiway', () => {

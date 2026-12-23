@@ -1,3 +1,4 @@
+import type { arrivalPaths } from './arrival-paths.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
 import type {
   Aircraft,
@@ -22,7 +23,7 @@ export function createGroundClearances(
   clearOfApronTraffic: ReturnType<
     typeof createGroundSpacing
   >['clearOfApronTraffic'],
-  taxiToApron: (p: Aircraft) => void,
+  inbound: ReturnType<typeof arrivalPaths>,
   startCrossing: (p: Aircraft) => void,
 ) {
   const { groundDepartures, activeRunway, continueGroundTaxi } = traffic;
@@ -33,6 +34,13 @@ export function createGroundClearances(
       return [{ action: p.pushbackHeld ? 'releasePushback' : 'holdPushback' }];
     if (p.controller !== 'ground') return [];
     if (p.groundRequest === 'taxi') {
+      if (p.arrival)
+        return [
+          { action: 'taxi' },
+          ...inbound
+            .labels(p)
+            .map((destination) => ({ action: 'taxi', destination })),
+        ];
       const routes = groundDepartures.labels(p.id);
       return routes.length
         ? routes.map((destination) => ({ action: 'taxi', destination }))
@@ -83,7 +91,7 @@ export function createGroundClearances(
   ): CommandResult {
     if (runway !== undefined && runway !== p.rwy)
       return { error: 'Aircraft is assigned runway ' + p.rwy + '.' };
-    if (destination === undefined && available.length > 1)
+    if (!p.arrival && destination === undefined && available.length > 1)
       return {
         error: 'Say again the taxi route. More than one route is available.',
       };
@@ -104,14 +112,19 @@ export function createGroundClearances(
         error:
           'Unable, opposing taxi traffic. Hold position or choose another route.',
       };
-    delete p.groundRequest;
     if (p.arrival) {
+      const error = inbound.start(
+        p,
+        Object.values(s.planes).map(aircraftSnapshot),
+        destination,
+      );
+      if (error) return { error };
       p.phase = 'taxi';
-      taxiToApron(p);
     } else {
       if (destination !== undefined) p.taxiRoute = destination;
       continueGroundTaxi(p, 0);
     }
+    delete p.groundRequest;
     return { text: 'Taxi clearance applied.' };
   }
 

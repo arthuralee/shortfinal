@@ -138,7 +138,7 @@ test('Ground requires an explicit route when several taxi routes are available',
   });
 });
 
-test('Ground accepts only an unambiguous omission of the final queue taxiway', () => {
+test('Ground prefers an exact taxi route and accepts an unambiguous queue lead omission', () => {
   const parse = (via: string, ...routes: string[]) =>
     parseGround(
       'United 234, runway 28L taxi via ' + via,
@@ -150,8 +150,12 @@ test('Ground accepts only an unambiguous omission of the final queue taxiway', (
     id: departure.id,
     ...taxi,
   });
+  assert.deepEqual(parse('Y A L F', taxi.destination, 'Y A L F'), {
+    id: departure.id,
+    action: 'taxi',
+    destination: 'Y A L F',
+  });
   for (const [via, routes] of [
-    ['Y A L F', [taxi.destination, 'Y A L F']],
     ['Y A L', [taxi.destination]],
     ['Y A F', [taxi.destination]],
     ['Foxtrot two', [taxi.destination]],
@@ -160,6 +164,34 @@ test('Ground accepts only an unambiguous omission of the final queue taxiway', (
       parse(via, ...routes).error ?? '',
       /unavailable or ambiguous/i,
     );
+});
+
+test('Ground does not infer the taxiway that leads to a departure crossing', () => {
+  const destination = 'Y A G L F F2';
+  const permission = practice.groundRadio.get(departure.id);
+  assert.ok(
+    permission?.crossings[permission.routes.indexOf(destination)]?.length,
+  );
+  const parse = (via: string, ...routes: string[]) =>
+    parseGround(
+      'United 234, runway 28L taxi via ' + via,
+      ground.planes,
+      practice,
+      () => routes.map((route) => ({ action: 'taxi', destination: route })),
+    );
+  assert.deepEqual(parse(destination, destination, taxi.destination), {
+    id: departure.id,
+    action: 'taxi',
+    destination,
+  });
+  assert.match(
+    parse(taxi.destination, destination).error ?? '',
+    /unavailable or ambiguous/i,
+  );
+  assert.deepEqual(parse(taxi.destination, destination, taxi.destination), {
+    id: departure.id,
+    ...taxi,
+  });
 });
 
 test('Ground crossing and Tower transfer use the second airport’s runway geometry and frequency', () => {
@@ -239,13 +271,29 @@ test('Ground synthesis accepts only scenario-scoped cue fields and equivalent re
     () => [taxi],
   );
   assert.deepEqual(defaultIntent, { id: departure.id, action: 'taxi' });
+  const defaultRoute = practice.groundRoutes.get(departure.id)?.label;
+  assert.ok(defaultRoute);
   assert.deepEqual(
     groundReadback(departure, { action: 'taxi' }, practice),
-    pilotEvent,
+    groundReadback(departure, { ...taxi, destination: defaultRoute }, practice),
+  );
+  const defaultTransmission = controllerIntentTransmission(
+    departure,
+    { action: 'taxi' },
+    practice,
+  );
+  assert.ok(defaultTransmission);
+  assert.equal(
+    defaultTransmission.text,
+    controllerIntentTransmission(
+      departure,
+      { ...taxi, destination: defaultRoute },
+      practice,
+    )?.text,
   );
   assert.equal(
-    controllerIntentTransmission(departure, { action: 'taxi' }, practice)?.text,
-    transmission.text,
+    authorizeCue(defaultTransmission.cue, registry)?.text,
+    defaultTransmission.text,
   );
   const cue = readbackCue(practice.id, pilotEvent);
   const pilot = authorizeCue(cue, registry);

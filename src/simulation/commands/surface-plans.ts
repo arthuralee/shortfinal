@@ -33,7 +33,11 @@ export function createSurfacePlans(
     destination?: string,
   ) => string | undefined,
   startCrossing: (p: Aircraft) => void,
-  transferGround: (s: Shift, p: Aircraft) => void,
+  transferGround: (
+    s: Shift,
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+  ) => void,
   activeRunway: (runway: string) => boolean,
 ) {
   const { feasibleExits, namedExit, usedExit } = exits;
@@ -166,7 +170,12 @@ export function createSurfacePlans(
 
   // Only the unexecuted tail belongs to the aircraft. Consuming it never
   // acknowledges the original clearance again.
-  function advanceSurfacePlan(s: Shift, p: Aircraft, actions: SurfaceAction[]) {
+  function advanceSurfacePlan(
+    s: Shift,
+    p: Aircraft,
+    actions: SurfaceAction[],
+    planes?: readonly AircraftSnapshot[],
+  ) {
     const [step, ...remaining] = actions;
     delete p.surfacePlan;
     switch (step.action) {
@@ -187,7 +196,11 @@ export function createSurfacePlans(
         if (p.phase === 'vacated') p.acknowledgedHold = step.runway;
         return;
       case 'handoffGround':
-        transferGround(s, p);
+        transferGround(
+          s,
+          p,
+          planes ?? Object.values(s.planes).map(aircraftSnapshot),
+        );
         return;
     }
     if (remaining.length) p.surfacePlan = structuredClone(remaining);
@@ -231,7 +244,7 @@ export function createSurfacePlans(
       radioCue(s, p, 'unablePlan', 'reply', 'plan-blocked');
       return;
     }
-    advanceSurfacePlan(s, p, plan);
+    advanceSurfacePlan(s, p, plan, planes);
   }
 
   return {

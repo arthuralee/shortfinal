@@ -3,8 +3,8 @@ import {
   groundInstruction,
   groundWords,
   taxiParts,
+  taxiRouteMatch,
 } from '../simulation/ground-radio.ts';
-import { matchesGroundRoute } from '../radio/phraseology/ground-radio.ts';
 import {
   radioCallPattern,
   taxiwayId,
@@ -77,7 +77,7 @@ function corroborate(
 function groundCommand(body: string) {
   return operationalWords(body)
     .replace(/^(?:start taxiing|taxi out|proceed) (?=to |via )/, 'taxi ')
-    .replace(/^take (.+) to ((?:runway |rwy ).+)$/, 'taxi to $2 via $1')
+    .replace(/^take (.+?) to (.+)$/, 'taxi to $2 via $1')
     .replace(/^(taxi to .+?) (?:by way of|over) /, '$1 via ');
 }
 
@@ -85,8 +85,8 @@ function groundCommand(body: string) {
 // Also compare whether it was spoken: the execution intent omits the target.
 function taxiQualification(p: Aircraft, target: string | undefined) {
   if (!target || !p.arrival) return target ? p.rwy : undefined;
-  const gate = target.replace(/^(?:gate|stand) /, '');
-  return taxiwayId(gate) || target.replace(/^the /, '');
+  const name = target.replace(/^the /, '');
+  return taxiwayId(name.replace(/^(?:gate|stand) /, '')) || name;
 }
 
 function groundEvidence(tower: Tower, state: Shift, p: Aircraft, text: string) {
@@ -137,12 +137,11 @@ function corroborateGround(
     )
       return;
     const route = heard.destination;
-    if (
-      route &&
-      matchesGroundRoute(route, source?.via ?? '') !==
-        matchesGroundRoute(route, proposed?.via ?? '')
-    )
-      return;
+    if (route) {
+      const evidenceFor = (via?: string) =>
+        taxiRouteMatch(p, tower.mission, route, via ?? '')?.spoken;
+      if (evidenceFor(source?.via) !== evidenceFor(proposed?.via)) return;
+    }
   }
   return heard;
 }
