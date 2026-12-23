@@ -86,8 +86,10 @@ export function createGroundManeuvers(
     if (p.groundLeg !== undefined) {
       info(s, 'Runway ' + p.crossingRunway + ' crossed and clear.', p.id);
       delete p.crossingRunway;
-      if (p.manualGround && p.controller === 'tower') p.phase = 'vacated';
-      else continueGroundTaxi(p, p.groundLeg + 1);
+      if (p.manualGround && p.controller === 'tower') {
+        p.phase = 'vacated';
+        resumeSurfacePlan(s, p);
+      } else continueGroundTaxi(p, p.groundLeg + 1);
       return;
     }
     p.phase = 'vacated';

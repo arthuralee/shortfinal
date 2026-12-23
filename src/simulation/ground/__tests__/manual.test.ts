@@ -189,3 +189,32 @@ test('Ground handles inactive arrival crossings and waits for clearance to the r
   waitFor(tower, shift, () => p.phase === 'parked');
   assert.deepEqual(replayShift(tower, shift.recording), shift);
 });
+
+test('a departure crosses before switching back to Ground on a compound clearance', () => {
+  const tower = createTower(departureMission());
+  const shift = tower.fresh('combined');
+  tower.activate(shift);
+  const p = shift.planes['VAL 42'];
+  waitFor(tower, shift, () => p.groundRequest === 'taxi');
+  tower.execute(shift, p.id, { action: 'taxi', destination: 'A' });
+  waitFor(tower, shift, () => p.groundRequest === 'crossing');
+  tower.execute(shift, p.id, { action: 'contactTower' });
+  const compound = tower
+    .actionOptions(p)
+    .find(
+      (intent) =>
+        'actions' in intent &&
+        intent.actions.length === 2 &&
+        intent.actions[1].action === 'handoffGround',
+    );
+  assert.ok(compound);
+  assert.ok(tower.execute(shift, p.id, compound).text);
+  assert.equal(p.controller, 'tower');
+  assert.equal(p.phase, 'crossing');
+  waitFor(tower, shift, () => p.phase !== 'crossing');
+  assert.equal(p.controller, 'ground');
+  assert.equal(p.phase, 'taxiIn');
+  assert.equal(p.surfacePlan, undefined);
+  assert.equal(shift.recording.commands.length, 3);
+  assert.deepEqual(replayShift(tower, shift.recording), shift);
+});

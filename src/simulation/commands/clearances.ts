@@ -132,6 +132,8 @@ export function createClearances(
               [step],
               remaining.map(({ runway }) => runway),
             );
+          } else if (p.manualGround) {
+            addPlan([step, { action: 'handoffGround' }]);
           } else {
             let prefix = [step];
             for (const runway of departureCrossings(p).slice(1)) {
