@@ -14,6 +14,9 @@ export function radioPriority(cue: RadioCue): RadioPriority {
     case 'requestDeparture':
     case 'requestCrossing':
     case 'requestGround':
+    case 'groundTaxiRequest':
+    case 'groundCrossingRequest':
+    case 'groundTowerRequest':
       return 'routine';
     default:
       return 'normal';

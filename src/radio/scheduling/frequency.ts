@@ -11,6 +11,9 @@ const initiators = new Set([
   'runwayTraffic',
   'requestGround',
   'requestCrossing',
+  'groundTaxiRequest',
+  'groundCrossingRequest',
+  'groundTowerRequest',
 ]);
 export const initiatesCall = (cue: RadioCue) =>
   !!cue.radio && initiators.has(cue.radio);
@@ -26,6 +29,9 @@ export function superseded(pending: RadioCue, next: RadioCue) {
   )
     return 'superseded_by_go_around';
   const answers: Record<string, string[]> = {
+    groundTaxiRequest: ['taxi', 'groundTaxi'],
+    groundCrossingRequest: ['crossInactive', 'groundCrossInactive'],
+    groundTowerRequest: ['contactTower', 'groundContactTower'],
     visual: ['land', 'continue', 'confirmLand'],
     confirmLand: ['land'],
     departureCheckIn: [
@@ -71,6 +77,7 @@ export function orderFrequency<T extends Waiting>(
       order:
         owed &&
         call.cue.station !== 'tower' &&
+        call.cue.station !== 'ground' &&
         !initiatesCall(call.cue) &&
         call.cue.id === owed.id &&
         call.cue.scenario === owed.scenario
@@ -84,7 +91,7 @@ export function orderFrequency<T extends Waiting>(
       if (initiatesCall(cue)) return entry;
       const aircraft = JSON.stringify([cue.scenario, cue.id]);
       const reply = replies.get(aircraft);
-      if (cue.station === 'tower') {
+      if (cue.station === 'tower' || cue.station === 'ground') {
         if (reply) {
           // Raise a controller to its urgent reply, and keep ordinary pairs together.
           if (reply.rank < entry.rank) {
@@ -113,7 +120,7 @@ export function createFrequency() {
       return orderFrequency(waiting, owed);
     },
     start(cue: RadioCue) {
-      if (cue.station === 'tower') owed = cue;
+      if (cue.station === 'tower' || cue.station === 'ground') owed = cue;
       else if (
         owed &&
         owed.id === cue.id &&

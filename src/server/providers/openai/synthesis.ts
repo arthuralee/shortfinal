@@ -19,28 +19,28 @@ export interface SynthesisLine {
 }
 
 export function synthesisInstructions(line: SynthesisLine) {
-  const tower = line.station === 'tower';
+  const controller = line.station === 'tower' || line.station === 'ground';
   return [
-    `Perform one ${tower ? 'tower controller' : 'pilot'} radio transmission for a fictional aviation game.`,
+    `Perform one ${controller ? line.station + ' controller' : 'pilot'} radio transmission for a fictional aviation game.`,
     'Read the supplied words exactly once, in order. The flight number is already written in its intended groups: do not regroup or spell it out. Do not add words or describe your delivery.',
-    tower
+    controller
       ? 'Use a level, restrained working radio voice, not an actor or announcer. Keep pitch in a narrow range and pace even. No dramatic rises, sing-song cadence, drawled vowels, or theatrical pauses.'
       : 'Sound like a pilot on a busy frequency. Use a dry, almost monotone voice. Keep pitch in a very narrow range, even at the ends of phrases.',
     'Start the first word immediately and stop as soon as the last word ends.',
-    tower
+    controller
       ? 'Give one connected transmission at a steady conversational pace.'
       : 'Speak a little faster than conversation, in one continuous breath. Keep one unbroken rhythm through the runway, clearance and callsign in the order written. Use normal word spacing at every phrase boundary, with no extra beat or hesitation. Keep every digit distinct at the same brisk pace.',
     'No deliberate pause before or after the callsign or between a clearance and its runway.',
-    ...(!tower &&
+    ...(!controller &&
     parseCallsign(line.readbackContext.callsign).kind === 'airline'
       ? [
           'Treat the airline name and flight number as a single spoken unit. Carry the pitch and momentum directly from the airline name into the first number, without a pause or pitch reset.',
         ]
       : []),
-    tower
+    controller
       ? 'Keep each word and digit crisp, not rushed.'
       : 'Keep consonants crisp and vowels short.',
-    ...(!tower && line.crew ? [line.crew] : []),
+    ...(!controller && line.crew ? [line.crew] : []),
     'Delivery: ' + line.direction,
   ].join(' ');
 }

@@ -1,3 +1,4 @@
+import type { GroundRadioPermission } from './ground-radio.ts';
 import type { Airport } from '../airports/types.ts';
 import { parseWindow } from './window.ts';
 
@@ -16,6 +17,7 @@ export interface RadioMission {
   >;
   groundRoutes: ReadonlyMap<string, { crossings: Crossing[] } | undefined>;
   arrivalCrossings: ReadonlyMap<string, string[][]>;
+  groundRadio?: ReadonlyMap<string, GroundRadioPermission>;
 }
 export type RadioRegistry = { get(id: string): RadioMission | undefined };
 export type RadioFlight = [
@@ -25,7 +27,8 @@ export type RadioFlight = [
   runway: string,
   arrival: boolean,
   crossings: string[],
-  second?: number,
+  second?: number | null,
+  ground?: GroundRadioPermission,
 ];
 export interface RadioManifest {
   airport: RadioMission['airport'];
@@ -53,6 +56,7 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
       if (window && !schedule) return;
       const assignments = new Map<string, string>();
       const groundRoutes = new Map<string, { crossings: Crossing[] }>();
+      const groundRadio = new Map<string, GroundRadioPermission>();
       const fleet: RadioMission['fleet'] = Object.create(null);
       for (const [
         flight,
@@ -62,14 +66,16 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
         arrival,
         crossings,
         second,
+        ground,
       ] of window ? schedule! : initial) {
         if (
           window &&
-          (second === undefined ||
+          (typeof second !== 'number' ||
             second < window.start * 60 ||
             second >= (window.start + window.minutes) * 60)
         )
           continue;
+        if (ground) groundRadio.set(flight, ground);
         assignments.set(flight, rwy);
         fleet[flight] = { callsign, voiceIndex, arrival };
         if (crossings.length)
@@ -81,6 +87,7 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
         airport,
         assignments,
         groundRoutes,
+        groundRadio,
         fleet,
         arrivalCrossings: new Map(arrivals),
       };

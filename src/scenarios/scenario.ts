@@ -1,3 +1,4 @@
+import { groundRadioPermissions } from './ground-radio.ts';
 import { flightIdentity } from '../aircraft/identity.ts';
 import { MIN_SEPARATION } from '../simulation/movement/aircraft-dynamics.ts';
 import { airframeFor, equipment } from '../aircraft/catalog.ts';
@@ -270,6 +271,13 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     assignments,
     groundRoutes,
     arrivalCrossings,
+    groundRadio: groundRadioPermissions({
+      airport,
+      active,
+      seeds,
+      fleet,
+      arrivalCrossings,
+    }),
   };
 }
 export type Mission = ReturnType<typeof defineScenario>;

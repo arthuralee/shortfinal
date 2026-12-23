@@ -25,6 +25,19 @@ export function isDepartureCrossing(
   return isDepartureCrossingSequence(mission, id, [runway]);
 }
 
+export function departureCrossingRoutes(mission: Mission, id: string) {
+  const variants = mission.groundRadio?.get(id)?.crossings;
+  return variants?.length
+    ? variants
+    : [
+        mission.groundRoutes.get(id)?.crossings.map(({ runway }) => runway) ??
+          [],
+      ];
+}
+
+export const canReturnGround = (mission: Mission, id: string) =>
+  !!mission.groundRadio?.get(id)?.crossings.some((route) => route.length);
+
 export function isDepartureCrossingSequence(
   mission: Mission,
   id: string,
@@ -32,14 +45,16 @@ export function isDepartureCrossingSequence(
   followingHold?: string,
 ) {
   if (!runways.length) return false;
-  return mission.groundRoutes.get(id)?.crossings.some((_, start, crossings) => {
-    const end = start + runways.length;
-    return (
-      end <= crossings.length &&
-      runways.every((runway, i) => crossings[start + i].runway === runway) &&
-      (followingHold === undefined ||
-        (crossings[end]?.runway ?? mission.assignments.get(id)) ===
-          followingHold)
-    );
-  });
+  const routes = departureCrossingRoutes(mission, id);
+  return routes.some((route) =>
+    route.some((_, start) => {
+      const end = start + runways.length;
+      return (
+        end <= route.length &&
+        runways.every((runway, i) => route[start + i] === runway) &&
+        (followingHold === undefined ||
+          (route[end] ?? mission.assignments.get(id)) === followingHold)
+      );
+    }),
+  );
 }

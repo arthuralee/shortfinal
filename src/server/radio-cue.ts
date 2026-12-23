@@ -12,7 +12,7 @@ export function authorizeCue(payload: unknown, registry = missions) {
     payload &&
     typeof payload === 'object' &&
     'station' in payload &&
-    payload.station === 'tower'
+    (payload.station === 'tower' || payload.station === 'ground')
   ) {
     const line = controllerCue(payload, registry);
     return line ? { ...line, voice: 'alloy' } : null;

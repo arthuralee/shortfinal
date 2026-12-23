@@ -14,11 +14,12 @@ export function radioManifests(
       if (!voices.has(name)) voices.set(name, voices.size);
     }
   function rows(mission: Mission): RadioFlight[] {
-    return mission.seeds.map(([id, runway]) => {
+    return mission.seeds.map(([id, runway]): RadioFlight => {
       const { callsign, arrival } = mission.fleet[id]!;
       const crossings =
         mission.groundRoutes.get(id)?.crossings.map((c) => c.runway) ?? [];
-      return [
+      const ground = mission.groundRadio.get(id);
+      const row: RadioFlight = [
         id,
         callsign,
         voices.get(callsign) ?? 0,
@@ -26,6 +27,8 @@ export function radioManifests(
         !!arrival,
         crossings,
       ];
+      if (ground) row[7] = ground;
+      return row;
     });
   }
   return [...missions.values()].map((m) => {

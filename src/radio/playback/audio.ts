@@ -123,7 +123,7 @@ export function createRadioPlayback({
     complete: Playback['complete'],
     onSpeech?: (audible: boolean) => void,
   ) {
-    const filtered = cue.station !== 'tower';
+    const filtered = cue.station !== 'tower' && cue.station !== 'ground';
     const tempo = filtered ? pilotRadioTempo(cue.id) : DEFAULT_RADIO_TEMPO;
     const playable =
       withRadioTempo(
@@ -149,7 +149,7 @@ export function createRadioPlayback({
     complete: Playback['complete'],
     onSpeech: (audible: boolean) => void,
   ) {
-    const filtered = cue.station !== 'tower';
+    const filtered = cue.station !== 'tower' && cue.station !== 'ground';
     const tempo = filtered ? pilotRadioTempo(cue.id) : DEFAULT_RADIO_TEMPO;
     const audio = vhf.stream({
       filtered,

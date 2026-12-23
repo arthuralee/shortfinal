@@ -5,6 +5,7 @@ import {
 } from './radio-performance.ts';
 import type { RadioMission as Mission } from '../../scenarios/radio.ts';
 import {
+  canReturnGround,
   isArrivalCrossing,
   isDepartureCrossing,
   isDepartureCrossingSequence,
@@ -255,6 +256,12 @@ function authorizedRunway(
   } else if (key === 'crossHold') {
     if (!isDepartureCrossingSequence(mission, id, [rwy], holdRunway))
       return false;
+  } else if (key === 'crossGround') {
+    return (
+      canReturnGround(mission, id) && isDepartureCrossing(mission, id, rwy)
+    );
+  } else if (key === 'ground') {
+    return assigned === rwy && canReturnGround(mission, id);
   } else if (key === 'cross' || assigned !== rwy) {
     if (
       !['cross', 'hold', 'departureCheckIn'].includes(key) ||
@@ -401,6 +408,9 @@ export function pilotDelivery(
   delivery?: RadioStyle,
 ) {
   const styles: Record<string, RadioStyle> = {
+    groundTaxiRequest: 'checkIn',
+    groundCrossingRequest: 'checkIn',
+    groundTowerRequest: 'checkIn',
     visual: 'checkIn',
     departureCheckIn: 'checkIn',
     confirmLand: 'clarification',
@@ -421,7 +431,10 @@ export function pilotDelivery(
       event.text,
       delivery ?? styles[event.radio] ?? 'readback',
     ),
-    readbackContext: { callsign },
+    readbackContext: {
+      callsign,
+      ...(event.destination ? { taxiRoute: event.destination } : {}),
+    },
     voiceIndex,
   };
 }

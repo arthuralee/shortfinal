@@ -32,6 +32,7 @@ test('compact radio records preserve authorized operations, crossings and vocabu
       const compact = registry.get(id);
       assert.deepEqual(compact.assignments, expected.assignments);
       assert.deepEqual(compact.arrivalCrossings, expected.arrivalCrossings);
+      assert.deepEqual(compact.groundRadio, expected.groundRadio);
       assert.equal(towerVocabulary(compact), towerVocabulary(expected));
       for (const [flight, { callsign, arrival }] of Object.entries(
         expected.fleet,

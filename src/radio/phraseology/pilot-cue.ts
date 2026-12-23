@@ -4,6 +4,7 @@ interface PilotCue {
   cause?: string;
   phrasing?: import('./variations.ts').Phrasing;
   rwy?: string;
+  destination?: string;
   holdRunway?: string;
   crossingRunways?: string[];
   scenario: string;
@@ -24,6 +25,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
           'rwy',
           'holdRunway',
           'crossingRunways',
+          'destination',
           'scenario',
         ].includes(k),
     )
@@ -41,7 +43,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
         ))) ||
     (cue.phrasing !== undefined &&
       !['brief', 'alternate', 'friendly'].includes(cue.phrasing)) ||
-    [cue.cause, cue.rwy, cue.holdRunway].some(
+    [cue.cause, cue.rwy, cue.holdRunway, cue.destination].some(
       (value) => value !== undefined && typeof value !== 'string',
     )
   )

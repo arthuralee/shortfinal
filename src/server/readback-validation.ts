@@ -1,5 +1,9 @@
 import { parseCallsign, radioCarrierAliases } from '../aircraft/identity.ts';
 import {
+  groundRoutePattern,
+  spokenGroundRoute,
+} from '../radio/phraseology/ground-radio.ts';
+import {
   RADIO_DIGITS,
   radioPair,
   sayCall,
@@ -8,6 +12,7 @@ import {
 
 export interface ReadbackContext {
   callsign: string;
+  taxiRoute?: string;
 }
 
 const tokens = (text: string) =>
@@ -202,6 +207,10 @@ export function compileReadbackValidation(
     pattern: callsignPattern(context.callsign),
     words: tokens(sayCall(context.callsign)).map(lower),
   };
+  const route = context?.taxiRoute && {
+    pattern: groundRoutePattern(context.taxiRoute),
+    words: tokens(spokenGroundRoute(context.taxiRoute)).map(lower),
+  };
   const parts: string[] = [];
   for (let index = 0; index < words.length;) {
     const callsign = call?.words.every(
@@ -209,9 +218,16 @@ export function compileReadbackValidation(
     )
       ? call
       : undefined;
+    const taxiRoute =
+      route &&
+      words[index - 1] === 'via' &&
+      route.words.every((word, offset) => word === words[index + offset])
+        ? { pattern: route.pattern, end: index + route.words.length }
+        : undefined;
     const part = callsign
       ? { pattern: callsign.pattern, end: index + callsign.words.length }
-      : (runwayAt(words, index) ??
+      : (taxiRoute ??
+        runwayAt(words, index) ??
         windAt(words, index) ??
         frequencyAt(words, index));
     parts.push(part?.pattern ?? spellings(approved[index]));

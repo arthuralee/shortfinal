@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  valleyExpansion,
+  valleyRecorded,
+} from '../../certification/fixtures/valley.ts';
+import { radioManifests } from '../../content/radio-manifest.ts';
+import { missions } from '../../scenarios/missions.ts';
+import { radioRegistry } from '../../scenarios/radio.ts';
+import { scheduleWindowId } from '../../scenarios/window.ts';
+import { authorizeCue } from '../../server/radio-cue.ts';
+import { compileReadbackValidation } from '../../server/readback-validation.ts';
+import {
+  groundCheckIn,
+  groundReadback,
+  parseGround,
+} from '../../simulation/ground-radio.ts';
+import { createTower } from '../../simulation/tower.ts';
+import type { Aircraft, CommandIntent } from '../../simulation/types.ts';
+import { controllerIntentTransmission } from '../controller-transmission.ts';
+import { readbackCue } from '../scheduling/readback-api.ts';
+
+const practice = missions.get('sfoPacific')!;
+const ground = createTower(practice).fresh('combined');
+const departure = ground.planes['UNITED 234'];
+const taxi = { action: 'taxi', destination: 'A via L' };
+const valley = createTower(valleyExpansion).fresh('combined');
+const arrival = valley.planes['valley-arrival'];
+const crossing = { action: 'crossInactive', runway: '26' };
+
+test('Ground parses only a complete available instruction addressed to one live flight', () => {
+  const choices: CommandIntent[] = [
+    taxi,
+    { action: 'holdTaxi' },
+    { action: 'resumeTaxi' },
+    { action: 'contactTower' },
+    { action: 'holdPushback' },
+    { action: 'releasePushback' },
+  ];
+  const parse = (text: string) =>
+    parseGround(text, ground.planes, practice, () => choices);
+  const id = departure.id;
+  assert.deepEqual(
+    parse(
+      'Ground, United two thirty four, taxi to runway two eight left via Alpha Lima.',
+    ),
+    { id, ...taxi },
+  );
+  assert.deepEqual(parse('Taxi runway 28L via A via L, United 234.'), {
+    id,
+    ...taxi,
+  });
+  for (const [text, action] of [
+    ['hold position', 'holdTaxi'],
+    ['continue taxi', 'resumeTaxi'],
+    ['contact tower one one eight point seven', 'contactTower'],
+    ['contact tower on 118.700', 'contactTower'],
+    ['hold pushback', 'holdPushback'],
+    ['pushback approved', 'releasePushback'],
+  ])
+    assert.deepEqual(parse('United 234, ' + text), { id, action });
+  for (const text of [
+    'United 235, taxi via Alpha Lima',
+    'United 234, taxi to runway 28R via A Lima',
+    'United 234, taxi via Alfa',
+    'United 234, taxi via AL',
+    'United 234, taxi via A Lima but hold',
+    'United 234, taxi to runway 28L runway 28R via A Lima',
+    'United 234, taxi to via A Lima',
+    'United 234, contact Tower 121.8',
+    'United 234, hold position?',
+  ])
+    assert.ok(parse(text).error, text);
+  const duplicate = {
+    ...departure,
+    id: 'different-flight',
+    controller: 'tower' as const,
+  };
+  assert.match(
+    parseGround(
+      'United 234, taxi via Alfa Lima',
+      { ...ground.planes, [duplicate.id]: duplicate },
+      practice,
+      (p) => (p.id === id ? choices : []),
+    ).error ?? '',
+    /more than one callsign/i,
+  );
+});
+
+test('Ground crossing and Tower transfer use the second airport’s runway geometry and frequency', () => {
+  const parse = (text: string, choices: CommandIntent[]) =>
+    parseGround(text, valley.planes, valleyExpansion, () => choices);
+  assert.deepEqual(
+    parse('Valley Ground, United fifty five, cross runway two six', [crossing]),
+    { id: arrival.id, ...crossing },
+  );
+  assert.ok(parse('United 55 cross runway two five', [crossing]).error);
+  assert.ok(
+    parse('United 55 cross runway two six', [{ action: 'contactTower' }]).error,
+  );
+  assert.deepEqual(
+    parse('United 55 contact tower 120.3', [{ action: 'contactTower' }]),
+    { id: arrival.id, action: 'contactTower' },
+  );
+  assert.ok(
+    parse('United 55 contact tower 118.7', [{ action: 'contactTower' }]).error,
+  );
+  const atCrossing: Aircraft = {
+    ...arrival,
+    groundRequest: 'crossing',
+    controller: 'ground',
+    holdShortRunway: '26',
+  };
+  assert.match(
+    groundCheckIn(atCrossing, valleyExpansion)?.text ?? '',
+    /Valley Ground.*two six, request crossing/,
+  );
+  assert.equal(
+    groundCheckIn({ ...atCrossing, controller: 'tower' }, valleyExpansion)
+      ?.cause,
+    'ground-return',
+  );
+});
+
+test('Ground synthesis accepts only scenario-scoped cue fields and equivalent readbacks', () => {
+  const records = new Map([
+    [practice.id, practice],
+    [valleyRecorded.id, valleyRecorded],
+  ]);
+  const registry = radioRegistry(radioManifests(records));
+  const transmission = controllerIntentTransmission(departure, taxi, practice);
+  assert.ok(transmission);
+  const controller = authorizeCue(transmission.cue, registry);
+  assert.ok(controller);
+  assert.equal(controller.text, transmission.text);
+  assert.equal(controller.voice, 'alloy');
+  const pilotEvent = groundReadback(departure, taxi, practice);
+  assert.ok(pilotEvent);
+  const cue = readbackCue(practice.id, pilotEvent);
+  const pilot = authorizeCue(cue, registry);
+  assert.ok(pilot);
+  const valid = compileReadbackValidation(pilot.text, pilot.readbackContext);
+  assert.ok(valid('Taxi to runway 28 left via A Lima, United 234.'));
+  assert.equal(valid('Taxi to runway 28 left via A Mike, United 234.'), false);
+  assert.equal(valid('Taxi to runway 28 right via A Lima, United 234.'), false);
+  assert.equal(valid('Taxi to runway 28 left via A Lima, United 235.'), false);
+  for (const unauthorised of [
+    { ...cue, destination: 'M' },
+    { ...cue, rwy: '28R' },
+    { ...cue, cause: 'ordered' },
+    { ...transmission.cue, destination: 'G' },
+    { ...transmission.cue, station: 'tower' },
+    { ...transmission.cue, scenario: valleyRecorded.id },
+    { ...transmission.cue, action: 'holdTaxi' },
+  ])
+    assert.equal(authorizeCue(unauthorised, registry), null);
+
+  const crossingEvent = groundReadback(arrival, crossing, valleyExpansion);
+  assert.ok(crossingEvent);
+  const pilotCrossing = readbackCue(valleyRecorded.id, crossingEvent);
+  assert.ok(authorizeCue(pilotCrossing, registry));
+  assert.equal(authorizeCue({ ...pilotCrossing, rwy: '27' }, registry), null);
+  assert.equal(
+    authorizeCue(
+      {
+        ...pilotCrossing,
+        scenario: scheduleWindowId(valleyRecorded.id, 9 * 60, 1),
+      },
+      registry,
+    ),
+    null,
+  );
+});

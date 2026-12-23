@@ -1,4 +1,6 @@
 import {
+  canReturnGround,
+  departureCrossingRoutes,
   isArrivalCrossing,
   isDepartureCrossing,
 } from '../../scenarios/crossings.ts';
@@ -7,6 +9,7 @@ import type { Airport } from '../../airports/types.ts';
 import type { SurfaceAction } from '../../simulation/types.ts';
 import { spokenRunway as controllerRunway } from './runways.ts';
 import { isSurfaceAction } from '../../simulation/commands/intents.ts';
+import { groundControllerInstruction } from './ground-radio.ts';
 import { sayCall, spokenTaxiway } from './radio-performance.ts';
 
 export function towerInstruction(
@@ -59,10 +62,7 @@ function surfaceInstruction(
   const runways: string[] = [];
   let routes = arrival
     ? (mission.arrivalCrossings.get(assigned) ?? [])
-    : [
-        mission.groundRoutes.get(id)?.crossings.map(({ runway }) => runway) ??
-          [],
-      ];
+    : departureCrossingRoutes(mission, id);
   let requiresFirstCrossing = false;
   for (const [index, step] of actions.entries()) {
     const { action, runway, exit } = step;
@@ -85,7 +85,11 @@ function surfaceInstruction(
         (action === 'cross' ? 'cross runway ' : 'hold short of runway ') +
           controllerRunway(runway),
       );
-    } else if (action === 'handoffGround' && arrival && last) {
+    } else if (
+      action === 'handoffGround' &&
+      last &&
+      (arrival || canReturnGround(mission, id))
+    ) {
       clauses.push('contact ground');
     } else return;
   }
@@ -104,7 +108,8 @@ function surfaceInstruction(
 }
 
 export interface ControllerCue {
-  station: 'tower';
+  station: 'tower' | 'ground';
+  destination?: string;
   scenario: string;
   id: string;
   action?: string;
@@ -119,16 +124,24 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
     Array.isArray(payload) ||
     Object.keys(payload).some(
       (k) =>
-        !['station', 'scenario', 'id', 'action', 'actions', 'rwy'].includes(k),
+        ![
+          'station',
+          'scenario',
+          'id',
+          'action',
+          'actions',
+          'rwy',
+          'destination',
+        ].includes(k),
     )
   )
     return null;
   const cue = payload as ControllerCue;
   if (
-    cue.station !== 'tower' ||
+    (cue.station !== 'tower' && cue.station !== 'ground') ||
     typeof cue.id !== 'string' ||
     typeof cue.scenario !== 'string' ||
-    [cue.action, cue.rwy].some(
+    [cue.action, cue.rwy, cue.destination].some(
       (value) => value !== undefined && typeof value !== 'string',
     )
   )
@@ -136,51 +149,63 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
   return cue;
 }
 
-export function controllerMessage(payload: ControllerCue, mission: Mission) {
+function towerCueInstruction(payload: ControllerCue, mission: Mission) {
   const { id, action, actions, rwy } = payload;
   const assigned = mission.assignments.get(id);
-  if (!assigned || !rwy) return null;
-  let line;
+  if (!assigned || !rwy) return;
   if (actions !== undefined) {
-    if (assigned !== rwy || action !== undefined) return null;
-    line = surfaceInstruction(mission, id, actions);
-    if (!line) return null;
-  } else if (typeof action !== 'string') return null;
-  else {
-    const arrival = !!mission.fleet[id].arrival;
-    const surface = action === 'cross' || action === 'hold';
-    const crossing =
-      surface &&
-      (arrival
-        ? isArrivalCrossing(mission, assigned, rwy)
-        : isDepartureCrossing(mission, id, rwy));
-    if ((!crossing && assigned !== rwy) || !towerActions.includes(action))
-      return null;
-    if (
-      arrival
-        ? ['lineup', 'takeoff'].includes(action)
-        : !crossing &&
-          !['lineup', 'takeoff', 'hold', 'handoff'].includes(action)
-    )
-      return null;
-    if (arrival && surface && !crossing) return null;
-    line = towerInstruction(
-      { rwy: assigned, holdShortRunway: crossing ? rwy : undefined },
-      action,
-      mission.airport,
-    );
+    if (assigned === rwy && action === undefined)
+      return surfaceInstruction(mission, id, actions);
+    return;
   }
-  if (!line) return null;
-  const callsign = mission.fleet[id]?.callsign ?? id;
-  return controllerDelivery(id, callsign, line);
+  if (typeof action !== 'string' || !towerActions.includes(action)) return;
+  const arrival = !!mission.fleet[id].arrival;
+  const surface = action === 'cross' || action === 'hold';
+  const crossing =
+    surface &&
+    (arrival
+      ? isArrivalCrossing(mission, assigned, rwy)
+      : isDepartureCrossing(mission, id, rwy));
+  if (!crossing && assigned !== rwy) return;
+  if (arrival && (surface ? !crossing : ['lineup', 'takeoff'].includes(action)))
+    return;
+  const departureActions = ['lineup', 'takeoff', 'hold', 'handoff'];
+  if (canReturnGround(mission, id)) departureActions.push('handoffGround');
+  if (!arrival && !crossing && !departureActions.includes(action)) return;
+  return towerInstruction(
+    { rwy: assigned, holdShortRunway: crossing ? rwy : undefined },
+    action,
+    mission.airport,
+  );
 }
 
-export function controllerDelivery(id: string, callsign: string, line: string) {
+export function controllerMessage(payload: ControllerCue, mission: Mission) {
+  const { id, station, actions, destination } = payload;
+  if (station === 'tower' && destination !== undefined) return null;
+  const line =
+    station === 'ground'
+      ? actions === undefined
+        ? groundControllerInstruction(payload, mission)
+        : undefined
+      : towerCueInstruction(payload, mission);
+  const callsign = mission.fleet[id]?.callsign ?? id;
+  return line
+    ? controllerDelivery(id, callsign, line, station, destination)
+    : null;
+}
+
+export function controllerDelivery(
+  id: string,
+  callsign: string,
+  line: string,
+  station: ControllerCue['station'] = 'tower',
+  taxiRoute?: string,
+) {
   return {
-    station: 'tower',
+    station,
     id,
     text: sayCall(callsign) + ', ' + line + '.',
-    readbackContext: { callsign },
+    readbackContext: { callsign, ...(taxiRoute ? { taxiRoute } : {}) },
     direction:
       'Clear, clipped controller cadence. Keep the callsign attached to the clearance. Separate the clauses lightly without inserting dead air.',
   };
