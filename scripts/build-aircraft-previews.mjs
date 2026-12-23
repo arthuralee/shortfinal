@@ -40,7 +40,7 @@ async function render(url, planes) {
           height: `${height}px`,
         });
         document.body.replaceChildren(canvas);
-        const inspector = createAircraftInspector(canvas, { studio: true });
+        const inspector = createAircraftInspector(canvas);
         if (!inspector.ready)
           throw new Error('Chromium could not initialize WebGL.');
         await inspector.environment;

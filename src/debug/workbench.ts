@@ -332,9 +332,7 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
   try {
     const { createAircraftInspector } = await import('../render/tower-3d.ts');
     if (request !== modelRequest) return;
-    viewer ??= createAircraftInspector($<HTMLCanvasElement>('model-view'), {
-      studio: true,
-    });
+    viewer ??= createAircraftInspector($<HTMLCanvasElement>('model-view'));
     if (!viewer.ready) throw new Error('WebGL 2 is unavailable.');
     $<HTMLCanvasElement>('model-view').hidden = false;
     const drawn = await viewer.show(plane, angle);

@@ -13,7 +13,6 @@ export { planFleet } from './fleet.ts';
 
 import { renderer, resize } from './webgl.ts';
 import {
-  texture,
   softShadow,
   lampTexture,
   point,
@@ -258,13 +257,10 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
     },
   };
 }
-export function createAircraftInspector(
-  canvas: HTMLCanvasElement,
-  { studio = false } = {},
-) {
+export function createAircraftInspector(canvas: HTMLCanvasElement) {
   let r;
   try {
-    r = renderer(canvas, studio);
+    r = renderer(canvas, true);
   } catch {
     return unavailable();
   }
@@ -277,25 +273,12 @@ export function createAircraftInspector(
     lost = false;
   });
   const s = new T.Scene();
-  const c = new T.PerspectiveCamera(34, 1, 0.2, 650);
-  const studioCamera = studio
-    ? new T.OrthographicCamera(-1, 1, 1, -1, 0.2, 650)
-    : null;
-  if (!studio) {
-    s.background = new T.Color(0xb6cadb);
-    s.fog = new T.FogExp2(0xb6cadb, 0.0047);
-  }
-  s.add(
-    new T.HemisphereLight(
-      0xe5f2ff,
-      studio ? 0xa5b3c6 : 0xb2a69b,
-      studio ? 1.45 : 1.78,
-    ),
-  );
-  const keyLight = new T.DirectionalLight(0xfff0d9, studio ? 2.4 : 2.72);
+  const studioCamera = new T.OrthographicCamera(-1, 1, 1, -1, 0.2, 650);
+  s.add(new T.HemisphereLight(0xe5f2ff, 0xa5b3c6, 1.45));
+  const keyLight = new T.DirectionalLight(0xfff0d9, 2.4);
   keyLight.position.set(46, 63, 38);
   s.add(keyLight);
-  const rimLight = new T.DirectionalLight(0xc6e3fb, studio ? 1.65 : 1.24);
+  const rimLight = new T.DirectionalLight(0xc6e3fb, 1.65);
   rimLight.position.set(-22, 34, -75);
   s.add(rimLight);
   const environment = new T.TextureLoader()
@@ -308,60 +291,6 @@ export function createAircraftInspector(
       draw();
     })
     .catch(() => {});
-  if (!studio) {
-    const pavement = texture((g, n) => {
-      g.fillStyle = '#9c9b92';
-      g.fillRect(0, 0, n, n);
-      let seed = 5123;
-      const random = () =>
-        (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-      for (let k = 0; k < 5600; k++) {
-        const q = random(),
-          a = 0.012 + random() * 0.035;
-        g.fillStyle =
-          q < 0.52 ? 'rgba(37,41,43,' + a + ')' : 'rgba(238,230,207,' + a + ')';
-        g.fillRect(
-          random() * n,
-          random() * n,
-          1 + random() * 2.5,
-          1 + random() * 2,
-        );
-      }
-      g.fillStyle = '#777972';
-      g.fillRect(0, 0, n, 1);
-      g.fillRect(0, 0, 1, n);
-      g.fillStyle = '#a8a69c';
-      g.fillRect(0, 1, n, 1);
-      g.fillRect(1, 0, 1, n);
-    }, 256);
-    pavement.wrapS = pavement.wrapT = T.RepeatWrapping;
-    pavement.repeat.set(39, 39);
-    pavement.anisotropy = 8;
-    const floor = new T.Mesh(
-      new T.PlaneGeometry(660, 660),
-      new T.MeshStandardMaterial({
-        color: 0xf1ede6,
-        map: pavement,
-        roughness: 0.94,
-      }),
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.025;
-    s.add(floor);
-    const paintLine = (x, z, w, l, color) => {
-      const m = new T.Mesh(
-        new T.PlaneGeometry(w, l),
-        new T.MeshBasicMaterial({ color }),
-      );
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, 0.011, z);
-      s.add(m);
-    };
-    // Offset ramp guidance and service lanes; no stripes under the fuselage.
-    paintLine(-16, -35, 114, 0.2, 0xc4ac64);
-    paintLine(-16, -35.65, 114, 0.14, 0x5f6059);
-    for (let x = -85; x <= 84; x += 14) paintLine(x, 44, 7, 0.18, 0xbcbdb4);
-  }
   const shadow = new T.Mesh(
     new T.PlaneGeometry(70, 47),
     new T.MeshBasicMaterial({
@@ -385,46 +314,29 @@ export function createAircraftInspector(
     if (!size) return false;
     const aspect = size[0] / size[1];
     const b: T.Box3 = current.userData.bounds;
-    if (studioCamera) {
-      const { x, y, z } = b.getSize(new T.Vector3());
-      const center = b.getCenter(new T.Vector3());
-      const ux = Math.cos(theta),
-        uz = Math.sin(theta),
-        up = Math.sin(elevation),
-        level = Math.cos(elevation);
-      const width = Math.abs(uz) * x + Math.abs(ux) * z;
-      const height =
-        (Math.abs(ux) * x + Math.abs(uz) * z) * Math.abs(up) + y * level;
-      studioCamera.right =
-        (Math.max(width, height * aspect) * 0.63) / magnification;
-      studioCamera.left = -studioCamera.right;
-      studioCamera.top = studioCamera.right / aspect;
-      studioCamera.bottom = -studioCamera.top;
-      studioCamera.position.set(
-        center.x + ux * level * 160,
-        center.y + up * 160,
-        center.z + uz * level * 160,
-      );
-      studioCamera.lookAt(center);
-      studioCamera.updateProjectionMatrix();
-    } else {
-      c.aspect = aspect;
-      c.updateProjectionMatrix();
-      const max = Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
-      const dist =
-        (max * (size[0] < 390 ? 1.13 : 0.87)) /
-        (Math.min(1.25, c.aspect) *
-          Math.tan(((c.fov / 2) * Math.PI) / 180) *
-          2);
-      c.position.set(
-        Math.cos(theta) * dist * Math.cos(elevation),
-        4 + Math.sin(elevation) * dist,
-        Math.sin(theta) * dist * Math.cos(elevation),
-      );
-      c.lookAt(0, 3.7, 0);
-    }
+    const { x, y, z } = b.getSize(new T.Vector3());
+    const center = b.getCenter(new T.Vector3());
+    const ux = Math.cos(theta),
+      uz = Math.sin(theta),
+      up = Math.sin(elevation),
+      level = Math.cos(elevation);
+    const width = Math.abs(uz) * x + Math.abs(ux) * z;
+    const height =
+      (Math.abs(ux) * x + Math.abs(uz) * z) * Math.abs(up) + y * level;
+    studioCamera.right =
+      (Math.max(width, height * aspect) * 0.63) / magnification;
+    studioCamera.left = -studioCamera.right;
+    studioCamera.top = studioCamera.right / aspect;
+    studioCamera.bottom = -studioCamera.top;
+    studioCamera.position.set(
+      center.x + ux * level * 160,
+      center.y + up * 160,
+      center.z + uz * level * 160,
+    );
+    studioCamera.lookAt(center);
+    studioCamera.updateProjectionMatrix();
     shadow.scale.set((b.max.x - b.min.x) / 60, (b.max.z - b.min.z) / 38, 1);
-    r.render(s, studioCamera ?? c);
+    r.render(s, studioCamera);
     return true;
   };
   return {
