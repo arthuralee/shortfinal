@@ -29,7 +29,9 @@ type RateUnit =
   | 'micMinute'
   | 'speechMinute';
 
-type PriceGroup = RadioKind | 'liveTranscription' | 'realtimeSynthesis';
+export type RealtimePriceGroup =
+  'liveTranscription' | 'realtimeSynthesis' | 'realtimePilotSynthesis';
+type PriceGroup = RadioKind | RealtimePriceGroup;
 type Rates = Partial<Record<PriceGroup, Partial<Record<RateUnit, number>>>>;
 type Summary = Quantities & {
   attempts: number;

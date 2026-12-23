@@ -11,7 +11,8 @@ import {
   createOpenAIRadio,
   providerErrorCode,
   speakModel,
-  realtimeSpeakModel,
+  realtimePilotModel,
+  realtimeControllerModel,
   liveTranscribeModel,
   serveLiveTranscription,
   transcribeModel,
@@ -50,7 +51,10 @@ function checkRadioRequest(
       transcription: features.liveTranscription
         ? liveTranscribeModel
         : transcribeModel,
-      voice: features.realtimeVoice ? realtimeSpeakModel : speakModel,
+      voice: features.realtimeVoice ? realtimePilotModel : speakModel,
+      controllerVoice: features.realtimeVoice
+        ? realtimeControllerModel
+        : speakModel,
       ...features,
     });
   if (

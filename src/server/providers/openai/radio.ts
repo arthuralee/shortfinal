@@ -1,10 +1,10 @@
 import { radioFeatures } from '../../realtime.ts';
-import {
-  synthesizeRealtime,
-  realtimeSpeakModel,
-} from './realtime-synthesis.ts';
+import { synthesizeRealtime, realtimeSpeech } from './realtime-synthesis.ts';
 import { VoiceError } from './request.ts';
-export { realtimeSpeakModel };
+export {
+  realtimePilotModel,
+  realtimeControllerModel,
+} from './realtime-synthesis.ts';
 export {
   serveLiveTranscription,
   liveTranscribeModel,
@@ -35,7 +35,7 @@ export function createOpenAIRadio(
       if (radioFeatures(options.env).realtimeVoice) {
         try {
           const audio = await synthesizeRealtime(options, line);
-          speechModel = realtimeSpeakModel;
+          speechModel = realtimeSpeech(line).model;
           return audio;
         } catch (error) {
           // Only retry when the upgrade failed before the model could speak.

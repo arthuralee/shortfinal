@@ -51,7 +51,7 @@ test('one live audio turn pays for one operation and uses the actual model rate'
   const { options, calls } = connection();
   const value = await withRealtime(
     options,
-    'synthesis',
+    'realtimeSynthesis',
     'voice',
     500,
     async (_, attempt) => {
@@ -78,7 +78,7 @@ for (const cause of ['cancel', 'close', 'timeout', 'error']) {
     await assert.rejects(
       withRealtime(
         options,
-        'synthesis',
+        'realtimeSynthesis',
         'voice',
         cause === 'timeout' ? 20 : 500,
         async (_, a, signal) => {
@@ -102,7 +102,7 @@ test('denied live requests never connect to the provider', async () => {
   await assert.rejects(
     withRealtime(
       { ...options, env: { ...options.env, RADIO_PLAYER_DAILY_LIMIT: '0' } },
-      'synthesis',
+      'realtimeSynthesis',
       'voice',
       50,
       async () => {},

@@ -6,10 +6,27 @@ import {
   type OpenAIRequestOptions,
   type RealtimeSocket,
 } from './request.ts';
-import { synthesisInstructions, type SynthesisLine } from './synthesis.ts';
+import {
+  isControllerLine,
+  synthesisInstructions,
+  type SynthesisLine,
+} from './synthesis.ts';
 import { wav } from './wav.ts';
 
-export const realtimeSpeakModel = 'gpt-realtime-2.1-mini';
+export const realtimePilotModel = 'gpt-realtime-2.1';
+export const realtimeControllerModel = 'gpt-realtime-2.1-mini';
+
+export function realtimeSpeech(line: SynthesisLine) {
+  return isControllerLine(line)
+    ? {
+        model: realtimeControllerModel,
+        priceGroup: 'realtimeSynthesis' as const,
+      }
+    : {
+        model: realtimePilotModel,
+        priceGroup: 'realtimePilotSynthesis' as const,
+      };
+}
 
 const pcmRate = 24_000;
 const maxPcmBytes = 720_000 - 44;
@@ -303,10 +320,11 @@ export async function synthesizeRealtime(
   options: OpenAIRequestOptions,
   line: SynthesisLine,
 ) {
+  const { model, priceGroup } = realtimeSpeech(line);
   return withRealtime(
     options,
-    'synthesis',
-    realtimeSpeakModel,
+    priceGroup,
+    model,
     8500,
     (socket, attempt, signal) => receiveSpeech(socket, attempt, signal, line),
   );

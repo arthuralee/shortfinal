@@ -290,7 +290,7 @@ export function serveLiveTranscription(
     try {
       const text = await withRealtime(
         { ...options, signal },
-        'transcription',
+        'liveTranscription',
         liveTranscribeModel,
         maxTurnMs + finalTimeoutMs,
         (socket, attempt, attemptSignal) =>

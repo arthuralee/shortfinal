@@ -30,11 +30,11 @@ const partLocation = {
   content_index: 0,
 };
 
-function provider(line = sfoLine) {
+function provider(line = sfoLine, rates?: string) {
   const sent = [];
   const connected = Promise.withResolvers<void>();
   const abort = new AbortController();
-  const usage = new RadioUsage(undefined);
+  const usage = new RadioUsage(rates);
   let closed = 0;
   const socket = Object.assign(new EventTarget(), {
     readyState: 1,
@@ -65,7 +65,9 @@ function provider(line = sfoLine) {
       async connectRealtime(url) {
         assert.equal(
           url,
-          'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini',
+          line.station === 'tower' || line.station === 'ground'
+            ? 'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini'
+            : 'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1',
         );
         return socket;
       },
@@ -148,7 +150,7 @@ test('Realtime performs one approved line in the assigned voice and waits for co
   assert.match(session.instructions, /tower controller radio transmission/);
   assert.doesNotMatch(
     session.instructions,
-    /monotone|unbroken rhythm|single spoken unit/,
+    /monotone|slight lift|unbroken rhythm|single spoken unit/,
   );
   assert.ok(session.instructions.includes(sfoLine.direction));
   assert.deepEqual(response.input, [
@@ -197,6 +199,10 @@ test('Realtime keeps the runway, clearance and callsign in one continuous pilot 
   await call.ready;
   const { instructions } = call.sent[0].session;
   assert.match(instructions, /almost monotone/);
+  assert.match(instructions, /key detail.*slight lift.*settle back to level/);
+  assert.ok(
+    call.sent[1].response.input[0].content[0].text.endsWith(lakeLine.text),
+  );
   assert.match(instructions, /faster than conversation/);
   assert.match(instructions, /one continuous breath/);
   assert.match(
@@ -219,6 +225,32 @@ test('Realtime keeps the runway, clearance and callsign in one continuous pilot 
   call.transcript();
   call.done();
   await call.result;
+});
+
+test('Realtime prices pilot and controller speech separately for the same duration', async () => {
+  const rates = JSON.stringify({
+    realtimeSynthesis: { speechMinute: 1 },
+    realtimePilotSynthesis: { speechMinute: 3 },
+  });
+  for (const [line, rate] of [
+    [sfoLine, 1],
+    [{ ...sfoLine, station: 'ground' }, 1],
+    [lakeLine, 3],
+  ] as const) {
+    const call = provider(line, rates);
+    await call.ready;
+    if (line.station === 'ground') {
+      const { instructions } = call.sent[0].session;
+      assert.match(instructions, /ground controller radio transmission/);
+      assert.doesNotMatch(instructions, /slight lift/);
+    }
+    call.audio('AQI=');
+    call.audioDone();
+    call.transcript();
+    call.done();
+    await call.result;
+    assert.equal(call.usage().estimatedUsd, ((2 / 48000) * rate) / 60);
+  }
 });
 
 test('Realtime rejects a different runway even when the final response has approved text', async () => {

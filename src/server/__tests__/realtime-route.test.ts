@@ -70,7 +70,8 @@ test('realtime features announce the selected models and roll back independently
     ).json();
   const configured = await status({});
   assert.equal(configured.transcription, 'gpt-live-transcribe');
-  assert.equal(configured.voice, 'gpt-realtime-2.1-mini');
+  assert.equal(configured.voice, 'gpt-realtime-2.1');
+  assert.equal(configured.controllerVoice, 'gpt-realtime-2.1-mini');
   assert.equal(configured.speculative, true);
   assert.equal(
     (await status({ RADIO_SPECULATIVE: 'false' })).speculative,
@@ -86,6 +87,7 @@ test('realtime features announce the selected models and roll back independently
   });
   assert.equal(buffered.liveTranscription, true);
   assert.equal(buffered.voice, 'gpt-audio-1.5');
+  assert.equal(buffered.controllerVoice, buffered.voice);
   assert.equal(buffered.streamPlayback, false);
 });
 test('transport upgrade failure takes a separately budgeted fallback, but a quota denial cannot retry', async (t) => {

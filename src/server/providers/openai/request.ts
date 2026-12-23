@@ -4,6 +4,7 @@ import {
   meterTranscription,
   type RadioAttempt,
   type RadioUsage,
+  type RealtimePriceGroup,
 } from '../../radio-usage.ts';
 
 const endpoint = 'https://api.openai.com/v1';
@@ -239,7 +240,7 @@ async function connectWorker(
 // must release its concurrency slot even if the upstream never sends a final.
 export async function withRealtime<T>(
   { env, key, player, signal, usage }: OpenAIRequestOptions,
-  operation: 'transcription' | 'synthesis',
+  priceGroup: RealtimePriceGroup,
   model: string,
   timeoutMs: number,
   consume: (
@@ -249,6 +250,8 @@ export async function withRealtime<T>(
   ) => Promise<T>,
 ): Promise<T> {
   signal.throwIfAborted();
+  const input = priceGroup === 'liveTranscription';
+  const operation = input ? 'transcription' : 'synthesis';
   const lease = await reserveRadio(env, player, operation);
   if ('code' in lease) throw new VoiceError(lease.code);
   let attempt: RadioAttempt | undefined, socket: RealtimeSocket | undefined;
@@ -263,11 +266,7 @@ export async function withRealtime<T>(
   signal.addEventListener('abort', cancelled, { once: true });
   try {
     signal.throwIfAborted();
-    const input = operation === 'transcription';
-    attempt = usage.start(
-      operation,
-      input ? 'liveTranscription' : 'realtimeSynthesis',
-    );
+    attempt = usage.start(operation, priceGroup);
     const query = input
       ? 'intent=transcription'
       : 'model=' + encodeURIComponent(model);

@@ -18,14 +18,18 @@ export interface SynthesisLine {
   readbackContext: ReadbackContext;
 }
 
+export function isControllerLine(line: SynthesisLine) {
+  return line.station === 'tower' || line.station === 'ground';
+}
+
 export function synthesisInstructions(line: SynthesisLine) {
-  const controller = line.station === 'tower' || line.station === 'ground';
+  const controller = isControllerLine(line);
   return [
     `Perform one ${controller ? line.station + ' controller' : 'pilot'} radio transmission for a fictional aviation game.`,
     'Read the supplied words exactly once, in order. The flight number is already written in its intended groups: do not regroup or spell it out. Do not add words or describe your delivery.',
     controller
       ? 'Use a level, restrained working radio voice, not an actor or announcer. Keep pitch in a narrow range and pace even. No dramatic rises, sing-song cadence, drawled vowels, or theatrical pauses.'
-      : 'Sound like a pilot on a busy frequency. Use a dry, almost monotone voice. Keep pitch in a very narrow range, even at the ends of phrases.',
+      : 'Sound like a pilot on a busy frequency. Use a dry, almost monotone voice. Keep pitch in a narrow range. Give just the key detail, such as the runway side, a slight lift, then settle back to level.',
     'Start the first word immediately and stop as soon as the last word ends.',
     controller
       ? 'Give one connected transmission at a steady conversational pace.'

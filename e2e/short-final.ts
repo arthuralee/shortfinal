@@ -1072,7 +1072,7 @@ async function radio(browser, url) {
       speechModel,
       process.env.RADIO_REALTIME_VOICE === 'false'
         ? 'gpt-audio-1.5'
-        : 'gpt-realtime-2.1-mini',
+        : 'gpt-realtime-2.1',
     );
     assert.equal(
       wireFormat,
