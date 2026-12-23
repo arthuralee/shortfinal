@@ -55,16 +55,25 @@ export function createGroundManeuvers(
     const next = (p.groundLeg ?? -1) + 1;
     if (!continueGroundTaxi(p, next)) {
       p.phase = 'holding';
-      p.controller = 'tower';
       delete p.groundLeg;
-      if (shouldReportHold(p, p.rwy)) radioCue(s, p, 'departureCheckIn');
+      if (p.manualGround) {
+        p.controller = 'ground';
+        p.groundRequest = 'tower';
+      } else {
+        p.controller = 'tower';
+        if (shouldReportHold(p, p.rwy)) radioCue(s, p, 'departureCheckIn');
+      }
     } else {
-      const target = groundDepartures.get(p.id)?.legs[next].runway;
+      const target = groundDepartures.get(p.id, p.taxiRoute)?.legs[next].runway;
       if (target) {
-        p.crossingRequest = p.holdShortRunway = target;
-        resumeSurfacePlan(s, p);
-        if (p.holdShortRunway && shouldReportHold(p, target))
-          radioCue(s, p, 'departureCheckIn', 'request', undefined, target);
+        p.holdShortRunway = target;
+        if (p.manualGround) p.groundRequest = 'crossing';
+        else {
+          p.crossingRequest = target;
+          resumeSurfacePlan(s, p);
+          if (p.holdShortRunway && shouldReportHold(p, target))
+            radioCue(s, p, 'departureCheckIn', 'request', undefined, target);
+        }
       }
     }
   }
@@ -77,7 +86,8 @@ export function createGroundManeuvers(
     if (p.groundLeg !== undefined) {
       info(s, 'Runway ' + p.crossingRunway + ' crossed and clear.', p.id);
       delete p.crossingRunway;
-      continueGroundTaxi(p, p.groundLeg + 1);
+      if (p.manualGround && p.controller === 'tower') p.phase = 'vacated';
+      else continueGroundTaxi(p, p.groundLeg + 1);
       return;
     }
     p.phase = 'vacated';
@@ -89,11 +99,15 @@ export function createGroundManeuvers(
     p.motion.route = [...leg.after];
     p.arrivalCrossingIndex = (p.arrivalCrossingIndex ?? 0) + 1;
     p.nextCrossingRunway = arrivalLeg(p)?.runway;
+    if (p.manualGround && p.controller === 'ground') {
+      if (!p.nextCrossingRunway) p.groundRequest = 'taxi';
+      return;
+    }
     resumeSurfacePlan(s, p);
   }
 
   function advanceArrival(s: Shift, p: Aircraft) {
-    if (p.phase !== 'taxi' || p.nextCrossingRunway) return;
+    if (p.phase !== 'taxi' || p.nextCrossingRunway || p.groundRequest) return;
     const remaining = p.motion.route.length;
     if (
       p.arrivalTaxi &&
@@ -114,6 +128,46 @@ export function createGroundManeuvers(
         : 'Aircraft reached the apron.',
       p.id,
     );
+  }
+
+  function finishExitTaxi(
+    s: Shift,
+    p: Aircraft,
+    routeDone: boolean,
+    resumeSurfacePlan: ResumeSurfacePlan,
+  ) {
+    if (
+      p.phase === 'exiting' &&
+      !onRunway(
+        protectedArea(p.rwy),
+        localToWorld(lane(p.rwy), [p.motion.x, p.motion.z]),
+      )
+    ) {
+      p.phase = 'vacated';
+      info(
+        s,
+        'Runway ' +
+          p.rwy +
+          ' vacated' +
+          (p.exitName ? ' via taxiway ' + p.exitName : '') +
+          '.',
+        p.id,
+      );
+      resumeSurfacePlan(s, p);
+    }
+    if (
+      ['vacated', 'taxi'].includes(p.phase) &&
+      p.nextCrossingRunway &&
+      routeDone
+    ) {
+      p.phase = 'holdingCross';
+      delete p.taxiHeld;
+      if (p.manualGround && p.controller === 'ground')
+        p.groundRequest = 'crossing';
+      if (p.controller === 'tower' && shouldReportHold(p, p.nextCrossingRunway))
+        info(s, 'Holding short of runway ' + p.nextCrossingRunway + '.', p.id);
+    }
+    advanceArrival(s, p);
   }
 
   return function stepGround(
@@ -144,6 +198,8 @@ export function createGroundManeuvers(
               ? Math.min(PARKING_SPEED, q.perf.taxi)
               : q.perf.taxi,
           push,
+          stopping:
+            p.taxiHeld || (p.manualGround && p.groundRequest === 'taxi'),
           cornering: true,
           trafficDistance: distance,
           stopDistance: Math.min(
@@ -168,14 +224,24 @@ export function createGroundManeuvers(
         }
         break;
       case 'pushing':
-        if (taxi(true).routeDone) continueGroundTaxi(p, 0);
+        if (taxi(true).routeDone) {
+          if (p.manualGround) {
+            p.controller = 'ground';
+            p.phase = 'taxiIn';
+            p.groundRequest = 'taxi';
+          } else continueGroundTaxi(p, 0);
+        }
         break;
       case 'taxiIn':
-        if (taxi().routeDone) finishTaxiLeg(s, p, resumeSurfacePlan);
+        if (p.groundRequest !== 'taxi' && taxi().routeDone) {
+          delete p.taxiHeld;
+          finishTaxiLeg(s, p, resumeSurfacePlan);
+        }
         break;
       case 'holdingCross':
         if (
           p.arrival &&
+          !p.manualGround &&
           p.nextCrossingRunway &&
           p.controller === 'ground' &&
           p.towerReturnAt !== undefined &&
@@ -189,43 +255,16 @@ export function createGroundManeuvers(
         break;
       case 'exiting':
       case 'vacated':
-      case 'taxi': {
-        const out = taxi();
+      case 'taxi':
         if (
-          p.phase === 'exiting' &&
-          !onRunway(protectedArea(p.rwy), localToWorld(r, [q.x, q.z]))
-        ) {
-          p.phase = 'vacated';
-          info(
-            s,
-            'Runway ' +
-              p.rwy +
-              ' vacated' +
-              (p.exitName ? ' via taxiway ' + p.exitName : '') +
-              '.',
-            p.id,
-          );
-          resumeSurfacePlan(s, p);
-        }
-        if (
-          ['vacated', 'taxi'].includes(p.phase) &&
-          p.nextCrossingRunway &&
-          out.routeDone
-        ) {
-          p.phase = 'holdingCross';
-          if (
-            p.controller === 'tower' &&
-            shouldReportHold(p, p.nextCrossingRunway)
-          )
-            info(
-              s,
-              'Holding short of runway ' + p.nextCrossingRunway + '.',
-              p.id,
-            );
-        }
-        advanceArrival(s, p);
+          p.manualGround &&
+          p.phase === 'vacated' &&
+          p.controller === 'tower' &&
+          (!p.arrival || p.crossedRunway)
+        )
+          break;
+        finishExitTaxi(s, p, taxi().routeDone === true, resumeSurfacePlan);
         break;
-      }
     }
   };
 }

@@ -1,6 +1,10 @@
 import { choosePhrasing } from '../radio/phraseology/variations.ts';
 import type { Mission } from '../scenarios/scenario.ts';
-import type { Aircraft, Shift } from './types.ts';
+import {
+  groundCheckIn as checkIn,
+  groundReadback as readback,
+} from './ground-radio.ts';
+import type { Aircraft, Shift, CommandIntent } from './types.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import { aircraftOrder } from './movement/snapshot.ts';
 
@@ -35,11 +39,27 @@ export function createTowerEvents(mission: Mission) {
     }
     return m;
   }
+  function groundReadback(s: Shift, p: Aircraft, intent: CommandIntent) {
+    const event = readback(p, intent, mission);
+    if (event) s.events.push({ ...event, kind: 'clearance', t: s.t });
+    return event;
+  }
+  function groundCheckIn(s: Shift, p: Aircraft) {
+    const event = checkIn(p, mission);
+    if (event) s.events.push({ ...event, kind: 'request', t: s.t });
+  }
   function activate(s: Shift) {
     s.recording.activated = true;
-    info(s, mission.intro);
+    info(
+      s,
+      s.controlMode === 'ground'
+        ? mission.airport.city +
+            ' Ground. Coordinate taxi and handoffs with Tower.'
+        : mission.intro,
+    );
     for (const p of Object.values(s.planes).sort(aircraftOrder))
-      if (p.controller === 'tower' && p.phase !== 'taxiIn')
+      if (p.groundRequest) groundCheckIn(s, p);
+      else if (p.controller === 'tower' && p.phase !== 'taxiIn')
         radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
   }
   function startGoAround(s: Shift, p: Aircraft, cause: string) {
@@ -54,5 +74,12 @@ export function createTowerEvents(mission: Mission) {
     );
   }
 
-  return { info, radioCue, activate, startGoAround };
+  return {
+    info,
+    radioCue,
+    activate,
+    startGoAround,
+    groundReadback,
+    groundCheckIn,
+  };
 }

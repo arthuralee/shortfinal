@@ -108,14 +108,18 @@ export function createTowerTransmissions(
       return { error: 'Say again with runway ' + p.rwy + '.' };
     return c;
   }
-  function previewReadback(s: Shift, text: string) {
-    const parsed = parse(text, s.planes);
+  function previewReadback(
+    s: Shift,
+    text: string,
+    parsed = parse(text, s.planes),
+  ) {
     const { id } = parsed;
     if (parsed.error || !s.planes[id]) return;
     // Commands affect only the addressed aircraft and shift counters. Keep the
     // rest of the fleet, flight schedule and replay out of speculative work.
     const preview: Shift = {
       mode: s.mode,
+      controlMode: s.controlMode,
       t: s.t,
       moved: s.moved,
       score: s.score,

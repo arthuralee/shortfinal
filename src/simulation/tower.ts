@@ -1,3 +1,4 @@
+import { createSimulatedTower } from './runway-operations/simulated-tower.ts';
 import { createPilotReports } from './pilot-reports.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Mission } from '../scenarios/scenario.ts';
@@ -32,12 +33,19 @@ export function createTower(mission: Mission) {
     physicallyOccupies,
     info,
   );
+  const spacing = createGroundSpacing(
+    geometry,
+    groundDepartures,
+    exits.usedExit,
+  );
   const clearances = createClearances(
     geometry,
     exits,
-    groundDepartures,
+    traffic,
     events,
+    spacing.clearOfApronTraffic,
   );
+  let simulatedTower: ReturnType<typeof createSimulatedTower> | undefined;
   const { issue, resumeSurfacePlan } = clearances;
   const transmissions = createTowerTransmissions(
     airport,
@@ -46,11 +54,6 @@ export function createTower(mission: Mission) {
     reservation,
     issue,
     events,
-  );
-  const spacing = createGroundSpacing(
-    geometry,
-    groundDepartures,
-    exits.usedExit,
   );
   const { trafficAhead, surfaceMergeLimits } = spacing;
   const stepPlane = createAircraftStep(
@@ -90,12 +93,23 @@ export function createTower(mission: Mission) {
     s.t = Math.min(s.shiftDuration, s.t + dt);
     s.activeConflict = false;
     for (const p of admitTraffic(s).sort(aircraftOrder))
-      radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
+      if (p.groundRequest) events.groundCheckIn(s, p);
+      else radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
     const ps = Object.values(s.planes)
       .filter(
         (p) => p.phase !== 'parked' && (p.phase !== 'departed' || p.y < 1500),
       )
       .sort(aircraftOrder);
+    if (s.controlMode === 'ground' && Math.floor(s.t) > Math.floor(s.t - dt)) {
+      simulatedTower ??= createSimulatedTower(
+        mission,
+        geometry,
+        reservation,
+        spacing.clearOfApronTraffic,
+        clearances.executeAutomatic,
+      );
+      simulatedTower(s, ps);
+    }
     // Motion updates preserve aircraft identity. Every observation of another
     // aircraft during movement uses its position and route at tick start.
     const snapshot = ps.map(aircraftSnapshot);
@@ -113,6 +127,8 @@ export function createTower(mission: Mission) {
         mergeLimits.get(p.id),
         exitDecisions.get(p.id),
       );
+      if (p.groundRequest && p.groundRequest !== snapshot[i].groundRequest)
+        events.groundCheckIn(tick, p);
       reports.observe(tick, p, snapshot[i], snapshot);
     }
     if (tick.lastPilotCallAt !== undefined)

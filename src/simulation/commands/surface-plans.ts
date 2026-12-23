@@ -32,15 +32,16 @@ export function createSurfacePlans(
     destination?: string,
     options?: { quiet?: boolean },
   ) => CommandResult,
+  activeRunway: (runway: string) => boolean,
 ) {
   const { feasibleExits, namedExit, usedExit } = exits;
   const { info, radioCue } = events;
 
   function departureCrossings(p: Aircraft) {
     if (p.groundLeg === undefined) return [];
-    return (groundDepartures.get(p.id)?.legs.slice(p.groundLeg) ?? []).flatMap(
-      ({ runway }) => (runway ? [runway] : []),
-    );
+    return (
+      groundDepartures.get(p.id, p.taxiRoute)?.legs.slice(p.groundLeg) ?? []
+    ).flatMap(({ runway }) => (runway ? [runway] : []));
   }
 
   function departurePlanError(p: Aircraft, actions: SurfaceAction[]) {
@@ -69,72 +70,96 @@ export function createSurfacePlans(
     const first = actions[0];
     const error = commandError(p, first.action, first.exit ?? first.runway);
     if (error) return error;
-    if (!p.arrival) return departurePlanError(p, actions);
+    if (p.manualGround) {
+      const crossing = actions.findIndex(({ action }) => action === 'cross');
+      if (
+        crossing >= 0 &&
+        actions
+          .slice(crossing + 1)
+          .some(({ action }) => action !== 'handoffGround')
+      )
+        return 'Transfer to Ground after crossing the runway.';
+    }
+    if (!p.arrival) {
+      if (
+        p.manualGround &&
+        actions.at(-1)?.action === 'handoffGround' &&
+        (actions.length === 1 ||
+          (actions.length === 2 && first.action === 'cross'))
+      )
+        return;
+      return departurePlanError(p, actions);
+    }
+    return arrivalPlanError(p, actions);
+  }
+
+  function arrivalPlanError(p: Aircraft, actions: SurfaceAction[]) {
     let plannedCrossings =
       usedExit(p)?.crossings.slice(p.arrivalCrossingIndex ?? 0) ?? [];
     let crossingLink = crossingTarget(p);
-    let node =
-      p.phase === 'rolling'
-        ? 'rollout'
-        : ['vacated', 'holdingCross'].includes(p.phase)
-          ? crossingLink
-            ? 'nearCrossing'
-            : 'clear'
-          : 'unavailable';
-    let stop = null;
+    let node = arrivalNode(p, crossingLink);
     for (const [index, a] of actions.entries()) {
       if (index > 0 && p.controller === 'ground' && a.action !== 'hold')
         return 'Wait for a runway crossing request from Ground.';
-      if (stop)
-        return 'Unable, the hold-short limit must be resolved before continuing.';
       if (a.action === 'exit') {
         if (node !== 'rollout')
           return 'Unable to exit from our current position.';
-        if (a.exit && a.exit !== 'when able') {
-          plannedCrossings = namedExit(p, a.exit).crossings;
-        } else {
-          const options = feasibleExits(p.rwy, p.motion);
-          plannedCrossings = options[0]?.crossings ?? [];
-          const routeKey = (crossings: typeof plannedCrossings) =>
-            crossings.map(({ runway }) => runway).join('/');
-          if (
-            actions.some(
-              ({ action }) => action === 'cross' || action === 'hold',
-            ) &&
-            options.some(
-              ({ crossings }) =>
-                routeKey(crossings) !== routeKey(plannedCrossings),
-            )
-          )
-            return 'Say again with a taxiway for the crossing or hold instruction.';
-        }
+        const crossings = exitCrossings(p, a.exit, actions);
+        if (!crossings)
+          return 'Say again with a taxiway for the crossing or hold instruction.';
+        plannedCrossings = crossings;
         crossingLink = plannedCrossings[0]?.runway;
         node = crossingLink ? 'nearCrossing' : 'clear';
       } else if (a.action === 'cross') {
-        if (node !== 'nearCrossing' || a.runway !== crossingLink)
+        if (a.runway !== crossingLink)
           return (
             'Unable, no modeled crossing from our position to runway ' +
             a.runway +
             '.'
           );
+        if (p.manualGround && !activeRunway(a.runway))
+          return 'Ground handles crossings of inactive runways.';
         plannedCrossings = plannedCrossings.slice(1);
         crossingLink = plannedCrossings[0]?.runway;
         node = crossingLink ? 'nearCrossing' : 'clear';
       } else if (a.action === 'hold') {
-        const next = node === 'nearCrossing' ? crossingLink : null;
-        if (!next || a.runway !== next)
+        if (a.runway !== crossingLink)
           return (
             'Unable, no modeled hold point from our position for runway ' +
             a.runway +
             '.'
           );
-        stop = next;
+        if (index !== actions.length - 1)
+          return 'Unable, the hold-short limit must be resolved before continuing.';
       } else if (a.action === 'handoffGround') {
         if (!['nearCrossing', 'clear'].includes(node))
           return 'Wait until the arrival is clear of the runway.';
         node = 'ground';
-      } else return 'Unable, instruction not supported.';
+        crossingLink = undefined;
+      }
     }
+  }
+
+  function arrivalNode(p: Aircraft, runway?: string) {
+    if (p.phase === 'rolling') return 'rollout';
+    if (!['vacated', 'holdingCross'].includes(p.phase)) return 'unavailable';
+    return runway ? 'nearCrossing' : 'clear';
+  }
+
+  function exitCrossings(p: Aircraft, exit: string, actions: SurfaceAction[]) {
+    if (exit && exit !== 'when able') return namedExit(p, exit)?.crossings;
+    const options = feasibleExits(p.rwy, p.motion);
+    const plannedCrossings = options[0]?.crossings ?? [];
+    const routeKey = (crossings: typeof plannedCrossings) =>
+      crossings.map(({ runway }) => runway).join('/');
+    if (
+      actions.some(({ action }) => action === 'cross' || action === 'hold') &&
+      options.some(
+        ({ crossings }) => routeKey(crossings) !== routeKey(plannedCrossings),
+      )
+    )
+      return;
+    return plannedCrossings;
   }
 
   function advanceCrossAndHold(

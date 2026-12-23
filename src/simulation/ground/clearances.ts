@@ -1,0 +1,127 @@
+import type {
+  Aircraft,
+  CommandIntent,
+  CommandResult,
+  Shift,
+} from '../types.ts';
+import { crossingTarget } from '../commands/surface-plans.ts';
+import { aircraftSnapshot } from '../movement/snapshot.ts';
+import { applyGroundDispatch } from './dispatch.ts';
+import type { createTraffic } from './traffic.ts';
+import type { createGroundSpacing } from './spacing.ts';
+
+type GroundIntent = Extract<CommandIntent, { action: string }>;
+
+export function createGroundClearances(
+  traffic: ReturnType<typeof createTraffic>,
+  clearOfApronTraffic: ReturnType<
+    typeof createGroundSpacing
+  >['clearOfApronTraffic'],
+  taxiToApron: (p: Aircraft) => void,
+  startCrossing: (p: Aircraft) => void,
+) {
+  const { groundDepartures, activeRunway, continueGroundTaxi } = traffic;
+
+  function options(p: Aircraft): GroundIntent[] {
+    if (!p.manualGround) return [];
+    if (p.controller === 'ramp' && p.phase === 'gate')
+      return [{ action: p.pushbackHeld ? 'releasePushback' : 'holdPushback' }];
+    if (p.controller !== 'ground') return [];
+    if (p.groundRequest === 'taxi') {
+      const routes = groundDepartures.labels(p.id);
+      return routes.length
+        ? routes.map((destination) => ({ action: 'taxi', destination }))
+        : [{ action: 'taxi' }];
+    }
+    if (p.groundRequest === 'tower') return [{ action: 'contactTower' }];
+    const runway = crossingTarget(p);
+    if (p.groundRequest === 'crossing' && runway)
+      return [
+        activeRunway(runway)
+          ? { action: 'contactTower' }
+          : { action: 'crossInactive', runway },
+      ];
+    if ((p.phase === 'taxiIn' || p.phase === 'taxi') && p.motion.route.length)
+      return [{ action: p.taxiHeld ? 'resumeTaxi' : 'holdTaxi' }];
+    return [];
+  }
+
+  function apply(s: Shift, p: Aircraft, intent: GroundIntent): CommandResult {
+    const { action, runway, destination } = intent;
+    if (action === 'holdPushback' || action === 'releasePushback')
+      return applyGroundDispatch(p, { action, runway, destination });
+    const available = options(p).filter((option) => option.action === action);
+    if (!available.length)
+      return {
+        error: 'Ground instruction unavailable from our current position.',
+      };
+    if (action === 'taxi') return clearTaxi(p, intent, available);
+    if (destination !== undefined)
+      return { error: 'This Ground instruction does not take a taxi route.' };
+    if (action === 'holdTaxi' || action === 'resumeTaxi') {
+      if (runway !== undefined)
+        return { error: 'This Ground instruction does not take a runway.' };
+      if (action === 'holdTaxi') p.taxiHeld = true;
+      else delete p.taxiHeld;
+      return {
+        text: action === 'holdTaxi' ? 'Holding position.' : 'Resuming taxi.',
+      };
+    }
+    return clearRunwayHold(s, p, intent);
+  }
+
+  function clearTaxi(
+    p: Aircraft,
+    { runway, destination }: GroundIntent,
+    available: GroundIntent[],
+  ): CommandResult {
+    if (runway !== undefined && runway !== p.rwy)
+      return { error: 'Aircraft is assigned runway ' + p.rwy + '.' };
+    if (
+      destination !== undefined &&
+      !available.some((option) => option.destination === destination)
+    )
+      return {
+        error: 'Unable, that taxi route is unavailable from our position.',
+      };
+    delete p.groundRequest;
+    if (p.arrival) {
+      p.phase = 'taxi';
+      taxiToApron(p);
+    } else {
+      if (destination !== undefined) p.taxiRoute = destination;
+      continueGroundTaxi(p, 0);
+    }
+    return { text: 'Taxi clearance applied.' };
+  }
+
+  function clearRunwayHold(
+    s: Shift,
+    p: Aircraft,
+    { action, runway }: GroundIntent,
+  ): CommandResult {
+    const target =
+      p.groundRequest === 'crossing' ? crossingTarget(p) : undefined;
+    if (runway !== undefined && runway !== (target ?? p.rwy))
+      return {
+        error: 'Unable, our next hold is runway ' + (target ?? p.rwy) + '.',
+      };
+    if (
+      target &&
+      p.arrival &&
+      !clearOfApronTraffic(p, Object.values(s.planes).map(aircraftSnapshot))
+    )
+      return { error: 'Unable, traffic is blocking the crossing exit.' };
+    delete p.groundRequest;
+    if (action === 'crossInactive') {
+      startCrossing(p);
+      return { text: 'Crossing clearance applied.' };
+    }
+    p.controller = 'tower';
+    delete p.groundHandoff;
+    if (target) p.holdShortRunway = p.crossingRequest = target;
+    return { text: 'Tower has the aircraft.' };
+  }
+
+  return { options, apply };
+}

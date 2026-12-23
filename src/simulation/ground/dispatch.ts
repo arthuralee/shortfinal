@@ -1,21 +1,33 @@
 import type { Aircraft, CommandIntent, CommandResult } from '../types.ts';
 
 type DispatchIntent = Extract<CommandIntent, { action: string }> & {
-  action: 'holdPushback' | 'releasePushback';
+  action: (typeof groundActions)[number];
 };
+
+export const groundActions = [
+  'holdPushback',
+  'releasePushback',
+  'taxi',
+  'holdTaxi',
+  'resumeTaxi',
+  'contactTower',
+  'crossInactive',
+] as const;
 
 export function isGroundDispatch(
   intent: CommandIntent,
 ): intent is DispatchIntent {
   return (
     'action' in intent &&
-    (intent.action === 'holdPushback' || intent.action === 'releasePushback')
+    groundActions.some((action) => action === intent.action)
   );
 }
 
 export function applyGroundDispatch(
   aircraft: Aircraft,
-  intent: DispatchIntent,
+  intent: Pick<DispatchIntent, 'destination' | 'runway'> & {
+    action: 'holdPushback' | 'releasePushback';
+  },
 ): CommandResult {
   if (intent.destination !== undefined || intent.runway !== undefined)
     return {

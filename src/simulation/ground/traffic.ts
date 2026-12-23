@@ -3,7 +3,7 @@ import { usesOpposingEdges } from '../../airports/ground-network.ts';
 import { createAdmissions } from './admission.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
-import type { Aircraft, Point, Shift } from '../types.ts';
+import type { Aircraft, ControlMode, Point, Shift } from '../types.ts';
 import { performanceFor } from '../../aircraft/performance.ts';
 import { newRecording } from '../replay/recording.ts';
 import {
@@ -45,6 +45,11 @@ export function createTraffic(
   const { directions, taxi } = airport;
   const { lane, localToWorld, tracedFeed } = geometry;
   const groundDepartures = departurePaths(mission, geometry);
+  const activePavements = new Set(
+    mission.active.map((runway) => lane(runway).pavement),
+  );
+  const activeRunway = (runway: string) =>
+    activePavements.has(lane(runway).pavement);
 
   function sync(p: Aircraft) {
     const r = lane(p.rwy),
@@ -85,6 +90,7 @@ export function createTraffic(
     due: number,
     slot = -1,
     spawnedAt = due,
+    manualGround = false,
   ): Aircraft {
     const f = fleet[id],
       r = lane(rwy),
@@ -134,11 +140,12 @@ export function createTraffic(
         perf,
       },
     };
-    if (ground && !atGate) continueGroundTaxi(p, 0);
+    if (manualGround) p.manualGround = true;
+    if (p.phase === 'taxiIn') beginDepartureTaxi(p);
     sync(p);
     return p;
   }
-  function fresh(): Shift {
+  function fresh(controlMode?: ControlMode): Shift {
     const shift: Shift = {
       airport: airport.code,
       mode: mission.id,
@@ -159,18 +166,51 @@ export function createTraffic(
       finished: false,
       total: source.length,
     };
+    if (controlMode !== undefined) {
+      shift.controlMode = controlMode;
+      shift.recording.controlMode = controlMode;
+    }
     admitTraffic(shift);
     return shift;
   }
   const admitDue = createAdmissions();
+  function prepareUntracedDeparture(
+    p: Aircraft,
+    r: ReturnType<typeof lane>,
+    waiting: Aircraft[],
+  ) {
+    if (directions[p.rwy].taxiIn) {
+      p.phase = 'taxiIn';
+      if (r.routes) p.motion.route = tracedFeed(r, p.departureSlot!);
+      else {
+        p.motion.z =
+          r.side *
+          Math.max(
+            taxi.queue,
+            ...waiting.map((o) => Math.abs(o.motion.z) + 100),
+          );
+        p.motion.route = [[r.entry, taxi.hold * r.side]];
+        sync(p);
+      }
+    }
+    if (p.manualGround) {
+      p.controller = 'ground';
+      p.groundRequest = p.phase === 'taxiIn' ? 'taxi' : 'tower';
+    }
+  }
+
   function admitTraffic(s: Shift) {
     const checkIns: Aircraft[] = [];
+    const manualGround =
+      s.controlMode === 'ground' || s.controlMode === 'combined';
     if (!s.queue.length) return checkIns;
     s.queue = admitDue(s.queue, s.t, (seed) => {
       const [id, rwy] = seed;
       if (groundDepartures.has(id)) {
-        if (groundStartBlocked(s.planes, id)) return true;
-        s.planes[id] = plane(...seed, -1, s.t);
+        if (groundStartBlocked(s.planes, id, manualGround)) return true;
+        const p = plane(...seed, -1, s.t, manualGround);
+        s.planes[id] = p;
+        if (p.groundRequest) checkIns.push(p);
         return false;
       }
       const r = lane(rwy),
@@ -190,23 +230,8 @@ export function createTraffic(
       // A single untraced hold has no queue geometry beyond its stop line.
       if (!fleet[id].arrival && !r.routes && !movesToHold && waiting.length)
         return true;
-      const p = plane(...seed, slot);
-      if (!p.arrival) {
-        if (r.routes && movesToHold) {
-          p.phase = 'taxiIn';
-          p.motion.route = tracedFeed(r, slot);
-        } else if (!r.routes && movesToHold) {
-          p.phase = 'taxiIn';
-          p.motion.z =
-            r.side *
-            Math.max(
-              taxi.queue,
-              ...waiting.map((o) => Math.abs(o.motion.z) + 100),
-            );
-          p.motion.route = [[r.entry, taxi.hold * r.side]];
-          sync(p);
-        }
-      }
+      const p = plane(...seed, slot, seed[2], manualGround);
+      if (!p.arrival) prepareUntracedDeparture(p, r, waiting);
       if (
         !p.arrival &&
         Object.values(s.planes).some(
@@ -216,7 +241,7 @@ export function createTraffic(
       )
         return true;
       s.planes[p.id] = p;
-      if (p.phase !== 'taxiIn') checkIns.push(p);
+      if (p.groundRequest || p.phase !== 'taxiIn') checkIns.push(p);
       return false;
     });
     return checkIns;
@@ -225,9 +250,14 @@ export function createTraffic(
   // an approaching taxi aircraft and a newly pushing aircraft stop each other
   // indefinitely where their paths meet. Test the actual remaining taxi leg,
   // not the assigned runway or airport-specific stand names.
-  function groundStartBlocked(planes: Shift['planes'], id: string) {
+  function groundStartBlocked(
+    planes: Shift['planes'],
+    id: string,
+    manualGround: boolean,
+  ) {
     const route = groundDepartures.get(id);
     if (!route) return false;
+    const choices = manualGround ? groundDepartures.choices(id) : [route];
     const stand = fleet[id].departureStand;
     return Object.values(planes).some((p) => {
       if (!onGround(p)) return false;
@@ -245,17 +275,27 @@ export function createTraffic(
       const r = lane(p.rwy);
       if (p.arrivalTaxi) {
         const inbound = p.motion.route.map((point) => localToWorld(r, point));
-        if (usesOpposingEdges(inbound, route.firstTaxiPath)) return true;
+        if (
+          choices.some(({ firstTaxiPath }) =>
+            usesOpposingEdges(inbound, firstTaxiPath),
+          )
+        )
+          return true;
         return pathsConflict(
           pushbackApproach(p, inbound, route.pushbackLength),
           route.spawnArea,
         );
       }
-      const otherRoute = groundDepartures.get(p.id);
-      if (pushing && otherRoute)
+      const otherRoute = groundDepartures.get(p.id, p.taxiRoute);
+      if ((pushing || (!p.arrival && p.groundRequest === 'taxi')) && otherRoute)
         return (
-          pathNearPoints(otherRoute.firstTaxiPath, route.spawnArea) ||
-          pathNearPoints(route.firstTaxiPath, otherRoute.spawnArea)
+          (p.manualGround ? groundDepartures.choices(p.id) : [otherRoute]).some(
+            ({ firstTaxiPath }) =>
+              pathNearPoints(firstTaxiPath, route.spawnArea),
+          ) ||
+          choices.some(({ firstTaxiPath }) =>
+            pathNearPoints(firstTaxiPath, otherRoute.spawnArea),
+          )
         );
       if (['taxiIn', 'crossing', 'taxi', 'exiting'].includes(p.phase))
         return pathNearPoints(
@@ -269,7 +309,7 @@ export function createTraffic(
     });
   }
   function continueGroundTaxi(p: Aircraft, index: number) {
-    const leg = groundDepartures.get(p.id)?.legs[index];
+    const leg = groundDepartures.get(p.id, p.taxiRoute)?.legs[index];
     if (!leg) return false;
     p.controller = 'ground';
     p.groundLeg = index;
@@ -277,6 +317,17 @@ export function createTraffic(
     if (!leg.runway) p.motion.route = [...leg.points];
     return true;
   }
+  function beginDepartureTaxi(p: Aircraft) {
+    if (p.manualGround) p.groundRequest = 'taxi';
+    else continueGroundTaxi(p, 0);
+  }
 
-  return { fresh, admitTraffic, continueGroundTaxi, groundDepartures, sync };
+  return {
+    fresh,
+    admitTraffic,
+    continueGroundTaxi,
+    groundDepartures,
+    activeRunway,
+    sync,
+  };
 }

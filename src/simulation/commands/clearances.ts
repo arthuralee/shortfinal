@@ -9,7 +9,9 @@ import type {
 } from '../types.ts';
 import type { createTowerEvents } from '../tower-events.ts';
 import type { createTraffic } from '../ground/traffic.ts';
-import { applyGroundDispatch, isGroundDispatch } from '../ground/dispatch.ts';
+import { isGroundDispatch } from '../ground/dispatch.ts';
+import { createGroundClearances } from '../ground/clearances.ts';
+import type { createGroundSpacing } from '../ground/spacing.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
 import { canMakeExit } from '../runway-operations/exits.ts';
 import { candidateActions, commandAuthorityError } from './authority.ts';
@@ -21,15 +23,20 @@ const GROUND_RETURN_SECONDS = 8;
 export function createClearances(
   geometry: ReturnType<typeof createAirportGeometry>,
   exits: ReturnType<typeof createRunwayExits>,
-  groundDepartures: ReturnType<typeof createTraffic>['groundDepartures'],
+  traffic: ReturnType<typeof createTraffic>,
   events: Pick<
     ReturnType<typeof createTowerEvents>,
-    'info' | 'radioCue' | 'startGoAround'
+    'info' | 'radioCue' | 'startGoAround' | 'groundReadback' | 'groundCheckIn'
   >,
+  clearOfApronTraffic: ReturnType<
+    typeof createGroundSpacing
+  >['clearOfApronTraffic'],
 ) {
   const { lane, lineEntry, tracedExits } = geometry;
   const { arrivalLeg, feasibleExits, namedExit, usedExit } = exits;
-  const { info, radioCue, startGoAround } = events;
+  const { info, radioCue, startGoAround, groundReadback, groundCheckIn } =
+    events;
+  const { groundDepartures, activeRunway, continueGroundTaxi } = traffic;
   const {
     departureCrossings,
     surfacePlanError,
@@ -41,6 +48,13 @@ export function createClearances(
     events,
     commandError,
     applyCommand,
+    activeRunway,
+  );
+  const ground = createGroundClearances(
+    traffic,
+    clearOfApronTraffic,
+    taxiToApron,
+    startCrossing,
   );
 
   function taxiToApron(p: Aircraft) {
@@ -75,7 +89,7 @@ export function createClearances(
     return candidateActions(p).filter((action) => !commandError(p, action));
   }
   function actionOptions(p: Aircraft): CommandIntent[] {
-    const options: CommandIntent[] = [];
+    const options: CommandIntent[] = ground.options(p);
     const addPlan = (actions: SurfaceAction[]) => {
       if (!surfacePlanError(p, actions)) options.push({ actions });
     };
@@ -162,8 +176,10 @@ export function createClearances(
           ...(destination !== undefined ? { destination } : {}),
         };
     }
+    const before = p.manualGround ? { ...p } : undefined;
     const result = applyIntent(s, p, intent);
     if (!result.error) {
+      if (before) reportGroundCommand(s, p, before, intent);
       const log = s.recording;
       log.commands.push({
         tick: log.ticks,
@@ -173,12 +189,37 @@ export function createClearances(
     }
     return result;
   }
+  function reportGroundCommand(
+    s: Shift,
+    p: Aircraft,
+    before: Aircraft,
+    intent: CommandIntent,
+  ) {
+    if (isGroundDispatch(intent)) groundReadback(s, before, intent);
+    if (p.groundRequest && before.groundRequest !== p.groundRequest)
+      groundCheckIn(s, p);
+    else if ('action' in intent && intent.action === 'contactTower')
+      groundCheckIn(s, p);
+  }
+  function executeAutomatic(
+    s: Shift,
+    id: string,
+    intent: CommandIntent,
+  ): CommandResult {
+    const p = s.planes[id];
+    if (!p || s.finished) return { error: 'Unable in our current position.' };
+    const before = p.groundRequest;
+    const result = applyIntent(s, p, intent);
+    if (!result.error && p.groundRequest && before !== p.groundRequest)
+      groundCheckIn(s, p);
+    return result;
+  }
   function applyIntent(
     s: Shift,
     p: Aircraft,
     intent: CommandIntent,
   ): CommandResult {
-    if (isGroundDispatch(intent)) return applyGroundDispatch(p, intent);
+    if (isGroundDispatch(intent)) return ground.apply(s, p, intent);
     if ('action' in intent)
       return applyCommand(s, p.id, intent.action, intent.destination);
     const error = surfacePlanError(p, intent.actions);
@@ -206,7 +247,25 @@ export function createClearances(
     return execute(s, id, { action, destination });
   }
   const departureCrossing = (p: Aircraft) =>
-    p.holdShortRunway && groundDepartures.get(p.id)?.legs[p.groundLeg];
+    p.groundLeg === undefined
+      ? undefined
+      : groundDepartures.get(p.id, p.taxiRoute)?.legs[p.groundLeg];
+  function crossingError(p: Aircraft, destination?: string) {
+    const target = crossingTarget(p);
+    if (destination && destination !== target)
+      return (
+        'Unable, no modeled crossing from our position to runway ' +
+        destination +
+        '.'
+      );
+    if (
+      !target ||
+      !(departureCrossing(p)?.points ?? arrivalLeg(p)?.points)?.length
+    )
+      return 'Unable, no modeled crossing from our position.';
+    if (p.manualGround && !activeRunway(target))
+      return 'Ground handles crossings of inactive runways.';
+  }
   function commandError(p: Aircraft, a: string, destination?: string) {
     const authority = commandAuthorityError(p, a);
     if (authority) return authority;
@@ -241,20 +300,36 @@ export function createClearances(
       if (destination && destination !== target)
         return 'Unable, our next hold is runway ' + target + '.';
     }
-    if (a === 'cross') {
-      const target = crossingTarget(p);
-      if (destination && destination !== target)
-        return (
-          'Unable, no modeled crossing from our position to runway ' +
-          destination +
-          '.'
-        );
-      if (
-        !target ||
-        !(departureCrossing(p)?.points ?? arrivalLeg(p)?.points)?.length
-      )
-        return 'Unable, no modeled crossing from our position.';
-    }
+    if (a === 'cross') return crossingError(p, destination);
+  }
+  function startCrossing(p: Aircraft) {
+    const target = crossingTarget(p);
+    const departureLeg = departureCrossing(p);
+    const route = departureLeg?.points ?? arrivalLeg(p)?.points;
+    if (!route) throw new Error('Missing crossing route for ' + p.id);
+    if (departureLeg) p.motion.route = [...route];
+    else p.motion.route.push(...route);
+    delete p.pilotWait;
+    p.phase = 'crossing';
+    p.crossingRunway = target;
+    delete p.holdShortRunway;
+    delete p.crossingRequest;
+    delete p.acknowledgedHold;
+  }
+  function transferGround(s: Shift, p: Aircraft, quiet: boolean) {
+    p.groundHandoff = true;
+    p.controller = 'ground';
+    if (p.manualGround) {
+      if (!p.arrival && p.groundLeg !== undefined)
+        continueGroundTaxi(p, p.groundLeg + 1);
+      else if (!p.nextCrossingRunway) p.groundRequest = 'taxi';
+      else if (p.phase === 'holdingCross') p.groundRequest = 'crossing';
+    } else if (p.nextCrossingRunway)
+      p.towerReturnAt = s.t + GROUND_RETURN_SECONDS;
+    const m = quiet ? null : radioCue(s, p, 'ground', 'clearance');
+    if (p.arrival && p.phase !== 'holdingCross') p.phase = 'taxi';
+    if (!p.manualGround && !p.nextCrossingRunway) taxiToApron(p);
+    return { text: m?.text || 'Ground has the aircraft.' };
   }
   function applyCommand(
     s: Shift,
@@ -304,16 +379,7 @@ export function createClearances(
     const r = lane(p.rwy),
       q = p.motion;
     if (a === 'cross') {
-      const departureLeg = departureCrossing(p);
-      const route = departureLeg?.points ?? arrivalLeg(p)?.points;
-      if (departureLeg) q.route = [...route];
-      else q.route.push(...route);
-      delete p.pilotWait;
-      p.phase = 'crossing';
-      p.crossingRunway = target;
-      delete p.holdShortRunway;
-      delete p.crossingRequest;
-      delete p.acknowledgedHold;
+      startCrossing(p);
       const m = quiet
         ? null
         : radioCue(s, p, 'cross', 'clearance', undefined, target);
@@ -364,15 +430,7 @@ export function createClearances(
       s.score += 100;
       cue = 'departure';
     }
-    if (a === 'handoffGround') {
-      p.groundHandoff = true;
-      p.controller = 'ground';
-      if (p.nextCrossingRunway) p.towerReturnAt = s.t + GROUND_RETURN_SECONDS;
-      const m = quiet ? null : radioCue(s, p, 'ground', 'clearance');
-      if (p.phase !== 'holdingCross') p.phase = 'taxi';
-      if (!p.nextCrossingRunway) taxiToApron(p);
-      return { text: m?.text || 'Ground has the aircraft.' };
-    }
+    if (a === 'handoffGround') return transferGround(s, p, quiet);
     const m = cue && !quiet ? radioCue(s, p, cue, 'clearance') : null;
     return { text: m?.text || 'Command applied.' };
   }
@@ -380,6 +438,7 @@ export function createClearances(
   return {
     issue,
     execute,
+    executeAutomatic,
     clearance,
     command,
     available,

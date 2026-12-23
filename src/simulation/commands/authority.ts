@@ -6,13 +6,18 @@ import { RUNWAY_CLEAR_HEIGHT } from '../runway-operations/occupancy.ts';
 export function towerCanAddress(
   p: Pick<
     Aircraft,
-    'phase' | 'controller' | 'groundHandoff' | 'nextCrossingRunway'
+    | 'phase'
+    | 'controller'
+    | 'groundHandoff'
+    | 'nextCrossingRunway'
+    | 'manualGround'
   >,
 ) {
   return (
     p.phase !== 'parked' &&
     p.phase !== 'departed' &&
     p.controller !== 'departure' &&
+    (!p.manualGround || p.controller === 'tower') &&
     (!p.groundHandoff || !!p.nextCrossingRunway)
   );
 }
@@ -26,6 +31,7 @@ export function commandAuthorityError(p: Aircraft, action: string) {
     );
   if (p.controller === 'ramp') return 'Aircraft is with Ramp.';
   if (p.controller !== 'ground') return;
+  if (p.manualGround) return 'Aircraft is still with Ground.';
   if (
     p.phase === 'holdingCross' &&
     p.crossingRequest &&
@@ -53,6 +59,12 @@ export function candidateActions(p: Aircraft): string[] {
     return ['cross', 'hold'].filter(
       (action) => !commandAuthorityError(p, action),
     );
+  if (
+    p.manualGround &&
+    p.phase === 'vacated' &&
+    (p.crossedRunway || !p.arrival)
+  )
+    return ['handoffGround'];
   if (p.holdShortRunway) return ['cross', 'hold'];
   const actions: Partial<Record<Aircraft['phase'], string[]>> = {
     final: p.clear === 'land' ? ['around'] : ['land', 'continue', 'around'],

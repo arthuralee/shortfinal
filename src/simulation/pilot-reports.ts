@@ -58,10 +58,19 @@ export function createPilotReports(
     radioCue(s, p, call, 'request', cause);
   }
 
+  function currentGroundRequest(p: Aircraft, event: ShiftEvent) {
+    if (p.controller !== 'ground') return false;
+    if (event.radio === 'groundTaxiRequest') return p.groundRequest === 'taxi';
+    return (
+      (p.groundRequest === 'tower' || p.groundRequest === 'crossing') &&
+      (p.holdShortRunway ?? p.nextCrossingRunway ?? p.rwy) === event.rwy
+    );
+  }
   function current(s: Shift, event: ShiftEvent) {
     if (!event.id || !event.radio) return true;
     const p = s.planes[event.id];
     if (!p) return false;
+    if (event.frequency === 'ground') return currentGroundRequest(p, event);
     switch (event.radio) {
       case 'runwayTraffic':
         return (

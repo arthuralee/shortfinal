@@ -1,7 +1,8 @@
 import type { createTower } from '../tower.ts';
-import type { CommandIntent, Shift } from '../types.ts';
+import type { CommandIntent, ControlMode, Shift } from '../types.ts';
 
 export interface Recording {
+  controlMode?: ControlMode;
   mode: string;
   activated: boolean;
   ticks: number;
@@ -36,7 +37,7 @@ export function replayShift(
     throughTick > log.ticks
   )
     throw new Error('Invalid replay tick');
-  const s = tower.fresh();
+  const s = tower.fresh(log.controlMode);
   if (log.activated) tower.activate(s);
   let command = 0;
   let cadence = 0;
