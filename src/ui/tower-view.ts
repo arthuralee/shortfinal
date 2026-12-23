@@ -4,6 +4,7 @@ import { append, byId as $, requiredElement } from './dom.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
 
 import { cab, radar } from '../render/views.ts';
+import type { RadarMode } from '../render/surface-radar.ts';
 import { bindSurfaceGestures } from './surface-gestures.ts';
 import {
   TOWER_ZOOM,
@@ -29,7 +30,10 @@ export function createTowerView(
     tags: false,
     tracking: false,
   };
-  const scopeView = { zoom: 1, dx: 0, dy: 0 };
+  const defaultScope = () => ({ zoom: 1, dx: 0, dy: 0 });
+  const scopeViews = { air: defaultScope(), surface: defaultScope() };
+  let scopeMode: RadarMode = 'air';
+  let scopeView = scopeViews.air;
   type TowerWorld = ReturnType<GraphicsModule['createTower3D']>;
   let plan: ReturnType<GraphicsModule['planFleet']> | undefined;
   let world3d: TowerWorld | null = null;
@@ -47,7 +51,11 @@ export function createTowerView(
   async function prepare() {
     fallback();
     centerView();
-    resetScope();
+    Object.assign(scopeViews.air, defaultScope());
+    Object.assign(scopeViews.surface, defaultScope());
+    const mode = host().view.controlMode ?? 'tower';
+    $('game').dataset.position = mode;
+    setScopeMode(mode === 'tower' ? 'air' : 'surface');
     const token = generation;
     const canvas = $<HTMLCanvasElement>('cab3d');
     const mission = host().mission;
@@ -246,8 +254,28 @@ export function createTowerView(
     },
   });
   const scope = $<HTMLCanvasElement>('radar');
+  const scopeSelector = $<HTMLSelectElement>('scope-mode');
+  function setScopeMode(mode: RadarMode) {
+    scopeMode = mode;
+    scopeView = scopeViews[mode];
+    scopeSelector.value = mode;
+    $('scope-title').textContent =
+      mode === 'air' ? 'AIR RADAR' : 'SURFACE RADAR';
+    requiredElement('.scope').setAttribute(
+      'aria-label',
+      mode === 'air' ? 'Air radar' : 'Surface radar',
+    );
+    scope.setAttribute(
+      'aria-label',
+      (mode === 'air' ? 'Air radar map.' : 'Ground radar map.') +
+        ' Scroll, pinch or use plus and minus to zoom. Drag or use arrow keys to pan. Double-click or press zero to reset.',
+    );
+  }
+  $('scope-control').hidden = false;
+  scopeSelector.onchange = () =>
+    setScopeMode(scopeSelector.value === 'surface' ? 'surface' : 'air');
   function resetScope() {
-    Object.assign(scopeView, { zoom: 1, dx: 0, dy: 0 });
+    Object.assign(scopeView, defaultScope());
   }
   function limitScope() {
     const m = 0.25 + scopeView.zoom * 0.5;
@@ -344,7 +372,14 @@ export function createTowerView(
       plan?.advance(host().view.t);
       renderScene(now, conditions);
       const tower = host();
-      radar(scope, tower.view, selection(), scopeView, tower.mission);
+      radar(
+        scope,
+        tower.view,
+        selection(),
+        scopeView,
+        tower.mission,
+        scopeMode,
+      );
       return perspective;
     },
   };

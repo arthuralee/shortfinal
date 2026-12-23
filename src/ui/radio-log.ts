@@ -39,21 +39,27 @@ export function createRadioLog(host: () => ShiftHost) {
     $('log-toggle').setAttribute('aria-expanded', String(open));
     if (open) $('log').scrollTop = $('log').scrollHeight;
   }
+  function sourceName(e: ShiftEvent, source: string) {
+    if (host().view.controlMode !== 'combined' || !e.radio) return source;
+    return (e.frequency === 'ground' ? 'GND' : 'TWR') + ' · ' + source;
+  }
   function renderLogEntry(e: ShiftEvent, l: HTMLElement) {
     const row = append(l, 'div', 'logrow ' + e.kind);
     append(row, 'time', '', clock(e.t));
     const msg = append(row, 'span', 'log-message');
-    const keyed = e.kind === 'tx' && /^(YOU|TOWER) · /.exec(e.text);
+    const keyed = e.kind === 'tx' && /^(YOU|TOWER|GROUND) · /.exec(e.text);
     const speaker = e.radio
       ? (host().mission.fleet[e.id ?? '']?.callsign ?? e.id ?? 'Pilot')
       : keyed
         ? keyed[1] === 'YOU'
           ? 'You'
-          : 'Tower'
+          : keyed[1] === 'GROUND'
+            ? 'Ground'
+            : 'Tower'
         : e.kind === 'radio-error'
           ? 'Radio'
           : 'Sim';
-    append(msg, 'strong', 'log-speaker', speaker);
+    append(msg, 'strong', 'log-speaker', sourceName(e, speaker));
     msg.append(
       document.createTextNode(
         ' · ' + (keyed ? e.text.slice(keyed[0].length) : e.text),
@@ -63,9 +69,14 @@ export function createRadioLog(host: () => ShiftHost) {
   function radioCaption(e: ShiftEvent) {
     showCaption(
       e.radio
-        ? (host().mission.fleet[e.id ?? '']?.callsign ?? e.id ?? 'Pilot')
-        : 'TOWER',
-      e.radio ? e.text : e.text.slice('TOWER · '.length),
+        ? sourceName(
+            e,
+            host().mission.fleet[e.id ?? '']?.callsign ?? e.id ?? 'Pilot',
+          )
+        : e.frequency === 'ground'
+          ? 'GROUND'
+          : 'TOWER',
+      e.radio ? e.text : e.text.replace(/^(?:TOWER|GROUND) · /, ''),
     );
   }
   function present(e: ShiftEvent, fallback: boolean) {

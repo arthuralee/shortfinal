@@ -292,3 +292,28 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 .ambient-switch{cursor:pointer;color:#dbe5d3;font:700 10px var(--mono);text-transform:uppercase}
 .ambient-switch input{width:16px;height:16px;accent-color:#95cfc0;margin:0}
 .viewport #rain-glass{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.brief .primary #start-position{padding:0}
+.brief #role-brief{max-width:none;margin:-3px 0 8px;font-size:12px;color:#c1d4cf}
+#traffic-presets .preset-recommendation{display:none;color:var(--warm);font-weight:750}
+#traffic-presets[data-position="combined"] .preset-recommendation{display:block}
+#scope-control{margin-left:auto}
+#scope-mode,#radio-frequency{min-height:24px;padding:2px 5px;border:1px solid #67776b;border-radius:3px;background:#19251f;color:#e5eddf;font:700 10px var(--mono)}
+#frequency-control{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:4px;color:#c0c7b8;font:700 9px var(--mono);letter-spacing:.07em;text-transform:uppercase}
+.game>.radio:has(#frequency-control:not([hidden])) .frequency-box strong{font-size:clamp(13px,2.2vw,18px);letter-spacing:-.035em}
+.scope:has(#scope-control:not([hidden])) .hardware-title{min-height:32px}
+.strip-controller{text-transform:uppercase}
+.preflight #work-position{display:none}
+.game:is([data-position="ground"],[data-position="combined"]){--desk:clamp(280px,40vh,425px)}
+@media(max-width:620px){
+ .game:is([data-position="ground"],[data-position="combined"]) .scope .radar-screen{height:clamp(152px,24svh,218px)}
+ .game:is([data-position="ground"],[data-position="combined"]) .actions button{min-height:32px}
+ #scope-mode,#radio-frequency{min-height:32px}
+}
+.setup-position{display:flex;flex-wrap:wrap;column-gap:12px}
+@media (min-width:621px) and (max-height:870px){
+ #startscreen{padding-block:38px 26px}
+ #startscreen .brief{transform:none}
+ #startscreen .brief h1{font-size:clamp(54px,11vh,94px)}
+}

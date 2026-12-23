@@ -1,6 +1,7 @@
 import { createShiftHost, type ShiftHost } from './session/shift-host.ts';
 import { setScenery } from './render/scenery.ts';
-import type { CommandIntent } from './simulation/types.ts';
+import { frequencyOf } from './session/frequencies.ts';
+import type { CommandIntent, Frequency } from './simulation/types.ts';
 import { controllerIntentTransmission } from './radio/controller-transmission.ts';
 import { byId as $, requiredElement } from './ui/dom.ts';
 import { createFlightPanel } from './ui/flight-panel.ts';
@@ -15,7 +16,8 @@ import { createHud, debrief } from './ui/hud.ts';
 
 let tower: Parameters<typeof createShiftHost>[0];
 let host: ShiftHost | undefined;
-let controller: ReturnType<ShiftHost['connect']>;
+let controllers: Partial<Record<Frequency, ReturnType<ShiftHost['connect']>>> =
+  {};
 let selected: string | null = null;
 function current() {
   if (!host) throw new Error('No active shift');
@@ -24,7 +26,7 @@ function current() {
 const hud = createHud();
 const view = createTowerView(current, () => selected);
 const openInspect = bindInspector(current, pause);
-const radio = bindRadio(() => host, transmit);
+const radio = bindRadio(() => host, transmit, update);
 const environment = bindEnvironment(radio);
 const controls = bindWorkstation(() => host, view, radio, pause);
 const renderFlightPanel = createFlightPanel(
@@ -45,7 +47,7 @@ const renderFlightPanel = createFlightPanel(
   },
 );
 
-const shiftSetup = bindShiftSetup(async (entry, window) => {
+const shiftSetup = bindShiftSetup(async (entry, window, mode) => {
   radio.unlock();
   environment.unlock();
   const [{ loadShift }, config, scene] = await Promise.all([
@@ -55,12 +57,14 @@ const shiftSetup = bindShiftSetup(async (entry, window) => {
   ]);
   setScenery(config.airport, scene);
   tower = loadShift(config, window);
-  host = createShiftHost(tower);
+  host = createShiftHost(tower, mode);
   environment.prepare(host.mission);
   await view.prepare();
   activate(host);
 });
 function transmit(transcript: string) {
+  const controller = controllers[current().voiceSeat(transcript)];
+  if (!controller) return;
   const result = controller.send({ transcript });
   if (result.id && result.parsed && !result.parsed.error) selected = result.id;
   update();
@@ -76,6 +80,10 @@ function issue(id: string, intent: CommandIntent) {
   if (!host) return;
   const aircraft = host.view.planes[id];
   if (!aircraft || !host.started || host.paused || host.view.finished) return;
+  const seat = frequencyOf(intent);
+  const controller = controllers[seat];
+  if (!controller || (host.transmitOn !== 'both' && host.transmitOn !== seat))
+    return;
   const tx = controllerIntentTransmission(aircraft, intent, host.mission);
   const result = controller.send({ id, intent });
   if (!result.error && tx) radio.controller(tx.cue, id, tx.text);
@@ -86,7 +94,7 @@ function update() {
   if (!host?.started) return;
   const { view: s, started, paused } = host;
   radio.update();
-  if (selected && !hasFlightStrip(s.planes[selected])) {
+  if (selected && !hasFlightStrip(s.planes[selected], s.controlMode)) {
     selected = null;
     view.untrack();
   }
@@ -98,7 +106,11 @@ function update() {
 
 function activate(shift: ShiftHost) {
   host = shift;
-  controller = host.connect('tower', 'local');
+  controllers = {};
+  if (shift.view.controlMode !== 'ground')
+    controllers.tower = host.connect('tower', 'local');
+  if (shift.view.controlMode !== 'tower')
+    controllers.ground = host.connect('ground', 'local');
   selected = null;
   $('summary').replaceChildren();
   host.start();
@@ -120,7 +132,7 @@ function activate(shift: ShiftHost) {
 }
 $('restart').onclick = () => {
   $<HTMLDialogElement>('debrief').close();
-  activate(createShiftHost(tower));
+  activate(createShiftHost(tower, current().view.controlMode));
 };
 
 $('choose-again').onclick = () => {

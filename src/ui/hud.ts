@@ -27,7 +27,23 @@ export function createHud() {
       moved = s.moved;
       conflicts = s.conflicts;
       activeConflict = s.activeConflict;
-      const { active } = tower.mission;
+      const { active, guide } = tower.mission;
+      if (previous !== tower) {
+        const mode = s.controlMode ?? 'tower';
+        const station = {
+          tower: 'TOWER',
+          ground: 'GROUND',
+          combined: 'TOWER + GROUND',
+        }[mode];
+        $('position-label').textContent = station;
+        $('shift-guide').textContent =
+          mode === 'tower'
+            ? guide
+            : 'Select a flight strip to issue a clearance. Ground works taxi and inactive runway crossings. Tower clears takeoffs, landings and active runway crossings. Use the Air and Surface selector to change radar views.' +
+              (mode === 'combined'
+                ? ' The Transmit selector determines which position can issue clearances. Both positions remain audible.'
+                : '');
+      }
       const busy = active.filter((r) => tower.occupied(r)),
         occupied = busy.length > 0;
       const runwayNumbers = [...new Set(active.map((r) => r.slice(0, 2)))];

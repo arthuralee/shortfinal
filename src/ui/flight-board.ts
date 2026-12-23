@@ -1,8 +1,24 @@
-import type { FlightStrip, Shift } from '../simulation/types.ts';
+import type {
+  Aircraft,
+  ControlMode,
+  FlightStrip,
+  Shift,
+} from '../simulation/types.ts';
 
 export type StripGroup = 'arrival' | 'departure';
-export const hasFlightStrip = (p: FlightStrip) =>
-  !!p && p.phase !== 'departed' && (!p.groundHandoff || !!p.nextCrossingRunway);
+type BoardFlight = FlightStrip & Partial<Pick<Aircraft, 'controller'>>;
+
+export function hasFlightStrip(
+  p: BoardFlight | undefined,
+  mode: ControlMode = 'tower',
+) {
+  if (!p || p.phase === 'departed') return false;
+  if (mode === 'tower') return !p.groundHandoff || !!p.nextCrossingRunway;
+  if (p.phase === 'parked') return false;
+  if (mode === 'combined') return true;
+  if (!p.controller) return !p.arrival;
+  return p.controller === 'ground' || p.controller === 'ramp';
+}
 
 export function flightBoard(s: Shift) {
   const rollingBoard = s.rollingBoard;
@@ -14,7 +30,7 @@ export function flightBoard(s: Shift) {
     departure: [],
   };
   for (const p of rows) {
-    if (!hasFlightStrip(p)) continue;
+    if (!hasFlightStrip(p, s.controlMode)) continue;
     const group = p.arrival ? 'arrival' : 'departure';
     out[group].push(p);
   }

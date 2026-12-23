@@ -10,6 +10,29 @@ import {
   scheduleTime,
 } from '../scenarios/window.ts';
 import { append, byId, requiredElement } from './dom.ts';
+import type { ControlMode } from '../simulation/types.ts';
+
+const positions: Record<ControlMode, { button: string; brief: string }> = {
+  tower: {
+    button: 'Take the tower',
+    brief: 'Manage approaches, the active runways and departures.',
+  },
+  ground: {
+    button: 'Take ground',
+    brief:
+      'Handle taxi and inactive runway crossings. Tower works the active runways.',
+  },
+  combined: {
+    button: 'Take both positions',
+    brief:
+      'Work Tower and Ground together. Start with Practice or a quieter traffic window.',
+  },
+};
+
+function controlMode(value: string): ControlMode {
+  if (value === 'ground' || value === 'combined') return value;
+  return 'tower';
+}
 
 const flightCount = (count: number) =>
   `${count.toLocaleString('en-US')} ${count === 1 ? 'flight' : 'flights'}`;
@@ -26,10 +49,12 @@ function flightDuration(seconds: number) {
 export function bindShiftSetup(
   onStart: (
     entry: MenuEntry,
-    window?: { start: number; minutes: number },
+    window: { start: number; minutes: number } | undefined,
+    mode: ControlMode,
   ) => Promise<void>,
 ) {
   const airportSelect = byId<HTMLSelectElement>('shift-airport');
+  const roleSelect = byId<HTMLSelectElement>('shift-role');
   const scenarios = byId('shift-scenarios');
   const start = byId<HTMLButtonElement>('start');
   const brief = byId('missionbrief');
@@ -45,6 +70,7 @@ export function bindShiftSetup(
   let nextStart: number | undefined;
   let loading = false;
   const canChoose = () => !loading && !byId('startscreen').hidden;
+  const mode = () => controlMode(roleSelect.value);
   const pickedWindows = new Map<
     string,
     NonNullable<MenuEntry['scheduleWindow']>
@@ -71,6 +97,16 @@ export function bindShiftSetup(
       choices[0]!;
     choose();
   });
+
+  function showPosition() {
+    const { button, brief } = positions[mode()];
+    byId('role-brief').textContent = brief;
+    byId('start-position').textContent = button;
+    presets.dataset.position = mode();
+    if (schedule) adjustWindow();
+  }
+  roleSelect.addEventListener('change', showPosition);
+  showPosition();
 
   function show(mission: MenuEntry, description = mission.brief) {
     const { airport, title, guide } = mission;
@@ -139,7 +175,9 @@ export function bindShiftSetup(
 
     timing.textContent =
       first === undefined
-        ? 'Departures call Tower at their first runway hold point.'
+        ? mode() === 'tower'
+          ? 'Departures call Tower at their first runway hold point.'
+          : 'Departures call Ground for taxi after pushback.'
         : first < 1
           ? 'First arrival checks in at opening.'
           : 'First arrival checks in about ' +
@@ -163,8 +201,21 @@ export function bindShiftSetup(
         '--traffic',
         `${(100 * count) / peak}%`,
       );
-    for (const preset of schedule.presets) {
-      const count = windowPreview(schedule, preset.start, preset.minutes).count;
+    const choices = schedule.presets.map((preset) => ({
+      ...preset,
+      count: windowPreview(schedule, preset.start, preset.minutes).count,
+    }));
+    const quietest = choices
+      .filter(({ count }) => count > 0)
+      .reduce<(typeof choices)[number] | undefined>(
+        (best, choice) =>
+          !best || choice.count / choice.minutes < best.count / best.minutes
+            ? choice
+            : best,
+        undefined,
+      );
+    for (const preset of choices) {
+      const { count } = preset;
       const button = append(presets, 'button');
       button.type = 'button';
       append(button, 'strong', '', preset.label);
@@ -174,6 +225,8 @@ export function bindShiftSetup(
         '',
         `${scheduleTime(preset.start)} · ${flightCount(count)}`,
       );
+      if (preset === quietest)
+        append(button, 'small', 'preset-recommendation', 'Lighter traffic');
       button.onclick = () => {
         startTime.value = scheduleTime(preset.start);
         duration.value = String(preset.minutes);
@@ -281,7 +334,7 @@ export function bindShiftSetup(
     for (const control of controls) control.disabled = true;
     brief.textContent = 'Loading ' + selected.airport.name + '…';
     try {
-      await onStart(selected, pickedWindows.get(selected.id));
+      await onStart(selected, pickedWindows.get(selected.id), mode());
     } catch (error) {
       console.error('Unable to start shift', error);
       brief.textContent =

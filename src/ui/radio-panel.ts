@@ -20,6 +20,7 @@ import { createRadioLog } from './radio-log.ts';
 export function bindRadio(
   current: () => ShiftHost | undefined,
   transmit: (text: string) => void,
+  refresh: () => void,
 ) {
   function host() {
     const active = current();
@@ -27,6 +28,56 @@ export function bindRadio(
     return active;
   }
   const log = createRadioLog(host);
+  const selector = $<HTMLSelectElement>('radio-frequency');
+  function tune() {
+    const {
+      view,
+      mission: { airport },
+      transmitOn,
+    } = host();
+    const combined = view.controlMode === 'combined';
+    $('frequency-control').hidden = !combined;
+    selector.value = transmitOn;
+    const ground = airport.groundFrequency
+      ? Number(airport.groundFrequency).toFixed(3)
+      : 'GND';
+    const station = {
+      tower: 'TWR COM 1',
+      ground: 'GND COM 2',
+      both: 'TWR + GND',
+    };
+    const frequencies = {
+      tower: airport.frequency,
+      ground,
+      both: airport.frequency + ' + ' + ground,
+    };
+    $('radio-station').textContent = station[transmitOn];
+    requiredElement('.frequency-box strong').textContent =
+      frequencies[transmitOn];
+    document.body.dataset.transmit = transmitOn;
+    $('guide-station').textContent =
+      airport.city.toUpperCase() +
+      ' · ' +
+      station[transmitOn] +
+      ' · ' +
+      frequencies[transmitOn];
+  }
+  selector.onchange = () => {
+    const value = selector.value;
+    if (
+      !current()?.started ||
+      host().view.controlMode !== 'combined' ||
+      (value !== 'both' && value !== 'ground' && value !== 'tower')
+    )
+      return;
+    if (pressed || txAllowed) {
+      txAllowed = pressed = false;
+      radio.abort();
+    }
+    host().setTransmitOn(value);
+    tune();
+    refresh();
+  };
   let muted = false,
     txAllowed = false,
     pressed = false,
@@ -208,7 +259,8 @@ export function bindRadio(
     const shift = host();
     const deliver = log.reserve(e);
     if (
-      (mode === 'pilot' && cue.station === 'tower') ||
+      (mode === 'pilot' &&
+        (cue.station === 'tower' || cue.station === 'ground')) ||
       (muted && !cue.dialogue) ||
       textOnly() ||
       host().view.finished
@@ -342,6 +394,7 @@ export function bindRadio(
         radio.unlock();
     },
     activate() {
+      tune();
       radio.resetShift();
       log.clear();
       unseen = 0;
@@ -374,7 +427,8 @@ export function bindRadio(
       if (audibleRadio()) radio.unlock();
       playRadio(cue, {
         kind: 'tx',
-        text: 'TOWER · ' + text,
+        text: (cue.station === 'ground' ? 'GROUND' : 'TOWER') + ' · ' + text,
+        frequency: cue.station === 'ground' ? 'ground' : 'tower',
         id,
         t: host().view.t,
       });
@@ -401,6 +455,7 @@ export function bindRadio(
       while (unseen < s.events.length) {
         const e = s.events[unseen++];
         if (e.radio) {
+          if (s.controlMode === 'ground' && e.frequency !== 'ground') continue;
           playRadio(
             readbackCue(s.mode, e),
             e,
