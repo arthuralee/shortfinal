@@ -280,6 +280,9 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 @media(min-width:760px) and (max-height:540px){
  .radio-log{top:0;right:calc(100% + 8px);width:min(320px,37vw)}
 }
+.log-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;border-bottom:1px solid #68776160;color:#b7c8b8;font:11px var(--mono)}
+.log-heading button{min-height:30px;padding:4px 8px;color:#dff4d6;border-color:#758671;background:#2a382f}
+#debrief-download{display:block;margin:12px 0}
 .radio-log #log{max-height:var(--radio-log-height);overflow:auto;overscroll-behavior:contain;padding:0 6px;scrollbar-color:#697661 #262d24}
 .radio-log #log:focus-visible{outline:1px solid var(--warm);outline-offset:-1px}
 .radio-log .logrow{font-size:11px;grid-template-columns:33px minmax(0,1fr);gap:5px}

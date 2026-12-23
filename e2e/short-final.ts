@@ -2,7 +2,7 @@ import { exerciseLiveMic } from './live-mic.ts';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { launchPreview } from './preview.ts';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -590,6 +590,18 @@ async function clickRadio(browser, url) {
   }
 }
 
+async function downloadLog(page: Page, parent: Locator, touch = false) {
+  const button = parent.getByRole('button', { name: 'Download full log' });
+  const pending = page.waitForEvent('download');
+  if (touch) await button.tap();
+  else await button.click();
+  const file = await pending;
+  assert.match(file.suggestedFilename(), /^short-final-SFO-.*\.txt$/);
+  const text = await readFile(await file.path(), 'utf8');
+  assert.match(text, /Simulation replay \(JSON\)/);
+  return text;
+}
+
 async function finishPracticeWithClicks(page: Page) {
   await namedButton(page, '8×').click();
   for (const [seconds, callsign, clearance] of [
@@ -623,6 +635,11 @@ async function finishPracticeWithClicks(page: Page) {
   const debrief = page.locator('#debrief[open]');
   await debrief.getByText('Frequency closed', { exact: true }).waitFor();
   await debrief.getByText(/4 movements completed · 0 conflicts/).waitFor();
+  const exported = await downloadLog(page, debrief);
+  assert.match(exported, /sfoPacific/);
+  assert.match(exported, /4 movements · 0 conflicts/);
+  assert.match(exported, /cleared to land, Singapore/i);
+  assert.match(exported, /contact NorCal Departure/i);
   const stats = debrief.locator('#radio-stats');
   await stats.locator('summary').click();
   await stats.getByText('Accepted commands', { exact: true }).waitFor();
@@ -782,6 +799,11 @@ async function checkWorkstationOverlays(
   const log = page.locator('#log-toggle');
   await activate(log);
   await page.locator('#communications').waitFor();
+  if (mobile || smoke) {
+    const text = await downloadLog(page, page.locator('#communications'), mobile);
+    assert.match(text, /sfoSchedule@1020\+5/);
+    assert.match(text, /UAL 1243/);
+  }
   assert.deepEqual(
     await layout(),
     initial,
@@ -1311,6 +1333,10 @@ async function groundDialogue(browser: Browser, url: string) {
       .waitFor();
     assert.equal(await taxi.count(), 1);
     assert.equal(attempts, 2);
+    const exported = await downloadLog(page, page.locator('#communications'));
+    assert.match(exported, /route is unavailable or ambiguous/i);
+    assert.match(exported, /\[ground\] You · United five seventy-three/i);
+    assert.match(exported, /Holding position/i);
     assert.equal(
       await log.locator('.tx').filter({ hasText: order }).count(),
       2,

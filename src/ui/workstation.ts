@@ -93,7 +93,7 @@ export function bindWorkstation(
       e.code === 'Space' &&
       !host()?.paused &&
       e.target !== $('log-toggle') &&
-      e.target !== $('log') &&
+      !$('communications').contains(document.activeElement) &&
       !speedControls.contains(document.activeElement)
     ) {
       e.preventDefault();

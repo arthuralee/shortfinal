@@ -3,6 +3,7 @@ import type { ShiftHost } from '../session/shift-host.ts';
 
 import { createTranscript } from '../radio/scheduling/transcript.ts';
 import type { ShiftEvent } from '../simulation/types.ts';
+import { downloadShiftLog, logMessage } from './shift-log.ts';
 import { clock } from './hud.ts';
 
 export function createRadioLog(host: () => ShiftHost) {
@@ -47,24 +48,9 @@ export function createRadioLog(host: () => ShiftHost) {
     const row = append(l, 'div', 'logrow ' + e.kind);
     append(row, 'time', '', clock(e.t));
     const msg = append(row, 'span', 'log-message');
-    const keyed = e.kind === 'tx' && /^(YOU|TOWER|GROUND) · /.exec(e.text);
-    const speaker = e.radio
-      ? (host().mission.fleet[e.id ?? '']?.callsign ?? e.id ?? 'Pilot')
-      : keyed
-        ? keyed[1] === 'YOU'
-          ? 'You'
-          : keyed[1] === 'GROUND'
-            ? 'Ground'
-            : 'Tower'
-        : e.kind === 'radio-error'
-          ? 'Radio'
-          : 'Sim';
+    const { speaker, text } = logMessage(host(), e);
     append(msg, 'strong', 'log-speaker', sourceName(e, speaker));
-    msg.append(
-      document.createTextNode(
-        ' · ' + (keyed ? e.text.slice(keyed[0].length) : e.text),
-      ),
-    );
+    msg.append(document.createTextNode(' · ' + text));
   }
   function radioCaption(e: ShiftEvent) {
     showCaption(
@@ -101,6 +87,13 @@ export function createRadioLog(host: () => ShiftHost) {
       );
     }
   }
+  const download = (event: MouseEvent) => {
+    downloadShiftLog(host(), transcript.entries);
+    if (event.detail && event.currentTarget instanceof HTMLElement)
+      event.currentTarget.blur();
+  };
+  $('log-download').onclick = download;
+  $('debrief-download').onclick = download;
   $('log-toggle').onclick = (e) => {
     toggleLog();
     if (e.detail) $('log-toggle').blur();
