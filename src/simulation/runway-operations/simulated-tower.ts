@@ -41,6 +41,7 @@ function runwayConflicts(mission: Mission, geometry: Geometry) {
 export function createSimulatedTower(
   mission: Mission,
   geometry: Geometry,
+  active: (runway: string) => boolean,
   reservation: ReturnType<typeof createRunwayOccupancy>['reservation'],
   clearOfApronTraffic: (
     p: Aircraft,
@@ -49,8 +50,7 @@ export function createSimulatedTower(
   execute: Issue,
 ) {
   const conflicts = runwayConflicts(mission, geometry);
-  const active = (runway: string) =>
-    mission.active.some((r) => geometry.samePavement(r, runway));
+
   const secondsToLanding = (p: Aircraft) =>
     (p.motion.x - geometry.lane(p.rwy).threshold) / p.motion.spd;
   function busy(

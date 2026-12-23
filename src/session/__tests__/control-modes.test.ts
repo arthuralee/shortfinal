@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { airport, scenario } from '../../certification/fixtures/valley.ts';
 import { sampleDefinition } from '../../certification/fixtures/lake.ts';
 import { defineScenario } from '../../scenarios/scenario.ts';
 import { createTower } from '../../simulation/tower.ts';
@@ -160,4 +161,39 @@ test('simulated Tower sequences an untraced Lake departure behind short final re
     return s;
   }
   assert.deepEqual(run(true), run(false));
+});
+
+test('simulated Tower protects reciprocal and transverse runways while parallel departures can go together', () => {
+  for (const other of ['09', '18', '26']) {
+    const field = airport();
+    field.directions['27'].taxiIn = false;
+    const fixture = scenario(field);
+    const tower = createTower(
+      defineScenario({
+        ...fixture,
+        active: ['27', other],
+        traffic: ['27', other].map((rwy, index) => ({
+          id: 'VAL ' + (index + 1),
+          rwy,
+          due: 0,
+          type: 'AT72',
+          color: '#fff',
+        })),
+      }),
+    );
+    const shift = tower.fresh('ground');
+    tower.activate(shift);
+    for (const p of Object.values(shift.planes))
+      assert.equal(
+        tower.issue(shift, p.id, { action: 'contactTower' }).error,
+        undefined,
+      );
+    for (let i = 0; i < 40; i++) tower.step(shift, 0.05);
+    assert.equal(shift.planes['VAL 1'].phase, 'turning');
+    assert.equal(
+      shift.planes['VAL 2'].phase,
+      other === '26' ? 'turning' : 'holding',
+      other,
+    );
+  }
 });

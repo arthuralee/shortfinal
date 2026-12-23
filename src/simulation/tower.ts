@@ -104,6 +104,7 @@ export function createTower(mission: Mission) {
       simulatedTower ??= createSimulatedTower(
         mission,
         geometry,
+        traffic.activeRunway,
         reservation,
         spacing.clearOfApronTraffic,
         clearances.executeAutomatic,
