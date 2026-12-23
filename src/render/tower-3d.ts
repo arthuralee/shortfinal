@@ -1,3 +1,4 @@
+import { towerLens } from './tower-optics.ts';
 import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { Airport } from '../airports/types.ts';
 import * as T from 'three';
@@ -179,10 +180,10 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
               ),
             ),
         );
-      const basis = target ? w : w < 580 ? Math.max(w, h * 1.25) : w,
-        focal = basis * 0.49 * zoom;
+      const lens = towerLens(w, h, true);
+      const focal = (target ? w * 0.49 : lens.focal) * zoom;
       const offsetX = target ? -w * 0.13 : 0,
-        offsetY = target ? h * 0.065 : w < 580 ? h * 0.125 : h * 0.12;
+        offsetY = target ? h * 0.065 : h / 2 - lens.cy;
       c.fov = (2 * Math.atan(h / (2 * focal)) * 180) / Math.PI;
       c.aspect = w / h;
       c.setViewOffset(w, h, offsetX, offsetY, w, h);

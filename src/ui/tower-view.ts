@@ -1,3 +1,4 @@
+import { anchoredZoom, limitTilt } from '../render/tower-optics.ts';
 import type { Point } from '../simulation/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
 import { sceneryFor } from '../render/scenery.ts';
@@ -208,9 +209,29 @@ export function createTowerView(
   const clamp = (n: number, min: number, max: number) =>
     Math.max(min, Math.min(max, n));
   const cabZoomKey = () => (cam.tracking ? 'trackZoom' : 'zoom');
-  function changeCabZoom(scale: number) {
+  function changeCabZoom(scale: number, pointer?: { x: number; y: number }) {
     const key = cabZoomKey();
-    cam[key] = clampViewZoom(cam[key] * scale, TOWER_ZOOM);
+    const zoom = clampViewZoom(cam[key] * scale, TOWER_ZOOM);
+    if (zoom === cam[key]) return;
+    if (!pointer || cam.tracking) {
+      cam[key] = zoom;
+      return;
+    }
+    const b = $('cab').getBoundingClientRect();
+    if (!b.width || !b.height) return;
+    Object.assign(
+      cam,
+      anchoredZoom(
+        cam,
+        zoom,
+        b.width,
+        b.height,
+        pointer.x - b.left,
+        pointer.y - b.top,
+        $('cab3d').classList.contains('ready'),
+      ),
+    );
+    updateBearing();
   }
   const wheelPixels = (e: WheelEvent, elt: HTMLElement) =>
     e.deltaY *
@@ -225,6 +246,7 @@ export function createTowerView(
           -clamp(wheelPixels(e, $<HTMLCanvasElement>('cab')), -200, 200) *
             0.003,
         ),
+        { x: e.clientX, y: e.clientY },
       );
     },
     { passive: false },
@@ -250,11 +272,11 @@ export function createTowerView(
       const sensitivity = 400 * Math.max(1, cam.zoom);
       const a = cam.pan - dx / sensitivity;
       cam.pan = Math.atan2(Math.sin(a), Math.cos(a));
-      cam.tilt = clamp(cam.tilt + dy / sensitivity, -0.42, 0.3);
+      cam.tilt = limitTilt(cam.tilt + dy / sensitivity);
       updateBearing();
     },
-    pinch(scale) {
-      changeCabZoom(scale);
+    pinch(scale, before) {
+      changeCabZoom(scale, before);
     },
   });
   let hits: RadarHit[] = [];

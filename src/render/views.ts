@@ -1,3 +1,4 @@
+import { towerLens } from './tower-optics.ts';
 import type { Aircraft, Point, Shift } from '../simulation/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
 import type { WorldPoint } from './types.ts';
@@ -78,8 +79,9 @@ export function renderCab(
     co = Math.cos(hx),
     si = Math.sin(hx),
     { height, z: dist, x: origin } = view,
-    f = w * 0.49 * cam.zoom,
-    horizon = h * 0.355 + f * Math.tan(cam.tilt || 0);
+    lens = towerLens(w, h, false),
+    f = lens.focal * cam.zoom,
+    horizon = lens.cy + f * Math.tan(cam.tilt || 0);
   function p(x: number, y: number, z: number): Point | null {
     const ax = x - origin,
       az = dist - z,
