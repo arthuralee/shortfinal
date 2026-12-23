@@ -38,13 +38,13 @@ test('a coincident endpoint cannot authorize a turn on an alternate or staging p
   const field = valleyApron();
   const ground = field.ground!;
   certifyAirport(field);
-  const alternate = ['spine', 'bypass'];
+  const alternate = { start: 'spine', entries: ['bypass'] };
   ground.stands.north.departures['27'].push('bypass');
   assert.equal(createAirportGeometry(field).groundPaths().length, 1);
   ground.staging = { '27': alternate };
   assert.throws(
     () => createAirportGeometry(field).groundDeparture(undefined, '27'),
-    /Forbidden ground turn/,
+    /No ground departure route/,
   );
   ground.turns.spine.push('bypass');
   assert.throws(
@@ -53,6 +53,16 @@ test('a coincident endpoint cannot authorize a turn on an alternate or staging p
   );
   ground.taxiways = { spine: ['A'], east: ['A'], bypass: ['B'] };
   assert.equal(createAirportGeometry(field).groundPaths().length, 3);
+  alternate.entries.push('east');
+  const geometry = createAirportGeometry(field);
+  assert.deepEqual(
+    geometry.groundDepartureOptions(undefined, '27').map((r) => r.label),
+    ['A', 'A B'],
+  );
+  assert.deepEqual(
+    geometry.groundDepartureOptions('north', '27').map((r) => r.segments),
+    geometry.groundDepartureOptions(undefined, '27').map((r) => r.segments),
+  );
   certifyAirport(field);
 });
 

@@ -10,7 +10,9 @@ const exitRightD: Point = [-1074.26, -349.2];
 const exitLeftD: Point = [-1107.59, -365.15];
 const bravoK: Point = [-1139, -382];
 const bravoB1: Point = [-1450, -526];
-const alphaK = sfoSegments['F-short-to-E'][0];
+const bravoB4: Point = [-1762, -266];
+const deltaApron: Point = [-987, -261];
+const alphaK = sfoSegments['F-short-to-A-D'][0];
 const fLongRamp = sfoSegments['F-long-pushback'].at(-1)!;
 const gRamp: Point = [-1743, -185];
 
@@ -22,6 +24,31 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
   'B-after-28L-T': [exitLeftT, exitRightD],
   'B-after-28R-D': [exitRightD, exitLeftD],
   'B-after-28L-D': [exitLeftD, bravoK],
+  'B-28R-T-to-D': [
+    exitRightT,
+    [-995, -301],
+    [-1000, -294],
+    [-997, -283],
+    [-990, -273],
+    deltaApron,
+  ],
+  'B-28L-T-to-D': [
+    exitLeftT,
+    [-1012, -310],
+    [-1013, -302],
+    [-1007, -292],
+    [-997, -282],
+    [-991, -273],
+    deltaApron,
+  ],
+  'D-to-A': [
+    deltaApron,
+    [-978, -246],
+    [-971, -232],
+    [-962, -217],
+    [-949, -203],
+    sfoSegments['A-D-to-E'][0],
+  ],
   'B-K-to-A': [
     bravoK,
     [-1155, -385],
@@ -51,7 +78,7 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
     [-1468, -429],
     fLongRamp,
   ],
-  'B1-to-B5': [
+  'B1-to-B4': [
     bravoB1,
     [-1490, -527],
     [-1530, -517],
@@ -62,7 +89,10 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
     [-1679, -418],
     [-1708, -365],
     [-1737, -311],
-    [-1762, -266],
+    bravoB4,
+  ],
+  'B4-to-B5': [bravoB4, bravoB5],
+  'B5-to-G': [
     bravoB5,
     [-1801, -199],
     [-1804, -187],
@@ -71,6 +101,20 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
     [-1758, -179],
     gRamp,
   ],
+  'B4-to-G': [
+    bravoB4,
+    [-1762, -253],
+    [-1755, -240],
+    [-1748, -231],
+    [-1736, -226],
+    [-1726, -219],
+    [-1725, -208],
+    [-1728, -199],
+    [-1732, -194],
+    [-1742, -191],
+    gRamp,
+  ],
+  'B5-to-alpha': [gRamp, sfoSegments['G-to-F-long'][0]],
   'C-arrival': [
     sfoSegments['D-to-C'].at(-1)!,
     [-761, 513],
@@ -87,7 +131,7 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
     sfoSegments.unitedPushback.at(-1)!,
   ],
   'A-join-to-A-west': sfoSegments['A-west-to-A-join'].toReversed(),
-  'M1-to-M5': sfoSegments['A-to-south'].toReversed(),
+  'M1-to-M4': sfoSegments['A-to-south'].toReversed(),
   'park-A': sfoSegments['A-pushback'].toReversed(),
   'park-B-north': sfoSegments.unitedPushback.toReversed(),
   'park-B-south': [
@@ -123,46 +167,14 @@ export const sfoArrivalSegments: GroundNetwork['segments'] = {
   ],
 };
 
-const toEcho = ['B-K-to-A', 'F-short-to-E'];
-const toDelta = [...toEcho, 'E-to-delta-fork', 'delta-south'];
-const toCharlie = [...toDelta, 'D-to-C'];
-const toYankee = [...toCharlie, 'C-to-apron', 'jetBlueApron'];
-const toBravoSouth = [...toYankee, 'Y-to-apron', 'Y-to-B-south'];
-
-function fromBravo(feed: string[]) {
-  return {
-    'concourse-a': [
-      ...feed,
-      ...toBravoSouth,
-      'toSouthA',
-      'A-join-to-A-west',
-      'M1-to-M5',
-      'park-A',
-    ],
-    'concourse-b-north': [...feed, ...toYankee, 'Y-to-B-north', 'park-B-north'],
-    'concourse-b-south': [...feed, ...toBravoSouth, 'park-B-south'],
-    'concourse-c': [...feed, ...toCharlie, 'C-arrival', 'park-C'],
-    'concourse-d': [...feed, ...toDelta, 'park-D'],
-    'concourse-e': [...feed, ...toEcho, 'park-E'],
-    'concourse-f-long': [...feed, 'B-K-to-B1', 'B1-to-F-long', 'park-F-long'],
-    'concourse-f-short': [...feed, 'B-K-to-A', 'park-F-short'],
-    'concourse-g': [...feed, 'B-K-to-B1', 'B1-to-B5', 'park-G'],
-  };
-}
-
-const fromLeftD = ['B-after-28L-D'];
-const fromRightD = ['B-after-28R-D', ...fromLeftD];
-const fromLeftT = ['B-after-28L-T', ...fromRightD];
-const fromRightT = ['B-after-28R-T', ...fromLeftT];
-
 export const sfoArrivals: GroundNetwork['arrivals'] = {
   '28L': {
-    E: fromBravo(['B-after-28L-E', ...fromRightT]),
-    T: fromBravo(fromLeftT),
-    D: fromBravo(fromLeftD),
+    E: ['B-after-28L-E'],
+    T: ['B-after-28L-T', 'B-28L-T-to-D'],
+    D: ['B-after-28L-D'],
   },
   '28R': {
-    T: fromBravo(fromRightT),
-    D: fromBravo(fromRightD),
+    T: ['B-after-28R-T', 'B-28R-T-to-D'],
+    D: ['B-after-28R-D'],
   },
 };

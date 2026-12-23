@@ -1,0 +1,112 @@
+{
+  "revision": "190a3f1",
+  "segments": {
+    "B-after-28L-E": [[-783.17,-193.56],[-850,-229],[-920,-266],[-986.79,-300.7]],
+    "B-after-28R-T": [[-986.79,-300.7],[-1004.63,-309.56]],
+    "B-after-28L-T": [[-1004.63,-309.56],[-1074.26,-349.2]],
+    "B-after-28R-D": [[-1074.26,-349.2],[-1107.59,-365.15]],
+    "B-after-28L-D": [[-1107.59,-365.15],[-1139,-382]],
+    "B-K-to-A": [[-1139,-382],[-1155,-385],[-1169,-380],[-1181,-369],[-1191,-350],[-1199,-332],[-1207,-315],[-1208,-305],[-1204,-299],[-1200,-295]],
+    "F-short-to-E": [[-1200,-295],[-1105,-265],[-1015,-225],[-930,-180],[-875,-130]],
+    "E-to-delta-fork": [[-875,-130],[-785,-90],[-695,-50],[-625,15]],
+    "delta-south": [[-625,15],[-605,110],[-610,135]],
+    "D-to-C": [[-610,135],[-605,230],[-665,310],[-710,395],[-740,490]],
+    "C-to-apron": [[-740,490],[-810,550],[-838,550]],
+    "jetBlueApron": [[-838,550],[-845,570],[-855,590],[-909,700]],
+    "Y-to-apron": [[-909,700],[-955,795]],
+    "Y-to-B-south": [[-955,795],[-999,876]],
+    "toSouthA": [[-999,876],[-1047,945],[-1074,991],[-1088,1030]],
+    "A-join-to-A-west": [[-1088,1030],[-1130,1055],[-1215,1040]],
+    "M1-to-M5": [[-1215,1040],[-1300,995],[-1380,935],[-1390,905],[-1375,850],[-1335,765]],
+    "park-A": [[-1335,765],[-1385,728],[-1425,700]],
+    "Y-to-B-north": [[-909,700],[-916,713],[-918,722]],
+    "park-B-north": [[-918,722],[-926,735],[-936,742],[-950,743],[-966,737],[-997,721]],
+    "park-B-south": [[-999,876],[-1005,884],[-1014,894],[-1025,895],[-1038,889],[-1040,885],[-1060,850]],
+    "C-arrival": [[-740,490],[-761,513],[-782,531],[-802,539],[-819,539],[-833,534],[-841,522],[-843,501]],
+    "park-C": [[-843,501],[-868,480],[-895,467]],
+    "park-D": [[-610,135],[-617,141],[-629,143],[-650,132],[-690,130]],
+    "park-E": [[-875,-130],[-875,-115],[-880,-103],[-895,-94],[-920,-83],[-950,-55]],
+    "B-K-to-B1": [[-1139,-382],[-1181,-405],[-1250,-440],[-1315,-474],[-1374,-502],[-1420,-522],[-1450,-526]],
+    "B1-to-F-long": [[-1450,-526],[-1470,-511],[-1482,-491],[-1478,-462],[-1468,-429],[-1460,-405]],
+    "park-F-long": [[-1460,-405],[-1448,-355],[-1440,-305]],
+    "park-F-short": [[-1200,-295],[-1200,-270],[-1205,-230]],
+    "B1-to-B5": [[-1450,-526],[-1490,-527],[-1530,-517],[-1565,-506],[-1600,-491],[-1632,-474],[-1657,-453],[-1679,-418],[-1708,-365],[-1737,-311],[-1762,-266],[-1784,-225],[-1801,-199],[-1804,-187],[-1792,-176],[-1775,-174],[-1758,-179],[-1743,-185]],
+    "park-G": [[-1743,-185],[-1735,-181],[-1731,-176],[-1731,-165],[-1750,-130],[-1770,-80],[-1790,-35]]
+  },
+  "exits": {
+    "28L": {
+      "E": {
+        "start": [-783.1704740258393,-193.56241411127746],
+        "stands": {
+          "concourse-a": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","toSouthA","A-join-to-A-west","M1-to-M5","park-A"],
+          "concourse-b-north": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-B-north","park-B-north"],
+          "concourse-b-south": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","park-B-south"],
+          "concourse-c": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-arrival","park-C"],
+          "concourse-d": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","park-D"],
+          "concourse-e": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","park-E"],
+          "concourse-f-long": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-F-long","park-F-long"],
+          "concourse-f-short": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","park-F-short"],
+          "concourse-g": ["B-after-28L-E","B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-B5","park-G"]
+        }
+      },
+      "T": {
+        "start": [-1004.6323494107154,-309.560852682724],
+        "stands": {
+          "concourse-a": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","toSouthA","A-join-to-A-west","M1-to-M5","park-A"],
+          "concourse-b-north": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-B-north","park-B-north"],
+          "concourse-b-south": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","park-B-south"],
+          "concourse-c": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-arrival","park-C"],
+          "concourse-d": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","park-D"],
+          "concourse-e": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","park-E"],
+          "concourse-f-long": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-F-long","park-F-long"],
+          "concourse-f-short": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","park-F-short"],
+          "concourse-g": ["B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-B5","park-G"]
+        }
+      },
+      "D": {
+        "start": [-1107.5901735443535,-365.14580073223493],
+        "stands": {
+          "concourse-a": ["B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","toSouthA","A-join-to-A-west","M1-to-M5","park-A"],
+          "concourse-b-north": ["B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-B-north","park-B-north"],
+          "concourse-b-south": ["B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","park-B-south"],
+          "concourse-c": ["B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-arrival","park-C"],
+          "concourse-d": ["B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","park-D"],
+          "concourse-e": ["B-after-28L-D","B-K-to-A","F-short-to-E","park-E"],
+          "concourse-f-long": ["B-after-28L-D","B-K-to-B1","B1-to-F-long","park-F-long"],
+          "concourse-f-short": ["B-after-28L-D","B-K-to-A","park-F-short"],
+          "concourse-g": ["B-after-28L-D","B-K-to-B1","B1-to-B5","park-G"]
+        }
+      }
+    },
+    "28R": {
+      "T": {
+        "start": [-986.7882401189461,-300.69684154335033],
+        "stands": {
+          "concourse-a": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","toSouthA","A-join-to-A-west","M1-to-M5","park-A"],
+          "concourse-b-north": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-B-north","park-B-north"],
+          "concourse-b-south": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","park-B-south"],
+          "concourse-c": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-arrival","park-C"],
+          "concourse-d": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","park-D"],
+          "concourse-e": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","park-E"],
+          "concourse-f-long": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-F-long","park-F-long"],
+          "concourse-f-short": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-A","park-F-short"],
+          "concourse-g": ["B-after-28R-T","B-after-28L-T","B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-B5","park-G"]
+        }
+      },
+      "D": {
+        "start": [-1074.2605769984941,-349.2003494662916],
+        "stands": {
+          "concourse-a": ["B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","toSouthA","A-join-to-A-west","M1-to-M5","park-A"],
+          "concourse-b-north": ["B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-B-north","park-B-north"],
+          "concourse-b-south": ["B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-to-apron","jetBlueApron","Y-to-apron","Y-to-B-south","park-B-south"],
+          "concourse-c": ["B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","D-to-C","C-arrival","park-C"],
+          "concourse-d": ["B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","E-to-delta-fork","delta-south","park-D"],
+          "concourse-e": ["B-after-28R-D","B-after-28L-D","B-K-to-A","F-short-to-E","park-E"],
+          "concourse-f-long": ["B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-F-long","park-F-long"],
+          "concourse-f-short": ["B-after-28R-D","B-after-28L-D","B-K-to-A","park-F-short"],
+          "concourse-g": ["B-after-28R-D","B-after-28L-D","B-K-to-B1","B1-to-B5","park-G"]
+        }
+      }
+    }
+  }
+}

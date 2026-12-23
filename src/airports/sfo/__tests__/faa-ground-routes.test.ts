@@ -192,7 +192,7 @@ test('SFO staged departures follow FAA pavement from their start to lineup', () 
   }
 });
 
-test('SFO arrivals follow FAA pavement on every exit and stand approach', () => {
+test('Every SFO arrival option follows FAA pavement and its advertised taxiways', () => {
   for (const runway of Object.keys(sfo.directions)) {
     const lane = geometry.lane(runway);
     for (const { name, exit, crossings, ground: tail } of geometry.arrivalExits(
@@ -209,8 +209,31 @@ test('SFO arrivals follow FAA pavement on every exit and stand approach', () => 
         stand.startsWith('concourse-'),
       );
       for (const stand of stands) {
-        const { taxi } = geometry.groundArrival(runway, name, stand);
-        assertTaxiPavement(taxi, `${runway} ${name} arrival to ${stand}`);
+        for (const {
+          taxi,
+          parking,
+          label,
+          segments,
+        } of geometry.groundArrivalOptions(runway, name, stand)) {
+          const id = `${runway} ${name} arrival to ${stand} via ${label}`;
+          assert.ok(label, id);
+          assertTaxiPavement(taxi, id);
+          const observed = observedTaxiways(taxi.slice(0, -parking));
+          // Near the D exits Bravo and K share the entire first leg in the
+          // FAA polygons. Confirm Bravo by its presence in that junction.
+          if (name === 'D' && observed[0] === 'K') {
+            assert.ok(
+              [...sample(ground.segments[segments[0]])].every(({ surfaces }) =>
+                [...surfaces].some((surface) =>
+                  surface.split('_').includes('B'),
+                ),
+              ),
+              id,
+            );
+            observed.unshift('B');
+          }
+          assert.deepEqual(observed, label.split(' '), id);
+        }
       }
     }
   }

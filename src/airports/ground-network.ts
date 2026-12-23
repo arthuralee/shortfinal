@@ -1,4 +1,4 @@
-import { departureRouting } from './departure-routing.ts';
+import { createTaxiRouting } from './taxi-routing.ts';
 import type { Airport, GroundNetwork } from './types.ts';
 import type { Point } from '../simulation/types.ts';
 
@@ -24,6 +24,30 @@ function pathLength(path: Point[]) {
   }, 0);
 }
 
+function checkStands(
+  code: string,
+  network: GroundNetwork,
+  pushbacks: Set<string>,
+) {
+  const { segments, stands } = network;
+  for (const id of pushbacks) {
+    if (!Object.hasOwn(segments, id) || network.crossings?.[id])
+      throw new Error(`Invalid pushback at ${code}: ${id}`);
+  }
+  for (const { parking, pushback } of Object.values(stands)) {
+    if (parking === undefined) continue;
+    const segment = segments[parking];
+    if (network.crossings?.[parking])
+      throw new Error(
+        `Unexpected runway crossing in parking at ${code}: ${parking}`,
+      );
+    if (segment && !connected(segment.at(-1)!, segments[pushback][0]))
+      throw new Error(`Disconnected arrival stand at ${code}: ${parking}`);
+    if (!segment || pushbacks.has(parking))
+      throw new Error(`Invalid parking segment at ${code}: ${parking}`);
+  }
+}
+
 function checkJunctions(code: string, network: GroundNetwork) {
   const { segments, turns, stands } = network;
   const pushbacks = new Set(
@@ -42,10 +66,7 @@ function checkJunctions(code: string, network: GroundNetwork) {
     )
       throw new Error(`Invalid ground segment at ${code}: ${id}`);
   }
-  for (const id of pushbacks) {
-    if (!Object.hasOwn(segments, id) || network.crossings?.[id])
-      throw new Error(`Invalid pushback at ${code}: ${id}`);
-  }
+  checkStands(code, network, pushbacks);
   for (const [from, exits] of Object.entries(turns)) {
     if (!Object.hasOwn(segments, from) || new Set(exits).size !== exits.length)
       throw new Error(`Invalid ground junction at ${code}: ${from}`);
@@ -70,7 +91,7 @@ export function createGroundNetwork(
   validatePath: (path: Point[], crossing?: string) => void,
 ) {
   const pushbacks = ground && checkJunctions(code, ground);
-  const routing = ground && departureRouting(ground, Object.keys(directions));
+  const routing = ground && createTaxiRouting(ground, Object.keys(directions));
 
   function trace(
     ground: GroundNetwork,
@@ -105,45 +126,72 @@ export function createGroundNetwork(
     return { taxi, crossings };
   }
 
-  function groundArrival(runway: string, exit: string, standId: string) {
-    const ids = ground?.arrivals?.[runway]?.[exit]?.[standId];
+  function arrivals(runway: string, exit: string, standId: string) {
+    const starts = ground?.arrivals?.[runway]?.[exit];
     const stand = ground?.stands[standId];
     const start = arrivalEndpoint(runway, exit);
-    const label = code + ' ' + runway + ' via ' + exit + ' to ' + standId;
-    if (!ground || !stand || !ids?.length || !start)
-      throw new Error('Missing arrival route at ' + label);
-    const first = ground.segments[ids[0]]?.[0];
-    if (!first || !connected(start, first))
-      throw new Error('Disconnected arrival exit at ' + label);
-    const { taxi, crossings } = trace(ground, ids, start);
-    if (crossings.length)
-      throw new Error('Unexpected runway crossing after exit at ' + label);
-    if (!connected(taxi.at(-1)!, ground.segments[stand.pushback][0]))
-      throw new Error('Disconnected arrival stand at ' + label);
-    const parking = ground.segments[ids[ids.length - 1]].length - 1;
-    return { taxi, parking };
+    const location = code + ' ' + runway + ' via ' + exit + ' to ' + standId;
+    if (!ground || !routing || !stand?.parking || !starts?.length || !start)
+      throw new Error('Missing arrival route at ' + location);
+    for (const first of starts) {
+      const point = ground.segments[first]?.[0];
+      if (
+        !point ||
+        !connected(start, point) ||
+        ground.crossings?.[first] ||
+        pushbacks?.has(first)
+      )
+        throw new Error('Disconnected arrival exit at ' + location);
+    }
+    const parking = stand.parking;
+    const paths = routing.routes(starts, [parking]);
+    if (!paths.length)
+      throw new Error(
+        'Forbidden ground turn or missing arrival route at ' + location,
+      );
+    return paths
+      .map(({ segments, label }) => {
+        const { taxi } = trace(ground, segments, start);
+        return {
+          segments,
+          label,
+          taxi,
+          parking: ground.segments[parking].length - 1,
+          length: pathLength(taxi),
+        };
+      })
+      .sort((a, b) => a.length - b.length);
+  }
+  const inbound = new Map<string, ReturnType<typeof arrivals>>();
+  function groundArrivalOptions(runway: string, exit: string, standId: string) {
+    const key = JSON.stringify([runway, exit, standId]);
+    let routes = inbound.get(key);
+    if (!routes) {
+      routes = arrivals(runway, exit, standId);
+      inbound.set(key, routes);
+    }
+    return routes;
+  }
+  function groundArrival(runway: string, exit: string, standId: string) {
+    return groundArrivalOptions(runway, exit, standId)[0]!;
   }
 
   function buildOptions(standId: string | undefined, runway: string) {
     const stand = standId ? ground?.stands[standId] : undefined;
     const staging = ground?.staging?.[runway];
-    const alternatives = standId
-      ? stand && routing?.paths(stand.pushback, stand.departures[runway] ?? [])
-      : staging && [staging];
-    if (!ground || !alternatives?.length) {
-      if (!standId) return [];
+    if (!standId && !staging) return [];
+    const starts = stand
+      ? ground?.turns[stand.pushback]
+      : staging && [staging.start];
+    const entries = standId ? stand?.departures[runway] : staging?.entries;
+    const alternatives = routing?.routes(starts ?? [], entries ?? [], runway);
+    if (!ground || !alternatives?.length)
       throw new Error(
-        `No ground departure route to hold join at ${code} from ${standId} to ${runway}`,
-      );
-    }
-    if (alternatives.length > 1 && !ground.taxiways)
-      throw new Error(
-        'Missing taxiway designations for alternate routes at ' + code,
+        `No ground departure route to hold join at ${code} from ${standId ?? 'staging'} to ${runway}`,
       );
     const pushback = stand ? ground.segments[stand.pushback] : [];
     const queue = runwayQueue(runway);
-    const labels = new Set<string>();
-    return alternatives.map((segments) => {
+    return alternatives.map(({ segments, label }) => {
       const start = pushback.at(-1) ?? ground.segments[segments[0]]?.[0];
       if (!start || !segments.length)
         throw new Error(`Missing ground route start at ${code} for ${runway}`);
@@ -161,13 +209,8 @@ export function createGroundNetwork(
       const tail = [taxi.at(-1)!, ...queue.slice(join + 1)];
       validatePath(tail);
       taxi.push(...tail.slice(1));
-      const label = routing?.label(segments, runway);
-      if (label && labels.has(label))
-        throw new Error(
-          `Ambiguous taxi route at ${code} from ${standId} to ${runway}: ${label}`,
-        );
-      if (label) labels.add(label);
       return {
+        segments,
         ...(label ? { label } : {}),
         pushback,
         taxi,
@@ -216,5 +259,6 @@ export function createGroundNetwork(
     groundDepartureOptions,
     groundPaths,
     groundArrival,
+    groundArrivalOptions,
   };
 }

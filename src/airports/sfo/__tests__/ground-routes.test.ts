@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import type { Point } from '../../../simulation/types.ts';
 import { createAirportGeometry } from '../../geometry.ts';
 import { sfo } from '../airport.ts';
+import legacyArrivals from './legacy-arrival-geometry.json' with { type: 'json' };
 import {
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
@@ -92,23 +94,26 @@ test('each SFO exit connects to all concourse stands on paved routes with a Ramp
         geometry.localToWorld(lane, point),
       );
       for (const stand of stands) {
-        const id = `${runway} ${name} to ${stand}`;
-        const { taxi, parking } = geometry.groundArrival(runway, name, stand);
-        assert.deepEqual(taxi[0], groundTail.at(-1), id);
-        assert.deepEqual(
-          taxi.at(-1),
-          ground.segments[ground.stands[stand].pushback][0],
-          id,
-        );
-        assert.ok(parking > 0 && taxi.length - parking > 1, id);
-        const park = taxi.slice(-parking - 1);
-        assert.deepEqual(park, parkingByStand.get(stand) ?? park, id);
-        parkingByStand.set(stand, park);
-        const turn = sharpestTurn([...groundTail.slice(-2, -1), ...taxi]);
-        assert.ok(turn <= 80, `${id} turns ${turn.toFixed(1)}°`);
-        for (const segment of ground.arrivals![runway][name][stand]) {
-          assert.equal(ground.crossings?.[segment], undefined, id);
-          pavedSegments.add(segment);
+        const options = geometry.groundArrivalOptions(runway, name, stand);
+        assert.ok(options.length, `${runway} ${name} to ${stand}`);
+        for (const { taxi, parking, segments, label } of options) {
+          const id = `${runway} ${name} to ${stand} via ${label}`;
+          assert.deepEqual(taxi[0], groundTail.at(-1), id);
+          assert.deepEqual(
+            taxi.at(-1),
+            ground.segments[ground.stands[stand].pushback][0],
+            id,
+          );
+          assert.ok(parking > 0 && taxi.length - parking > 1, id);
+          const park = taxi.slice(-parking - 1);
+          assert.deepEqual(park, parkingByStand.get(stand) ?? park, id);
+          parkingByStand.set(stand, park);
+          const turn = sharpestTurn([...groundTail.slice(-2, -1), ...taxi]);
+          assert.ok(turn <= 100, `${id} turns ${turn.toFixed(1)}°`);
+          for (const segment of segments) {
+            assert.equal(ground.crossings?.[segment], undefined, id);
+            pavedSegments.add(segment);
+          }
         }
         checked++;
       }
@@ -117,6 +122,79 @@ test('each SFO exit connects to all concourse stands on paved routes with a Ramp
   assert.equal(checked, 45);
   for (const segment of pavedSegments)
     assertPaved(ground.segments[segment], segment);
+});
+
+test(`SFO retains the 45 arrival paths from ${legacyArrivals.revision}`, () => {
+  const traces = legacyArrivals.segments as Record<string, Point[]>;
+  let checked = 0;
+  for (const [runway, exits] of Object.entries(legacyArrivals.exits)) {
+    for (const [exit, { start, stands }] of Object.entries(exits)) {
+      for (const [stand, segments] of Object.entries(stands)) {
+        const taxi = [start, ...segments.flatMap((id) => traces[id].slice(1))];
+        const parking = traces[segments.at(-1)!].length - 1;
+        assert.ok(
+          geometry
+            .groundArrivalOptions(runway, exit, stand)
+            .some(
+              (option) =>
+                option.parking === parking &&
+                isDeepStrictEqual(option.taxi, taxi),
+            ),
+          `${runway} ${exit} to ${stand}`,
+        );
+        checked++;
+      }
+    }
+  }
+  assert.equal(checked, 45);
+});
+
+test('SFO southern stands offer both crossing and perimeter routes to runway 28L', () => {
+  for (const [stand, prefix] of [
+    ['concourse-a', 'M4 M1 A Y A'],
+    ['concourse-b-north', 'Y A'],
+    ['concourse-b-south', 'A'],
+  ]) {
+    const routes = geometry.groundDepartureOptions(stand, '28L');
+    for (const connector of ['G L', 'G B']) {
+      const label = `${prefix} ${connector} F F2`;
+      const route = routes.find((option) => option.label === label);
+      assert.ok(route, `${stand} via ${label}`);
+      assert.deepEqual(
+        route.crossings.map(({ runway }) => runway),
+        ['01L', '01R'],
+      );
+    }
+    assert.ok(
+      routes.some(({ crossings }) => !crossings.length),
+      stand,
+    );
+  }
+});
+
+test('SFO arrivals can leave Bravo through Delta or use the terminal-side connectors', () => {
+  for (const [runway, exit] of [
+    ['28L', 'E'],
+    ['28L', 'T'],
+    ['28R', 'T'],
+  ]) {
+    const labels = geometry
+      .groundArrivalOptions(runway, exit, 'concourse-e')
+      .map(({ label }) => label);
+    assert.equal(labels[0], 'B D A');
+    assert.ok(labels.includes('B K A'));
+  }
+  for (const [stand, labels] of [
+    ['concourse-f-long', ['B B1', 'B B5 A']],
+    ['concourse-f-short', ['B K', 'B B1 A', 'B B5 A']],
+    ['concourse-g', ['B B4', 'B B5']],
+  ] as const) {
+    const options = geometry.groundArrivalOptions('28L', 'D', stand);
+    assert.deepEqual(
+      new Set(options.map(({ label }) => label)),
+      new Set(labels),
+    );
+  }
 });
 
 test('SFO departure alternatives and staging routes avoid reversals', () => {

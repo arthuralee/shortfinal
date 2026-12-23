@@ -297,7 +297,7 @@ test('Valley departure follows three crossings or stops at the first uncleared p
     },
     crossings: { far: '25', near: '26', primary: '27' },
     staging: {
-      '18': ['apron', 'far', 'toNear', 'near', 'toPrimary', 'primary', 'queue'],
+      '18': { start: 'apron', entries: ['queue'] },
     },
     stands: {},
   };

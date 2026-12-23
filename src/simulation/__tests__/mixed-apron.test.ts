@@ -37,7 +37,7 @@ const tower = createTower(
       ground: {
         turns: {},
         stands: {},
-        staging: { '09': ['apron'] },
+        staging: { '09': { start: 'apron', entries: ['apron'] } },
         segments: {
           apron: [
             [1750, -210],

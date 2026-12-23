@@ -14,6 +14,7 @@ import { fleet } from '../../debug/fleet-catalog.ts';
 const SFO_RUNWAYS = sfo.pavements;
 const {
   groundDeparture,
+  groundDepartureOptions,
   groundPaths: sfoGroundPaths,
   lane,
   taxiPaths: sfoTaxiPaths,
@@ -190,7 +191,17 @@ assert.deepEqual(
   domestic.crossings.map(({ runway }) => runway),
   ['01L', '01R'],
 );
-assert.equal(groundDeparture('united-stand', '28L').crossings.length, 0);
+const united = groundDepartureOptions('united-stand', '28L');
+assert.deepEqual(
+  united.find((path) => path.label === 'Y A L F F2')?.crossings,
+  [],
+);
+assert.deepEqual(
+  united
+    .find((path) => path.label === 'Y A G L F F2')
+    ?.crossings.map((c) => c.runway),
+  ['01L', '01R'],
+);
 assert.deepEqual(
   groundDeparture(undefined, '28R').crossings.map(({ runway }) => runway),
   ['28L'],

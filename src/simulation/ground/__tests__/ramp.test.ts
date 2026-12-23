@@ -36,7 +36,13 @@ function lakeRamp(): Scenario {
         },
       },
       ground: {
-        stands: { s1: { pushback: 'push', departures: { '09': ['out'] } } },
+        stands: {
+          s1: {
+            parking: 'parking',
+            pushback: 'push',
+            departures: { '09': ['out'] },
+          },
+        },
         segments: {
           push: [
             [2200, -280],
@@ -59,7 +65,7 @@ function lakeRamp(): Scenario {
           ],
         },
         turns: { push: ['out'], inbound: ['parking'] },
-        arrivals: { '09': { A: { s1: ['inbound', 'parking'] } } },
+        arrivals: { '09': { A: ['inbound'] } },
       },
     },
   };
@@ -136,6 +142,43 @@ test('each usable exit must reach the assigned stand through permitted turns', (
   assert.throws(() => defineScenario(scenario), /Disconnected arrival stand/);
 });
 
+test('arrival alternatives require legal turns and distinct spoken names', () => {
+  const scenario = lakeRamp();
+  const ground = scenario.airport.ground!;
+  const options = () =>
+    createAirportGeometry(scenario.airport).groundArrivalOptions(
+      '09',
+      'A',
+      's1',
+    );
+  ground.segments.alternative = [
+    [1800, -120],
+    [1850, -400],
+    [2100, -180],
+  ];
+  ground.arrivals!['09'].A.push('alternative');
+  ground.taxiways = {
+    inbound: ['B'],
+    alternative: ['B'],
+    parking: [],
+    out: ['D'],
+  };
+  assert.deepEqual(
+    options().map((r) => r.label),
+    ['B'],
+  );
+  ground.turns.alternative = ['parking'];
+  assert.throws(options, /Ambiguous taxi route/);
+  ground.taxiways.alternative = ['C'];
+  assert.deepEqual(
+    options().map((r) => r.label),
+    ['B', 'C'],
+  );
+  assert.deepEqual(options()[1].segments, ['alternative', 'parking']);
+  delete ground.segments.alternative;
+  assert.throws(options, /Invalid ground junction/);
+});
+
 test('the link between a runway exit and the stand network cannot slip across a runway', () => {
   const scenario = lakeRamp();
   scenario.airport.directions['09'].routes!.exits!.A.ground.unshift([
@@ -154,9 +197,8 @@ test('an arrival cannot inherit an automatic crossing from a marked departure li
   ground.segments.push[0] = [2100, 200];
   ground.segments.push.splice(1, 0, [3100, 200], [3100, -180]);
   ground.crossings = { parking: '09' };
-  const geometry = createAirportGeometry(scenario.airport);
   assert.throws(
-    () => geometry.groundArrival('09', 'A', 's1'),
+    () => createAirportGeometry(scenario.airport),
     /Unexpected runway crossing/,
   );
 });

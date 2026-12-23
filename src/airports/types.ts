@@ -32,13 +32,15 @@ export interface GroundNetwork {
   // Final queue turns that can be left implicit in a unique spoken route.
   queueTaxiways?: Record<string, string>;
   crossings?: Record<string, string>;
-  // Runway → exit → stand. The last segment is the Ramp-controlled parking leg.
-  arrivals?: Record<string, Record<string, Record<string, string[]>>>;
-  staging?: Record<string, string[]>;
+  // Runway → exit → permitted first segments, after all runway crossings.
+  arrivals?: Record<string, Record<string, string[]>>;
+  staging?: Record<string, { start: string; entries: string[] }>;
   stands: Record<
     string,
     {
       pushback: string;
+      // Ramp owns the last segment, ending at the start of pushback.
+      parking?: string;
       // Runway → segments authorized to join its queue from this stand.
       departures: Record<string, string[]>;
     }

@@ -175,6 +175,7 @@ export function createAirportGeometry(airport: Airport) {
     groundDepartureOptions,
     groundPaths,
     groundArrival,
+    groundArrivalOptions,
   } = createGroundNetwork(
     airport,
     departureQueue,
@@ -386,6 +387,7 @@ export function createAirportGeometry(airport: Airport) {
     groundDeparture,
     groundDepartureOptions,
     groundArrival,
+    groundArrivalOptions,
     groundPaths,
   };
 }
