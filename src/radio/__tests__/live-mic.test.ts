@@ -15,7 +15,13 @@ const cue = { scenario, id: 'SINGAPORE 32', rwy: '28L', radio: 'crossGround' };
 
 async function setup(
   t,
-  { speculative = true, liveTranscription = true, api, upload } = {},
+  {
+    speculative = true,
+    liveTranscription = true,
+    api,
+    upload,
+    workletReady,
+  } = {},
 ) {
   let clock = 0;
   const savedPerformance = globalThis.performance;
@@ -114,7 +120,7 @@ async function setup(
   class Context {
     state = 'running';
     sampleRate = 44100;
-    audioWorklet = { addModule: async () => {} };
+    audioWorklet = { addModule: async () => workletReady };
     async resume() {}
     async close() {
       this.state = 'closed';
@@ -271,6 +277,34 @@ test('PTT sends live PCM, prepares one correction-safe readback, and applies the
   assert.equal(mic.sockets[1].readyState, 3);
   assert(mic.track.stopped);
 });
+
+test(
+  'a slow worklet allows the first hold to upload and the next one to stream',
+  { timeout: 5000 },
+  async (t) => {
+    const worklet = Promise.withResolvers<void>();
+    const mic = await setup(t, { workletReady: worklet.promise });
+    const socket = mic.sockets[0];
+    socket.open();
+    assert(mic.radio.start(false, scenario));
+    worklet.resolve();
+    await advanceEvents();
+    await mic.record();
+    assert.deepEqual(socket.sent, []);
+    assert.equal(mic.uploads.length, 0);
+    await mic.stop();
+    assert.equal(mic.uploads.length, 1);
+    assert.deepEqual(mic.transcripts, ['Uploaded clearance']);
+
+    assert(mic.radio.start(false, scenario));
+    await mic.record();
+    await mic.stop();
+    assert.equal(socket.sent.at(-1).type, 'commit');
+    socket.receive({ type: 'final', text: 'Live clearance' });
+    assert.deepEqual(mic.transcripts, ['Uploaded clearance', 'Live clearance']);
+    assert.equal(mic.uploads.length, 1);
+  },
+);
 
 test('a possible split niner gets one recording check without guessing the flight number', async (t) => {
   const final = 'United niner zero one cross runway 01L';

@@ -62,6 +62,17 @@ export function createPcmCapture() {
   let nextTurn = 0;
   let active: (PcmCallbacks & { turn: number }) | undefined;
 
+  // Don't stall the first hold on a slow worklet download. MediaRecorder
+  // handles that call while the worklet finishes loading for the next one.
+  async function prepare(stream: MediaStream) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, 200);
+    });
+    await Promise.race([attach(stream), timeout]);
+    clearTimeout(timer);
+  }
+
   async function attach(stream: MediaStream) {
     try {
       if (!(await module) || closed) return close();
@@ -129,5 +140,5 @@ export function createPcmCapture() {
     void context.close().catch(() => {});
   }
 
-  return { attach, start, close };
+  return { prepare, start, close };
 }
