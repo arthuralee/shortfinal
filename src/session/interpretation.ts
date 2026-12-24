@@ -132,15 +132,19 @@ function corroborateGround(
     const source = taxiParts(body);
     const proposed = taxiParts(words);
     if (
-      taxiQualification(p, source?.target) !==
-      taxiQualification(p, proposed?.target)
+      !source ||
+      !proposed ||
+      source.entry !== proposed.entry ||
+      taxiQualification(p, source.target) !==
+        taxiQualification(p, proposed.target)
     )
       return;
     const route = heard.destination;
     if (route) {
       const evidenceFor = (via?: string) =>
-        taxiRouteMatch(p, tower.mission, route, via ?? '')?.spoken;
-      if (evidenceFor(source?.via) !== evidenceFor(proposed?.via)) return;
+        via &&
+        taxiRouteMatch(p, tower.mission, route, via, source.entry)?.spoken;
+      if (evidenceFor(source.via) !== evidenceFor(proposed.via)) return;
     }
   }
   return heard;

@@ -28,7 +28,7 @@ export function towerVocabulary({ airport, fleet }: Mission) {
   return (
     'English speech on a simulated U.S. airport tower or ground frequency. Vocabulary and spellings: ' +
     [...vocabulary].filter((word) => word && !/\d/.test(word)).join(', ') +
-    ', Juliett, Papa, niner, runway, correction, hold short, taxi via, hold position, continue taxi, hold pushback, pushback approved, contact tower, line up and wait, clear to land, cleared for takeoff. Transcribe what was actually spoken. Airline flight numbers are sometimes spoken as two fast groups. Preserve both groups separately, with every digit and any zero, rather than merging number words into a different number. Preserve runway numbers too. Do not correct, add, or complete an uncertain number. Use English letters, digits and punctuation.'
+    ', Juliett, Papa, niner, runway, correction, hold short, taxi via, hold position, continue taxi, hold pushback, pushback approved, contact tower, line up and wait, clear to land, cleared for takeoff. Transcribe what was actually spoken. Airline flight numbers are sometimes spoken as two fast groups. Preserve both groups separately, with every digit and any zero, rather than merging number words into a different number. Preserve runway and taxiway numbers and any repeated taxiway names. Do not correct, add, or complete an uncertain number. Use English letters, digits and punctuation.'
   );
 }
 

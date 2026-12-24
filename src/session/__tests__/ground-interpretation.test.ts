@@ -475,19 +475,43 @@ test('Lake Ground accepts a plain taxi to parking with more than one named path'
   assert.equal(p.taxiRoute, 'N E4 Q');
 });
 
-test('Ground corroborates the full 28L taxi route through its numbered queue taxiway', () => {
+test('Ground keeps the spoken 28L entry and route through interpretation', () => {
   const tower = session('sfoSchedule@645+1');
+  const departure = 'SFO-46155189';
   const shift = start('ground', tower, 80);
   const transcript =
     'United 2380, please taxi runway 28L via Alpha Lima Foxtrot Foxtrot two';
   refusal(shift, transcript, 'taxi runway 28L via A L F', true);
+  refusal(shift, transcript, 'taxi runway 28L via A L F C', true);
   refusal(shift, transcript, 'taxi runway 28L via A F F2', true);
   refusal(shift, transcript, 'taxi runway 28R via A L F F2', true);
+  refusal(shift, transcript, 'taxi runway 28L at F2 via A L F', true);
   assert.equal(
     offer(shift.ground, transcript)('taxi runway 28L via A L F F2').sequence,
     1,
   );
-  assert.equal(shift.host.view.planes['SFO-46155189'].taxiRoute, 'A L F F2');
+  assert.equal(shift.host.view.planes[departure].taxiRoute, 'A L F F2');
+
+  const explicit = start('ground', tower, 80);
+  const atEntry =
+    'United 2380, please taxi runway two eight left at Foxtrot two via Alpha Lima Foxtrot';
+  refusal(explicit, atEntry, 'taxi runway 28L via A L F F2', true);
+  refusal(explicit, atEntry, 'taxi runway 28L at C via A L F', true);
+  refusal(explicit, atEntry, 'taxi runway 28L at F2 via A L F F2', true);
+  assert.equal(
+    offer(explicit.ground, atEntry)('taxi runway 28L at F2 via A L F').sequence,
+    1,
+  );
+  assert.equal(explicit.host.view.planes[departure].taxiRoute, 'A L F F2');
+
+  const implicit = start('ground', tower, 80);
+  const via = 'United 2380, taxi runway 28L via Alpha Lima Foxtrot';
+  assert.match(
+    implicit.host.preview(via)?.text ?? '',
+    /via Alfa Lima Foxtrot Charlie/,
+  );
+  assert.equal(implicit.ground.send({ transcript: via }).sequence, 1);
+  assert.equal(implicit.host.view.planes[departure].taxiRoute, 'A L F C');
 });
 
 test('a rejected Ground proposal consumes its pending interpretation', () => {

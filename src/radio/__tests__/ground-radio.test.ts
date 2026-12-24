@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { defineScenario } from '../../scenarios/scenario.ts';
 import { sampleDefinition } from '../../certification/fixtures/lake.ts';
 import {
+  scenario as valleyScenario,
+  valleyDepartureEntries,
   valleyExpansion,
   valleyFlights,
   valleyRecorded,
@@ -29,6 +31,7 @@ const practice = missions.get('sfoPacific')!;
 const ground = createTower(practice).fresh('combined');
 const departure = ground.planes['UNITED 234'];
 const taxi = { action: 'taxi', destination: 'Y A L F F2' };
+const charlie = { action: 'taxi', destination: 'Y A L F C' };
 const valley = createTower(valleyExpansion).fresh('combined');
 const arrival = valley.planes['valley-arrival'];
 const crossing = { action: 'crossInactive', runway: '26' };
@@ -126,7 +129,8 @@ test('Ground requires an explicit route when several taxi routes are available',
   const parse = (text: string) =>
     parseGround('United 234, ' + text, ground.planes, practice, () => [
       taxi,
-      { action: 'taxi', destination: 'G' },
+      charlie,
+      { action: 'taxi', destination: 'Y A G L F C' },
     ]);
   for (const text of ['taxi', 'taxi to runway 28L', 'runway 28L taxi'])
     assert.match(parse(text).error ?? '', /more than one route/i, text);
@@ -138,7 +142,7 @@ test('Ground requires an explicit route when several taxi routes are available',
   });
 });
 
-test('Ground prefers an exact taxi route and accepts an unambiguous queue lead omission', () => {
+test('Ground uses the default entry when the final taxiway is omitted', () => {
   const parse = (via: string, ...routes: string[]) =>
     parseGround(
       'United 234, runway 28L taxi via ' + via,
@@ -146,17 +150,12 @@ test('Ground prefers an exact taxi route and accepts an unambiguous queue lead o
       practice,
       () => routes.map((destination) => ({ action: 'taxi', destination })),
     );
-  assert.deepEqual(parse('Y A L F', taxi.destination), {
+  assert.deepEqual(parse('Y A L F', taxi.destination, charlie.destination), {
     id: departure.id,
-    ...taxi,
-  });
-  assert.deepEqual(parse('Y A L F', taxi.destination, 'Y A L F'), {
-    id: departure.id,
-    action: 'taxi',
-    destination: 'Y A L F',
+    ...charlie,
   });
   for (const [via, routes] of [
-    ['Y A L', [taxi.destination]],
+    ['Y A L F', [taxi.destination]],
     ['Y A F', [taxi.destination]],
     ['Foxtrot two', [taxi.destination]],
   ] as const)
@@ -166,8 +165,80 @@ test('Ground prefers an exact taxi route and accepts an unambiguous queue lead o
     );
 });
 
+test('Ground distinguishes an explicit runway entry from the taxi route', () => {
+  const parse = (instruction: string) =>
+    parseGround('United 234 ' + instruction, ground.planes, practice, () => [
+      taxi,
+      charlie,
+    ]);
+  for (const [instruction, expected] of [
+    ['taxi to runway 28L', charlie],
+    ['taxi to runway 28L at Charlie via Y A L F', charlie],
+    ['taxi to runway 28L at Foxtrot two via Y A L F', taxi],
+    ['runway 28L at F2 taxi via Y A L F', taxi],
+    ['taxi to runway 28L via Y A L F at Foxtrot two', taxi],
+    ['taxi via Y A L F to runway 28L at F2', taxi],
+    ['taxi runway 28L at F2', taxi],
+  ] as const)
+    assert.deepEqual(parse(instruction), { id: departure.id, ...expected });
+  for (const instruction of [
+    'taxi to runway 28R at F2 via Y A L F',
+    'taxi to runway 28L at Bravo via Y A L F',
+    'taxi to runway 28L at Foxtrot two via Y A L F C',
+    'taxi to runway 28L at Charlie via Y A L F F2',
+    'taxi to runway 28L at Charlie via Y A L F at Foxtrot two',
+    'taxi to runway 28L at F2 via Y A L',
+  ])
+    assert.ok(parse(instruction).error, instruction);
+});
+
+test('Ground uses Valley’s named entries and assigned runway', () => {
+  const flight = {
+    ...valleyFlights[1],
+    rwy: '27',
+    due: 0,
+    departureStand: 'north',
+  };
+  const mission = valleyScenario(valleyDepartureEntries(), [flight]);
+  const tower = createTower(mission);
+  const state = tower.fresh('combined');
+  const p = state.planes[flight.id];
+  while (state.t < 120 && p.groundRequest !== 'taxi') tower.step(state, 0.05);
+  assert.equal(p.groundRequest, 'taxi');
+  const parse = (text: string) =>
+    parseGround(text, state.planes, mission, tower.actionOptions);
+  const station = 'Valley Ground, United fifty five, ';
+  const instruction = station + 'taxi to runway two seven';
+  assert.equal(parse(instruction + ' via Bravo').destination, 'B Z');
+  const alternate = parse(instruction + ' at November two via Bravo');
+  assert.equal(alternate.destination, 'B N2');
+  assert.ok(parse(instruction + ' at Charlie via Bravo').error);
+  assert.ok(parse(instruction + ' at Zulu via Bravo November two').error);
+  assert.ok(parse(station + 'taxi runway 09 at November two via Bravo').error);
+  assert.ok(parse('United 56, taxi runway 27 at N2 via B').error);
+  const event = groundReadback(
+    p,
+    { action: 'taxi', destination: alternate.destination },
+    mission,
+  );
+  assert.ok(event);
+  const cue = readbackCue(mission.id, event);
+  const registry = radioRegistry(
+    radioManifests(new Map([[mission.id, mission]])),
+  );
+  const speech = authorizeCue(cue, registry);
+  assert.ok(speech);
+  const validates = compileReadbackValidation(
+    speech.text,
+    speech.readbackContext,
+  );
+  assert.ok(validates('Taxi to runway 27 via B N2, United 55.'));
+  assert.equal(validates('Taxi to runway 27 via B Z, United 55.'), false);
+});
+
 test('Ground does not infer the taxiway that leads to a departure crossing', () => {
   const destination = 'Y A G L F F2';
+  const defaultDestination = 'Y A G L F C';
   const permission = practice.groundRadio.get(departure.id);
   assert.ok(
     permission?.crossings[permission.routes.indexOf(destination)]?.length,
@@ -184,14 +255,44 @@ test('Ground does not infer the taxiway that leads to a departure crossing', () 
     action: 'taxi',
     destination,
   });
+  assert.deepEqual(
+    parse('Yankee Alpha Golf Lima Foxtrot', destination, defaultDestination),
+    { id: departure.id, action: 'taxi', destination: defaultDestination },
+  );
+  assert.match(
+    parse('Yankee Alpha Lima Foxtrot', destination, defaultDestination).error ??
+      '',
+    /unavailable or ambiguous/i,
+  );
+  assert.deepEqual(parse('Y A G L F at F2', destination, taxi.destination), {
+    id: departure.id,
+    action: 'taxi',
+    destination,
+  });
   assert.match(
     parse(taxi.destination, destination).error ?? '',
+    /unavailable or ambiguous/i,
+  );
+  assert.match(
+    parse('Y A L F at F2', destination).error ?? '',
     /unavailable or ambiguous/i,
   );
   assert.deepEqual(parse(taxi.destination, destination, taxi.destination), {
     id: departure.id,
     ...taxi,
   });
+  const tower = session(practice.id);
+  const state = tower.fresh('combined');
+  while (state.t < 36) tower.step(state, Math.min(0.05, 36 - state.t));
+  assert.deepEqual(
+    parseGround(
+      'UAL234 runway 28L taxi via Yankee Alpha Golf Lima Foxtrot',
+      state.planes,
+      tower.mission,
+      tower.actionOptions,
+    ),
+    { id: departure.id, action: 'taxi', destination: defaultDestination },
+  );
 });
 
 test('Ground crossing and Tower transfer use the second airport’s runway geometry and frequency', () => {
@@ -268,9 +369,9 @@ test('Ground synthesis accepts only scenario-scoped cue fields and equivalent re
     'United 234, taxi to runway 28L',
     ground.planes,
     practice,
-    () => [taxi],
+    () => [taxi, charlie],
   );
-  assert.deepEqual(defaultIntent, { id: departure.id, action: 'taxi' });
+  assert.deepEqual(defaultIntent, { id: departure.id, ...charlie });
   const defaultRoute = practice.groundRoutes.get(departure.id)?.label;
   assert.ok(defaultRoute);
   assert.deepEqual(
@@ -377,6 +478,7 @@ test('Taxi routes retain each named taxiway and untraced airports carry no route
     );
   assert.ok(parse('Alpha').error);
   assert.deepEqual(parse('Alpha Alpha one'), { id: flight.id, ...namedTaxi });
+  assert.ok(parse('Alpha at Alpha one').error);
 });
 
 test('Recorded SFO Ground radio authorizes only complete spoken routes for each assigned departure runway', () => {
@@ -421,8 +523,17 @@ test('Recorded SFO Ground radio authorizes only complete spoken routes for each 
       'UNITED 234',
       36,
       '28L',
+      'Y A L F C',
       'Y A L F F2',
-      'Y A L F',
+      'Taxi to runway 28 left via Yankee Alpha Lima Foxtrot Charlie, United 234.',
+    ],
+    [
+      'sfoPacific',
+      'UNITED 234',
+      36,
+      '28L',
+      'Y A L F F2',
+      'Y A L F C',
       'Taxi to runway 28 left via Yankee Alpha Lima Foxtrot F2, United 234.',
     ],
     [

@@ -38,14 +38,25 @@ const isLive = (p: Aircraft) =>
 
 export function taxiParts(rest: string) {
   const trailingTarget = rest.match(/^taxi via (.+?) to (.+)$/);
-  if (trailingTarget)
-    return { target: trailingTarget[2], via: trailingTarget[1] };
-  const match =
-    rest.match(runwayFirstTaxi) ??
-    rest.match(/^taxi(?: (?:to )?(?!(?:to|via)(?: |$))(.+?))?(?: via (.+))?$/);
+  const match = trailingTarget
+    ? [rest, trailingTarget[2], trailingTarget[1]]
+    : (rest.match(runwayFirstTaxi) ??
+      rest.match(
+        /^taxi(?: (?:to )?(?!(?:to|via)(?: |$))(.+?))?(?: via (.+))?$/,
+      ));
   if (!match) return;
   const [, target, via] = match;
-  return { target, via };
+  const entryAtTarget = target?.match(/^(?:(.*?) )?at (.+)$/);
+  const entryAfterVia = via?.match(/^(.+?) at (.+)$/);
+  if (entryAtTarget && entryAfterVia) return;
+  const namedEntry = entryAtTarget?.[2] ?? entryAfterVia?.[2];
+  const entry = namedEntry && taxiwayId(namedEntry);
+  if (entry === '') return;
+  return {
+    target: entryAtTarget ? entryAtTarget[1] : target,
+    via: entryAfterVia ? entryAfterVia[1] : via,
+    entry,
+  };
 }
 
 export function taxiRouteMatch(
@@ -53,19 +64,32 @@ export function taxiRouteMatch(
   mission: Mission,
   route: string,
   via: string,
+  entry?: string,
 ) {
   const permission = mission.groundRadio.get(p.id);
   const routeIndex = permission?.routes.indexOf(route) ?? -1;
+  const defaultEntry = permission?.defaultEntry;
+  const routeEntry = defaultEntry && route.split(' ').at(-1);
+  if (entry && entry !== routeEntry) return;
   // Arrival crossing permissions belong to runway exits, before ramp routing.
   const crossings = p.arrival ? [] : permission?.crossings[routeIndex];
+  const queueTaxiway = defaultEntry
+    ? (entry ?? defaultEntry)
+    : mission.airport.ground?.queueTaxiways?.[p.rwy];
   const match = matchGroundRoute(
     route,
     via,
-    p.arrival ? undefined : mission.airport.ground?.queueTaxiways?.[p.rwy],
+    p.arrival ? undefined : queueTaxiway,
     crossings !== undefined,
+    entry !== undefined,
   );
   // An inferred crossing route still competes with other partial matches.
-  if (match && !match.exact && crossings?.length)
+  if (
+    match &&
+    !match.exact &&
+    crossings?.length &&
+    !(defaultEntry && match.omittedQueueOnly)
+  )
     return { exact: false, spoken: undefined };
   return match;
 }
@@ -78,7 +102,7 @@ function taxiIntent(
 ) {
   const parts = taxiParts(rest);
   if (!parts) return { error: 'Say again the full taxi instruction.' };
-  const { target, via } = parts;
+  const { target, via, entry } = parts;
   if (target) {
     const matches = target.match(runway);
     const toParking = /^(?:the )?(?:gate|stand|parking|ramp)$/.test(target);
@@ -95,13 +119,30 @@ function taxiIntent(
   const routes = choices
     .filter((intent) => 'action' in intent)
     .filter((intent) => intent.action === 'taxi');
-  if (!via)
-    return !p.arrival && routes.length > 1
-      ? { error: 'Say again the taxi route. More than one route is available.' }
-      : { action: 'taxi' };
+  if (!via) {
+    const defaultEntry = mission.groundRadio.get(p.id)?.defaultEntry;
+    if (entry && !defaultEntry)
+      return { error: 'Unable. That runway entry is unavailable.' };
+    const selectedEntry = entry ?? defaultEntry;
+    const candidates = selectedEntry
+      ? routes.filter(
+          ({ destination }) => destination?.split(' ').at(-1) === selectedEntry,
+        )
+      : routes;
+    if (!p.arrival && candidates.length > 1)
+      return {
+        error: 'Say again the taxi route. More than one route is available.',
+      };
+    if (selectedEntry)
+      return (
+        candidates[0] ?? { error: 'Unable. That runway entry is unavailable.' }
+      );
+    return { action: 'taxi' };
+  }
   const matched = routes.flatMap((intent) => {
     const match =
-      intent.destination && taxiRouteMatch(p, mission, intent.destination, via);
+      intent.destination &&
+      taxiRouteMatch(p, mission, intent.destination, via, entry);
     return match ? [{ intent, ...match }] : [];
   });
   const exact = matched.filter((match) => match.exact);

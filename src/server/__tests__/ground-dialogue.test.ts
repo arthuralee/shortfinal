@@ -62,6 +62,7 @@ test('Ground sends proposals with complete routes and restrictions', async (t) =
     );
     assert.match(input.messages[0].content, /A A1 B/);
     assert.match(input.messages[0].content, /28R via F C/);
+    assert.match(input.messages[0].content, /runway 28L at F2 via F/);
     assert.match(input.messages[0].content, /hold short runway 12/);
     assert.match(input.messages[0].content, /contact Tower 118\.7/);
     const context = JSON.parse(input.messages[1].content);

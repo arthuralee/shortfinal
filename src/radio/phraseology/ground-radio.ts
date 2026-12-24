@@ -110,17 +110,21 @@ export function matchGroundRoute(
   heard: string,
   queueTaxiway: string | undefined,
   canInferConnectors: boolean,
+  queueSpokenSeparately = false,
 ) {
   if (matchesGroundRoute(route, heard)) return { spoken: route, exact: true };
   const shortened =
     queueTaxiway && groundRouteWithoutQueue(route, queueTaxiway);
+  const matchesShortened = shortened && matchesGroundRoute(shortened, heard);
+  if (matchesShortened && queueSpokenSeparately)
+    return { spoken: shortened, exact: true };
   const matches = canInferConnectors ? connectorMatches(route, heard) : [];
-  if (shortened && matchesGroundRoute(shortened, heard))
-    matches.push(shortened);
+  if (matchesShortened) matches.push(shortened);
   if (matches.length)
     return {
       spoken: new Set(matches).size === 1 ? matches[0] : undefined,
       exact: false,
+      omittedQueueOnly: !!matchesShortened,
     };
 }
 

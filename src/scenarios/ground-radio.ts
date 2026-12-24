@@ -4,6 +4,7 @@ import type { TrafficSeed } from '../simulation/types.ts';
 
 export interface GroundRadioPermission {
   defaultRoute?: string;
+  defaultEntry?: string;
   routes: string[];
   crossings: string[][];
   inactive: string[];
@@ -28,15 +29,22 @@ export function groundRadioPermissions({
   >;
   geometry: Pick<
     ReturnType<typeof createAirportGeometry>,
-    'arrivalExits' | 'groundArrivalOptions' | 'groundDepartureOptions'
+    | 'arrivalExits'
+    | 'departureEntries'
+    | 'groundArrivalOptions'
+    | 'groundDepartureOptions'
   >;
   groundRoutes: ReadonlyMap<string, { label?: string } | undefined>;
   arrivalCrossings: ReadonlyMap<string, string[][]>;
 }) {
   const permissions = new Map<string, GroundRadioPermission>();
   const network = airport.ground;
-  const { arrivalExits, groundArrivalOptions, groundDepartureOptions } =
-    geometry;
+  const {
+    arrivalExits,
+    departureEntries,
+    groundArrivalOptions,
+    groundDepartureOptions,
+  } = geometry;
   const activePavements = new Set(
     active.map((runway) => airport.directions[runway].pavement),
   );
@@ -64,11 +72,15 @@ export function groundRadioPermissions({
       ...new Set(paths.flatMap(({ label }) => (label ? [label] : []))),
     ];
     const defaultRoute = groundRoutes.get(id)?.label;
+    const defaultEntry = flight.arrival
+      ? undefined
+      : departureEntries(runway)[0];
     if (!routes.length && !crossings.some((route) => route.length) && !stand)
       continue;
     permissions.set(id, {
       routes,
       ...(defaultRoute ? { defaultRoute } : {}),
+      ...(defaultEntry ? { defaultEntry } : {}),
       crossings,
       inactive: [...new Set(crossings.flat())].filter(
         (target) => !activePavements.has(airport.directions[target].pavement),
