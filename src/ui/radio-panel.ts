@@ -56,6 +56,16 @@ export function bindRadio(
           : 'Audio on';
     b.setAttribute('aria-pressed', String(audibleRadio() && !retry));
   }
+  function canTransmit() {
+    const shift = current();
+    return (
+      !!shift?.started &&
+      !shift.paused &&
+      !shift.view.finished &&
+      !textOnly() &&
+      radio.supported
+    );
+  }
   function radioControls() {
     const status = $('radio-availability');
     const message = exhausted
@@ -70,13 +80,8 @@ export function bindRadio(
       : mode === 'pilot'
         ? 'PILOTS'
         : 'VOICE';
-    $<HTMLButtonElement>('ptt').disabled =
-      !current()?.started ||
-      current()?.paused ||
-      host().view.finished ||
-      textOnly() ||
-      !radio.supported;
-    if (textOnly()) updateMicControl('idle');
+    $<HTMLButtonElement>('ptt').disabled = !canTransmit();
+    updateMicControl('idle');
     audioButton();
   }
   function showRadioTiming(t: ReadbackTiming) {
@@ -149,7 +154,9 @@ export function bindRadio(
     },
     onMicState(state) {
       micMode = state;
+      if (state === 'off') pressed = false;
       updateMicControl('idle');
+      if (state === 'armed' && pressed) beginTransmission();
     },
     onStatus(state, detail) {
       updateMicControl(state);
@@ -191,18 +198,16 @@ export function bindRadio(
     signal.classList.toggle('tx', transmitting);
     if (signal.lastChild)
       signal.lastChild.textContent = transmitting ? ' TX' : ' RX';
-    requiredElement('span', p).textContent = textOnly()
+    requiredElement('span', p).textContent = p.disabled
       ? 'Mic off'
       : transmitting
         ? 'Transmitting'
         : state === 'processing'
           ? 'Receiving'
-          : micMode === 'armed'
-            ? 'Hold to transmit'
-            : micMode === 'arming'
-              ? 'Enabling mic…'
-              : 'Enable mic';
-    requiredElement('kbd', p).hidden = micMode !== 'armed';
+          : micMode === 'arming'
+            ? 'Opening mic…'
+            : 'Hold to transmit';
+    requiredElement('kbd', p).hidden = p.disabled || micMode === 'arming';
   }
   function previewVoiceCue(tx: string) {
     if (
@@ -312,7 +317,7 @@ export function bindRadio(
   function stop() {
     if (!pressed) return;
     pressed = false;
-    radio.stop(audibleRadio());
+    if (txAllowed) radio.stop(audibleRadio());
   }
   $('audio').onclick = () => {
     if (textOnly()) return;
@@ -335,27 +340,18 @@ export function bindRadio(
     )
       radio.unlock();
   });
+  function beginTransmission() {
+    txAllowed =
+      canTransmit() &&
+      radio.start(audibleRadio(), host().view.mode, host().activeFlightIds());
+    if (!txAllowed) pressed = false;
+  }
   function start() {
-    if (
-      !current()?.started ||
-      current()?.paused ||
-      host().view.finished ||
-      pressed ||
-      textOnly() ||
-      !radio.supported
-    )
-      return;
+    if (pressed || txAllowed || !canTransmit()) return;
     if (audibleRadio()) radio.unlock();
-    if (!radio.armed) {
-      void radio.arm();
-      return;
-    }
-    if (
-      radio.start(audibleRadio(), host().view.mode, host().activeFlightIds())
-    ) {
-      pressed = true;
-      txAllowed = true;
-    }
+    pressed = true;
+    if (radio.armed) beginTransmission();
+    else void radio.arm();
   }
   $<HTMLButtonElement>('ptt').onpointerdown = (e) => {
     e.preventDefault();

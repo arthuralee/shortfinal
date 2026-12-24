@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { createServer, request, type ServerResponse } from 'node:http';
 import { json } from 'node:stream/consumers';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Browser, WebSocketRoute } from 'playwright';
 import type { RadioCue } from '../src/radio/types.ts';
 
@@ -10,6 +11,113 @@ const scenario = 'sfoPacific';
 const clearance = 'Singapore 32 runway 28 right cleared to land';
 const sampleRate = 24_000;
 const firstChunkBytes = sampleRate * 2 * 0.48;
+
+export async function exerciseMicPermission(browser: Browser, url: string) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(12_000);
+  let uploads = 0;
+  try {
+    await page.route('**/api/radio/status', (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route('**/api/radio/readback', (route) =>
+      route.fulfill({ status: 503 }),
+    );
+    await page.route('**/api/radio/transcribe', (route) => {
+      uploads++;
+      return route.fulfill({ json: { text: clearance } });
+    });
+    await page.addInitScript(() => {
+      const devices = navigator.mediaDevices;
+      const open = devices.getUserMedia.bind(devices);
+      devices.getUserMedia = async (options) => {
+        const data = document.body.dataset;
+        data.prompts = String(Number(data.prompts ?? 0) + 1);
+        const result = await new Promise<Event>((resolve) =>
+          window.addEventListener('answer-mic', resolve, { once: true }),
+        );
+        if (!(result as CustomEvent).detail)
+          throw new DOMException('Denied', 'NotAllowedError');
+        const stream = await open(options);
+        const track = stream.getAudioTracks()[0];
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          stop();
+          data.stopped = data.prompts;
+        };
+        return stream;
+      };
+      const start = MediaRecorder.prototype.start;
+      MediaRecorder.prototype.start = function (timeslice) {
+        const data = document.body.dataset;
+        data.recordings = String(Number(data.recordings ?? 0) + 1);
+        start.call(this, timeslice);
+      };
+    });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Practice', exact: true }).click();
+    await page.locator('#start').click();
+    const ptt = page.locator('#ptt');
+    const idle = ptt.getByText('Hold to transmit', { exact: true });
+    const opening = ptt.getByText('Opening mic…', { exact: true });
+    const answer = (allow: boolean) =>
+      page.evaluate(
+        (detail) =>
+          window.dispatchEvent(new CustomEvent('answer-mic', { detail })),
+        allow,
+      );
+    await idle.waitFor();
+    assert.equal(await page.locator('body').getAttribute('data-prompts'), null);
+    await page.keyboard.down('Space');
+    await opening.waitFor();
+    await page.keyboard.up('Space');
+    await answer(true);
+    await idle.waitFor();
+    assert.equal(
+      await page.locator('body').getAttribute('data-recordings'),
+      null,
+    );
+    await page.locator('#pause').click();
+    await page.locator('body[data-stopped="1"]').waitFor();
+    await page.locator('#resume').click();
+    await page.keyboard.down('Space');
+    await opening.waitFor();
+    await page.locator('#pause').click();
+    await answer(true);
+    await page.locator('body[data-stopped="2"]').waitFor();
+    await page.keyboard.up('Space');
+    await page.locator('#resume').click();
+    await page.keyboard.down('Space');
+    await opening.waitFor();
+    await answer(false);
+    await idle.waitFor();
+    await page.keyboard.up('Space');
+    assert.equal(uploads, 0);
+
+    await ptt.hover();
+    await page.mouse.down();
+    await opening.waitFor();
+    await answer(true);
+    await ptt.getByText('Transmitting', { exact: true }).waitFor();
+    await delay(400);
+    assert.equal(uploads, 0);
+    await page.mouse.up();
+    await page
+      .locator('#strips .strip')
+      .getByText('LAND', { exact: true })
+      .waitFor();
+    assert.equal(uploads, 1);
+    assert.equal(
+      await page.locator('body').getAttribute('data-recordings'),
+      '1',
+    );
+    console.log(
+      'PASS push-to-talk ignores early release and late grants after pause, then records on the first hold after a denial.',
+    );
+  } finally {
+    await page.close();
+  }
+}
 
 function tone(sampleCount: number) {
   const pcm = Buffer.alloc(sampleCount * 2);
@@ -111,20 +219,6 @@ export async function exerciseLiveMic(
     await once(server.listen(0, '127.0.0.1'), 'listening');
     const address = server.address();
     assert(address && typeof address !== 'string');
-    // The mic is armed before the worklet finishes attaching to the input.
-    await page.addInitScript(() => {
-      window.AudioWorkletNode = class extends AudioWorkletNode {
-        constructor(
-          context: BaseAudioContext,
-          name: string,
-          options?: AudioWorkletNodeOptions,
-        ) {
-          super(context, name, options);
-          if (name === 'radio-pcm-capture')
-            document.body.dataset.readyMicWorklet = 'true';
-        }
-      };
-    });
     await page.routeWebSocket('**/api/radio/live', (socket) => {
       let started = false;
       let committed = false;
@@ -177,9 +271,7 @@ export async function exerciseLiveMic(
     await caption.waitFor({ state: 'hidden' });
 
     const ptt = page.locator('#ptt');
-    await ptt.click();
     await ptt.getByText('Hold to transmit', { exact: true }).waitFor();
-    await page.locator('body[data-ready-mic-worklet]').waitFor();
     await Promise.all([
       event('prediction'),
       page.keyboard.down('Space'),

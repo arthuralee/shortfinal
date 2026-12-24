@@ -1,7 +1,7 @@
 import { checkMobileRadars } from './radar-controls.ts';
 import { decodeRoster } from '../src/radio/transcription-roster.ts';
 import { practiceClearances } from './fixtures/practice-clearances.ts';
-import { exerciseLiveMic } from './live-mic.ts';
+import { exerciseLiveMic, exerciseMicPermission } from './live-mic.ts';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { launchPreview } from './preview.ts';
@@ -1382,7 +1382,6 @@ async function radio(browser, url) {
       .locator('#log')
       .getByText(singaporeCheckIn)
       .waitFor({ timeout: 15_000 });
-    await page.locator('#ptt').click();
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
 
     await page.keyboard.down('Space');
@@ -1450,7 +1449,7 @@ async function radio(browser, url) {
     await page.locator('#pause').click();
     await page
       .locator('#ptt')
-      .getByText('Enable mic', { exact: true })
+      .getByText('Mic off', { exact: true })
       .waitFor({ state: 'attached' });
     console.log(
       'PASS live arrival check-in, push-to-talk, transcription, SFO clearance, readback playback, and mic disarm.',
@@ -1518,12 +1517,12 @@ async function groundDialogue(browser: Browser, url: string) {
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceShift(page, 38000);
-    await page.locator('#ptt').click();
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     const transmit = async (instruction: string) => {
       transcript =
         'United five seventy-three, San Francisco Ground, ' + instruction;
       await page.keyboard.down('Space');
+      await page.getByText('Transmitting', { exact: true }).waitFor();
       await delay(500);
       await page.keyboard.up('Space');
     };
@@ -1663,9 +1662,9 @@ async function arrivalTaxiByVoice(browser: Browser, url: string) {
       );
     assert.equal(await showsClearedRoute(), false);
 
-    await page.locator('#ptt').click();
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     await page.keyboard.down('Space');
+    await page.getByText('Transmitting', { exact: true }).waitFor();
     await delay(500);
     await page.keyboard.up('Space');
     const log = page.locator('#log');
@@ -1735,10 +1734,10 @@ async function pilotDialogue(browser, url) {
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
-    await page.locator('#ptt').click();
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     const transmit = async () => {
       await page.keyboard.down('Space');
+      await page.getByText('Transmitting', { exact: true }).waitFor();
       await delay(500);
       await page.keyboard.up('Space');
     };
@@ -1904,7 +1903,7 @@ async function main() {
         '-i',
         join(root, 'e2e/fixtures/sfo-sia32-28l.webm'),
         '-af',
-        // Chromium starts the file when the microphone is armed, before Space.
+        // Chromium starts the file when the first hold opens the microphone.
         `adelay=${radioLeadInMs},apad=pad_dur=6`,
         '-ac',
         '1',
@@ -1943,6 +1942,7 @@ async function main() {
       await pilotDialogue(browser, url);
       await groundDialogue(browser, url);
       await arrivalTaxiByVoice(browser, url);
+      await exerciseMicPermission(browser, url);
       await exerciseLiveMic(browser, url);
       await radioWorkbench(browser, url);
     } else {

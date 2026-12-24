@@ -173,9 +173,18 @@ export function createMicrophone({
         { once: true },
       );
       if (pcm) {
-        void pcm.attach(stream);
         live.warm();
+        // Give the first hold a live capture path, but fall back to the
+        // recorder if loading the worklet would stall push-to-talk.
+        let timer: Timer | undefined;
+        const timeout = new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 200);
+        });
+        await Promise.race([pcm.attach(stream), timeout]);
+        clearTimeout(timer);
+        if (epoch !== micEpoch) return;
       }
+      arming = false;
       onMicState?.('armed');
     } catch (e) {
       if (epoch !== micEpoch) return;
@@ -189,8 +198,6 @@ export function createMicrophone({
           ? 'Microphone access was blocked.'
           : 'Could not open the microphone.',
       );
-    } finally {
-      if (epoch === micEpoch) arming = false;
     }
   }
   function error(
@@ -492,7 +499,7 @@ export function createMicrophone({
       return !!active;
     },
     get armed() {
-      return !!mic;
+      return !!mic && !arming;
     },
     capable,
   };
