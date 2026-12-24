@@ -439,8 +439,9 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 }
 @media(max-width:620px),(max-width:900px) and (max-height:500px) and (pointer:coarse){
  body:not(.desk-off,.preflight) .viewport{bottom:auto}
- .desk{grid-template-columns:minmax(0,1fr);grid-template-areas:"tabs" "scope" "strips";grid-template-rows:auto clamp(222px,32svh,350px) auto;gap:5px;padding-inline:7px}
- .strips{flex:none;height:clamp(172px,24svh,245px);gap:4px}
+ .desk{grid-template-columns:minmax(0,1fr);grid-template-areas:"tabs" "scope" "strips";grid-template-rows:auto clamp(222px,31svh,350px) auto;gap:5px;padding-inline:7px}
+ .strips{flex:none;height:clamp(184px,22svh,245px);gap:4px}
+ .strip-footer{display:none}
  .game>.radio{grid-area:window;top:4px;right:7px}
  .game>.radio .radio-buttons button,.game>.radio .talk #ptt{min-height:30px}
  .game{grid-template-rows:auto auto minmax(172px,1fr) auto auto}
@@ -449,9 +450,13 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
  .outside-controls{justify-content:space-between}
  .statusbar{font-size:8px}
 }
+@media(min-width:621px) and (max-width:900px) and (max-height:500px) and (pointer:coarse){
+ .desk{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:"tabs strips" "scope strips";grid-template-rows:auto 222px}
+ .strips{flex:1;height:auto}
+}
 @media(max-width:620px),(pointer:coarse){
  .strip,.strip[data-kind]{min-height:44px}
- .strip-group{min-height:66px}
+ .strip-group{min-height:68px}
  .strip-row{grid-template-columns:44px minmax(0,1fr)}
  .strip-upcoming summary{min-height:36px}
 }

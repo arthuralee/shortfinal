@@ -138,7 +138,7 @@ export function createFlightPanel(
       commands.scrollTop = 0;
       if (menu.contains(document.activeElement))
         strips
-          .querySelector<HTMLElement>('[aria-pressed="true"]')
+          .querySelector<HTMLElement>('.strip[aria-pressed="true"]')
           ?.focus({ preventScroll: true });
     }
   });
