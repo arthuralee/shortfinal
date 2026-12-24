@@ -227,3 +227,31 @@ test('recorded SFO departures execute exact voice commands through the Tower sea
     assert.equal(host.playerCommands, 2);
   }
 });
+
+test('the SFO live microphone fixture needs both the correct runway and complete landing instruction', () => {
+  const host = createShiftHost(session('sfoSchedule@552+1'));
+  const tower = host.connect('tower', 'local');
+  host.start();
+  host.advance(90);
+  const wrong = 'Singapore thirty-two runway eight left cleared to land.';
+  const partial = 'Singapore thirty-two runway two eight left cleared.';
+  for (const text of [wrong, partial])
+    assert.equal(host.preview(text), undefined);
+  assert.match(
+    tower.send({ transcript: wrong }).error ?? '',
+    /assigned runway 28L/i,
+  );
+  const { resolveInstruction } = tower.send({ transcript: partial });
+  assert.ok(resolveInstruction);
+  assert.match(
+    resolveInstruction('runway 28L cleared to land').error ?? '',
+    /full instruction/i,
+  );
+  assert.equal(host.playerCommands, 0);
+  assert.equal(
+    tower.send({
+      transcript: 'Singapore thirty-two runway two eight left cleared to land.',
+    }).sequence,
+    1,
+  );
+});

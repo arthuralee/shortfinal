@@ -250,9 +250,7 @@ export function parseTowerClearance(
       (action && action !== 'lineup' && action !== 'takeoff'))
   )
     return { id, error: 'Say again the departure entry.' };
-  const namedRunways = command.match(/\b(?:runway|rwy)\b/g) ?? [];
-  const runwayMatches = [...command.matchAll(runwayMention)];
-  if (namedRunways.length > runwayMatches.length)
+  if (/\b(?:runway|rwy) *(?:\d{3,}|$)/.test(command))
     return { id, error: 'Say again the runway.' };
   if (!action)
     return {
@@ -270,7 +268,9 @@ export function parseTowerClearance(
     )
       return { id, error: 'Say again departure frequency.' };
   }
-  const runways = [...new Set(runwayMatches.map(runwayId))];
+  const runways = [
+    ...new Set([...command.matchAll(runwayMention)].map(runwayId)),
+  ];
   if (runways.length > 1)
     return {
       id,
