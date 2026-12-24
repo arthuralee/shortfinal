@@ -28,6 +28,27 @@ const closingClause = new RegExp(
 const onlySeparators = new RegExp('^' + separator + '*$');
 const clauseSeparator = new RegExp('^\\s*' + punctuation + separator + '*');
 const beforeCallsign = new RegExp(punctuation + separator + '*$');
+
+const words = (value: string) =>
+  value.replace(/[^a-z0-9]/gi, ' ').replace(/ +/g, ' ');
+
+// "U... United" can transcribe as "You United". Require the repeated
+// initial and a single complete match, including any multiword carrier.
+export function stripCallsignRestart(
+  text: string,
+  callsigns: readonly string[],
+) {
+  const prefix = /^(you|u)[ ,.;:]+(?=u[a-z])/i.exec(text);
+  if (!prefix) return text;
+  const original = words(text);
+  const hits = callsigns.flatMap((call) => [
+    ...original.matchAll(radioCallPattern(call)),
+  ]);
+  return hits.length === 1 && hits[0].index === prefix[1].length + 1
+    ? text.slice(prefix[0].length)
+    : text;
+}
+
 // In this position the phrase could supply a taxiway name, such as THANKS.
 const incompleteExit =
   /\b(?:exit|vacate|turn +off)(?:[ ,.;:!]+(?:the|runway|at|via|on|taxiway))*$/i;
@@ -77,8 +98,6 @@ export function normalizeRadioCourtesy(
   if (text === raw || !patterns.length) return text;
   // A multiword carrier can itself contain a courtesy. Match against the same
   // words the address parser sees before allowing any removal.
-  const words = (value: string) =>
-    value.replace(/[^a-z0-9]/gi, ' ').replace(/ +/g, ' ');
   const before = words(raw),
     after = words(text);
   return patterns.some(

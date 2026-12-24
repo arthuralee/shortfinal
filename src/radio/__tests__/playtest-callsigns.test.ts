@@ -112,6 +112,57 @@ test('mixed number groups address exactly one flight on both frequencies', () =>
   );
 });
 
+test('a U restart must match the first sound of a single complete address on either frequency', () => {
+  const mission = defineScenario(sampleDefinition);
+  const tower = createTower(mission);
+  const { planes } = tower.fresh();
+  const id = 'UAL 77';
+  const parse = (prefix: string, live = planes) =>
+    tower.parse(prefix + ' runway 09 cleared for takeoff', live);
+  const ground = (prefix: string, live = planes) =>
+    parseGround(prefix + ' hold position', live, mission, () => [
+      { action: 'holdTaxi' },
+    ]);
+  assert.deepEqual(parse('You, United seventy-seven, Lake Tower,'), {
+    id,
+    action: 'takeoff',
+    runway: '09',
+  });
+  assert.deepEqual(ground('You United 77 Lake Ground'), {
+    id,
+    action: 'holdTaxi',
+  });
+  for (const prefix of [
+    'You United',
+    'You United 78',
+    'You United 77 eight',
+    'You you United 77',
+    'You United 77 United 1243',
+    'United 77 you',
+    'You are United 77',
+  ]) {
+    assert.ok(parse(prefix).error, prefix);
+    assert.ok(ground(prefix).error, prefix);
+  }
+  assert.equal(parse('U... United seventy seven').action, 'takeoff');
+  assert.equal(ground('U-United 77').action, 'holdTaxi');
+  assert.ok(parse('You know, it is seventy seven').error);
+  const different = { ...planes, [id]: { ...planes[id], callsign: 'DAL 77' } };
+  assert.ok(parse('You Delta 77', different).error);
+  assert.ok(ground('U Delta 77', different).error);
+  const duplicate = { ...planes, extra: { ...planes[id], id: 'extra' } };
+  assert.ok(parse('You United 77', duplicate).error);
+  assert.ok(ground('You United 77', duplicate).error);
+  const carrier = {
+    ...planes,
+    [id]: { ...planes[id], callsign: 'YOU UNITED 77' },
+  };
+  assert.equal(parse('You United 77', carrier).id, id);
+  const both = { ...planes, extra: { ...carrier[id], id: 'extra' } };
+  assert.ok(parse('You United 77', both).error);
+  assert.ok(ground('You United 77', both).error);
+});
+
 test('retry feedback reports the heard number and requests individual digits', () => {
   const tower = createTower(defineScenario(sampleDefinition));
   const { planes } = tower.fresh();

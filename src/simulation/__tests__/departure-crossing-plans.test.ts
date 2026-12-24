@@ -167,6 +167,10 @@ test('United 901 accepts the recorded clearance once by voice or click and holds
 
   const preview = voice.preview(transcript);
   assert(preview);
+  const logged =
+    'You United nineer zero one cross runway zero one left, cross runway zero one right, hold short two eight left.';
+  assert.equal(sfo.addressedPilot(logged, voice.view.planes), id);
+  assert.deepEqual(voice.preview(logged), preview);
   for (const variant of ['niner', '9er', '9-er']) {
     assert.deepEqual(
       voice.preview(transcript.replace('nine', variant)),
@@ -193,9 +197,14 @@ test('United 901 accepts the recorded clearance once by voice or click and holds
   assert(order);
   assert.equal(authorizeCue(order.cue)?.text, order.text);
   assert.deepEqual(sfo.parse(order.text, click.view.planes), { id, actions });
-  const result = talk.send({ transcript });
+  const result = talk.send({ transcript: logged });
   assert.equal(result.sequence, 1);
   assert.equal(result.text, preview.text);
+  assert.ok(
+    voice.view.events.some(
+      (e) => e.kind === 'tx' && e.text === 'YOU · ' + logged,
+    ),
+  );
   assert.equal(button.send({ id, intent: option }).text, result.text);
   const reordered = click.snapshot().state;
   reordered.planes = Object.fromEntries(

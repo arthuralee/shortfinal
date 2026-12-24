@@ -89,6 +89,12 @@ test('Combined uses both transmitters once per addressed aircraft and waits for 
   assert.equal(host.voiceSeat('United 234, Ground, can you taxi?'), 'ground');
   assert.equal(host.preview(taxi)?.frequency, 'ground');
   assert.equal(host.preview(land)?.radio, 'land');
+  assert.equal(host.voiceSeat('You, ' + taxi), 'ground');
+  assert.deepEqual(host.preview('You, ' + taxi), host.preview(taxi));
+  assert.equal(
+    host.preview('You Singapore 32 runway 28R cleared to land'),
+    undefined,
+  );
   assert.deepEqual(host.snapshot(), snapshot);
   assert.ok(
     seats.tower.send({ id: departure.id, intent: { action: 'taxi' } }).error,

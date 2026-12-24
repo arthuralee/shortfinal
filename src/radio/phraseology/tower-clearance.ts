@@ -1,6 +1,6 @@
 import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
-import { normalizeRadioCourtesy } from './courtesy.ts';
+import { normalizeRadioCourtesy, stripCallsignRestart } from './courtesy.ts';
 import {
   RADIO_DIGITS as N,
   radioCallPattern,
@@ -27,7 +27,8 @@ export function normalizeTowerAddress(
   airport?: string[],
 ) {
   const callsigns = Object.entries(planes).map(([id, p]) => p.callsign ?? id);
-  const normalize = (text: string) => normalizeRadioCourtesy(text, callsigns);
+  const normalize = (text: string) =>
+    stripCallsignRestart(normalizeRadioCourtesy(text, callsigns), callsigns);
   const text = normalize(
     raw
       .replace(/[-‐‑‒–—−]/g, ' ')
@@ -48,7 +49,11 @@ export function normalizeTowerAddress(
     const rest = text.slice(call[0].length).replace(/^[ ,.;:]+/, '');
     const addressed = rest.match(station);
     if (addressed)
-      return call[0] + ' ' + normalize(rest.slice(addressed[0].length));
+      return (
+        call[0] +
+        ' ' +
+        normalizeRadioCourtesy(rest.slice(addressed[0].length), callsigns)
+      );
   }
   return text;
 }

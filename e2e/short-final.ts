@@ -1528,9 +1528,11 @@ async function groundDialogue(browser: Browser, url: string) {
     await page.locator('#log-toggle').click();
     await advanceShift(page, 38000);
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
-    const transmit = async (instruction: string) => {
+    const transmit = async (instruction: string, restart = '') => {
       transcript =
-        'United five seventy-three, San Francisco Ground, ' + instruction;
+        restart +
+        'United five seventy-three, San Francisco Ground, ' +
+        instruction;
       await page.keyboard.down('Space');
       await page.getByText('Transmitting', { exact: true }).waitFor();
       await delay(500);
@@ -1554,7 +1556,7 @@ async function groundDialogue(browser: Browser, url: string) {
     await taxi
       .filter({ hasText: /via Al(?:f|ph)a Foxtrot Charlie/i })
       .waitFor();
-    await transmit('hold position');
+    await transmit('hold position', 'You ');
     await log
       .locator('.clearance')
       .filter({ hasText: /Holding position/i })
@@ -1575,6 +1577,7 @@ async function groundDialogue(browser: Browser, url: string) {
       ],
     );
     assert.ok(turns[1].transcript.endsWith(order));
+    assert.match(turns[3].transcript, /^You United five seventy-three/);
     assert.match(exported, /route is unavailable or ambiguous/i);
     assert.match(exported, /\[ground\] You · United five seventy-three/i);
     assert.match(exported, /Holding position/i);
