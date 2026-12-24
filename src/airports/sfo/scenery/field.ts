@@ -6,7 +6,10 @@ import {
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
 } from './terrain/sfo-pavement.ts';
-import { sfoRadarLand } from './terrain/sfo-radar-land.ts';
+// Natural Earth 1:10m land (public domain), clipped to the Bay Area and
+// projected to metres east and south of SFO's airport reference point.
+// https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/
+import sfoRadarLand from './terrain/sfo-radar-land.json' with { type: 'json' };
 
 export const sfoTowerArt = {
   camera: { x: -1064.5, z: 269.4, y: 67 },

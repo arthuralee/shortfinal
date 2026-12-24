@@ -1,7 +1,4 @@
-// Natural Earth 1:10m land (public domain), clipped to the Bay Area and
-// projected to metres east and south of SFO's airport reference point.
-// https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/
-export const sfoRadarLand = [
+[
   [
     [
       [96884, -100076],
@@ -551,8 +548,8 @@ export const sfoRadarLand = [
       [-66386, -92326],
       [-70102, -95649],
       [-77301, -99149],
-      [-78100, -100075],
-    ],
+      [-78100, -100075]
+    ]
   ],
   [
     [
@@ -564,8 +561,8 @@ export const sfoRadarLand = [
       [-55527, -8312],
       [-55595, -8104],
       [-55538, -8312],
-      [-55728, -8624],
-    ],
+      [-55728, -8624]
+    ]
   ],
   [
     [
@@ -580,8 +577,8 @@ export const sfoRadarLand = [
       [191, -23773],
       [643, -23633],
       [1076, -22411],
-      [520, -21975],
-    ],
+      [520, -21975]
+    ]
   ],
   [
     [
@@ -596,7 +593,7 @@ export const sfoRadarLand = [
       [-6084, -27256],
       [-5862, -27740],
       [-5454, -27704],
-      [-5247, -28031],
-    ],
-  ],
-] as const;
+      [-5247, -28031]
+    ]
+  ]
+]
