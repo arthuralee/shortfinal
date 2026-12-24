@@ -135,8 +135,12 @@ export function createTowerTransmissions(
   ) {
     const { id } = parsed;
     if (parsed.error || !id || !s.planes[id]) return;
-    // Commands affect only the addressed aircraft and shift counters. Keep the
-    // rest of the fleet, flight schedule and replay out of speculative work.
+    // Only the addressed aircraft can change. An arrival crossing also
+    // needs to see opposing traffic at the far end of the crossing.
+    const aircraft = structuredClone(s.planes[id]);
+    const checkTraffic =
+      aircraft.arrival &&
+      parsed.actions?.some((step) => step.action === 'cross');
     const preview: Shift = {
       mode: s.mode,
       controlMode: s.controlMode,
@@ -154,7 +158,9 @@ export function createTowerTransmissions(
       schedule: [],
       queue: [],
       recording: newRecording(s.mode),
-      planes: { [id]: structuredClone(s.planes[id]) },
+      planes: checkTraffic
+        ? { ...s.planes, [id]: aircraft }
+        : { [id]: aircraft },
       events: [],
       lastPilotCallAt: s.lastPilotCallAt,
     };

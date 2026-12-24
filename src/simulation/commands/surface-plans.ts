@@ -67,12 +67,6 @@ export function createSurfacePlans(
   }
 
   function surfacePlanError(p: Aircraft, actions: SurfaceAction[]) {
-    if (
-      !Array.isArray(actions) ||
-      !actions.length ||
-      !Array.from(actions).every(isSurfaceAction)
-    )
-      return 'Unable in our current position.';
     const first = actions[0];
     const error = commandError(p, first.action, first.exit ?? first.runway);
     if (error) return error;
@@ -216,13 +210,42 @@ export function createSurfacePlans(
     readBack: boolean,
   ): CommandResult {
     if (
-      actions[0].action === 'cross' &&
+      !Array.isArray(actions) ||
+      !actions.length ||
+      !Array.from(actions).every(isSurfaceAction)
+    )
+      return { error: 'Unable in our current position.' };
+
+    // The turn can start during transcription or readback. Only the exact
+    // exit already in use can satisfy the first step of a compound clearance.
+    const first = actions[0];
+    const committed =
+      actions.length > 1 &&
+      first.action === 'exit' &&
+      first.exit !== 'when able' &&
+      p.arrival &&
+      p.controller === 'tower' &&
+      !p.arrivalCrossingIndex &&
+      ['exiting', 'vacated', 'holdingCross'].includes(p.phase) &&
+      usedExit(p)?.name === first.exit;
+    const remaining = committed ? actions.slice(1) : actions;
+    const waitForExit = committed && p.phase === 'exiting';
+    const error = surfacePlanError(
+      waitForExit ? { ...p, phase: 'vacated' } : p,
+      remaining,
+    );
+    if (error) return { error };
+    if (
+      remaining[0].action === 'cross' &&
       p.arrival &&
       exits.crossingBlocked(p, Object.values(s.planes).map(aircraftSnapshot))
     )
       return { error: blockedExit };
-    const readback = readBack ? surfaceReadback(s, p, actions) : undefined;
-    advanceSurfacePlan(s, p, actions);
+    const readback = readBack
+      ? surfaceReadback(s, p, structuredClone(actions))
+      : undefined;
+    if (waitForExit) p.surfacePlan = structuredClone(remaining);
+    else advanceSurfacePlan(s, p, remaining);
     return { text: readback?.text ?? 'Clearance accepted.' };
   }
 

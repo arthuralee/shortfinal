@@ -288,14 +288,14 @@ export function createClearances(
     if (isGroundDispatch(intent)) return ground.apply(s, p, intent);
     if ('action' in intent)
       return applyCommand(s, p.id, intent.action, intent.destination, readBack);
-    const error = surfacePlanError(p, intent.actions);
-    if (error) {
+    const result = acceptSurfacePlan(s, p, intent.actions, readBack);
+    if (result.error) {
       const first = intent.actions?.[0];
       const refusal =
         first?.action === 'exit' ? exitRefusal(p, first.exit) : undefined;
-      return refusal ? { error, exitRefusal: refusal } : { error };
+      if (refusal) return { ...result, exitRefusal: refusal };
     }
-    return acceptSurfacePlan(s, p, structuredClone(intent.actions), readBack);
+    return result;
   }
   function clearance(
     s: Shift,
