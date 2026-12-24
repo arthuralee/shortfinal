@@ -24,6 +24,7 @@ let track,
   transcripts = [],
   requests = [],
   states = [],
+  turns = [],
   reply;
 globalThis.window = {
   MediaRecorder: Recorder,
@@ -61,12 +62,8 @@ globalThis.fetch = async (path, opts) => {
   assert.equal(await opts.body.text(), 'test recording');
   return new Promise(
     (resolve) =>
-      (reply = () =>
-        resolve(
-          Response.json({
-            text: 'United 2083, runway 27, cleared for takeoff.',
-          }),
-        )),
+      (reply = (text = 'United 2083, runway 27, cleared for takeoff.') =>
+        resolve(Response.json({ text }))),
   );
 };
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -76,6 +73,7 @@ const radio = createTowerRadio({
   onStatus: (s) => states.push(s),
   onAvailability: available,
   onTranscript: (t) => transcripts.push(t),
+  onTranscription: (turn) => turns.push(turn),
 });
 await ready;
 await radio.arm();
@@ -113,12 +111,23 @@ assert.equal(recorderStarts, 1);
 reply();
 await delay(10);
 assert.equal(transcripts.length, 1);
+assert.equal(turns.at(-1).state, 'final');
+assert.equal(turns.at(-1).transport, 'upload');
+assert(turns.at(-1).timing.finalAt >= turns.at(-1).timing.releasedAt);
 await transmit();
 assert.equal(requests.length, 2);
 radio.abort();
 assert(requests[1].signal.aborted);
+assert.equal(turns.at(-1).reason, 'capture_cancelled');
 reply();
 await delay(10);
+assert.equal(transcripts.length, 1);
+await transmit();
+reply('   ');
+await delay(10);
+assert.equal(turns.at(-1).reason, 'empty_transcription');
+assert.equal(turns.at(-1).partial, false);
+assert.equal(radio.busy(), false);
 assert.equal(transcripts.length, 1);
 radio.disarm();
 assert(track.stopped);

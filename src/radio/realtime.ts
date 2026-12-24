@@ -10,6 +10,7 @@ export function createTowerRadio({
   api = './api/radio',
   onStatus,
   onTranscript,
+  onTranscription,
   predictReadback,
   onAvailability,
   onVoiceSource,
@@ -76,6 +77,7 @@ export function createTowerRadio({
     },
     onTranscript: (text, timing) =>
       queue.finishTranscript(timing, () => onTranscript(text)),
+    onTranscription,
     onBudgetExhausted: exhaustBudget,
     onStatus,
     onMicState,
@@ -155,6 +157,7 @@ export function createTowerRadio({
       return microphone.armed;
     },
     say: queue.say,
+    busy: () => microphone.active || playback.playing || queue.pending(),
     silence: queue.silence,
     resetShift,
     setSpeed: queue.setSpeed,

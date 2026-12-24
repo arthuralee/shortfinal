@@ -1,10 +1,139 @@
+import type {
+  RadioTerminal,
+  ReadbackTiming,
+  TranscriptionUpdate,
+} from '../types.ts';
+
+export interface RadioDeliveryRecord {
+  at: number;
+  id?: string;
+  frequency?: string;
+  kind: string;
+  state: 'generating' | 'text' | RadioTerminal;
+  reason?: string;
+  heard: boolean;
+  timing?: ReadbackTiming;
+}
+
+export interface RadioTurn {
+  at: number;
+  capture: 'started' | 'failed' | 'final';
+  captureReason?: string;
+  transport?: 'live' | 'upload';
+  liveFallback?: string;
+  partial?: boolean;
+  keyUpToFinalMs?: number;
+  releaseToRequestMs?: number;
+  requestToFirstTextMs?: number;
+  requestToFinalMs?: number;
+  outcome?: string;
+  reason?: string;
+  id?: string;
+  deliveries: RadioDeliveryRecord[];
+}
+
+function recordTranscription(
+  turn: RadioTurn,
+  update: Exclude<TranscriptionUpdate, { state: 'started' }>,
+) {
+  const { reason, partial, state, transport, liveFallback, timing } = update;
+  turn.capture = state;
+  turn.captureReason = reason;
+  turn.transport = transport;
+  turn.liveFallback = liveFallback;
+  turn.partial = partial;
+  if (timing) {
+    const { releasedAt, uploadAt, firstTextAt, finalAt } = timing;
+    turn.keyUpToFinalMs = finalAt - releasedAt;
+    turn.releaseToRequestMs = uploadAt - releasedAt;
+    turn.requestToFinalMs = finalAt - uploadAt;
+    if (firstTextAt !== null)
+      turn.requestToFirstTextMs = firstTextAt - uploadAt;
+  }
+}
+
 export function createRadioStats(now = performance.now()) {
   const counters = new Map<string, number>();
   const timings: number[] = [];
+  const turns: RadioTurn[] = [];
+  const deliveries: RadioDeliveryRecord[] = [];
+  let capturing: RadioTurn | undefined;
+  let applying: RadioTurn | undefined;
   let resumed: number | null = now;
   let activeMs = 0;
   const count = (name: string) => counters.get(name) ?? 0;
   return {
+    transcription(update: TranscriptionUpdate, at: number) {
+      if (update.state === 'started') {
+        capturing = { at, capture: 'started', deliveries: [] };
+        turns.push(capturing);
+      } else if (capturing) {
+        recordTranscription(capturing, update);
+        if (update.state === 'failed') capturing = undefined;
+      }
+    },
+    takeTurn() {
+      const turn = capturing;
+      capturing = undefined;
+      return turn;
+    },
+    duringTurn(turn: RadioTurn | undefined, apply: () => void) {
+      const previous = applying;
+      applying = turn;
+      try {
+        apply();
+      } finally {
+        applying = previous;
+      }
+    },
+    voiceOutcome(
+      result: {
+        id?: string;
+        sequence?: number;
+        dialogue?: object;
+        error?: string;
+      },
+      proposal = false,
+    ) {
+      if (!applying) return;
+      applying.id = result.id ?? applying.id;
+      applying.reason = result.error;
+      applying.outcome = proposal
+        ? result.sequence
+          ? 'proposal_accepted'
+          : 'proposal_rejected'
+        : result.sequence
+          ? 'direct_accepted'
+          : result.dialogue
+            ? 'dialogue_requested'
+            : result.error
+              ? 'direct_rejected'
+              : 'local_reply';
+    },
+    delivery(
+      e: Omit<RadioDeliveryRecord, 'state' | 'heard'>,
+      associate: boolean,
+    ) {
+      const turn = associate ? applying : undefined;
+      const record: RadioDeliveryRecord = {
+        ...e,
+        state: 'generating',
+        heard: false,
+      };
+      (turn?.deliveries ?? deliveries).push(record);
+      return { record, turn };
+    },
+    export() {
+      const { p50, p95, samples } = this.summary(0);
+      return {
+        metrics: Object.fromEntries(counters),
+        keyUpToPlaybackMs: { samples, p50: p50 ?? null, p95: p95 ?? null },
+        turns,
+        deliveryIssues: deliveries.filter(
+          ({ state }) => state !== 'completed' && state !== 'text',
+        ),
+      };
+    },
     add(name: string, value = 1) {
       if (Number.isFinite(value) && value >= 0)
         counters.set(name, count(name) + value);

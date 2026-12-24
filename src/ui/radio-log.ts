@@ -3,10 +3,17 @@ import type { ShiftHost } from '../session/shift-host.ts';
 
 import { createTranscript } from '../radio/scheduling/transcript.ts';
 import type { ShiftEvent } from '../simulation/types.ts';
-import { downloadShiftLog, logMessage } from './shift-log.ts';
+import {
+  downloadShiftLog,
+  logMessage,
+  type RadioDiagnostics,
+} from './shift-log.ts';
 import { clock } from './hud.ts';
 
-export function createRadioLog(host: () => ShiftHost) {
+export function createRadioLog(
+  host: () => ShiftHost,
+  diagnostics: () => RadioDiagnostics,
+) {
   let captionTimer: ReturnType<typeof setTimeout> | number = 0,
     spokenCaption: ShiftEvent | null = null;
   let transcript = createTranscript(present);
@@ -88,7 +95,7 @@ export function createRadioLog(host: () => ShiftHost) {
     }
   }
   const download = (event: MouseEvent) => {
-    downloadShiftLog(host(), transcript.entries);
+    downloadShiftLog(host(), transcript.entries, diagnostics());
     if (event.detail && event.currentTarget instanceof HTMLElement)
       event.currentTarget.blur();
   };

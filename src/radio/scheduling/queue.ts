@@ -36,6 +36,7 @@ interface QueuedReadback extends PreparedReadback {
   onSpeech?: (audible: boolean, replyText?: string) => void;
   onInstruction?: RadioDeliveryOptions['onInstruction'];
   onState?: RadioDeliveryOptions['onState'];
+  onTiming?: RadioDeliveryOptions['onTiming'];
   timing?: TransmissionTiming;
   terminal?: RadioTerminal;
   heard?: boolean;
@@ -98,7 +99,9 @@ export function createRadioQueue({
       const responseFailure =
         result.failure ??
         ((textOnly ? !result.replyText : !result.pcm && !result.wav?.byteLength)
-          ? 'playback_failed'
+          ? cue.dialogue && !result.replyText
+            ? 'missing_dialogue_reply'
+            : 'playback_failed'
           : undefined);
       const calls = speechQueue.filter((call) => call.work === work);
       for (const call of calls) {
@@ -218,6 +221,7 @@ export function createRadioQueue({
       measure = false,
       priority = 'normal',
       onState,
+      onTiming: onCallTiming,
       onInstruction,
     }: RadioDeliveryOptions = {},
   ) {
@@ -229,6 +233,7 @@ export function createRadioQueue({
       key,
       onSpeech,
       onState,
+      onTiming: onCallTiming,
       onInstruction,
       timing,
       priority,
@@ -361,14 +366,16 @@ export function createRadioQueue({
           const at = performance.now(),
             t = call.timing;
           call.timing = undefined;
-          onTiming?.({
+          const timing = {
             totalMs: at - t.releasedAt,
             captureMs: t.uploadAt - t.releasedAt,
             transcribeMs: t.finalAt - t.uploadAt,
             firstTextMs:
               t.firstTextAt === null ? null : t.firstTextAt - t.uploadAt,
             postFinalMs: at - t.finalAt,
-          });
+          };
+          call.onTiming?.(timing);
+          onTiming?.(timing);
         }
       }
       call.onSpeech?.(audible, audible ? replyText : undefined);
@@ -441,6 +448,7 @@ export function createRadioQueue({
     playNext,
     disable: (reason: string) => clearWaiting('unavailable', reason),
     needsAudio: () => speechQueue.some((call) => !call.cue.dialogue?.textOnly),
+    pending: () => speechQueue.length > 0,
     hasCache: readbacks.hasCache,
     clearCache: readbacks.clearCache,
     resetMetrics: readbacks.resetMetrics,

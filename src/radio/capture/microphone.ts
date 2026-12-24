@@ -1,4 +1,8 @@
-import type { TowerRadioCallbacks, TransmissionTiming } from '../types.ts';
+import type {
+  TowerRadioCallbacks,
+  TranscriptionUpdate,
+  TransmissionTiming,
+} from '../types.ts';
 import { createLiveTranscription } from './live-transcription.ts';
 import { createPcmCapture } from './pcm.ts';
 import { createTowerTranscription } from './transcription.ts';
@@ -39,6 +43,10 @@ interface Transmission {
   live?: LiveTurn;
   scenario: string;
   predicted?: boolean;
+  progress: Omit<
+    Exclude<TranscriptionUpdate, { state: 'started' }>,
+    'state' | 'reason' | 'timing'
+  >;
 }
 
 interface MicrophoneOptions {
@@ -52,6 +60,7 @@ interface MicrophoneOptions {
   onSettled(): void;
   onPartial(text: string, scenario: string): boolean;
   onTranscript(text: string, timing: TransmissionTiming): void;
+  onTranscription?: TowerRadioCallbacks['onTranscription'];
   onBudgetExhausted(): void;
   onStatus: TowerRadioCallbacks['onStatus'];
   onMicState?: TowerRadioCallbacks['onMicState'];
@@ -69,6 +78,7 @@ export function createMicrophone({
   onSettled,
   onPartial,
   onTranscript,
+  onTranscription,
   onBudgetExhausted,
   onStatus,
   onMicState,
@@ -106,12 +116,14 @@ export function createMicrophone({
     }
   }
 
-  function cancel() {
-    if (active) cleanup(active);
+  function cancel(reason = 'shift_reset') {
+    if (!active) return;
+    onTranscription?.({ ...active.progress, state: 'failed', reason });
+    cleanup(active);
   }
 
-  function abort() {
-    cancel();
+  function abort(reason = 'capture_cancelled') {
+    cancel(reason);
     onDiscard();
     onIdle();
     onSettled();
@@ -127,8 +139,8 @@ export function createMicrophone({
     stream?.getTracks().forEach((track) => track.stop());
     onMicState?.('off');
   }
-  function disarm() {
-    cancel();
+  function disarm(reason = 'mic_disarmed') {
+    cancel(reason);
     onDiscard();
     releaseMic();
     onSettled();
@@ -161,7 +173,7 @@ export function createMicrophone({
         'ended',
         () => {
           if (mic === stream) {
-            disarm();
+            disarm('mic_disconnected');
             onIdle();
           }
         },
@@ -188,9 +200,15 @@ export function createMicrophone({
       if (epoch === micEpoch) arming = false;
     }
   }
-  function error(t: Transmission, msg: string) {
+  function error(
+    t: Transmission,
+    reason: string,
+    msg: string,
+    timing?: TransmissionTiming,
+  ) {
     if (active !== t) return;
     cleanup(t);
+    onTranscription?.({ ...t.progress, state: 'failed', reason, timing });
     onDiscard();
     onStatus('error', msg);
     onIdle();
@@ -201,9 +219,11 @@ export function createMicrophone({
     const t: Transmission = {
       abort: new AbortController(),
       scenario,
+      progress: { partial: false },
     };
     active = t;
     onCapture();
+    onTranscription?.({ state: 'started' });
     try {
       const recorder = (t.recorder = new Recorder(mic, { mimeType: mime })),
         chunks: Blob[] = [];
@@ -220,7 +240,12 @@ export function createMicrophone({
           'error',
           () => {
             resolve(null);
-            if (!t.live) error(t, 'Mic recording failed. Hold to try again.');
+            if (!t.live)
+              error(
+                t,
+                'recording_failed',
+                'Mic recording failed. Hold to try again.',
+              );
           },
           { once: true },
         );
@@ -230,13 +255,13 @@ export function createMicrophone({
       if (sound) key('down');
       onStatus('listening');
       t.timer = setTimeout(
-        () => error(t, 'Transmission exceeded 18 seconds.'),
+        () => error(t, 'capture_timeout', 'Transmission exceeded 18 seconds.'),
         18000,
       );
       startLive(t);
       return true;
     } catch {
-      error(t, 'Mic recording failed. Hold to try again.');
+      error(t, 'recording_failed', 'Mic recording failed. Hold to try again.');
       return false;
     }
   }
@@ -246,7 +271,7 @@ export function createMicrophone({
       return false;
     if (sound) key('up');
     if (performance.now() - t.started < 160) {
-      error(t, 'Hold while speaking, then release.');
+      error(t, 'capture_too_short', 'Hold while speaking, then release.');
       return true;
     }
     const releasedAt = (t.releasedAt = performance.now());
@@ -256,7 +281,7 @@ export function createMicrophone({
       t.recorder.stop();
     } catch {
       if (!t.live) {
-        error(t, 'Could not finish recording.');
+        error(t, 'recording_failed', 'Could not finish recording.');
         return true;
       }
       t.recording = undefined;
@@ -323,12 +348,14 @@ export function createMicrophone({
     });
     if (!socket) return capture.abort();
     turn = t.live = { pcm: capture, socket, bytes: 0, firstTextAt: null };
+    t.progress.transport = 'live';
     socket.begin();
   }
 
   function preview(t: Transmission, text: string) {
-    if (active === t && !t.predicted && text)
-      t.predicted = onPartial(text, t.scenario);
+    if (active !== t || !text.trim()) return;
+    t.progress.partial = true;
+    if (!t.predicted) t.predicted = onPartial(text, t.scenario);
   }
 
   function liveFailed(t: Transmission, turn: LiveTurn, code?: string) {
@@ -336,6 +363,7 @@ export function createMicrophone({
     endLive(t);
     if (code !== undefined && !liveFallbackCodes.has(code))
       return transcriptionError(t, code);
+    t.progress.liveFallback = code ?? 'live_incomplete';
     if (t.predicted) onDiscard();
     if (t.releasedAt !== undefined) startUpload(t, t.releasedAt);
   }
@@ -343,8 +371,14 @@ export function createMicrophone({
   function startUpload(t: Transmission, releasedAt: number) {
     if (active !== t) return;
     clearTimeout(t.timer);
+    t.progress.transport = 'upload';
     t.timer = setTimeout(
-      () => error(t, 'OpenAI transcription timed out. Hold to try again.'),
+      () =>
+        error(
+          t,
+          'transcription_timeout',
+          'OpenAI transcription timed out. Hold to try again.',
+        ),
       10500,
     );
     void send(t, releasedAt);
@@ -353,15 +387,26 @@ export function createMicrophone({
   function transcriptionError(t: Transmission, code: string) {
     if (code === 'radio_budget_exhausted') {
       onBudgetExhausted();
-      return error(t, 'Radio budget exhausted.');
+      return error(t, code, 'Radio budget exhausted.');
     }
-    error(t, 'OpenAI could not transcribe this call (' + code + ').');
+    error(t, code, 'OpenAI could not transcribe this call (' + code + ').');
   }
 
   function finish(t: Transmission, text: string, timing: TransmissionTiming) {
     if (active !== t) return;
-    if (!text) return error(t, 'No transmission heard.');
+    if (!text.trim())
+      return error(
+        t,
+        t.progress.partial
+          ? 'partial_without_final_text'
+          : 'empty_transcription',
+        t.progress.partial
+          ? 'No final transcript. Hold to try again.'
+          : 'Transcription returned no text. Hold to try again.',
+        timing,
+      );
     cleanup(t);
+    onTranscription?.({ ...t.progress, state: 'final', timing });
     onStatus('idle');
     onTranscript(text, timing);
   }
@@ -370,9 +415,14 @@ export function createMicrophone({
     try {
       const blob = await t.recording;
       if (active !== t) return;
-      if (!enabled()) return error(t, 'Radio budget exhausted.');
+      if (!enabled())
+        return error(t, 'radio_budget_exhausted', 'Radio budget exhausted.');
       if (!blob?.size)
-        return error(t, 'No mic audio captured. Hold to try again.');
+        return error(
+          t,
+          'empty_capture',
+          'No mic audio captured. Hold to try again.',
+        );
       const uploadAt = performance.now();
       const micSeconds =
         t.started === undefined
@@ -398,7 +448,11 @@ export function createMicrophone({
         finalAt: performance.now(),
       });
     } catch {
-      error(t, 'OpenAI transcription connection failed. Hold to try again.');
+      error(
+        t,
+        'transcription_connection_failed',
+        'OpenAI transcription connection failed. Hold to try again.',
+      );
     } finally {
       onSettled();
     }
@@ -417,17 +471,15 @@ export function createMicrophone({
     const releasedAt = performance.now();
     const t: Transmission = (active = {
       scenario,
+      progress: { partial: false },
       releasedAt,
       abort: new AbortController(),
       recording: Promise.resolve(blob),
     });
     onCapture(cold);
+    onTranscription?.({ state: 'started' });
     onStatus('processing');
-    t.timer = setTimeout(
-      () => error(t, 'OpenAI transcription timed out.'),
-      10500,
-    );
-    void send(t, releasedAt);
+    startUpload(t, releasedAt);
     return true;
   }
 

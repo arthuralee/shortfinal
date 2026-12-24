@@ -52,6 +52,17 @@ export interface TransmissionTiming {
   finalAt: number;
 }
 
+export type TranscriptionUpdate =
+  | { state: 'started' }
+  | {
+      state: 'failed' | 'final';
+      reason?: string;
+      partial: boolean;
+      transport?: 'live' | 'upload';
+      liveFallback?: string;
+      timing?: TransmissionTiming;
+    };
+
 export type RadioPriority = 'urgent' | 'normal' | 'routine';
 export type RadioTerminal =
   'unavailable' | 'interrupted' | 'expired' | 'dropped' | 'completed';
@@ -62,6 +73,7 @@ export interface RadioDeliveryOptions {
   current?: () => boolean;
   priority?: RadioPriority;
   onState?: (state: 'generating' | RadioTerminal, reason?: string) => void;
+  onTiming?: (timing: ReadbackTiming) => void;
 }
 
 export type RadioMetric = (name: string, value?: number) => void;
@@ -70,6 +82,7 @@ export interface TowerRadioCallbacks {
   api?: string;
   onStatus(state: string, detail?: string): void;
   onTranscript(text: string): void;
+  onTranscription?(update: TranscriptionUpdate): void;
   predictReadback?(text: string): RadioCue | null;
   onAvailability?(
     enabled: boolean,

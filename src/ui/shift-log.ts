@@ -1,8 +1,25 @@
 import type { ShiftHost } from '../session/shift-host.ts';
+import type { createRadioStats } from '../radio/scheduling/stats.ts';
 import type { ShiftEvent } from '../simulation/types.ts';
 import { clock } from './hud.ts';
 
 type LogContext = Pick<ShiftHost, 'mission' | 'view'>;
+export type RadioDiagnostics = ReturnType<
+  ReturnType<typeof createRadioStats>['export']
+>;
+
+declare const __SHORT_FINAL_BUILD__: {
+  revision: string | null;
+  source: string;
+};
+
+function dataVersion(data: unknown) {
+  const json = JSON.stringify(data);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < json.length; i++)
+    hash = Math.imul(hash ^ json.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
 
 export function logMessage({ mission }: LogContext, e: ShiftEvent) {
   const keyed = e.kind === 'tx' && /^(YOU|TOWER|GROUND) · /.exec(e.text);
@@ -22,8 +39,17 @@ export function logMessage({ mission }: LogContext, e: ShiftEvent) {
   return { speaker, text: e.text };
 }
 
-export function shiftLog(host: LogContext, entries: readonly ShiftEvent[]) {
+export function shiftLog(
+  host: LogContext,
+  entries: readonly ShiftEvent[],
+  diagnostics?: RadioDiagnostics,
+) {
   const s = host.view;
+  const { mission } = host;
+  const build =
+    typeof __SHORT_FINAL_BUILD__ === 'undefined'
+      ? undefined
+      : __SHORT_FINAL_BUILD__;
   const role = s.controlMode ?? 'tower';
   const lines = [
     'Short Final · ' + s.airport + ' · ' + role + ' · ' + s.mode,
@@ -39,6 +65,28 @@ export function shiftLog(host: LogContext, entries: readonly ShiftEvent[]) {
       ' conflicts · ' +
       s.score +
       ' points',
+    '',
+    'Revision ' + (build?.revision ?? 'unavailable'),
+    'Source version ' + (build?.source ?? 'unavailable'),
+    'Airport data ' +
+      mission.airport.code +
+      ' · ' +
+      dataVersion(mission.airport),
+    'Scenario data ' +
+      mission.id +
+      ' · ' +
+      dataVersion({
+        start: mission.start,
+        duration: mission.duration,
+        fullDuration: mission.fullDuration,
+        parkingGrace: mission.parkingGrace,
+        approach: mission.approach,
+        checkIn: mission.checkIn,
+        active: mission.active,
+        bounds: mission.bounds,
+        seeds: mission.seeds,
+        fleet: mission.fleet,
+      }),
     '',
     'Shift transcript · ' + entries.length + ' entries',
   ];
@@ -57,6 +105,9 @@ export function shiftLog(host: LogContext, entries: readonly ShiftEvent[]) {
         (text || '[Reply pending]'),
     );
   }
+  if (diagnostics) {
+    lines.push('', 'Radio diagnostics (JSON)', JSON.stringify(diagnostics));
+  }
   // Replay inputs preserve exact command timing, including separate flights
   // with the same callsign. Failed calls and dialogue live in the transcript.
   lines.push('', 'Simulation replay (JSON)', JSON.stringify(s.recording), '');
@@ -69,8 +120,9 @@ export function shiftLog(host: LogContext, entries: readonly ShiftEvent[]) {
 export function downloadShiftLog(
   host: LogContext,
   entries: readonly ShiftEvent[],
+  diagnostics?: RadioDiagnostics,
 ) {
-  const { name, text } = shiftLog(host, entries);
+  const { name, text } = shiftLog(host, entries, diagnostics);
   const url = URL.createObjectURL(
     new Blob([text], { type: 'text/plain;charset=utf-8' }),
   );
