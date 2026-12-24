@@ -65,6 +65,19 @@ export function groundStatus(aircraft: Aircraft) {
   if (aircraft.groundRequest === 'tower') return 'Ready to contact Tower';
 }
 
+export function stripRunway(
+  aircraft: FlightStrip,
+  live?: Pick<Aircraft, 'crossingRunway'>,
+) {
+  if (aircraft.phase === 'crossing')
+    return live?.crossingRunway ?? aircraft.nextCrossingRunway ?? aircraft.rwy;
+  if (aircraft.phase === 'holdingCross')
+    return (
+      aircraft.holdShortRunway ?? aircraft.nextCrossingRunway ?? aircraft.rwy
+    );
+  return aircraft.rwy;
+}
+
 function stripDetails(
   aircraft: FlightStrip,
   { aircraft: live, mode, kind }: StripOptions,
@@ -73,9 +86,9 @@ function stripDetails(
   const callsign = aircraft.callsign ?? aircraft.id;
   const type = aircraft.type ?? '';
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;
-  const crossing =
-    aircraft.phase === 'holdingCross' || aircraft.phase === 'crossing';
-  const runway = (crossing && aircraft.nextCrossingRunway) || aircraft.rwy;
+  const runway = stripRunway(aircraft, live);
+  const departure =
+    !aircraft.arrival && runway !== aircraft.rwy ? aircraft.rwy : undefined;
   const request = live && mode !== 'tower' ? groundStatus(live) : undefined;
   const responsibility = mode !== 'tower' ? live?.controller : undefined;
   const assignment = aircraft.arrival
@@ -100,6 +113,7 @@ function stripDetails(
     type,
     route,
     runway,
+    departure,
     assignment,
     gateLabel,
     responsibility,
@@ -110,6 +124,7 @@ function stripDetails(
       route,
       aircraft.scheduledLocal,
       runway && 'runway ' + runway,
+      departure && 'departing runway ' + departure,
       gateLabel,
       label,
       responsibility && 'with ' + responsibility,
@@ -151,6 +166,7 @@ export function renderStrip(
     type,
     route,
     runway,
+    departure,
     assignment,
     gateLabel,
     responsibility,
@@ -186,7 +202,15 @@ export function renderStrip(
     'strip-cell strip-runway',
     runway ?? '',
   );
-  if (assignment) {
+  if (departure) {
+    const target = append(
+      runwayCell,
+      'small',
+      'strip-departure',
+      '→' + departure,
+    );
+    target.title = 'Departing runway ' + departure;
+  } else if (assignment) {
     const gate = append(
       runwayCell,
       'small',

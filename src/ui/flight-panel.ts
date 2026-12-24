@@ -202,6 +202,7 @@ export function createFlightPanel(
         p.clear,
         p.controller,
         p.holdShortRunway,
+        p.crossingRunway,
         p.nextCrossingRunway,
         p.groundHandoff,
         p.crossingRequest,

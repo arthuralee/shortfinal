@@ -546,16 +546,22 @@ async function departureCrossing(browser, url) {
     await page.getByText('With Ramp', { exact: true }).waitFor();
     await advanceShift(page, 30_000);
     await page.getByText('With Ground', { exact: true }).waitFor();
-    await (await advanceToButton(page, 'Cross runway 01L')).click();
-    await departure.click();
-    await (await advanceToButton(page, 'Cross runway 01R')).click();
-    await departure.click();
-    const cross = await advanceToButton(page, 'Cross runway 28L');
-    assert.equal(await namedButton(page, 'Clear for takeoff').count(), 0);
-    await cross.click();
-    await departure.getByText('XING', { exact: true }).waitFor();
+    for (const runway of ['01L', '01R', '28L']) {
+      const cross = await advanceToButton(page, 'Cross runway ' + runway);
+      const cell = departure.locator('.strip-runway');
+      assert.equal(await cell.textContent(), runway + '→28R');
+      assert.equal(await namedButton(page, 'Clear for takeoff').count(), 0);
+      await cross.click();
+      await departure.getByText('XING', { exact: true }).waitFor();
+      assert.equal(await cell.textContent(), runway + '→28R');
+      if (runway !== '28L') await departure.click();
+    }
     await advanceShift(page, 65_000);
     await departure.getByText('HOLD', { exact: true }).waitFor();
+    assert.equal(
+      await departure.locator('.strip-runway').textContent(),
+      '28RF11',
+    );
     await departure.click();
     await namedButton(page, 'Clear for takeoff').waitFor();
     assert.deepEqual(errors, []);

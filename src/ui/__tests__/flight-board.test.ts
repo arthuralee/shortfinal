@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { stripRunway } from '../flight-strip.ts';
 import { hasFlightStrip } from '../flight-board.ts';
 
 test('manual positions retain actionable surface flights after a Ground handoff', () => {
@@ -60,5 +61,33 @@ test('Ground keeps Ramp departures available and filters out Tower traffic', () 
   assert.equal(
     hasFlightStrip({ id: 'arrival', arrival: true }, 'ground'),
     false,
+  );
+});
+
+test('strips distinguish a departure crossing from its assigned runway and keep the current crossing ahead of the next one', () => {
+  const p = {
+    id: 'out',
+    rwy: '27',
+    phase: 'holdingCross',
+    holdShortRunway: '14',
+  } as const;
+  assert.equal(stripRunway(p), '14');
+  assert.equal(
+    stripRunway(
+      { ...p, phase: 'crossing', nextCrossingRunway: '15' },
+      { crossingRunway: '14' },
+    ),
+    '14',
+  );
+  assert.equal(stripRunway({ ...p, phase: 'holding' }), '27');
+  assert.equal(
+    stripRunway({
+      id: 'in',
+      arrival: true,
+      phase: 'holdingCross',
+      rwy: '27',
+      nextCrossingRunway: '09',
+    }),
+    '09',
   );
 });
