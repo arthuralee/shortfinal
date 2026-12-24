@@ -100,7 +100,11 @@ export function taxiSuggestions(
   const routes: TaxiIntent[] = [];
   const intents: CommandIntent[] = [];
   for (const option of options) {
-    if ('action' in option && option.action === 'taxi') routes.push(option);
+    if (
+      'action' in option &&
+      (option.action === 'taxi' || option.action === 'reviseTaxi')
+    )
+      routes.push(option);
     else intents.push(option);
   }
   intents.push(

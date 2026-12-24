@@ -36,13 +36,23 @@ export function createHud() {
           combined: 'TOWER + GROUND',
         }[mode];
         $('position-label').textContent = station;
-        $('shift-guide').textContent =
+        const instructions =
           mode === 'tower'
             ? guide
             : 'Select a flight strip to issue a clearance. Ground works taxi and inactive runway crossings. Tower clears takeoffs, landings and active runway crossings. Use the surface presets to focus on runway ends. On smaller screens tap Air or Surface to switch maps.' +
               (mode === 'combined'
                 ? ' The Transmit selector determines which position can issue clearances. Both positions remain audible.'
                 : '');
+        $('shift-guide').textContent = [
+          instructions,
+          'Disregard last transmission withdraws an instruction still awaiting readback.',
+          mode !== 'ground' &&
+            'Cancel takeoff clearance stops a departure if there is room to brake.',
+          mode !== 'tower' &&
+            'During taxi, try “hold short of taxiway Bravo”, “continue taxi”, “turn right on Charlie” or “revised taxi instructions, taxi via Bravo Delta”. Use the other aircraft’s full callsign after “follow” or “give way to”.',
+        ]
+          .filter(Boolean)
+          .join(' ');
       }
       const busy = active.filter((r) => tower.occupied(r)),
         occupied = busy.length > 0;

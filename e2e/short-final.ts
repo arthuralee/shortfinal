@@ -512,7 +512,15 @@ async function groundPositions(browser: Browser, url: string) {
       await taxi.click();
       assert.ok(await page.locator('#flight-actions').isHidden());
       await strip(page, 'UAL573').click();
-      await namedButton(page, 'Hold position').click();
+      if (role === 'combined') {
+        await page.getByText('Revise taxi route', { exact: true }).click();
+        await namedButton(
+          page,
+          'Revise taxi via L F C Crossings · 28L',
+        ).hover();
+        await page.getByText('Hold short of taxiway', { exact: true }).click();
+        await namedButton(page, 'Hold short of K').click();
+      } else await namedButton(page, 'Hold position').click();
       await strip(page, 'UAL573').click();
       await namedButton(page, 'Resume taxi').click();
       await namedButton(page, '8×').click();

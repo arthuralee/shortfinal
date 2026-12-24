@@ -5,6 +5,7 @@ import {
 import type {
   Aircraft,
   CommandIntent,
+  CommandOption,
   ControlMode,
   TaxiPreview,
   Shift,
@@ -38,6 +39,13 @@ const labels: Record<string, string> = {
   land: 'Clear to land',
   continue: 'Continue approach',
   takeoff: 'Clear for takeoff',
+  cancelTakeoff: 'Cancel takeoff clearance',
+  disregard: 'Disregard last transmission',
+  disregardGround: 'Disregard last transmission',
+  holdShortTaxiway: 'Hold short of',
+  giveWay: 'Give way to',
+  follow: 'Follow',
+  reviseTaxi: 'Revise taxi via',
   lineup: 'Line up & wait',
   around: 'Go around',
   cross: 'Cross runway',
@@ -109,10 +117,6 @@ function setupTaxiPreview(
   append(button, 'small', 'taxi-crossings', entry + detail);
   button.onpointerenter = button.onfocus = () => preview(route);
   button.onpointerleave = button.onblur = () => preview();
-}
-
-function canFanOut(intents: CommandIntent[], compound: CommandIntent[]) {
-  return !compound.length && intents.length > 0 && intents.length <= 3;
 }
 
 export function createFlightPanel(
@@ -242,12 +246,23 @@ export function createFlightPanel(
   }
 
   function commandLabel(
-    intent: CommandIntent,
+    intent: CommandOption,
+    planes: Shift['planes'],
     aircraft: Aircraft | undefined,
     arrivalTarget?: string,
   ) {
     if ('action' in intent) {
       const label = labels[intent.action] ?? intent.action;
+      if (
+        intent.action === 'holdShortTaxiway' ||
+        intent.action === 'reviseTaxi'
+      )
+        return label + ' ' + (intent.via ?? intent.destination);
+      if (
+        (intent.action === 'giveWay' || intent.action === 'follow') &&
+        intent.destination
+      )
+        return label + ' ' + planes[intent.destination].callsign;
       if (intent.action === 'taxi') {
         const route = intent.destination ? ' via ' + intent.destination : '';
         return label + taxiTarget(aircraft, arrivalTarget) + route;
@@ -311,6 +326,8 @@ export function createFlightPanel(
         p.departureEntry,
         p.rwy,
         p.taxiHeld,
+        p.taxiwayHold?.taxiway,
+        p.trafficSequence,
         p.pushbackHeld,
       ]),
     ]);
@@ -321,10 +338,10 @@ export function createFlightPanel(
       for (const tick of clocks) tick(shift.t);
       return;
     }
-    const compoundWasOpen =
+    const openGroup =
       previousSignature?.shift === shift &&
       commands.dataset.selected === selected &&
-      commands.querySelector('details')?.open;
+      commands.querySelector('details[open] summary')?.textContent;
     if (previousSignature?.shift !== shift) {
       marks.clear();
       upcoming.open = false;
@@ -347,12 +364,28 @@ export function createFlightPanel(
       intent: CommandIntent,
       label = commandLabel(
         intent,
+        shift.planes,
         aircraft,
         tower.mission.airport.arrivalTaxiTarget,
       ),
     ) {
       const button = append(parent, 'button', '', label);
-      if (aircraft && 'action' in intent && intent.action === 'taxi') {
+      if (
+        aircraft &&
+        'action' in intent &&
+        intent.action === 'holdShortTaxiway'
+      ) {
+        const path = tower.previewTaxi(aircraft.id, intent.destination, true);
+        if (path) {
+          button.onpointerenter = button.onfocus = () => onPreview(path);
+          button.onpointerleave = button.onblur = () => onPreview();
+        }
+      }
+      if (
+        aircraft &&
+        'action' in intent &&
+        (intent.action === 'taxi' || intent.action === 'reviseTaxi')
+      ) {
         const route = preview(intent.destination);
         if (route) setupTaxiPreview(button, route, onPreview);
       }
@@ -364,19 +397,40 @@ export function createFlightPanel(
         onIssue(aircraft.id, intent);
       };
     }
-    const compound = intents.filter(
-      (intent) => 'actions' in intent && intent.actions.length > 1,
-    );
-    menu.classList.toggle('fan', canFanOut(intents, compound));
-    for (const intent of intents)
-      if (!compound.includes(intent)) commandButton(commands, intent);
-    if (compound.length) {
-      const group = append(commands, 'details', 'compound-clearances');
-      group.open = !!compoundWasOpen;
-      append(group, 'summary', '', 'Compound clearances');
-      const choices = append(group, 'div', 'compound-choices');
-      for (const intent of compound) commandButton(choices, intent);
+    function renderActions() {
+      const groups = new Map<string, CommandIntent[]>();
+      for (const intent of intents) {
+        let title;
+        if ('actions' in intent && intent.actions.length > 1)
+          title = 'Compound clearances';
+        if ('action' in intent && intents.length > 3) {
+          if (intent.action === 'reviseTaxi') title = 'Revise taxi route';
+          if (intent.action === 'holdShortTaxiway')
+            title = 'Hold short of taxiway';
+          if (intent.action === 'giveWay' || intent.action === 'follow')
+            title = 'Sequence traffic';
+        }
+        if (!title) commandButton(commands, intent);
+        else {
+          const group = groups.get(title) ?? [];
+          group.push(intent);
+          groups.set(title, group);
+        }
+      }
+      menu.classList.toggle(
+        'fan',
+        !groups.size && intents.length > 0 && intents.length <= 3,
+      );
+      for (const [title, options] of groups) {
+        const group = append(commands, 'details', 'compound-clearances');
+        group.name = 'clearance-choices';
+        group.open = openGroup === title;
+        append(group, 'summary', '', title);
+        const choices = append(group, 'div', 'compound-choices');
+        for (const intent of options) commandButton(choices, intent);
+      }
     }
+    renderActions();
     if (aircraft && !intents.length)
       append(commands, 'span', 'unit', clearanceStatus(aircraft, mode));
     trafficCount.textContent =
