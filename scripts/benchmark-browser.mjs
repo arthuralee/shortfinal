@@ -1,3 +1,4 @@
+import { practiceClearances } from '../e2e/fixtures/practice-clearances.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -285,22 +286,8 @@ async function benchmarkPaidRadio(browser, url) {
       'Expected the opening radio exchanges before the approach',
     );
     await namedButton(page, '8×').click();
-    for (const [seconds, callsign, command] of [
-      [
-        62 - elapsed,
-        'SIA32',
-        'Exit at Tango, cross runway 28L, contact ground',
-      ],
-      [10, 'UAL876', 'Clear to land'],
-      [60, 'UAL876', 'Exit at Delta, cross runway 28L, contact ground'],
-      [78, 'JBU2634', 'Cross runway 01L'],
-      [35, 'JBU2634', 'Cross runway 01R'],
-      [140, 'UAL234', 'Clear for takeoff'],
-      [65, 'UAL234', 'Contact departure'],
-      [0, 'JBU2634', 'Clear for takeoff'],
-      [55, 'JBU2634', 'Contact departure'],
-    ]) {
-      await advance(seconds);
+    for (const [index, [seconds, callsign, command]] of practiceClearances.entries()) {
+      await advance(index === 0 ? seconds - elapsed : seconds);
       const flight = page
         .locator('#strips .strip')
         .filter({ hasText: callsign });
