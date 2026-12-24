@@ -75,3 +75,41 @@ test('arrival buttons use runway threshold distance and preserve opaque identiti
   ]);
   assert.deepEqual(selectedPoints(airport, 'surface', planes.id1), [[170, 0]]);
 });
+
+test('entry previews, committed destinations and presets agree at both 28L hold lines', () => {
+  const tower = createTower(practice);
+  const shift = tower.fresh('combined');
+  const aircraft = shift.planes['UNITED 234'];
+  const map = surfaceMap(practice.airport);
+  const preset = surfacePresets(practice).find(({ label }) => label === '28s')!;
+  const positions = [];
+  for (const entry of ['C', 'F2']) {
+    const route = tower.previewTaxi(aircraft.id, 'Y A L F ' + entry)!;
+    const waiting = { ...aircraft, groundRequest: 'taxi' as const };
+    const target = map.destination(waiting, route)!;
+    assert.equal(target.label, 'RWY 28L · ' + entry);
+    const [x, z] = route.taxi.at(-1)!;
+    assert.ok(Math.hypot(target.point[0] - x, target.point[1] - z) < 0.1);
+    assert.deepEqual(
+      selectedPoints(practice.airport, 'surface', waiting, route).at(-1),
+      target.point,
+    );
+    assert.ok(
+      preset.points.some(
+        ([x, z]) => target.point[0] === x && target.point[1] === z,
+      ),
+    );
+    assert.deepEqual(
+      map.destination({
+        ...aircraft,
+        departureEntry: entry,
+        phase: 'holdingCross',
+        holdShortRunway: '01L',
+      }),
+      target,
+    );
+    positions.push(target.point);
+  }
+  assert.notDeepEqual(positions[0], positions[1]);
+  assert.deepEqual(map.destination(aircraft)?.point, positions[0]);
+});

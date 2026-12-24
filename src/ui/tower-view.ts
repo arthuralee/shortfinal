@@ -1,5 +1,5 @@
 import { anchoredZoom, limitTilt } from '../render/tower-optics.ts';
-import type { Point } from '../simulation/types.ts';
+import type { TaxiPreview } from '../simulation/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
 import { sceneryFor } from '../render/scenery.ts';
 import { append, byId as $, requiredElement } from './dom.ts';
@@ -32,7 +32,7 @@ export function createTowerView(
     tags: false,
     tracking: false,
   };
-  let taxiPreview: readonly Point[] | undefined;
+  let taxiPreview: TaxiPreview | undefined;
   const radars = bindRadarPanel({
     host,
     selection,
@@ -277,8 +277,8 @@ export function createTowerView(
   return {
     prepare,
     fallback,
-    previewTaxi(path?: readonly Point[]) {
-      taxiPreview = path;
+    previewTaxi(route?: TaxiPreview) {
+      taxiPreview = route;
     },
     centerView,
     trackSelected,

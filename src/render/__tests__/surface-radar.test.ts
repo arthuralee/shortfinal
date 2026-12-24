@@ -130,9 +130,9 @@ test('selection shows the runway hold through a crossing and the assigned stand 
   const aircraft = createTower(practice).fresh('combined').planes;
   const departure = aircraft['UNITED 234'];
   const hold = createAirportGeometry(airport)
-    .groundDeparture('united-stand', departure.rwy)!
-    .taxi.at(-1);
-  const target = { point: hold, label: 'RWY 28L' };
+    .departureQueue(departure.rwy)
+    .at(-1);
+  const target = { point: hold, label: 'RWY 28L · C' };
   assert.deepEqual(map.destination(departure), target);
   assert.deepEqual(
     map.destination({
@@ -169,19 +169,29 @@ test('selection shows the runway hold through a crossing and the assigned stand 
 
 test('reciprocal and perpendicular runways use their own thresholds and hold points', () => {
   const map = surfaceMap(valleyExpansion.airport);
-  const plane = createTower(practice).fresh().planes['UNITED 234'];
+  const plane = createTower(valleyExpansion).fresh().planes['valley-arrival'];
   assert.deepEqual(
     map.destination({ ...plane, rwy: '09', arrival: true, phase: 'final' }),
     { point: [170, 0], label: 'RWY 09' },
   );
-  assert.deepEqual(map.destination({ ...plane, rwy: '18' }), {
-    point: [675, 255],
-    label: 'RWY 18',
-  });
+  assert.deepEqual(
+    map.destination({
+      ...plane,
+      rwy: '18',
+      phase: 'holding',
+      y: 0,
+      arrival: false,
+    }),
+    {
+      point: [675, 255],
+      label: 'RWY 18',
+    },
+  );
   const taxi = {
     ...plane,
     arrival: true,
     rwy: '09',
+    y: 0,
     phase: 'taxi' as const,
     motion: { ...plane.motion, route: [[100, 40] as Point] },
   };

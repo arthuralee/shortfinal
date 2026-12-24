@@ -3,9 +3,8 @@ import {
   taxiCrossingActivity,
 } from '../simulation/ground/recommendations.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
-import type { CommandIntent, Point } from '../simulation/types.ts';
+import type { CommandIntent, TaxiPreview } from '../simulation/types.ts';
 
-type TaxiPreview = { taxi: readonly Point[]; crossings: readonly string[] };
 type TaxiIntent = Extract<CommandIntent, { action: string }>;
 export type TaxiSuggestionHost = Pick<
   ShiftHost,
@@ -59,9 +58,19 @@ function suggestedCommands(
         .map(({ intent }) => intent),
     ];
   }
-  const shortest = routes[0];
   const ranked = rankTaxiRoutes(routes, traffic(), activeRunway);
   if (routes.length <= 3) return ranked.map(({ intent }) => intent);
+  if (ranked[0].entry) {
+    // Reserve a tap target for each entry, then fill any spare slots by cost.
+    const entries = new Map<string | undefined, TaxiIntent>();
+    for (const { entry, intent } of ranked) {
+      if (!entries.has(entry)) entries.set(entry, intent);
+    }
+    return [
+      ...new Set([...entries.values(), ...ranked.map(({ intent }) => intent)]),
+    ].slice(0, Math.max(3, entries.size));
+  }
+  const shortest = routes[0];
   const simple = ranked.filter(
     ({ names }) => new Set(names).size === names.length,
   );

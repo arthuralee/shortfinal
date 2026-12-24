@@ -1,6 +1,6 @@
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
-import type { Aircraft, Point } from '../simulation/types.ts';
+import type { Aircraft, Point, TaxiPreview } from '../simulation/types.ts';
 import { drawPavement, drawSurfaceLabels } from './surface-chart.ts';
 import { sceneryFor, type AirportScenery, type RadarView } from './scenery.ts';
 import { runwayDiagram } from './runway-diagram.ts';
@@ -51,12 +51,21 @@ function createSurfaceMap(scenery: AirportScenery) {
     for (const [id, stand] of Object.entries(airport.ground.stands))
       stands.set(id, airport.ground.segments[stand.pushback][0]);
   }
-  const holds = new Map(
-    Object.keys(airport.directions).map((id) => [
-      id,
-      geometry.departureQueue(id).at(-1),
-    ]),
-  );
+  const holds = new Map<string, Map<string | undefined, RadarDestination>>();
+  for (const runway of Object.keys(airport.directions)) {
+    const entries = geometry.departureEntries(runway);
+    const targets = new Map<string | undefined, RadarDestination>();
+    for (const entry of entries.length ? entries : [undefined]) {
+      const point = geometry.departureQueue(runway, entry).at(-1);
+      if (point)
+        targets.set(entry, {
+          point,
+          label: 'RWY ' + runway + (entry ? ' · ' + entry : ''),
+        });
+    }
+    if (entries.length) targets.set(undefined, targets.get(entries[0])!);
+    holds.set(runway, targets);
+  }
   const points = [
     ...runways.flatMap(({ outline }) => outline),
     ...taxiways.flat(),
@@ -73,9 +82,9 @@ function createSurfaceMap(scenery: AirportScenery) {
   );
   function routePoints(
     aircraft: Aircraft,
-    preview?: readonly Point[],
+    preview?: TaxiPreview,
   ): readonly Point[] {
-    if (aircraft.groundRequest === 'taxi') return preview ?? [];
+    if (aircraft.groundRequest === 'taxi') return preview?.taxi ?? [];
     const runway = geometry.lane(aircraft.rwy);
     return [
       [aircraft.x, aircraft.z],
@@ -110,7 +119,10 @@ function createSurfaceMap(scenery: AirportScenery) {
         g.fillRect(sx(x) - 1, sz(z) - 1, 3, 3);
       drawSurfaceLabels(view, runways, labels);
     },
-    destination(a: Aircraft): RadarDestination | undefined {
+    destination(
+      a: Aircraft,
+      preview?: TaxiPreview,
+    ): RadarDestination | undefined {
       const label = 'RWY ' + a.rwy;
       if (a.arrival && a.phase === 'final') {
         const lane = geometry.lane(a.rwy);
@@ -123,9 +135,9 @@ function createSurfaceMap(scenery: AirportScenery) {
       if (!a.arrival) {
         if (['turning', 'lined', 'rolling', 'runwaystop'].includes(a.phase))
           return;
-        const point = holds.get(a.rwy);
-        if (point) return { point, label };
-        return;
+        const entry =
+          a.groundRequest === 'taxi' ? preview?.entry : a.departureEntry;
+        return holds.get(a.rwy)?.get(entry);
       }
       const stand = a.arrivalStand && stands.get(a.arrivalStand);
       if (stand)
@@ -147,13 +159,13 @@ function createSurfaceMap(scenery: AirportScenery) {
       g: CanvasRenderingContext2D,
       projection: ScopeProjection,
       aircraft: Aircraft,
-      preview?: readonly Point[],
+      preview?: TaxiPreview,
     ) {
       if (aircraft.groundRequest === 'taxi') {
         if (!preview) return;
         g.save();
         g.setLineDash([5, 3]);
-        strokePath({ g, ...projection }, preview, '#87f1fd', 2);
+        strokePath({ g, ...projection }, preview.taxi, '#87f1fd', 2);
         g.restore();
         return;
       }

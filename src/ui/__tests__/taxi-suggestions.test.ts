@@ -89,3 +89,35 @@ test('SFO suggestions preserve distinct departures and leave all legal routes av
     assert.equal(host.playerCommands, 0);
   }
 });
+
+test('each named entry gets a tap target, even if the default is longer and there are more than three entries', () => {
+  const { mission } = session('sfoPacific');
+  const paths = ['A X1', 'B X1', 'A X2', 'A Y', 'B Y', 'A Z'];
+  const host = {
+    mission,
+    previewTaxi(_id: string, route: string) {
+      const entry = route.split(' ').at(-1);
+      return {
+        entry,
+        isDefaultEntry: entry === 'Z',
+        taxi: [
+          [0, 0],
+          [entry === 'Z' ? 1000 : 100, 0],
+        ] as Point[],
+        crossings: [],
+      };
+    },
+    taxiTraffic: () => [],
+  };
+  const { intents } = taxiSuggestions(paths.map(taxi), 'plane', host);
+  assert.deepEqual(intents, [
+    taxi('A Z'),
+    taxi('A X1'),
+    taxi('A X2'),
+    taxi('A Y'),
+  ]);
+  assert.deepEqual(
+    taxiSuggestions([taxi('A X2'), taxi('A Z')], 'plane', host).intents,
+    [taxi('A Z'), taxi('A X2')],
+  );
+});

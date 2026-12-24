@@ -13,6 +13,7 @@ type TaxiRoute = {
   taxi: readonly Point[];
   crossings?: readonly (string | { runway: string })[];
   label?: string;
+  isDefaultEntry?: boolean;
 };
 type TaxiTraffic = readonly Point[];
 
@@ -116,6 +117,10 @@ export function rankTaxiRoutes<T extends TaxiRoute>(
   return routes
     .map((route) => ({ route, cost: routeCost(route, traffic, activeRunway) }))
     .sort((a, b) => {
+      const entryOrder =
+        Number(a.route.isDefaultEntry === false) -
+        Number(b.route.isDefaultEntry === false);
+      if (entryOrder) return entryOrder;
       const first = a.route.label ?? '';
       const second = b.route.label ?? '';
       return a.cost - b.cost || (first < second ? -1 : Number(first > second));

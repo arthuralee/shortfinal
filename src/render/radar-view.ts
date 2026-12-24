@@ -3,7 +3,7 @@ import { hasLivePosition } from '../simulation/movement/snapshot.ts';
 import type {
   Aircraft,
   ControlMode,
-  Point,
+  TaxiPreview,
   Shift,
 } from '../simulation/types.ts';
 import type { Mission } from '../scenarios/scenario.ts';
@@ -103,7 +103,7 @@ export function radar(
   view: Parameters<typeof radarProjection>[3],
   mission: Mission,
   mode: RadarMode = 'air',
-  taxiPreview?: readonly Point[],
+  taxiPreview?: TaxiPreview,
 ): RadarHit[] {
   const [g, w, h] = size(canvas);
   if (!w || !h) return [];
@@ -145,7 +145,7 @@ export function radar(
   const destination =
     aircraft &&
     (surface || !isSurfaceTarget(aircraft)) &&
-    (surface ?? surfaceMap(mission.airport)).destination(aircraft);
+    (surface ?? surfaceMap(mission.airport)).destination(aircraft, taxiPreview);
   if (destination) {
     drawDestination(
       g,

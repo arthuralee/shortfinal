@@ -336,6 +336,90 @@ async function eveningTaxi(browser: Browser, url: string) {
   }
 }
 
+async function departureEntryChoice(browser: Browser, url: string) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 1440, height: 900 } },
+    true,
+  );
+  try {
+    await namedButton(page, 'Practice').click();
+    await page.locator('#shift-role').selectOption('combined');
+    await page.locator('#radio-mode').selectOption('text');
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await namedButton(page, '8×').click();
+    await advanceShift(page, 5000);
+    await namedButton(page, '8×').click();
+    const flight = strip(page, 'UAL234');
+    await flight.click();
+    const choices = page.locator('#commands button');
+    assert.match(await choices.first().innerText(), /Entry C\b/i);
+    const charlie = choices.filter({ hasText: /Y A L F C/ });
+    const intersection = choices.filter({ hasText: /Y A L F F2/ });
+    const surface = page.locator('#radar');
+    setScenery(practice.airport, sfoScenery);
+    const { bounds } = surfaceMap(practice.airport);
+    const [w, h] = await surface.evaluate((el) => [
+      el.clientWidth,
+      el.clientHeight,
+    ]);
+    const { sx, sz } = radarProjection(w, h, bounds);
+    const holds = ['C', 'F2'].map((entry) => {
+      const [x, z] = session(practice.id)
+        .previewTaxi('UNITED 234', 'Y A L F ' + entry)!
+        .taxi.at(-1)!;
+      return [sx(x), sz(z)];
+    });
+    async function checkMarker(index: number) {
+      await page.clock.runFor(64);
+      const marked = await surface.evaluate(
+        (canvas: HTMLCanvasElement, points) => {
+          const ctx = canvas.getContext('2d')!;
+          return points.map(([x, y]) => {
+            const px = Math.round((x * canvas.width) / canvas.clientWidth);
+            const py = Math.round((y * canvas.height) / canvas.clientHeight);
+            const { data } = ctx.getImageData(px - 7, py - 7, 15, 15);
+            let yellow = 0;
+            for (let i = 0; i < data.length; i += 4)
+              if (data[i] > 245 && data[i + 1] > 205 && data[i + 2] < 115)
+                yellow++;
+            return yellow;
+          });
+        },
+        holds,
+      );
+      assert.ok(
+        marked[index] > 20 && marked[index] > marked[1 - index],
+        'Destination marker at entry ' + index,
+      );
+    }
+    await charlie.hover();
+    await checkMarker(0);
+    await intersection.hover();
+    await checkMarker(1);
+    await intersection.click();
+    await checkMarker(1);
+    assert.ok(await page.locator('#flight-actions').isHidden());
+    await flight.click();
+    assert.match(
+      await page.locator('#selectedlabel').innerText(),
+      /28L at F2/i,
+    );
+    assert.match(
+      (await page.locator('#log').textContent()) ?? '',
+      /Foxtrot Foxtrot two, United/i,
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS 28L offers Charlie by default, previews F2 and retains the selected entry.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function groundPositions(browser: Browser, url: string) {
   for (const role of ['ground', 'combined']) {
     const { page, errors } = await openGame(
@@ -623,10 +707,10 @@ async function finishPracticeWithClicks(page: Page) {
     [60, 'UAL876', 'Exit at Delta, cross runway 28L, contact ground'],
     [78, 'JBU2634', 'Cross runway 01L'],
     [35, 'JBU2634', 'Cross runway 01R'],
-    [140, 'UAL234', 'Clear for takeoff'],
-    [65, 'UAL234', 'Contact departure'],
+    [150, 'UAL234', 'Clear for takeoff'],
+    [60, 'UAL234', 'Contact departure'],
     [0, 'JBU2634', 'Clear for takeoff'],
-    [55, 'JBU2634', 'Contact departure'],
+    [50, 'JBU2634', 'Contact departure'],
   ] as const) {
     if (seconds) await advanceShift(page, (seconds * 1000) / 8);
     await strip(page, callsign).click();
@@ -1754,6 +1838,7 @@ async function main() {
       await lateGoAround(browser, url);
       await departureCrossing(browser, url);
       await eveningTaxi(browser, url);
+      await departureEntryChoice(browser, url);
       await groundPositions(browser, url);
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);

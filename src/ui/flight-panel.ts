@@ -6,7 +6,7 @@ import type {
   Aircraft,
   CommandIntent,
   ControlMode,
-  Point,
+  TaxiPreview,
   Shift,
 } from '../simulation/types.ts';
 import { spokenTaxiway } from '../radio/phraseology/radio-performance.ts';
@@ -27,7 +27,7 @@ interface FlightPanelElements {
 interface FlightPanelActions {
   onSelect(id: string): void;
   onIssue(id: string, intent: CommandIntent): void;
-  onPreview(path?: readonly Point[]): void;
+  onPreview(route?: TaxiPreview): void;
 }
 
 const labels: Record<string, string> = {
@@ -61,7 +61,13 @@ function selectedFlightLabel(
       ' requests crossing runway ' +
       aircraft.crossingRequest;
   }
-  return (aircraft.callsign ?? aircraft.id) + ' · ' + status;
+  const entry =
+    aircraft.departureEntry &&
+    aircraft.groundRequest !== 'taxi' &&
+    !['gate', 'pushing', 'airborne'].includes(aircraft.phase)
+      ? ' · ' + aircraft.rwy + ' at ' + aircraft.departureEntry
+      : '';
+  return (aircraft.callsign ?? aircraft.id) + ' · ' + status + entry;
 }
 
 function taxiTarget(aircraft: Aircraft | undefined, arrivalTarget?: string) {
@@ -93,14 +99,15 @@ function clearanceStatus(aircraft: Aircraft, mode: ControlMode) {
 
 function setupTaxiPreview(
   button: HTMLButtonElement,
-  route: NonNullable<ReturnType<ShiftHost['previewTaxi']>>,
+  route: TaxiPreview,
   preview: FlightPanelActions['onPreview'],
 ) {
   const detail = route.crossings.length
     ? 'Crossings · ' + route.crossings.join(' / ')
     : 'No runway crossings';
-  append(button, 'small', 'taxi-crossings', detail);
-  button.onpointerenter = button.onfocus = () => preview(route.taxi);
+  const entry = route.entry ? 'Entry ' + route.entry + ' · ' : '';
+  append(button, 'small', 'taxi-crossings', entry + detail);
+  button.onpointerenter = button.onfocus = () => preview(route);
   button.onpointerleave = button.onblur = () => preview();
 }
 
@@ -199,6 +206,7 @@ export function createFlightPanel(
         p.groundHandoff,
         p.crossingRequest,
         p.groundRequest,
+        p.departureEntry,
         p.taxiHeld,
         p.pushbackHeld,
       ]),

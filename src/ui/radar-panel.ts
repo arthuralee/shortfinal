@@ -17,7 +17,7 @@ import {
   radarProjection,
 } from '../render/view-math.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
-import type { Point } from '../simulation/types.ts';
+import type { Point, TaxiPreview } from '../simulation/types.ts';
 import { bindSurfaceGestures, wheelPixels } from './surface-gestures.ts';
 
 const clamp = (n: number, min: number, max: number) =>
@@ -27,7 +27,7 @@ interface RadarControls {
   host: () => ShiftHost;
   selection: () => string | null;
   select: (id: string | null) => void;
-  preview: () => readonly Point[] | undefined;
+  preview: () => TaxiPreview | undefined;
 }
 
 function bindScope(

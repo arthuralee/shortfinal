@@ -1,6 +1,6 @@
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Mission } from '../scenarios/scenario.ts';
-import type { Aircraft, Point } from '../simulation/types.ts';
+import type { Aircraft, Point, TaxiPreview } from '../simulation/types.ts';
 import {
   surfaceMap,
   isSurfaceTarget,
@@ -22,6 +22,10 @@ export function surfacePresets({
       geometry.localToWorld(lane, [lane.len, 0]),
       geometry.localToWorld(lane, [lane.threshold, 0]),
       ...geometry.departureQueue(name),
+      ...geometry
+        .departureEntries(name)
+        .slice(1)
+        .flatMap((entry) => geometry.departureQueue(name, entry)),
     );
     groups.set(number, points);
   }
@@ -45,7 +49,7 @@ export function selectedPoints(
   airport: Mission['airport'],
   mode: RadarMode,
   plane: Aircraft,
-  preview?: readonly Point[],
+  preview?: TaxiPreview,
 ) {
   const map = surfaceMap(airport);
   const points: Point[] = [];
@@ -53,7 +57,7 @@ export function selectedPoints(
     if (mode === 'surface')
       points.push([plane.x, plane.z], ...map.routePoints(plane, preview));
   } else if (mode === 'air') points.push([plane.x, plane.z]);
-  const destination = map.destination(plane);
+  const destination = map.destination(plane, preview);
   if (destination && (mode === 'surface' || plane.phase === 'final'))
     points.push(destination.point);
   return points;
