@@ -15,6 +15,7 @@ import {
   realtimeControllerModel,
   liveTranscribeModel,
   serveLiveTranscription,
+  towerVocabulary,
   transcribeModel,
 } from './providers/openai/radio.ts';
 import { authorizeCue, clearanceStatus, dialogueRequest } from './radio-cue.ts';
@@ -128,6 +129,18 @@ async function dialogueResponse(
   }
 }
 
+function uploadPrompt(req: Request) {
+  const scenario = req.headers.get('X-Short-Final-Scenario');
+  const mission = scenario && missions.get(scenario);
+  if (!mission) return json({ code: 'invalid_scenario' }, 422);
+  const prompt = towerVocabulary(
+    mission,
+    req.headers.get('X-Short-Final-Roster') ?? undefined,
+  );
+  if (!prompt) return json({ code: 'invalid_roster' }, 422);
+  return prompt;
+}
+
 export async function voiceAPI(
   req: Request,
   env: RadioEnv,
@@ -183,14 +196,13 @@ export async function voiceAPI(
     if (url.pathname === '/api/radio/transcribe') {
       const upload = await readRadioUpload(req);
       if ('code' in upload) return json({ code: upload.code }, upload.status);
-      const scenario = req.headers.get('X-Short-Final-Scenario');
-      const mission = scenario && missions.get(scenario);
-      if (!mission) return json({ code: 'invalid_scenario' }, 422);
+      const prompt = uploadPrompt(req);
+      if (prompt instanceof Response) return prompt;
       const streaming = req.headers
         .get('accept')
         ?.split(',')
         .some((format) => format.trim() === 'text/event-stream');
-      const result = await provider.transcribe(upload, mission, !!streaming);
+      const result = await provider.transcribe(upload, prompt, !!streaming);
       if ('stream' in result) {
         const response = new Response(result.stream, {
           headers: {

@@ -1,5 +1,4 @@
 import missions from '#content/radio';
-import type { RadioMission as Mission } from '../../../scenarios/radio.ts';
 import type { RadioAttempt } from '../../radio-usage.ts';
 import {
   providerErrorCode,
@@ -55,7 +54,7 @@ async function transcribeTurn(
   socket: RealtimeSocket,
   attempt: RadioAttempt,
   signal: AbortSignal,
-  mission: Mission,
+  prompt: string,
   attachAudio: (write: AudioSink) => void,
   onPartial: (text: string) => void,
 ) {
@@ -206,7 +205,7 @@ async function transcribeTurn(
               model: liveTranscribeModel,
               languages: ['en'],
               delay: 'low',
-              prompt: towerVocabulary(mission),
+              prompt,
             },
             turn_detection: null,
           },
@@ -285,7 +284,7 @@ export function serveLiveTranscription(
     if (committed) write();
   }
 
-  async function run(mission: Mission) {
+  async function run(prompt: string) {
     let event: Result;
     try {
       const text = await withRealtime(
@@ -298,7 +297,7 @@ export function serveLiveTranscription(
             socket,
             attempt,
             attemptSignal,
-            mission,
+            prompt,
             attachAudio,
             (text) => send({ type: 'partial', text }),
           ),
@@ -340,7 +339,7 @@ export function serveLiveTranscription(
       return;
     }
 
-    const event = message(data, 1_024);
+    const event = message(data, started ? 1_024 : 8_192);
     if (!started && event?.type === 'start') {
       const mission =
         typeof event.scenario === 'string' && missions.get(event.scenario);
@@ -348,9 +347,14 @@ export function serveLiveTranscription(
         fail('invalid_scenario');
         return;
       }
+      const prompt = towerVocabulary(mission, event.roster);
+      if (!prompt) {
+        fail('invalid_roster');
+        return;
+      }
       started = true;
       deadline(maxTurnMs);
-      void run(mission);
+      void run(prompt);
       return;
     }
     if (started && event?.type === 'commit') {

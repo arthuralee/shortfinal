@@ -9,7 +9,6 @@ export {
   serveLiveTranscription,
   liveTranscribeModel,
 } from './live-transcription.ts';
-import type { RadioMission as Mission } from '../../../scenarios/radio.ts';
 import type { RadioUpload } from '../../radio-input.ts';
 import { generateReply, type DialogueContext } from './dialogue.ts';
 import { createOpenAIRequest } from './request.ts';
@@ -17,7 +16,7 @@ import { speakModel, synthesize, type SynthesisLine } from './synthesis.ts';
 import { transcribe } from './transcription.ts';
 
 export { speakModel };
-export { transcribeModel } from './transcription.ts';
+export { transcribeModel, towerVocabulary } from './transcription.ts';
 export { providerErrorCode } from './request.ts';
 
 export function createOpenAIRadio(
@@ -49,7 +48,7 @@ export function createOpenAIRadio(
       speechModel = speakModel;
       return synthesize(request, line);
     },
-    transcribe: (upload: RadioUpload, mission: Mission, stream: boolean) =>
-      transcribe(request, upload, mission, stream),
+    transcribe: (upload: RadioUpload, prompt: string, stream: boolean) =>
+      transcribe(request, upload, prompt, stream),
   };
 }

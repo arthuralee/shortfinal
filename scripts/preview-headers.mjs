@@ -26,6 +26,7 @@ export function previewHeaders(incoming) {
     'sec-fetch-site',
     'accept',
     'x-short-final-scenario',
+    'x-short-final-roster',
   ]) {
     if (typeof incoming[name] === 'string') headers.set(name, incoming[name]);
   }

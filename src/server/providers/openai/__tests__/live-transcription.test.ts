@@ -1,3 +1,4 @@
+import { encodeRoster } from '../../../../radio/transcription-roster.ts';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { RadioUsage } from '../../../radio-usage.ts';
@@ -105,7 +106,12 @@ test('live transcription configures OpenAI, streams PCM and finalizes only the c
   const { client, upstream, events, log } = connection(t);
   const frame = new ArrayBuffer(4_800);
   new DataView(frame).setInt16(0, -1234, true);
-  client.receive({ ...start, prompt: 'untrusted', model: 'untrusted' });
+  client.receive({
+    ...start,
+    roster: encodeRoster(['SINGAPORE 32']),
+    prompt: 'untrusted',
+    model: 'untrusted',
+  });
   client.receive(frame);
   assert.equal(client.binaryType, 'arraybuffer');
   await upstream.firstSend.promise;
@@ -119,7 +125,8 @@ test('live transcription configures OpenAI, streams PCM and finalizes only the c
   assert.equal(transcription.model, 'gpt-live-transcribe');
   assert.equal(transcription.delay, 'low');
   assert.match(transcription.prompt, /San Francisco Tower/);
-  assert.doesNotMatch(transcription.prompt, /untrusted|\d/);
+  assert.match(transcription.prompt, /SINGAPORE 32 \(Singapore thirty two\)/);
+  assert.doesNotMatch(transcription.prompt, /untrusted|JetBlue|United|28R/i);
   assert.equal(turn_detection, null);
 
   upstream.receive({ type: 'session.updated' });
@@ -227,6 +234,12 @@ test('client protocol violations terminate the one-turn socket', async (t) => {
       [{ ...start, scenario: 'unknown' }],
       'invalid_scenario',
     ],
+    [
+      'unregistered flight',
+      [{ ...start, roster: encodeRoster(['SINGAPORE 32', 'invalid']) }],
+      'invalid_roster',
+    ],
+    ['malformed roster', [{ ...start, roster: '%xx' }], 'invalid_roster'],
     ['audio before start', [new ArrayBuffer(4_800)], 'invalid_audio'],
     ['empty turn', [start, commit], 'invalid_audio'],
     ['odd PCM frame', [start, new ArrayBuffer(4_801)], 'invalid_audio'],

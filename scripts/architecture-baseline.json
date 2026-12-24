@@ -46,7 +46,7 @@
       "render": 26
     },
     "src/server/voice.ts": {
-      "voiceAPI": 22
+      "voiceAPI": 21
     },
     "src/simulation/ground/maneuvers.ts": {
       "stepGround": 32

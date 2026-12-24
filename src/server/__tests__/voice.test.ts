@@ -1,3 +1,4 @@
+import { encodeRoster } from '../../radio/transcription-roster.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { createOpenAIRadio } from '../providers/openai/radio.ts';
@@ -110,6 +111,39 @@ try {
   assert.deepEqual(await (await recovery()).json(), {
     text: 'JetBlue 217, continue approach.',
   });
+  const scoped = (roster) =>
+    voiceAPI(
+      req('/api/radio/transcribe', {
+        body: audioData,
+        headers: {
+          origin,
+          'content-type': 'audio/webm',
+          'X-Short-Final-Scenario': scenario,
+          'X-Short-Final-Roster': roster,
+        },
+      }),
+      fake,
+    );
+  let uploads = 0;
+  globalThis.fetch = async (_, init) => {
+    uploads++;
+    assert.match(
+      init.body.get('prompt'),
+      /SINGAPORE 32 \(Singapore thirty two\)/,
+    );
+    assert.doesNotMatch(init.body.get('prompt'), /JetBlue|United|28R/i);
+    return Response.json({ text: 'Singapore thirty three go around' });
+  };
+  assert.equal(
+    (await scoped(encodeRoster(['SINGAPORE 32', 'unknown']))).status,
+    422,
+  );
+  assert.equal((await scoped('bad')).status, 422);
+  assert.deepEqual(
+    await (await scoped(encodeRoster(['SINGAPORE 32']))).json(),
+    { text: 'Singapore thirty three go around' },
+  );
+  assert.equal(uploads, 1);
   // The hosting worker must forward a delta without waiting on the upstream final.
   const wire = new TextEncoder();
   let upstream;
