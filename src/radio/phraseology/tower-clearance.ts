@@ -2,7 +2,12 @@ import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import { operators, radioCarrierAliases } from '../../aircraft/identity.ts';
 import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
 import { normalizeRadioCourtesy } from './courtesy.ts';
-import { RADIO_DIGITS as N, radioCallPattern } from './radio-performance.ts';
+import {
+  RADIO_DIGITS as N,
+  radioCallPattern,
+  taxiwayId,
+  taxiwayPattern,
+} from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
 export { sayCall } from './radio-performance.ts';
 export function mostlyNonLatin(text: string) {
@@ -186,7 +191,12 @@ type Planes = Record<
   string,
   Pick<
     Aircraft,
-    'callsign' | 'phase' | 'controller' | 'groundHandoff' | 'nextCrossingRunway'
+    | 'callsign'
+    | 'phase'
+    | 'controller'
+    | 'groundHandoff'
+    | 'nextCrossingRunway'
+    | 'departureEntry'
   >
 >;
 
@@ -254,6 +264,9 @@ function removeCallsigns(
 }
 
 const runwayQualifier = '(?:runway|rwy) *' + runwayLexeme;
+const entryQualifier = new RegExp(
+  '\\b(?<runway>' + runwayQualifier + ') at (?<entry>' + taxiwayPattern + ')',
+);
 const windReport =
   'wind (?:calm|(?:[0-9]{3}|variable) at [0-9]{1,2}(?: (?:gusts?|gusting) [0-9]{1,2})?(?: knots)?)';
 const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
@@ -299,8 +312,17 @@ export function parseTowerClearance(
       dialogue: true,
     };
   const command = commandNumbers(removeCallsigns(s, matches));
-  const body = command.match(qualifiedCommand)?.groups?.instruction ?? '';
+  const location = command.match(entryQualifier)?.groups;
+  const body =
+    command.replace(entryQualifier, '$<runway>').match(qualifiedCommand)?.groups
+      ?.instruction ?? '';
   const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
+  if (
+    location &&
+    ((action !== 'lineup' && action !== 'takeoff') ||
+      taxiwayId(location.entry) !== planes[id].departureEntry)
+  )
+    return { id, error: 'Say again the departure entry.' };
   if (!action)
     return {
       id,

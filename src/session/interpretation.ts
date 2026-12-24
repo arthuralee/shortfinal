@@ -162,6 +162,7 @@ function context(p: Aircraft) {
     p.groundRequest,
     p.taxiHeld,
     p.taxiRoute,
+    p.departureEntry,
     p.pushbackHeld,
     p.arrivalGate?.gate,
     p.crossingRequest,
