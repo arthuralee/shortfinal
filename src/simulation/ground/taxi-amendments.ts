@@ -112,35 +112,45 @@ export function createTaxiAmendments(
     }
   }
 
-  function plans(p: Aircraft): { amendments: Amendment[]; holds: Hold[] } {
-    const amendments: Amendment[] = [];
-    const holds: Hold[] = [];
-    const active = current(p);
-    if (!active) return { amendments, holds };
-
-    const { route, end } = active;
-    const origin: Point = [p.x, p.z];
-    const r = lane(p.rwy);
-    const world = (point: Point) => localToWorld(r, point);
-    const progress = end - p.motion.route.length;
-    const connector = p.motion.route
-      .slice(0, Math.max(0, -progress))
-      .map(world);
-    const currentTaxi = [origin, ...p.motion.route.map(world)];
-    const braking = p.motion.groundSpeed ** 2 / (2 * p.motion.perf.brake);
-    let junction = 0;
-    const checkpoints = [0];
-    for (const id of route.segments) {
+  function describe(route: Route) {
+    let index = 0;
+    const segments = route.segments.map((id) => {
       const segment = groundSegment(id)!;
-      junction += segment.points.length - 1;
-      checkpoints.push(junction);
+      const start = index;
+      index += segment.points.length - 1;
+      return { ...segment, id, start, end: index };
+    });
+    return { segments, networkEnd: index };
+  }
 
-      if (junction <= progress || junction > end || segment.crossing) continue;
-      if ('parking' in route && junction > end - route.parking) continue;
-      const remaining = end - junction;
+  const descriptions = new WeakMap<Route, ReturnType<typeof describe>>();
+  function routeDescription(route: Route) {
+    let result = descriptions.get(route);
+    if (!result) {
+      result = describe(route);
+      descriptions.set(route, result);
+    }
+    return result;
+  }
+
+  function holdOptions(p: Aircraft, route: Route, end: number, taxi: Point[]) {
+    const holds: Hold[] = [];
+    const seen = new Set<string>();
+    const progress = end - p.motion.route.length;
+    const parkingStart = 'parking' in route ? end - route.parking : end;
+    const braking = p.motion.groundSpeed ** 2 / (2 * p.motion.perf.brake);
+    for (const segment of routeDescription(route).segments) {
+      const junction = segment.end;
+      if (junction <= progress || junction > parkingStart || segment.crossing)
+        continue;
       for (const taxiway of segment.intersecting) {
-        if (holds.some((hold) => hold.taxiway === taxiway)) continue;
-        const marker = { remaining, offset: HOLD_SETBACK, taxiway };
+        if (seen.has(taxiway)) continue;
+        seen.add(taxiway);
+        const marker = {
+          remaining: end - junction,
+          offset: HOLD_SETBACK,
+          taxiway,
+        };
         const distance = taxiwayHoldDistance({
           motion: p.motion,
           taxiwayHold: marker,
@@ -149,23 +159,72 @@ export function createTaxiAmendments(
         holds.push({
           taxiway,
           marker,
-          preview: {
-            taxi: throughDistance(currentTaxi, distance),
-            crossings: [],
-          },
+          preview: { taxi: throughDistance(taxi, distance), crossings: [] },
         });
       }
     }
+    return holds;
+  }
 
-    for (const candidate of active.alternatives()) {
+  function branch(route: Route, candidate: Route) {
+    const { segments, networkEnd } = routeDescription(route);
+    const revised = routeDescription(candidate).segments;
+    let fork = 0;
+    while (segments[fork] && segments[fork].id === revised[fork]?.id) fork++;
+    const prefix = segments.slice(0, fork).flatMap(({ names }) => names);
+    return {
+      at: segments[fork]?.start ?? networkEnd,
+      next: revised.slice(fork),
+      spoken: prefix.filter((name, i) => name !== prefix[i - 1]),
+    };
+  }
+
+  function turnAtBranch(
+    candidate: Route,
+    { next, spoken }: ReturnType<typeof branch>,
+    initialHeading: Point | undefined,
+  ): Amendment['turn'] {
+    for (const segment of next) {
+      if (segment.crossing) return;
+      const taxiway = segment.names.find((name) => name !== spoken.at(-1));
+      if (!taxiway) continue;
+      const { start } = segment;
+      const incoming = candidate.taxi[start - 1] ?? initialHeading;
+      if (!incoming) return;
+      const turn = direction(
+        incoming,
+        candidate.taxi[start],
+        candidate.taxi[start + 1],
+      );
+      if (turn) return { direction: turn, taxiway };
+      return;
+    }
+  }
+
+  function amendmentOptions(
+    p: Aircraft,
+    route: Route,
+    candidates: Route[],
+    end: number,
+    currentTaxi: Point[],
+  ) {
+    const amendments: Amendment[] = [];
+    const [origin] = currentTaxi;
+    const progress = end - p.motion.route.length;
+    const from = Math.max(0, progress);
+    const connector = currentTaxi.slice(1, Math.max(0, -progress) + 1);
+    const initialHeading =
+      progress === 0
+        ? localToWorld(lane(p.rwy), [
+            p.motion.x - Math.cos(p.motion.heading),
+            p.motion.z - Math.sin(p.motion.heading),
+          ])
+        : undefined;
+
+    for (const candidate of candidates) {
       if (!candidate.label || candidate.label === route.label) continue;
-      let fork = 0;
-      while (
-        fork < route.segments.length &&
-        candidate.segments[fork] === route.segments[fork]
-      )
-        fork++;
-      const at = checkpoints[fork];
+      const fork = branch(route, candidate);
+      const { at, spoken } = fork;
       if (
         at < progress ||
         (at === progress &&
@@ -175,55 +234,23 @@ export function createTaxiAmendments(
           ) > 0.1)
       )
         continue;
-
-      const from = Math.max(0, progress);
       const firstEnd =
         p.groundLeg === undefined
           ? candidate.taxi.length - 1
           : legEnd(candidate, p.groundLeg);
       if (firstEnd <= progress) continue;
-
-      const prefix = candidate.segments
-        .slice(0, fork)
-        .flatMap((id) => groundSegment(id)!.names);
-      const spoken = prefix.filter((name, i) => name !== prefix[i - 1]);
       const via = candidate.label.split(' ').slice(spoken.length).join(' ');
       if (!via) continue;
-
-      let turnAt = at;
-      let taxiway: string | undefined;
-      for (const id of candidate.segments.slice(fork)) {
-        const segment = groundSegment(id)!;
-        if (segment.crossing) break;
-        taxiway = segment.names.find((name) => name !== spoken.at(-1));
-        if (taxiway) break;
-        turnAt += segment.points.length - 1;
-      }
-      const incoming =
-        turnAt > 0
-          ? candidate.taxi[turnAt - 1]
-          : progress === 0
-            ? world([
-                p.motion.x - Math.cos(p.motion.heading),
-                p.motion.z - Math.sin(p.motion.heading),
-              ])
-            : undefined;
-      const nextPoint = candidate.taxi[turnAt + 1];
-      const turn =
-        incoming && nextPoint && taxiway
-          ? direction(incoming, candidate.taxi[turnAt], nextPoint)
-          : undefined;
 
       const taxi = [
         origin,
         ...connector,
         ...candidate.taxi.slice(from + 1).map(([x, z]): Point => [x, z]),
       ];
-
       amendments.push({
         destination: candidate.label,
         via,
-        ...(turn && taxiway ? { turn: { direction: turn, taxiway } } : {}),
+        turn: turnAtBranch(candidate, fork, initialHeading),
         preview: {
           taxi,
           crossings: crossings(candidate)
@@ -240,7 +267,22 @@ export function createTaxiAmendments(
         route: candidate,
       });
     }
-    return { amendments, holds };
+    return amendments;
+  }
+
+  function plans(p: Aircraft): { amendments: Amendment[]; holds: Hold[] } {
+    const active = current(p);
+    if (!active) return { amendments: [], holds: [] };
+    const r = lane(p.rwy);
+    const taxi: Point[] = [
+      [p.x, p.z],
+      ...p.motion.route.map((point) => localToWorld(r, point)),
+    ];
+    const { route, alternatives, end } = active;
+    return {
+      amendments: amendmentOptions(p, route, alternatives(), end, taxi),
+      holds: holdOptions(p, route, end, taxi),
+    };
   }
 
   function options(p: Aircraft) {
