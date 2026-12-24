@@ -16,6 +16,7 @@ import { onExitTaxiway } from '../runway-operations/exits.ts';
 import type { createRunwayOccupancy } from '../runway-operations/occupancy.ts';
 import type { createClearances } from './clearances.ts';
 import { parseSurface } from '../../radio/phraseology/surface-clearance.ts';
+import { embeddedInstruction } from '../../radio/phraseology/embedded-instruction.ts';
 import {
   parseTowerClearance,
   pilotClarification,
@@ -93,9 +94,19 @@ export function createTowerTransmissions(
     '\\b(contact|switch to) +(?:' + departureNames.join('|') + ')\\b',
     'gi',
   );
-  const addressedPilot = (text: string, planes: Record<string, Aircraft>) =>
+  const directAddress = (text: string, planes: Record<string, Aircraft>) =>
     radioAddress(normalizeTowerAddress(text, planes, address), planes);
-  function parse(
+  const recover = (text: string, planes: Record<string, Aircraft>) =>
+    embeddedInstruction(text, planes, (candidate) =>
+      parseWhole(candidate, planes),
+    );
+  const addressedPilot = (text: string, planes: Record<string, Aircraft>) =>
+    directAddress(text, planes) ?? recover(text, planes)?.id;
+  function parse(text: string, planes: Record<string, Aircraft>) {
+    const result = parseWhole(text, planes);
+    return result.error ? (recover(text, planes) ?? result) : result;
+  }
+  function parseWhole(
     text: string,
     planes: Record<string, Aircraft>,
   ): ParsedClearance {
@@ -113,7 +124,7 @@ export function createTowerTransmissions(
       airport.departureFrequency,
     );
     if (c.error) return c;
-    if (!c.id || addressedPilot(text, planes) !== c.id)
+    if (!c.id || directAddress(text, planes) !== c.id)
       return { error: 'Say again, with the full callsign.' };
     const p = planes[c.id];
     if (!p) return { error: 'Say again, with the full callsign.' };
@@ -221,8 +232,8 @@ export function createTowerTransmissions(
   } {
     if (parsed.error) {
       const id = parsed.dialogue
-        ? addressedPilot(text, s.planes)
-        : (parsed.id ?? addressedPilot(text, s.planes));
+        ? directAddress(text, s.planes)
+        : (parsed.id ?? directAddress(text, s.planes));
       const p = id ? s.planes[id] : undefined;
       if (parsed.dialogue && p) {
         const reply = localPilotReply(s, text, p);

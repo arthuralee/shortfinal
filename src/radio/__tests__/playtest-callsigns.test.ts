@@ -112,7 +112,7 @@ test('mixed number groups address exactly one flight on both frequencies', () =>
   );
 });
 
-test('a U restart must match the first sound of a single complete address on either frequency', () => {
+test('a single complete instruction can start inside the transcript on either frequency', () => {
   const mission = defineScenario(sampleDefinition);
   const tower = createTower(mission);
   const { planes } = tower.fresh();
@@ -136,7 +136,20 @@ test('a U restart must match the first sound of a single complete address on eit
     'You United',
     'You United 78',
     'You United 77 eight',
-    'You you United 77',
+    'Alaska 570 United 77',
+    'Porter six seventy two United 77',
+    'do not United 77',
+    'disregard United 77',
+    'hold position United 77',
+    'please confirm United 77',
+    'after that arrival United 77',
+    'can I say United 77',
+    'if able United 77',
+    'wait for United 77',
+    'runway 27 United 77',
+    'do not taxi United 77',
+    'don’t United 77',
+    'unless advised United 77',
     'You United 77 United 1243',
     'United 77 you',
     'You are United 77',
@@ -148,8 +161,33 @@ test('a U restart must match the first sound of a single complete address on eit
   assert.equal(ground('U-United 77').action, 'holdTaxi');
   assert.ok(parse('You know, it is seventy seven').error);
   const different = { ...planes, [id]: { ...planes[id], callsign: 'DAL 77' } };
-  assert.ok(parse('You Delta 77', different).error);
-  assert.ok(ground('U Delta 77', different).error);
+  assert.equal(
+    parse('Uh give me a second, Delta 77', different).action,
+    'takeoff',
+  );
+  assert.equal(ground('De... Delta 77', different).action, 'holdTaxi');
+  assert.equal(parse('Okay, uh, United 77').action, 'takeoff');
+  assert.equal(ground('Let me see, United 77').action, 'holdTaxi');
+  assert.ok(
+    tower.parse('uh United 77 runway 09 cleared for takeoff if able', planes)
+      .error,
+  );
+  assert.ok(
+    tower.parse(
+      'uh United 77 runway 09 cleared for takeoff or line up and wait',
+      planes,
+    ).error,
+  );
+  assert.ok(
+    tower.parse('uh United 77 runway 09 cleared for takeoff?', planes).error,
+  );
+  assert.ok(tower.parse('uh United 77 runway 09', planes).error);
+  assert.ok(
+    tower.parse(
+      'uh United 77 runway 09 cleared for takeoff, United 1243',
+      planes,
+    ).error,
+  );
   const duplicate = { ...planes, extra: { ...planes[id], id: 'extra' } };
   assert.ok(parse('You United 77', duplicate).error);
   assert.ok(ground('You United 77', duplicate).error);

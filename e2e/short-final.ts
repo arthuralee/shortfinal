@@ -1556,7 +1556,7 @@ async function groundDialogue(browser: Browser, url: string) {
     await taxi
       .filter({ hasText: /via Al(?:f|ph)a Foxtrot Charlie/i })
       .waitFor();
-    await transmit('hold position', 'You ');
+    await transmit('hold position', 'Okay, um, ');
     await log
       .locator('.clearance')
       .filter({ hasText: /Holding position/i })
@@ -1577,7 +1577,7 @@ async function groundDialogue(browser: Browser, url: string) {
       ],
     );
     assert.ok(turns[1].transcript.endsWith(order));
-    assert.match(turns[3].transcript, /^You United five seventy-three/);
+    assert.match(turns[3].transcript, /^Okay, um, United five seventy-three/);
     assert.match(exported, /route is unavailable or ambiguous/i);
     assert.match(exported, /\[ground\] You · United five seventy-three/i);
     assert.match(exported, /Holding position/i);

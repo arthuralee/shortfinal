@@ -48,6 +48,26 @@ const RADIO_TENS = [
   'eighty',
   'ninety',
 ];
+const radioNumber = new RegExp(
+  '\\d|\\b(?:' +
+    [
+      ...RADIO_DIGITS,
+      ...RADIO_TEENS,
+      ...RADIO_TENS.slice(2),
+      'niner',
+      'nineer',
+      'tree',
+      'fife',
+      'wun',
+      'won',
+      'fourty',
+      'hundred',
+      'thousand',
+    ].join('|') +
+    ')\\b',
+  'i',
+);
+export const containsRadioNumber = (text: string) => radioNumber.test(text);
 export const radioDigitWords = (n: string) =>
   [...n].map((d) => RADIO_DIGITS[Number(d)]).join(' ');
 const spokenLetters = Object.fromEntries(

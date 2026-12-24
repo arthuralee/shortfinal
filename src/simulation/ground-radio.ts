@@ -1,5 +1,5 @@
 import type { Mission } from '../scenarios/scenario.ts';
-import { stripCallsignRestart } from '../radio/phraseology/courtesy.ts';
+import { embeddedInstruction } from '../radio/phraseology/embedded-instruction.ts';
 import {
   groundPilotMessage,
   groundReadbackKey,
@@ -210,20 +210,18 @@ export function groundAddress(
   const stationPrefix = (value: string) =>
     stations.find((name) => value === name || value.startsWith(name + ' '));
   const station = stationPrefix(s);
-  const live = Object.values(planes).filter(isLive);
-  const transmission = stripCallsignRestart(
-    station ? s.slice(station.length + 1) : s,
-    live.map((p) => p.callsign ?? p.id),
-  );
-  const hits = live.flatMap((p) =>
-    [...transmission.matchAll(radioCallPattern(p.callsign ?? p.id))].map(
-      (m) => ({
-        p,
-        start: m.index,
-        end: m.index + m[0].length,
-      }),
-    ),
-  );
+  const transmission = station ? s.slice(station.length + 1) : s;
+  const hits = Object.values(planes)
+    .filter(isLive)
+    .flatMap((p) =>
+      [...transmission.matchAll(radioCallPattern(p.callsign ?? p.id))].map(
+        (m) => ({
+          p,
+          start: m.index,
+          end: m.index + m[0].length,
+        }),
+      ),
+    );
   const ids = new Set(hits.map(({ p }) => p.id));
   if (ids.size > 1)
     return { error: 'Say again. More than one callsign was heard.' };
@@ -257,10 +255,16 @@ export function parseGround(
   mission: Mission,
   options: (p: Aircraft) => CommandIntent[],
 ): ParsedClearance {
-  const address = groundAddress(text, planes, mission);
-  if ('error' in address) return address;
-  const { p, rest } = address;
-  return groundInstruction(rest, p, mission, options(p));
+  function parseWhole(line: string) {
+    const address = groundAddress(line, planes, mission);
+    if ('error' in address) return address;
+    const { p, rest } = address;
+    return groundInstruction(rest, p, mission, options(p));
+  }
+  const result = parseWhole(text);
+  return result.error
+    ? (embeddedInstruction(text, planes, parseWhole) ?? result)
+    : result;
 }
 
 export function groundInstruction(

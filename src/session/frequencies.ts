@@ -39,9 +39,10 @@ export function createFrequencies(
       state.planes,
       tower.mission,
     );
-    return 'p' in address && address.p.controller === 'tower'
-      ? 'tower'
-      : 'ground';
+    if ('p' in address)
+      return address.p.controller === 'tower' ? 'tower' : 'ground';
+    const id = tower.addressedPilot(text, state.planes);
+    return id && state.planes[id].controller === 'tower' ? 'tower' : 'ground';
   }
   function actionOptions(p: Aircraft) {
     const options = tower.actionOptions(p);
