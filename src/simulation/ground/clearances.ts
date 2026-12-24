@@ -102,11 +102,15 @@ export function createGroundClearances(
       return {
         error: 'Unable, that taxi route is unavailable from our position.',
       };
-    const path =
-      !p.arrival && groundDepartures.get(p.id, destination)?.firstTaxiPath;
+    const path = p.arrival
+      ? undefined
+      : groundDepartures.get(p.id, destination);
     if (
       path &&
-      exits.taxiBlocked(path, Object.values(s.planes).map(aircraftSnapshot))
+      exits.taxiBlocked(
+        path.firstTaxiPath,
+        Object.values(s.planes).map(aircraftSnapshot),
+      )
     )
       return {
         error:
@@ -122,6 +126,7 @@ export function createGroundClearances(
       p.phase = 'taxi';
     } else {
       if (destination !== undefined) p.taxiRoute = destination;
+      if (path) p.departureEntry = path.entry;
       continueGroundTaxi(p, 0);
     }
     delete p.groundRequest;

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sampleDefinition } from '../../../certification/fixtures/lake.ts';
+import {
+  scenario as valleyScenario,
+  valleyDepartureEntries,
+  valleyFlights,
+} from '../../../certification/fixtures/valley.ts';
 import { createAirportGeometry } from '../../../airports/geometry.ts';
 import { defineScenario, type Scenario } from '../../../scenarios/scenario.ts';
 import { replayShift } from '../../replay/recording.ts';
@@ -178,6 +183,53 @@ test('automated Ground chooses the less congested departure at Lake and replays 
     assert.equal(shift.recording.commands.length, 0);
     assert.deepEqual(replayShift(tower, shift.recording), shift);
   }
+});
+
+test('Valley departures use the default entry unless cleared via the shorter intersection', () => {
+  const airport = valleyDepartureEntries();
+  const rwy = '27';
+  const geometry = createAirportGeometry(airport);
+  const paths = geometry.groundDepartureOptions('north', rwy);
+  const alternate = paths.find(({ entry }) => entry === 'N2')!;
+  assert(alternate.length < paths[0].length);
+
+  const departure = {
+    ...valleyFlights[1],
+    rwy,
+    due: 0,
+    departureStand: 'north',
+  };
+  const tower = createTower(valleyScenario(airport, [departure]));
+  const { id } = departure;
+  const automatic = tower.fresh();
+  while (automatic.planes[id]?.phase !== 'holding' && !automatic.finished)
+    tower.step(automatic, 0.5);
+  const defaultDeparture = automatic.planes[id];
+  assert.equal(defaultDeparture.phase, 'holding');
+  assert.equal(defaultDeparture.departureEntry, 'Z');
+  assert.deepEqual([defaultDeparture.x, defaultDeparture.z], [1460, 100]);
+  assert.equal(automatic.recording.commands.length, 0);
+  assert.deepEqual(replayShift(tower, automatic.recording), automatic);
+
+  const combined = tower.fresh('combined');
+  while (combined.planes[id]?.groundRequest !== 'taxi' && !combined.finished)
+    tower.step(combined, 0.5);
+  const aircraft = combined.planes[id];
+  assert.equal(aircraft.groundRequest, 'taxi');
+  assert.equal(tower.previewTaxi(id, 'B N2')!.entry, 'N2');
+  assert(tower.command(combined, id, 'taxi', 'B N2').text);
+  while (aircraft.groundRequest !== 'tower' && !combined.finished)
+    tower.step(combined, 0.5);
+  assert.equal(aircraft.groundRequest, 'tower');
+  assert.equal(aircraft.departureEntry, 'N2');
+  assert.deepEqual([aircraft.x, aircraft.z], [1260, 100]);
+  assert(tower.command(combined, id, 'contactTower').text);
+  assert(tower.command(combined, id, 'lineup').text);
+  while (aircraft.phase !== 'lined' && !combined.finished)
+    tower.step(combined, 0.5);
+  assert.equal(aircraft.phase, 'lined');
+  assert.deepEqual([aircraft.x, aircraft.z], [1230, 0]);
+  assert.deepEqual(replayShift(tower, combined.recording), combined);
 });
 
 test('a staged departure starts moving on its selected route', () => {

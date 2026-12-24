@@ -94,6 +94,7 @@ export interface Aircraft
   pushbackAt?: number;
   pushbackHeld?: boolean;
   airframe?: string;
+  departureEntry?: string;
   departureSlot?: number;
   requestedExit?: string;
   exitName?: string;
@@ -181,4 +182,11 @@ export interface CommandResult {
   exitRefusal?: ExitRefusal;
   text?: string;
   error?: string;
+}
+
+export interface TaxiPreview {
+  taxi: Point[];
+  crossings: string[];
+  entry?: string;
+  isDefaultEntry?: boolean;
 }

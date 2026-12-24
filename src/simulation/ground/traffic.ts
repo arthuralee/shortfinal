@@ -48,7 +48,8 @@ export function createTraffic(
 ) {
   const { airport, fleet, seeds: source } = mission;
   const { directions, taxi } = airport;
-  const { lane, localToWorld, tracedFeed } = geometry;
+  const { lane, localToWorld, departureEntry, departureEntries, tracedFeed } =
+    geometry;
   const groundDepartures = departurePaths(mission, geometry);
   const activeRunway = taxiCrossingActivity(mission);
 
@@ -85,6 +86,23 @@ export function createTraffic(
     return { phase: 'holding', controller: 'tower' };
   }
 
+  function departurePlacement(
+    r: ReturnType<typeof lane>,
+    slot: number,
+    ground: ReturnType<typeof groundDepartures.get>,
+  ) {
+    const entry = ground?.entry ?? departureEntries(r.rwy)[0];
+    const trace = departureEntry(r.rwy, entry);
+    const position = ground?.parkedAt ??
+      trace?.queue[slot] ??
+      trace?.feed.at(-1) ?? [r.entry, r.side * taxi.hold];
+    const next =
+      ground?.reverse[0] ??
+      ground?.legs[0].points[0] ??
+      (slot >= 0 ? (trace?.queue[slot - 1] ?? trace?.feed[0]) : trace?.line[0]);
+    return { position, next, entry, slot: trace ? slot : undefined };
+  }
+
   function plane(
     id: string,
     rwy: string,
@@ -97,22 +115,14 @@ export function createTraffic(
     const f = fleet[id],
       r = lane(rwy),
       distance = mission.checkIn,
-      departure = r.routes?.entry,
       ground = groundDepartures.get(id, taxiRoute);
     const perf = performanceFor(f.type, mission.approach);
     const atGate = !!ground?.reverse.length;
-    const [x, z] =
-      ground?.parkedAt ??
-      (f.arrival
-        ? [r.threshold + distance, 0]
-        : (departure?.queue[slot] ??
-          departure?.feed.at(-1) ?? [r.entry, r.side * taxi.hold]));
-    const next =
-      ground?.reverse[0] ??
-      ground?.legs[0].points[0] ??
-      (slot >= 0
-        ? (departure?.queue[slot - 1] ?? departure?.feed[0])
-        : departure?.line[0]);
+    const departure = f.arrival
+      ? undefined
+      : departurePlacement(r, slot, ground);
+    const [x, z] = departure?.position ?? [r.threshold + distance, 0];
+    const next = departure?.next;
     const p: Aircraft = {
       x: 0,
       y: 0,
@@ -126,17 +136,17 @@ export function createTraffic(
       airframe: f.airframe ?? mission.airframes.get(id),
       taxiRoute,
       clear: null,
-      departureSlot: departure && !f.arrival ? slot : undefined,
+      departureEntry: departure?.entry,
+      departureSlot: departure?.slot,
       motion: {
         x,
         z,
         y: f.arrival ? distance * GLIDESLOPE : 0,
-        heading:
-          !f.arrival && next
-            ? Math.atan2(next[1] - z, next[0] - x) + (atGate ? Math.PI : 0)
-            : directions[rwy].taxiIn
-              ? (-r.side * Math.PI) / 2
-              : Math.PI,
+        heading: next
+          ? Math.atan2(next[1] - z, next[0] - x) + (atGate ? Math.PI : 0)
+          : directions[rwy].taxiIn
+            ? (-r.side * Math.PI) / 2
+            : Math.PI,
         spd: f.arrival ? perf.approach : 0,
         groundSpeed: 0,
         route: [],
@@ -184,7 +194,8 @@ export function createTraffic(
   ) {
     if (directions[p.rwy].taxiIn) {
       p.phase = 'taxiIn';
-      if (r.routes) p.motion.route = tracedFeed(r, p.departureSlot!);
+      if (p.departureSlot !== undefined)
+        p.motion.route = tracedFeed(r, p.departureSlot, p.departureEntry);
       else {
         p.motion.z =
           r.side *
@@ -240,21 +251,25 @@ export function createTraffic(
         return false;
       }
       const r = lane(rwy),
-        movesToHold = directions[rwy].taxiIn;
+        movesToHold = directions[rwy].taxiIn,
+        entry = departureEntries(rwy)[0],
+        departure = departureEntry(rwy, entry);
       const waiting = Object.values(s.planes).filter(
         (o) =>
-          o.rwy === rwy && ['holding', 'taxiIn', 'turning'].includes(o.phase),
+          o.rwy === rwy &&
+          o.departureEntry === entry &&
+          ['holding', 'taxiIn', 'turning'].includes(o.phase),
       );
       const slot =
-        r.routes && !fleet[id].arrival
+        departure && !fleet[id].arrival
           ? Math.max(
               movesToHold ? -1 : -2,
               ...waiting.map((o) => o.departureSlot ?? -1),
             ) + 1
           : -1;
-      if (r.routes && slot >= r.routes.entry.queue.length) return true;
+      if (departure && slot >= departure.queue.length) return true;
       // A single untraced hold has no queue geometry beyond its stop line.
-      if (!fleet[id].arrival && !r.routes && !movesToHold && waiting.length)
+      if (!fleet[id].arrival && !departure && !movesToHold && waiting.length)
         return true;
       const p = plane(...seed, slot, seed[2], manualGround);
       if (!p.arrival) prepareUntracedDeparture(p, r, waiting);

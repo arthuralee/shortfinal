@@ -360,7 +360,7 @@ export function createClearances(
         q.spd = q.groundSpeed = 0;
       } else {
         p.phase = 'turning';
-        q.route = lineEntry(r, p.departureSlot);
+        q.route = lineEntry(r, p.departureSlot, p.departureEntry);
       }
     }
     if (a === 'handoff') {

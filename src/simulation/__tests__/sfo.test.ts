@@ -656,6 +656,8 @@ assert.deepEqual(
 assert.equal(back.controller, 'ground');
 assert(sfoCommand(depSeq, front.id, 'lineup').text);
 stepToPhase(depSeq, front.id, 'lined');
+assert.equal(back.phase, 'taxiIn');
+assert(sfoCommand(depSeq, front.id, 'takeoff').text);
 stepToPhase(depSeq, back.id, 'holding');
 assert.equal(back.controller, 'tower');
 assert.deepEqual(
@@ -664,7 +666,6 @@ assert.deepEqual(
     .map((e) => e.id),
   [front.id],
 );
-assert(sfoCommand(depSeq, front.id, 'takeoff').text);
 stepToPhase(depSeq, front.id, 'airborne');
 assert(sfoCommand(depSeq, back.id, 'lineup').text);
 stepToPhase(depSeq, back.id, 'lined');

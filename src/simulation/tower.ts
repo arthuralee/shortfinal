@@ -3,7 +3,7 @@ import { createSimulatedTower } from './runway-operations/simulated-tower.ts';
 import { createPilotReports } from './pilot-reports.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Mission } from '../scenarios/scenario.ts';
-import type { Aircraft, Shift } from './types.ts';
+import type { Aircraft, Shift, TaxiPreview } from './types.ts';
 import { recordStep } from './replay/recording.ts';
 import { createTraffic } from './ground/traffic.ts';
 import { createGroundSpacing } from './ground/spacing.ts';
@@ -168,7 +168,11 @@ export function createTower(mission: Mission) {
     taxiPaths: geometry.taxiPaths,
     taxiTraffic: (id: string, planes: readonly Aircraft[]) =>
       taxiTraffic(id, planes, geometry),
-    previewTaxi: (id: string, route?: string, p?: Aircraft) =>
+    previewTaxi: (
+      id: string,
+      route?: string,
+      p?: Aircraft,
+    ): TaxiPreview | undefined =>
       p?.arrival && p.id === id
         ? clearances.previewArrival(p, route)
         : groundDepartures.preview(id, route),

@@ -28,6 +28,7 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
 
     let first: Point[] | undefined;
     return {
+      entry: paths.entry,
       spawnArea,
       pushbackLength: paths.pushbackLength,
       parkedAt,
@@ -86,6 +87,8 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
       return {
         taxi: path.taxi.map(([x, z]): Point => [x, z]),
         crossings: path.crossings.map(({ runway }) => runway),
+        entry: path.entry,
+        isDefaultEntry: path.isDefaultEntry,
       };
     },
     has: (id: string) => mission.groundRoutes.has(id),
@@ -99,7 +102,7 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
       traffic: () => ReturnType<typeof taxiTraffic>,
       activeRunway: (runway: string) => boolean,
     ) {
-      const routes = options(id);
+      const routes = options(id).filter(({ isDefaultEntry }) => isDefaultEntry);
       if (routes.length < 2) return;
       const [best] = rankTaxiRoutes(routes, traffic(), activeRunway);
       if (best.label !== resolve(id)?.label) return best.label;
