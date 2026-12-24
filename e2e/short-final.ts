@@ -1,3 +1,4 @@
+import { checkMobileRadars } from './radar-controls.ts';
 import { decodeRoster } from '../src/radio/transcription-roster.ts';
 import { practiceClearances } from './fixtures/practice-clearances.ts';
 import { exerciseLiveMic } from './live-mic.ts';
@@ -21,6 +22,7 @@ import { session } from '../src/session/registry.ts';
 import { practice } from '../src/airports/sfo/scenarios/practice.scenario.ts';
 import { radarProjection } from '../src/render/view-math.ts';
 import { surfaceMap } from '../src/render/surface-radar.ts';
+import { surfaceInk } from '../src/render/surface-chart.ts';
 import { setScenery } from '../src/render/scenery.ts';
 import sfoScenery from '../src/airports/sfo/scenery/index.ts';
 import { performanceFor } from '../src/aircraft/performance.ts';
@@ -148,6 +150,7 @@ async function lateGoAround(browser, url) {
       new Date((await page.evaluate(() => Date.now())) + 1000),
     );
     await page.locator('#start').tap();
+    await checkMobileRadars(page);
     const arrival = strip(page, 'SIA32');
     await arrival.tap();
     await namedButton(page, 'Clear to land').tap();
@@ -239,7 +242,14 @@ async function practiceCrossing(browser, url) {
     );
     assert.equal(await arrival.getAttribute('aria-pressed'), 'false');
     await arrival.getByText('HOLD', { exact: true }).waitFor();
-    assert.equal(await arrival.locator('.strip-runway').innerText(), '28L');
+    assert.equal(
+      await arrival.locator('.strip-runway span').innerText(),
+      '28R',
+    );
+    assert.equal(
+      await arrival.locator('.strip-clearance-runway').innerText(),
+      '28L',
+    );
     await arrival.getByText('Back on Tower · Request crossing 28L').waitFor();
     await arrival.click();
     assert.equal(await page.locator('#moves').innerText(), '00');
@@ -266,16 +276,21 @@ async function practiceCrossing(browser, url) {
 
 async function taxiwayCoverage(page: Page) {
   await page.clock.runFor(64);
-  return page.locator('#radar').evaluate((canvas: HTMLCanvasElement) => {
-    const { width, height } = canvas;
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
-    let amber = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-      if (r > 100 && r > g && g > b && b < r * 0.6) amber++;
-    }
-    return amber / (width * height);
-  });
+  return page.locator('#radar').evaluate(
+    (canvas: HTMLCanvasElement, color) => {
+      const { width, height } = canvas;
+      const { data } = canvas
+        .getContext('2d')!
+        .getImageData(0, 0, width, height);
+      let pavement = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const rgb = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+        if (rgb === color) pavement++;
+      }
+      return pavement / (width * height);
+    },
+    Number.parseInt(surfaceInk.taxiway.slice(1), 16),
+  );
 }
 
 async function selectRadarDeparture(page: Page, touch: boolean) {
@@ -291,8 +306,8 @@ async function selectRadarDeparture(page: Page, touch: boolean) {
     el.clientWidth,
     el.clientHeight,
   ]);
-  const { sx, sz } = radarProjection(w, h, bounds);
-  const position = { x: sx(plane.x), y: sz(plane.z) };
+  const [x, y] = radarProjection(w, h, bounds).project(plane.x, plane.z);
+  const position = { x, y };
   if (touch) await scope.tap({ position });
   else await scope.click({ position });
   const selected = strip(page, 'UAL573');
@@ -367,12 +382,12 @@ async function departureEntryChoice(browser: Browser, url: string) {
       el.clientWidth,
       el.clientHeight,
     ]);
-    const { sx, sz } = radarProjection(w, h, bounds);
+    const { project } = radarProjection(w, h, bounds);
     const holds = ['C', 'F2'].map((entry) => {
       const [x, z] = session(practice.id)
         .previewTaxi('UNITED 234', 'Y A L F ' + entry)!
         .taxi.at(-1)!;
-      return [sx(x), sz(z)];
+      return project(x, z);
     });
     async function checkMarker(index: number) {
       await page.clock.runFor(64);
@@ -600,11 +615,14 @@ async function departureCrossing(browser, url) {
     for (const runway of ['01L', '01R', '28L']) {
       const cross = await advanceToButton(page, 'Cross runway ' + runway);
       const cell = departure.locator('.strip-runway');
-      assert.equal(await cell.textContent(), runway + '→28R');
+      assert.equal(await cell.textContent(), '28RF11');
+      const crossing = departure.locator('.strip-clearance-runway');
+      assert.equal(await crossing.textContent(), runway);
       assert.equal(await namedButton(page, 'Clear for takeoff').count(), 0);
       await cross.click();
       await departure.getByText('XING', { exact: true }).waitFor();
-      assert.equal(await cell.textContent(), runway + '→28R');
+      assert.equal(await cell.textContent(), '28RF11');
+      assert.equal(await crossing.textContent(), runway);
       if (runway !== '28L') await departure.click();
     }
     await advanceShift(page, 65_000);
@@ -962,6 +980,10 @@ async function checkWorkstationOverlays(
   await activate(log);
   const menu = page.locator('#flight-actions');
   assert.ok(await menu.isHidden());
+  const mark = arrival.locator('..').locator('.strip-mark');
+  await activate(mark);
+  assert.equal(await mark.getAttribute('aria-pressed'), 'true');
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'false');
   await activate(arrival);
   await menu.getByText(/UAL 1243/).waitFor();
   assert.equal(await namedButton(page, 'Inspect 3D').count(), 0);
@@ -975,7 +997,10 @@ async function checkWorkstationOverlays(
     await arrival.locator('.strip-state[data-state="FIN"]').isVisible(),
   );
   await menu.waitFor({ state: 'hidden' });
-  assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'false');
+  assert.equal(await mark.getAttribute('aria-pressed'), 'true');
+  await activate(mark);
+  assert.equal(await mark.getAttribute('aria-pressed'), 'false');
   await activate(arrival);
   await menu.waitFor();
   await page.keyboard.press('Escape');
@@ -1093,7 +1118,9 @@ async function fullDay(
       const air = page.locator('#air-radar'),
         surface = page.locator('#radar');
       assert((await air.isVisible()) && (await surface.isHidden()));
-      for (const group of await page.locator('.strip-group').all()) {
+      for (const group of await page
+        .locator('.strip-group:has(.strip)')
+        .all()) {
         assert(
           await group.evaluate((el) => el.clientHeight >= 60),
           'Each strip column must have space for a full strip and its heading',
@@ -1613,8 +1640,7 @@ async function arrivalTaxiByVoice(browser: Browser, url: string) {
       surfaceMap(practice.airport).bounds,
     );
     // This point lies on the B5 branch, beyond the other paths to the stand.
-    const x = projection.sx(-1722);
-    const y = projection.sz(-339);
+    const [x, y] = projection.project(-1722, -339);
     const showsClearedRoute = () =>
       radar.evaluate(
         (canvas: HTMLCanvasElement, { x, y }) => {
