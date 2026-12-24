@@ -241,23 +241,27 @@ const surfacePaths = [
     { path: taxi, crossings, kind: 'ground' },
   ]),
 ];
+// Many stand-to-entry routes share the same stretches of pavement. Only
+// reuse a check when the segment has the same crossing permissions.
+const checkedSegments = new Set<string>();
 for (const { path, kind, crossings } of surfacePaths)
   for (let i = 1; i < path.length; i++) {
     const [a, b] = path[i - 1],
       [c, d] = path[i],
       n = Math.ceil(Math.hypot(c - a, d - b));
+    const allowed = crossings
+      .filter(({ from, to }) => i > from && i <= to)
+      .map(({ runway }) => sfo.directions[runway].pavement);
+    const key = JSON.stringify([kind, a, b, c, d, allowed]);
+    if (checkedSegments.has(key)) continue;
+    checkedSegments.add(key);
     for (let j = 0; j <= n; j++) {
       const x = a + ((c - a) * j) / n,
         z = b + ((d - b) * j) / n;
       const runway = onRunway(x, z);
       if (kind !== 'tower' && runway)
         assert(
-          crossings.some(
-            (crossing) =>
-              i > crossing.from &&
-              i <= crossing.to &&
-              sfo.directions[crossing.runway].pavement === runway,
-          ),
+          allowed.includes(runway),
           `Gate route has an unmarked runway crossing at ${x}, ${z}`,
         );
       // The FAA surface polygons end at the apron taxi lanes. The stand
