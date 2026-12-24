@@ -7,6 +7,7 @@ import {
 } from './ground-radio.ts';
 import type { Aircraft, Shift, CommandIntent, SurfaceAction } from './types.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
+import { activeDepartureEntry } from '../radio/phraseology/departure-entry.ts';
 import { aircraftOrder } from './movement/snapshot.ts';
 
 export function createTowerEvents(mission: Mission) {
@@ -33,6 +34,7 @@ export function createTowerEvents(mission: Mission) {
       holdRunway,
       phrasing,
       crossingRunways,
+      activeDepartureEntry(p, mission, key, rwy),
     );
     if (m) {
       const groundRepeat =

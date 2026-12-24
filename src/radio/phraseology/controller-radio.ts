@@ -10,20 +10,29 @@ import { spokenRunway as controllerRunway } from './runways.ts';
 import { surfaceInstruction } from './surface-radio.ts';
 import { groundControllerInstruction } from './ground-radio.ts';
 import { sayCall } from './radio-performance.ts';
+import {
+  authorizedDepartureEntry,
+  departureEntryQualifier,
+} from './departure-entry.ts';
 
 export function towerInstruction(
   p: { rwy?: string; holdShortRunway?: string; nextCrossingRunway?: string },
   a: string,
   airport: Pick<Airport, 'departure'>,
+  departureEntry?: string,
 ) {
   if (!p.rwy) return;
   const target = p.holdShortRunway ?? p.nextCrossingRunway;
+  const departure =
+    'runway ' +
+    controllerRunway(p.rwy) +
+    departureEntryQualifier(departureEntry);
   const lines: Record<string, string | undefined> = {
     land: 'runway ' + controllerRunway(p.rwy) + ', cleared to land',
     continue: 'continue approach, runway ' + controllerRunway(p.rwy),
     around: 'go around',
-    lineup: 'runway ' + controllerRunway(p.rwy) + ', line up and wait',
-    takeoff: 'runway ' + controllerRunway(p.rwy) + ', cleared for takeoff',
+    lineup: departure + ', line up and wait',
+    takeoff: departure + ', cleared for takeoff',
     hold: 'hold short of runway ' + controllerRunway(target ?? p.rwy),
     cross: target ? 'cross runway ' + controllerRunway(target) : undefined,
     handoff: 'contact ' + airport.departure,
@@ -46,6 +55,7 @@ const towerActions = [
 export interface ControllerCue {
   station: 'tower' | 'ground';
   destination?: string;
+  departureEntry?: string;
   scenario: string;
   id: string;
   action?: string;
@@ -68,6 +78,7 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
           'actions',
           'rwy',
           'destination',
+          'departureEntry',
         ].includes(k),
     )
   )
@@ -77,7 +88,7 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
     (cue.station !== 'tower' && cue.station !== 'ground') ||
     typeof cue.id !== 'string' ||
     typeof cue.scenario !== 'string' ||
-    [cue.action, cue.rwy, cue.destination].some(
+    [cue.action, cue.rwy, cue.destination, cue.departureEntry].some(
       (value) => value !== undefined && typeof value !== 'string',
     )
   )
@@ -86,7 +97,7 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
 }
 
 function towerCueInstruction(payload: ControllerCue, mission: Mission) {
-  const { id, action, actions, rwy } = payload;
+  const { id, action, actions, rwy, departureEntry } = payload;
   const assigned = mission.assignments.get(id);
   if (!assigned || !rwy) return;
   if (actions !== undefined) {
@@ -112,14 +123,16 @@ function towerCueInstruction(payload: ControllerCue, mission: Mission) {
     { rwy: assigned, holdShortRunway: crossing ? rwy : undefined },
     action,
     mission.airport,
+    departureEntry,
   );
 }
 
 export function controllerMessage(payload: ControllerCue, mission: Mission) {
-  const { id, station, actions, destination } = payload;
+  const { id, station, action, actions, rwy, destination, departureEntry } =
+    payload;
   const callsign = mission.fleet[id]?.callsign ?? id;
   if (station === 'ground') {
-    if (actions !== undefined) return null;
+    if (actions !== undefined || departureEntry !== undefined) return null;
     const instruction = groundControllerInstruction(payload, mission);
     return instruction
       ? controllerDelivery(
@@ -127,13 +140,29 @@ export function controllerMessage(payload: ControllerCue, mission: Mission) {
           callsign,
           instruction.line,
           station,
-          instruction.destination,
+          instruction.destination
+            ? { taxiRoute: instruction.destination }
+            : undefined,
         )
       : null;
   }
-  if (destination !== undefined) return null;
+  if (
+    destination !== undefined ||
+    (departureEntry !== undefined &&
+      ((action !== 'lineup' && action !== 'takeoff') ||
+        !authorizedDepartureEntry(mission, id, rwy, departureEntry)))
+  )
+    return null;
   const line = towerCueInstruction(payload, mission);
-  return line ? controllerDelivery(id, callsign, line) : null;
+  return line
+    ? controllerDelivery(
+        id,
+        callsign,
+        line,
+        station,
+        departureEntry ? { departureEntry } : undefined,
+      )
+    : null;
 }
 
 export function controllerDelivery(
@@ -141,13 +170,13 @@ export function controllerDelivery(
   callsign: string,
   line: string,
   station: ControllerCue['station'] = 'tower',
-  taxiRoute?: string,
+  context: { taxiRoute?: string; departureEntry?: string } = {},
 ) {
   return {
     station,
     id,
     text: sayCall(callsign) + ', ' + line + '.',
-    readbackContext: { callsign, ...(taxiRoute ? { taxiRoute } : {}) },
+    readbackContext: { callsign, ...context },
     direction:
       'Clear, clipped controller cadence. Keep the callsign attached to the clearance. Separate the clauses lightly without inserting dead air.',
   };

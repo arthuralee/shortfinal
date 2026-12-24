@@ -116,6 +116,7 @@ export interface Aircraft
 export interface ShiftEvent {
   frequency?: Frequency;
   destination?: string;
+  departureEntry?: string;
   kind: string;
   text: string;
   t?: number;

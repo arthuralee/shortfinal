@@ -5,6 +5,7 @@ import {
   matchGroundRoute,
 } from '../radio/phraseology/ground-radio.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
+import { activeDepartureEntry } from '../radio/phraseology/departure-entry.ts';
 import {
   radioCallPattern,
   radioDigitWords,
@@ -345,6 +346,10 @@ export function groundCheckIn(
         p.arrival ? 'ground-return' : undefined,
         target,
         mission,
+        undefined,
+        undefined,
+        undefined,
+        activeDepartureEntry(p, mission, radio, target),
       );
     return call ? { ...call, frequency: 'tower' } : undefined;
   }

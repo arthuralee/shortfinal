@@ -13,6 +13,7 @@ import {
 export interface ReadbackContext {
   callsign: string;
   taxiRoute?: string;
+  departureEntry?: string;
 }
 
 const tokens = (text: string) =>
@@ -120,7 +121,7 @@ const runwayIntroductions = [
   'clear of',
 ];
 
-function runwayAt(words: string[], index: number) {
+function runwayAt(words: string[], index: number, entryWords = 0) {
   const { value, end } = digitRun(words, index);
   if (!/^\d{1,2}$/.test(value) || Number(value) < 1 || Number(value) > 36)
     return;
@@ -129,6 +130,8 @@ function runwayAt(words: string[], index: number) {
     (name) => name === side || runwaySides[name] === side,
   );
   const next = end + Number(!!fullSide);
+  const takeoff =
+    entryWords && words[next] === 'at' ? next + 1 + entryWords : next;
   if (
     !runwayIntroductions.some((intro) => {
       const prefix = intro.split(' ');
@@ -137,7 +140,7 @@ function runwayAt(words: string[], index: number) {
       );
     }) &&
     (index !== 0 ||
-      words.slice(next, next + 3).join(' ') !== 'cleared for takeoff')
+      words.slice(takeoff, takeoff + 3).join(' ') !== 'cleared for takeoff')
   )
     return;
   const number = choices([
@@ -207,10 +210,13 @@ export function compileReadbackValidation(
     pattern: callsignPattern(context.callsign),
     words: tokens(sayCall(context.callsign)).map(lower),
   };
-  const route = context?.taxiRoute && {
-    pattern: groundRoutePattern(context.taxiRoute),
-    words: tokens(spokenGroundRoute(context.taxiRoute)).map(lower),
+  const routeName = context?.departureEntry ?? context?.taxiRoute;
+  const route = routeName && {
+    pattern: groundRoutePattern(routeName),
+    words: tokens(spokenGroundRoute(routeName)).map(lower),
   };
+  const routeIntro = context?.departureEntry ? 'at' : 'via';
+  const entryWords = routeIntro === 'at' && route ? route.words.length : 0;
   const parts: string[] = [];
   for (let index = 0; index < words.length;) {
     const callsign = call?.words.every(
@@ -218,16 +224,16 @@ export function compileReadbackValidation(
     )
       ? call
       : undefined;
-    const taxiRoute =
+    const taxiways =
       route &&
-      words[index - 1] === 'via' &&
+      words[index - 1] === routeIntro &&
       route.words.every((word, offset) => word === words[index + offset])
         ? { pattern: route.pattern, end: index + route.words.length }
         : undefined;
     const part = callsign
       ? { pattern: callsign.pattern, end: index + callsign.words.length }
-      : (taxiRoute ??
-        runwayAt(words, index) ??
+      : (taxiways ??
+        runwayAt(words, index, entryWords) ??
         windAt(words, index) ??
         frequencyAt(words, index));
     parts.push(part?.pattern ?? spellings(approved[index]));

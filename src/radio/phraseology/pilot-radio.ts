@@ -14,6 +14,11 @@ import type { ShiftEvent } from '../../simulation/types.ts';
 import { variantTemplate, type Phrasing } from './variations.ts';
 import { reports } from './reports.ts';
 import { spokenRunway } from './runways.ts';
+import {
+  authorizedDepartureEntry,
+  departureEntryQualifier,
+  includesDepartureEntry,
+} from './departure-entry.ts';
 
 function crossingReadback(
   callsign: string,
@@ -351,8 +356,15 @@ export function pilotMessage(
   holdRunway?: string,
   phrasing?: Phrasing,
   crossingRunways?: string[],
+  departureEntry?: string,
 ): PilotMessage | null {
   if (!mission || !key) return null;
+  if (
+    departureEntry !== undefined &&
+    (!includesDepartureEntry(key) ||
+      !authorizedDepartureEntry(mission, id, rwy, departureEntry))
+  )
+    return null;
   if (key === 'crossSequence')
     return cause === undefined && phrasing === undefined
       ? departureSequenceMessage(mission, id, rwy, crossingRunways, holdRunway)
@@ -372,6 +384,7 @@ export function pilotMessage(
     rwy,
     mission.airport.city + ' Tower',
     holdRunway,
+    departureEntry,
   );
   return message && phrasing ? { ...message, phrasing } : message;
 }
@@ -385,6 +398,7 @@ export function renderPilotPhrase(
   runway: string,
   station: string,
   holdRunway?: string,
+  departureEntry?: string,
 ): PilotMessage | null {
   if (
     entry.category === 'unusual'
@@ -394,7 +408,7 @@ export function renderPilotPhrase(
     return null;
   const text = entry.template(
     sayCall(callsign),
-    spokenRunway(runway),
+    spokenRunway(runway) + departureEntryQualifier(departureEntry),
     station,
     holdRunway ? spokenRunway(holdRunway) : undefined,
   );
@@ -405,6 +419,7 @@ export function renderPilotPhrase(
     text,
     rwy: runway,
     ...(holdRunway ? { holdRunway } : {}),
+    ...(departureEntry ? { departureEntry } : {}),
     ...(cause === undefined ? {} : { cause }),
   };
 }
@@ -442,6 +457,7 @@ export function pilotDelivery(
     readbackContext: {
       callsign,
       ...(event.destination ? { taxiRoute: event.destination } : {}),
+      ...(event.departureEntry ? { departureEntry: event.departureEntry } : {}),
     },
     voiceIndex,
   };

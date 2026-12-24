@@ -22,12 +22,19 @@ export function pilotCue(payload: unknown, registry = missions) {
   if (!cue) return null;
   const mission = radioMission(cue.id, cue.scenario, registry);
   if (!mission) return null;
-  const { radio, cause, holdRunway, crossingRunways, phrasing, destination } =
-    cue;
+  const {
+    radio,
+    cause,
+    holdRunway,
+    crossingRunways,
+    phrasing,
+    destination,
+    departureEntry,
+  } = cue;
   const ground = radio.startsWith('ground') && radio !== 'ground';
   if (
     ground
-      ? [cause, holdRunway, crossingRunways, phrasing].some(
+      ? [cause, holdRunway, crossingRunways, phrasing, departureEntry].some(
           (v) => v !== undefined,
         )
       : destination !== undefined
@@ -47,6 +54,7 @@ export function pilotCue(payload: unknown, registry = missions) {
             cue.holdRunway,
             cue.phrasing,
             cue.crossingRunways,
+            departureEntry,
           );
   if (!event) return null;
   const callsign = mission.fleet[event.id]?.callsign ?? event.id;
