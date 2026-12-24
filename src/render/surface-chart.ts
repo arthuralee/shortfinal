@@ -10,10 +10,10 @@ export const surfaceInk = {
   taxiway: '#3c5761',
   runway: '#050f18',
   stand: '#80949d',
-  label: '#edf6ff',
+  label: '#74b6bd',
   taxiLabel: '#6b868e',
   taxiLabelNear: '#829ca3',
-  instrument: '#cce7ef',
+  instrument: '#679ba6',
 };
 
 function paintArea(

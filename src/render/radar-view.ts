@@ -299,7 +299,7 @@ function drawScopeTracks(
           : ink.label;
     const highlight = active || alert || dimmed;
     if (ground && Number.isFinite(a.heading)) {
-      surfaceSymbol(g, x, y, a.heading + rotation, highlight ? c : '#f1fbff');
+      surfaceSymbol(g, x, y, a.heading + rotation, highlight ? c : '#ffffff');
     } else {
       g.beginPath();
       g.arc(x, y, 3.6, 0, Math.PI * 2);
@@ -433,7 +433,7 @@ function paintTrackLabel(
     g.font = detailFont;
     if (a.dimmed) g.fillStyle = ink.transferredDetail;
     else if (scope === 'surface' && !a.active && !a.alert)
-      g.fillStyle = '#c8e9ca';
+      g.fillStyle = '#79da98';
     text(a.detail, top + (scope === 'air' ? 12 : 10));
   }
 }
