@@ -1,3 +1,4 @@
+import { advanceQuietTime, quietTimeOption } from './quiet-time.ts';
 import { createFrequencies } from './frequencies.ts';
 import type {
   CommandIntent,
@@ -283,6 +284,14 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
     pause(value: boolean) {
       if (value) pendingVoice.clear();
       if (recording.activated && !state.finished) paused = value;
+    },
+    get quietTime() {
+      return playing() ? quietTimeOption(tower, state) : undefined;
+    },
+    advanceQuietTime(option: 'next' | 'finish') {
+      if (!playing() || quietTimeOption(tower, state) !== option) return false;
+      pendingVoice.clear();
+      return advanceQuietTime(tower, state, stepSeconds, option);
     },
     advance(seconds: number) {
       if (!playing() || !Number.isFinite(seconds) || seconds <= 0) return;
