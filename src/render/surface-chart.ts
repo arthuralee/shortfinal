@@ -11,7 +11,8 @@ export const surfaceInk = {
   runway: '#07151f',
   edge: '#80949d',
   label: '#edf6ff',
-  taxiLabel: '#ffdb9b',
+  taxiLabel: '#829ba1',
+  taxiLabelNear: '#98afb3',
   instrument: '#cce7ef',
 };
 
@@ -46,7 +47,9 @@ export function drawSurfaceLabels(
   labels: [string, number, number][],
 ) {
   const placed: { x: number; y: number; half: number; text: string }[] = [];
-  const size = scale > 0.12 ? 11 : 10;
+  const near = scale > 0.12;
+  const size = near ? 11 : 10;
+  const taxiColor = near ? surfaceInk.taxiLabelNear : surfaceInk.taxiLabel;
   g.save();
   g.font = '700 ' + size + 'px monospace';
   g.textAlign = 'center';
@@ -83,7 +86,7 @@ export function drawSurfaceLabels(
       return;
     placed.push({ x, y, half, text });
     chartLabels?.push({ x: x - half, y: y - size / 2, w: 2 * half, h: size });
-    g.fillStyle = taxi ? surfaceInk.taxiLabel : surfaceInk.label;
+    g.fillStyle = taxi ? taxiColor : surfaceInk.label;
     g.strokeText(text, x, y);
     g.fillText(text, x, y);
     return true;
@@ -112,6 +115,7 @@ export function drawSurfaceLabels(
     runwayEnd(left, ...start, -dx / length, -dy / length);
     runwayEnd(right, ...end, dx / length, dy / length);
   }
+  g.lineWidth = 2;
   for (const [name, x, z] of labels) {
     label(name, ...project(x, z), true);
   }

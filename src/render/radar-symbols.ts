@@ -1,5 +1,4 @@
 import type { Aircraft, Point } from '../simulation/types.ts';
-import { poly } from './canvas-view.ts';
 import type { TrackScan } from './track-history.ts';
 import type { radarProjection } from './view-math.ts';
 
@@ -36,14 +35,20 @@ export function surfaceSymbol(
   heading: number,
   color: string,
 ) {
-  const dx = Math.cos(heading),
-    dy = Math.sin(heading);
-  poly(
-    g,
-    airframe.map(([u, v]) => [x + u * dx - v * dy, y + u * dy + v * dx]),
-    color,
-    '#10252b',
-  );
+  g.save();
+  g.translate(x, y);
+  g.rotate(heading);
+  g.beginPath();
+  for (const [u, v] of airframe) g.lineTo(u, v);
+  g.closePath();
+  // Stroke first so the outline doesn't consume the one-pixel wingtips.
+  g.lineJoin = 'round';
+  g.lineWidth = 2.5;
+  g.strokeStyle = '#041118';
+  g.stroke();
+  g.fillStyle = color;
+  g.fill();
+  g.restore();
 }
 
 const trail = ['#619eec', '#4a7acc', '#395c9e', '#2b4775', '#1f3256'];
