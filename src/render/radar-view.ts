@@ -71,10 +71,18 @@ export function layoutScopeLabel(
   ];
   const avoidMarker = { x: x - 4, y: y - 4, w: 8, h: 8 };
   let fallback: LabelBox | null = null;
+  let fewestCovered = Infinity;
   for (const q of bars) {
     if (meets(q, avoidMarker) || occupied.some((o) => meets(q, o))) continue;
-    if (!chartLabels.some((o) => meets(q, o))) return q;
-    fallback ??= q;
+    let covered = 0;
+    for (const name of chartLabels) {
+      if (meets(q, name) && ++covered >= fewestCovered) break;
+    }
+    if (!covered) return q;
+    if (covered < fewestCovered) {
+      fallback = q;
+      fewestCovered = covered;
+    }
   }
   return fallback;
 }

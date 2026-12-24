@@ -124,6 +124,13 @@ for (const [x, y] of [
   else if (q2) assert.notDeepEqual(q2, q); // An exact corner can only fit one label.
 }
 
+// Every candidate touches the chart, but only the right side covers a second name.
+const crowded = layoutScopeLabel(150, 75, 40, w, h, [], 14, [
+  { x: 100, y: 52, w: 100, h: 46 },
+  { x: 160, y: 52, w: 32, h: 17 },
+]);
+assert(crowded && crowded.x < 150, 'prefer the least obstructed chart area');
+
 for (const bounds of [sfoBounds, lakeExpansion.bounds]) {
   for (const [width, height] of [
     [660, 130],
