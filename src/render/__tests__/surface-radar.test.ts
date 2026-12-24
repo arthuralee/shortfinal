@@ -28,12 +28,10 @@ test('surface map frames the airfield and draws the traced arrival crossing conn
   const { lines, g } = recordingContext();
   map.radar({
     g,
-    sx: (x) => x,
-    sz: (z) => z,
+    project: (x, z) => [x, z],
+    scale: 1,
     w: 500,
     h: 200,
-    edge: '',
-    secondary: '',
   });
   const tracedExit = lines.find((points) =>
     connectors.every(([x, z]) =>
@@ -88,10 +86,12 @@ test('Surface draws the registered SFO pavement and names at phone and desktop s
     [480, 234],
   ]) {
     const { g, lines, names } = recordingContext();
-    const { sx, sz } = radarProjection(w, h, map.bounds);
-    map.radar({ g, sx, sz, w, h, edge: '', secondary: '' });
+    const projection = radarProjection(w, h, map.bounds);
+    map.radar({ g, ...projection, w, h });
     for (const polygon of surface.taxiways) {
-      const projected = polygon.flat().map(([x, z]) => [sx(x), sz(z)]);
+      const projected = polygon
+        .flat()
+        .map(([x, z]) => projection.project(x, z));
       assert.ok(
         projected.every(([x, y]) => x >= 0 && x <= w && y >= 0 && y <= h),
       );
@@ -114,14 +114,46 @@ test('Surface draws the registered SFO pavement and names at phone and desktop s
     h = 234;
   const [, x, z] = surface.labels.find(([name]) => name === 'B3')!;
   const zoom = 4;
-  const { sx, sz } = radarProjection(w, h, map.bounds, { zoom });
+  const [px, py] = radarProjection(w, h, map.bounds, { zoom }).project(x, z);
   const p = radarProjection(w, h, map.bounds, {
     zoom,
-    dx: 0.5 - sx(x) / w,
-    dy: 0.5 - sz(z) / h,
+    dx: 0.5 - px / w,
+    dy: 0.5 - py / h,
   });
-  map.radar({ g, ...p, w, h, edge: '', secondary: '' });
+  map.radar({ g, ...p, w, h });
   assert.ok(names.has('B3'));
+});
+
+test('Surface aligns the longest runway to a scope axis with a shared scale', () => {
+  const { airport } = sfoScenery;
+  const { project, scale, rotation } = radarProjection(
+    620,
+    450,
+    surfaceMap(airport).bounds,
+  );
+  assert.ok(rotation < -0.4 && rotation > -0.6);
+  for (const { a, b, left } of runwayDiagram(airport)) {
+    const [x1, y1] = project(...a),
+      [x2, y2] = project(...b);
+    assert.ok(
+      Math.abs(
+        Math.hypot(x2 - x1, y2 - y1) / scale -
+          Math.hypot(b[0] - a[0], b[1] - a[1]),
+      ) < 1e-6,
+    );
+    if (left.startsWith('01')) assert.ok(Math.abs(x1 - x2) < 2);
+    else assert.ok(Math.abs(y1 - y2) < 2);
+  }
+  const valley = valleyExpansion.airport;
+  const far = valley.pavements.far;
+  const valleyProjection = radarProjection(620, 450, surfaceMap(valley).bounds);
+  assert.ok(valleyProjection.rotation < 0 && valleyProjection.rotation > -0.1);
+  assert.ok(
+    Math.abs(
+      valleyProjection.project(...far.start)[1] -
+        valleyProjection.project(...far.end)[1],
+    ) < 1e-6,
+  );
 });
 
 test('selection shows the runway hold through a crossing and the assigned stand after landing', () => {
@@ -231,8 +263,6 @@ test('long taxiways repeat at spaced positions, including beyond the primary lab
     ...radarProjection(w, h, map.bounds),
     w,
     h,
-    edge: '',
-    secondary: '',
   });
   assert.ok(labels.length >= 3);
   for (const [i, [x, y]] of labels.entries())

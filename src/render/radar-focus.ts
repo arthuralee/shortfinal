@@ -70,37 +70,24 @@ export function framePoints(
   points: readonly Point[],
   padding: number,
 ) {
-  const xs = points.map((p) => p[0]),
-    zs = points.map((p) => p[1]);
+  const { project, scale } = radarProjection(w, h, bounds);
+  const projected = points.map(([x, z]) => project(x, z));
+  const xs = projected.map((p) => p[0]),
+    zs = projected.map((p) => p[1]);
   const x = Math.min(...xs),
     z = Math.min(...zs);
   const width = Math.max(...xs) - x,
     height = Math.max(...zs) - z;
-  const { sx, sz } = radarProjection(w, h, bounds);
-  const scale = sx(1) - sx(0);
   const zoom = clampViewZoom(
-    (Math.min(w / (width + 2 * padding), h / (height + 2 * padding)) * 0.9) /
-      scale,
+    Math.min(
+      w / (width + 2 * padding * scale),
+      h / (height + 2 * padding * scale),
+    ) * 0.9,
     RADAR_ZOOM,
   );
   return {
     zoom,
-    dx: (0.5 - sx(x + width / 2) / w) * zoom,
-    dy: (0.5 - sz(z + height / 2) / h) * zoom,
+    dx: (0.5 - (x + width / 2) / w) * zoom,
+    dy: (0.5 - (z + height / 2) / h) * zoom,
   };
-}
-
-export function onFinal(
-  airport: Mission['airport'],
-  planes: Record<string, Aircraft>,
-) {
-  const map = surfaceMap(airport);
-  return Object.values(planes)
-    .filter((p) => p.arrival && p.phase === 'final')
-    .map((p) => {
-      const [x, z] = map.destination(p)!.point;
-      return { plane: p, nm: Math.hypot(p.x - x, p.z - z) / 1852 };
-    })
-    .sort((a, b) => a.nm - b.nm)
-    .slice(0, 3);
 }

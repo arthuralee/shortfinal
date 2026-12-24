@@ -1,10 +1,18 @@
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
 import type { Aircraft, Point, TaxiPreview } from '../simulation/types.ts';
-import { drawPavement, drawSurfaceLabels } from './surface-chart.ts';
-import { sceneryFor, type AirportScenery, type RadarView } from './scenery.ts';
+import {
+  drawPavement,
+  drawSurfaceLabels,
+  surfaceInk,
+} from './surface-chart.ts';
+import {
+  sceneryFor,
+  type AirportScenery,
+  type SurfaceView,
+} from './scenery.ts';
 import { runwayDiagram } from './runway-diagram.ts';
-import type { radarProjection } from './view-math.ts';
+import { radarAxes, type radarProjection } from './view-math.ts';
 
 export type RadarMode = 'air' | 'surface';
 
@@ -16,13 +24,13 @@ export interface RadarDestination {
 type ScopeProjection = ReturnType<typeof radarProjection>;
 
 function strokePath(
-  { g, sx, sz }: Pick<RadarView, 'g' | 'sx' | 'sz'>,
+  { g, project }: Pick<SurfaceView, 'g' | 'project'>,
   path: readonly Point[],
   color: string,
   width: number,
 ) {
   g.beginPath();
-  for (const [x, z] of path) g.lineTo(sx(x), sz(z));
+  for (const [x, z] of path) g.lineTo(...project(x, z));
   g.strokeStyle = color;
   g.lineWidth = width;
   g.stroke();
@@ -42,6 +50,19 @@ function createSurfaceMap(scenery: AirportScenery) {
     .concat(repeats);
   const geometry = createAirportGeometry(airport);
   const runways = runwayDiagram(airport);
+  let longest = 0;
+  let rotation = 0;
+  for (const { a, b } of runways) {
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1];
+    const length = Math.hypot(dx, dz);
+    if (length <= longest) continue;
+    const angle = Math.atan2(dz, dx);
+    const quarterTurn = Math.PI / 2;
+    rotation = Math.round(angle / quarterTurn) * quarterTurn - angle;
+    longest = length;
+  }
+  const axes = radarAxes(rotation);
   const taxiways = [
     ...geometry.taxiPaths(),
     ...Object.values(airport.ground?.segments ?? {}),
@@ -70,16 +91,19 @@ function createSurfaceMap(scenery: AirportScenery) {
     ...runways.flatMap(({ outline }) => outline),
     ...taxiways.flat(),
     ...(surface?.taxiways.flat(2) ?? []),
+    ...(surface?.aprons.flat(2) ?? []),
   ];
-  const extent = points.reduce(
-    ({ xMin, xMax, zMin, zMax }, [x, z]) => ({
-      xMin: Math.min(xMin, x),
-      xMax: Math.max(xMax, x),
-      zMin: Math.min(zMin, z),
-      zMax: Math.max(zMax, z),
-    }),
-    { xMin: Infinity, xMax: -Infinity, zMin: Infinity, zMax: -Infinity },
-  );
+  const extent = points
+    .map(([x, z]) => axes(x, z))
+    .reduce(
+      ({ xMin, xMax, zMin, zMax }, [x, z]) => ({
+        xMin: Math.min(xMin, x),
+        xMax: Math.max(xMax, x),
+        zMin: Math.min(zMin, z),
+        zMax: Math.max(zMax, z),
+      }),
+      { xMin: Infinity, xMax: -Infinity, zMin: Infinity, zMax: -Infinity },
+    );
   function routePoints(
     aircraft: Aircraft,
     preview?: TaxiPreview,
@@ -96,27 +120,35 @@ function createSurfaceMap(scenery: AirportScenery) {
   const padding = 110;
   return {
     bounds: {
+      rotation,
       xMin: extent.xMin - padding,
       xMax: extent.xMax + padding,
       zMin: extent.zMin - padding,
       zMax: extent.zMax + padding,
     },
-    radar(view: RadarView) {
-      const { g, sx, sz } = view;
+    radar(view: SurfaceView) {
+      const { g, project, scale } = view;
       drawPavement(view, scenery);
+      if (!surface)
+        for (const path of taxiways)
+          strokePath(view, path, surfaceInk.taxiway, Math.max(1, 20 * scale));
       for (const { outline } of runways) {
         g.beginPath();
-        for (const [x, z] of outline) g.lineTo(sx(x), sz(z));
+        for (const [x, z] of outline) g.lineTo(...project(x, z));
         g.closePath();
-        g.fillStyle = '#385164';
+        g.fillStyle = surfaceInk.runway;
         g.fill();
+        g.strokeStyle = surfaceInk.edge;
+        g.lineWidth = 0.75;
+        g.stroke();
       }
-      if (!surface)
-        for (const path of taxiways) strokePath(view, path, '#aa894e', 1);
-      for (const { a, b } of runways) strokePath(view, [a, b], '#90a5ad', 1);
-      g.fillStyle = '#e0be7d';
-      for (const [x, z] of stands.values())
-        g.fillRect(sx(x) - 1, sz(z) - 1, 3, 3);
+      if (scale > 0.16) {
+        g.fillStyle = surfaceInk.edge;
+        for (const [x, z] of stands.values()) {
+          const [px, py] = project(x, z);
+          g.fillRect(px - 1, py - 1, 2, 2);
+        }
+      }
       drawSurfaceLabels(view, runways, labels);
     },
     destination(

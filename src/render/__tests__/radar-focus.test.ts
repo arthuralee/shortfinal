@@ -3,12 +3,7 @@ import { test } from 'node:test';
 import { valleyExpansion } from '../../certification/fixtures/valley.ts';
 import { practice } from '../../airports/sfo/scenarios/practice.scenario.ts';
 import { createTower } from '../../simulation/tower.ts';
-import {
-  framePoints,
-  onFinal,
-  selectedPoints,
-  surfacePresets,
-} from '../radar-focus.ts';
+import { framePoints, selectedPoints, surfacePresets } from '../radar-focus.ts';
 import { surfaceMap } from '../surface-radar.ts';
 import { radarProjection } from '../view-math.ts';
 
@@ -41,39 +36,35 @@ test('radar presets use the active directions, queues and stands of each airport
     ]) {
       const frame = framePoints(w, h, bounds, points, 260);
       assert.ok(frame.zoom > 1);
-      const { sx, sz } = radarProjection(w, h, bounds, frame);
-      for (const [x, z] of points)
-        assert.ok(sx(x) > 0 && sx(x) < w && sz(z) > 0 && sz(z) < h);
+      const { project } = radarProjection(w, h, bounds, frame);
+      const projected = points.map(([x, z]) => project(x, z));
+      for (const [x, y] of projected)
+        assert.ok(x > 0 && x < w && y > 0 && y < h);
+      for (const [axis, size] of [w, h].entries()) {
+        const coordinates = projected.map((point) => point[axis]);
+        assert.ok(
+          Math.abs(Math.min(...coordinates) + Math.max(...coordinates) - size) <
+            1e-6,
+        );
+      }
     }
 });
 
-test('arrival buttons use runway threshold distance and preserve opaque identities', () => {
+test('selected arrivals frame the assigned threshold and their live position on air radar', () => {
   const { airport } = valleyExpansion;
   const s = createTower(practice).fresh();
-  const base = s.planes['SINGAPORE 32'];
-  const planes = Object.fromEntries(
-    [4, 1, 3, 2].map((n) => [
-      'id' + n,
-      { ...base, id: 'id' + n, rwy: '09', x: 170 - 1852 * n, z: 0 },
-    ]),
-  );
-  const arrivals = onFinal(airport, {
-    ...planes,
-    other: s.planes['UNITED 234'],
-  });
-  assert.deepEqual(
-    arrivals.map(({ plane, nm }) => [plane.id, nm]),
-    [
-      ['id1', 1],
-      ['id2', 2],
-      ['id3', 3],
-    ],
-  );
-  assert.deepEqual(selectedPoints(airport, 'air', planes.id1), [
+  const plane = {
+    ...s.planes['SINGAPORE 32'],
+    id: 'id1',
+    rwy: '09',
+    x: -1682,
+    z: 0,
+  };
+  assert.deepEqual(selectedPoints(airport, 'air', plane), [
     [-1682, 0],
     [170, 0],
   ]);
-  assert.deepEqual(selectedPoints(airport, 'surface', planes.id1), [[170, 0]]);
+  assert.deepEqual(selectedPoints(airport, 'surface', plane), [[170, 0]]);
 });
 
 test('entry previews, committed destinations and presets agree at both 28L hold lines', () => {

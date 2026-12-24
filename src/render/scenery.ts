@@ -3,8 +3,10 @@ import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
 import type { Conditions } from '../environment/conditions.ts';
 import type { Point, Shift } from '../simulation/types.ts';
+import { createAirRunwayChart } from './air-runway-chart.ts';
 import { runwayDiagram } from './runway-diagram.ts';
 import type { WorldPoint, TerminalFootprint } from './types.ts';
+import type { radarProjection } from './view-math.ts';
 
 interface FieldView {
   g: CanvasRenderingContext2D;
@@ -39,6 +41,9 @@ export interface RadarView {
   edge: string;
   secondary: string;
 }
+
+export type SurfaceView = Pick<RadarView, 'g' | 'w' | 'h' | 'chartLabels'> &
+  Pick<ReturnType<typeof radarProjection>, 'project' | 'scale'>;
 
 export interface World {
   update(state: Shift, conditions: Conditions, view: Frustum): void;
@@ -96,26 +101,6 @@ function basicScenery(airport: Airport): AirportScenery {
         L([runway.a, runway.b].map(atGround), '#b2bbbe', 0.8);
       }
     },
-    radar({ g, sx, sz, edge, secondary }) {
-      g.strokeStyle = secondary;
-      for (const [[x, z], ...points] of routes) {
-        g.beginPath();
-        g.moveTo(sx(x), sz(z));
-        for (const [px, pz] of points) g.lineTo(sx(px), sz(pz));
-        g.stroke();
-      }
-      g.strokeStyle = g.fillStyle = edge;
-      g.font = '9px monospace';
-      for (const { a, b, left, right, outline } of runways) {
-        const [[x, z], ...corners] = outline;
-        g.beginPath();
-        g.moveTo(sx(x), sz(z));
-        for (const [px, pz] of corners) g.lineTo(sx(px), sz(pz));
-        g.closePath();
-        g.stroke();
-        g.fillText(left, sx(a[0]), sz(a[1]) - 5);
-        g.fillText(right, sx(b[0]), sz(b[1]) - 5);
-      }
-    },
+    radar: createAirRunwayChart(airport),
   };
 }

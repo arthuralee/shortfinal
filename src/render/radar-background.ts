@@ -1,8 +1,12 @@
 import type { AirportScenery, LabelBox } from './scenery.ts';
 import { scopeInk, drawScopeGrid } from './radar-style.ts';
+import { surfaceInk, surfaceInstruments } from './surface-chart.ts';
+import type { RadarMode, surfaceMap } from './surface-radar.ts';
 import type { radarProjection } from './view-math.ts';
 
-type Scenery = Pick<AirportScenery, 'radar' | 'radarTerrain'>;
+type Scenery =
+  | Pick<AirportScenery, 'radar' | 'radarTerrain'>
+  | Pick<ReturnType<typeof surfaceMap>, 'radar'>;
 type Projection = ReturnType<typeof radarProjection>;
 type Legend = ReturnType<typeof drawScopeGrid> & { chartLabels: LabelBox[] };
 const layers = new WeakMap<
@@ -19,10 +23,11 @@ export function radarBackground(
   h: number,
   projection: Projection,
   scenery: Scenery,
+  mode: RadarMode = 'air',
 ) {
-  const { sx, sz } = projection;
+  const { sx, sz, project, scale, rotation } = projection;
   function paint(context: CanvasRenderingContext2D) {
-    context.fillStyle = scopeInk.back;
+    context.fillStyle = mode === 'surface' ? surfaceInk.back : scopeInk.back;
     context.fillRect(0, 0, w, h);
     const chartLabels: LabelBox[] = [];
     const view = {
@@ -30,13 +35,29 @@ export function radarBackground(
       g: context,
       sx,
       sz,
+      project,
+      scale,
       w,
       h,
       edge: scopeInk.edge,
       secondary: scopeInk.secondary,
     };
-    scenery.radarTerrain?.(view);
-    const legend = drawScopeGrid(context, w, h, { sx, sz }, w < 220 || h < 105);
+    if (mode === 'surface') {
+      const instruments = surfaceInstruments(w, h, scale, rotation);
+      chartLabels.push(instruments.compass, instruments.bar);
+      scenery.radar(view);
+      instruments.draw(context);
+      return { ...instruments.bar, chartLabels };
+    }
+    if ('radarTerrain' in scenery) scenery.radarTerrain?.(view);
+    const legend = drawScopeGrid(
+      context,
+      w,
+      h,
+      { sx, sz },
+      w < 220 || h < 105,
+      chartLabels,
+    );
     scenery.radar(view);
     return { ...legend, chartLabels };
   }
@@ -47,10 +68,11 @@ export function radarBackground(
     h,
     canvas.width,
     canvas.height,
+    mode,
+    rotation,
+    scale,
     sx(0),
     sz(0),
-    sx(1000),
-    sz(1000),
   ].join('/');
   let cache = layers.get(canvas);
   if (!cache || cache.key !== key || cache.scenery !== scenery) {

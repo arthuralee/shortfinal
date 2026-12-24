@@ -2,14 +2,30 @@ export const TOWER_ZOOM = Object.freeze({ min: 0.5, max: 8 });
 export const RADAR_ZOOM = Object.freeze({ min: 0.5, max: 12 });
 
 type ScreenPoint = [number, number];
+type RadarBounds = {
+  xMin: number;
+  xMax: number;
+  zMin: number;
+  zMax: number;
+  rotation?: number;
+};
 export const clampViewZoom = (zoom, range) =>
   Math.max(range.min, Math.min(range.max, zoom));
-// A true plan view, with +x east and +z south. Fit the whole area at 1x;
-// letterbox an unusually tall or wide scope rather than stretching runways.
+
+export function radarAxes(rotation: number) {
+  const cos = Math.cos(rotation),
+    sin = Math.sin(rotation);
+  return (x: number, z: number): ScreenPoint => [
+    x * cos - z * sin,
+    x * sin + z * cos,
+  ];
+}
+
+// Bounds are in scope axes (+x east and +z south for the north-up air scope).
 export function radarProjection(
-  w,
-  h,
-  bounds,
+  w: number,
+  h: number,
+  bounds: RadarBounds,
   { zoom = 1, dx = 0, dy = 0 } = {},
 ) {
   const margin = Math.min(10, Math.min(w, h) * 0.1);
@@ -22,7 +38,20 @@ export function radarProjection(
     ) * zoom;
   const ox = w * (0.5 + dx),
     oy = h * (0.5 + dy);
-  return { sx: (x) => ox + (x - cx) * scale, sz: (z) => oy + (z - cz) * scale };
+  const sx = (x: number) => ox + (x - cx) * scale;
+  const sz = (z: number) => oy + (z - cz) * scale;
+  const rotation = bounds.rotation ?? 0;
+  const axes = radarAxes(rotation);
+  return {
+    sx,
+    sz,
+    scale,
+    rotation,
+    project(x: number, z: number): ScreenPoint {
+      const [u, v] = axes(x, z);
+      return [sx(u), sz(v)];
+    },
+  };
 }
 
 // The cab is a ring of fixed, slightly flared mullions around the viewer.
