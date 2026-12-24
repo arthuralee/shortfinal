@@ -178,9 +178,10 @@ export function createGroundClearances(
         );
       if (action === 'holdTaxi') p.taxiHeld = true;
       else {
+        // Resuming from an explicit hold preserves any sequencing order.
+        if (!p.taxiHeld && !p.taxiwayHold) delete p.trafficSequence;
         delete p.taxiHeld;
         delete p.taxiwayHold;
-        delete p.trafficSequence;
       }
       return {
         text: action === 'holdTaxi' ? 'Holding position.' : 'Resuming taxi.',

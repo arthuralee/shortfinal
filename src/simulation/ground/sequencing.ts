@@ -105,7 +105,22 @@ export function createTrafficSequencing(corridorFor: CorridorFor) {
     };
   }
 
-  return { trafficSequenceTargets, applyTrafficSequence };
+  function releasePassedTraffic(
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+  ) {
+    const order = p.trafficSequence;
+    if (!order) return;
+    const target = planes.find((other) => other.id === order.target);
+    if (
+      !target ||
+      !(sequencingTaxi(target) || target.phase === 'crossing') ||
+      !findMerge(corridorFor(aircraftSnapshot(p)), corridorFor(target))
+    )
+      delete p.trafficSequence;
+  }
+
+  return { trafficSequenceTargets, applyTrafficSequence, releasePassedTraffic };
 }
 
 export function sequencePriority<

@@ -199,6 +199,9 @@ test('two callsigns have distinct roles only in an explicit, feasible sequencing
   assert.ok(send('United two yield to United one').error);
   for (let i = 0; i < 60 && bravo.z > -550; i++) host.advance(1);
   assert.ok(bravo.z <= -550 && alpha.x < 600);
+  host.advance(15);
+  assert.equal(alpha.trafficSequence, undefined);
+  assert.ok(alpha.groundSpeed > 0);
   assert.deepEqual(
     replayShift(tower, host.view.recording).planes,
     host.view.planes,
@@ -213,8 +216,12 @@ test('a spoken follow order maintains an in-trail gap and continue taxi releases
   const { host, send, alpha, bravo } = lake(
     lakeTaxi([[1000, -550], ...common], [[900, -550], ...common], true, false),
   );
+  assert.ok(send('United one hold position').sequence);
   assert.ok(send('United one follow United two').sequence);
   assert.equal(host.view.events.at(-1)?.radio, 'groundFollow');
+  assert.ok(alpha.taxiHeld);
+  assert.ok(send('United one resume taxi').sequence);
+  assert.equal(alpha.trafficSequence?.target, 'bravo');
   for (let i = 0; i < 50 && alpha.x >= 790; i++) host.advance(1);
   assert.ok(alpha.x < 790);
   assert.ok(alpha.x - bravo.x >= FOLLOW_SPACING - 0.02);
