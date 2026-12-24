@@ -115,7 +115,8 @@ export function drawSurfaceLabels(
     runwayEnd(left, ...start, -dx / length, -dy / length);
     runwayEnd(right, ...end, dx / length, dy / length);
   }
-  g.lineWidth = 2;
+  g.lineWidth = 1;
+  g.strokeStyle = surfaceInk.runway + '80';
   for (const [name, x, z] of labels) {
     label(name, ...project(x, z), true);
   }
