@@ -10,6 +10,7 @@ import {
   radioCallPattern,
   radioDigitWords,
   taxiwayId,
+  unknownCallsign,
 } from '../radio/phraseology/radio-performance.ts';
 import { runwayId, runwayLexeme } from '../radio/phraseology/runways.ts';
 import type {
@@ -223,7 +224,7 @@ export function groundAddress(
   const ids = new Set(hits.map(({ p }) => p.id));
   if (ids.size > 1)
     return { error: 'Say again. More than one callsign was heard.' };
-  if (!hits.length) return { error: 'Say again the full callsign.' };
+  if (!hits.length) return unknownCallsign(transmission);
   const { p } = hits[0];
   if (!mission.assignments.has(p.id))
     return { error: 'Say again the full callsign.' };

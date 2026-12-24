@@ -1,5 +1,4 @@
 import { towerCanAddress } from '../../simulation/commands/authority.ts';
-import { operators, radioCarrierAliases } from '../../aircraft/identity.ts';
 import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
 import { normalizeRadioCourtesy } from './courtesy.ts';
 import {
@@ -7,6 +6,7 @@ import {
   radioCallPattern,
   taxiwayId,
   taxiwayPattern,
+  unknownCallsign,
 } from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
 export { sayCall } from './radio-performance.ts';
@@ -17,72 +17,6 @@ export function mostlyNonLatin(text: string) {
     letters.filter((x) => !/\p{Script=Latin}/u.test(x)).length >
       letters.length / 3
   );
-}
-// Diagnostics only: never use this fragment to select or move an aircraft.
-const spokenTens: Record<string, number> = {
-  twenty: 20,
-  thirty: 30,
-  forty: 40,
-  fifty: 50,
-  sixty: 60,
-  seventy: 70,
-  eighty: 80,
-  ninety: 90,
-};
-const spokenTeens = [
-  'ten',
-  'eleven',
-  'twelve',
-  'thirteen',
-  'fourteen',
-  'fifteen',
-  'sixteen',
-  'seventeen',
-  'eighteen',
-  'nineteen',
-];
-const names = new Map(
-  Object.entries(operators).flatMap(([code, name]) =>
-    radioCarrierAliases(code).map(
-      (alias) => [alias.toLowerCase(), name] as const,
-    ),
-  ),
-);
-const flightFragment = new RegExp(
-  '\\b(' +
-    [...names.keys()].sort((a, b) => b.length - a.length).join('|') +
-    ')(?: +flight)?(?= +|[0-9]) *(.*?)(?=\\b(?:runway|rwy|cleared|clear|line|hold|taxi|contact|switch|continue|go|exit)\\b|$)',
-  'g',
-);
-function heardFlightNumber(text: string) {
-  const hits = [...text.matchAll(flightFragment)];
-  if (hits.length !== 1) return null;
-  const [, carrier, number] = hits[0],
-    parts = number.trim().split(/ +/);
-  if (!parts[0] || parts.length > 6) return null;
-  let digits = '';
-  for (let i = 0; i < parts.length; i++) {
-    const p = parts[i],
-      unit = N.indexOf(p),
-      teen = spokenTeens.indexOf(p);
-    if (/^\d{1,4}$/.test(p)) digits += p;
-    else if (unit >= 0) digits += unit;
-    else if (p === 'oh') digits += '0';
-    else if (p === 'niner' || p === 'nineer') digits += '9';
-    else if (teen >= 0) digits += 10 + teen;
-    else if (Object.hasOwn(spokenTens, p)) {
-      const next = N.indexOf(parts[i + 1]);
-      digits += spokenTens[p] + (next > 0 ? next : 0);
-      if (next > 0) i++;
-    } else return null;
-  }
-  // The diagnostic decoder only proposes digits. Require the entire fragment
-  // to match a supported callsign form before showing those digits to the player.
-  // "twenty eight three" must not be presented as 283, nor repaired to 2083.
-  if (digits.length > 5) return null;
-  const id = names.get(carrier) + ' ' + digits,
-    fragment = carrier + ' ' + number.trim();
-  return fragment.match(radioCallPattern(id))?.[0] === fragment ? id : null;
 }
 // The transcription service can render grouped digits with literal hyphens.
 // Treat the local station as a salutation before or just after the callsign,
@@ -239,21 +173,6 @@ function commandNumbers(s: string) {
     .replace(/(?<=\d) (?=\d)/g, '');
 }
 
-export function unknownCallsign(raw: string): ParsedClearance {
-  const heard = heardFlightNumber(
-    raw
-      .toLowerCase()
-      .replace(/[^a-z0-9 ]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
-  );
-  return {
-    error: heard
-      ? 'Heard ' + heard + '. Say again with the full callsign.'
-      : 'Say again, with the full callsign.',
-  };
-}
-
 function removeCallsigns(
   s: string,
   matches: ReturnType<typeof matchRadioCallsigns>['matches'],
@@ -281,7 +200,7 @@ const towerCommands: [RegExp, string][] = [
   [/^clear(?:ed)?(?: to| for)? land$/, 'land'],
   [/^line up and wait$/, 'lineup'],
   [
-    /^(?:contact|switch to) departure(?: (?:on )?[0-9]{3} (?:point|decimal) [0-9]{1,3})?$/,
+    /^(?:contact|switch to) departures?(?: (?:on )?[0-9]{3} (?:point|decimal) [0-9]{1,3})?$/,
     'handoff',
   ],
 ];
@@ -331,6 +250,10 @@ export function parseTowerClearance(
       (action && action !== 'lineup' && action !== 'takeoff'))
   )
     return { id, error: 'Say again the departure entry.' };
+  const namedRunways = command.match(/\b(?:runway|rwy)\b/g) ?? [];
+  const runwayMatches = [...command.matchAll(runwayMention)];
+  if (namedRunways.length > runwayMatches.length)
+    return { id, error: 'Say again the runway.' };
   if (!action)
     return {
       id,
@@ -347,9 +270,7 @@ export function parseTowerClearance(
     )
       return { id, error: 'Say again departure frequency.' };
   }
-  const runways = [
-    ...new Set([...command.matchAll(runwayMention)].map(runwayId)),
-  ];
+  const runways = [...new Set(runwayMatches.map(runwayId))];
   if (runways.length > 1)
     return {
       id,

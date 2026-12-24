@@ -1,4 +1,5 @@
 import {
+  operators,
   parseCallsign,
   radioCarrierName,
   radioCarrierAliases,
@@ -167,24 +168,33 @@ export function radioCallPattern(id: string) {
     return new RegExp('\\b' + parts.join('[- ]*') + '\\b', 'gi');
   }
   const { digits: n, suffix: letters } = call;
-  const grouped = spokenNumber(n);
-  const units = (digits: string) =>
-    [...digits].map((d) => '(?:' + d + '|' + digitWord(d) + ')').join(' +');
-  // ASR may mix grouped digits with words, e.g. "20 eighty three",
-  // "two 17", or "2 one seven"; expand only the exact matching flight.
-  const groups =
-    n.length > 2 && n.length <= 4
-      ? [n.slice(0, -2), n.slice(-2)]
-          .map(
-            (g) =>
-              '(?:' +
-              g +
-              '|' +
-              (g.length === 1 || g.startsWith('0') ? units(g) : radioPair(g)) +
-              ')',
-          )
-          .join(' +')
-      : '';
+  const numberGroups = (digits: string, allowLeadingPair = true): string[] => {
+    if (digits.length === 1) {
+      return ['(?:' + digits + '|' + digitWord(digits) + ')'];
+    }
+    const forms = [digits];
+    const pair = digits.slice(0, 2);
+    const rest = digits.slice(2);
+    for (const group of numberGroups(digits.slice(1))) {
+      forms.push(numberGroups(digits[0])[0] + ' +' + group);
+    }
+    if (allowLeadingPair && !pair.startsWith('0')) {
+      const spokenPair = radioPair(pair).replace(/^forty/, '(?:forty|fourty)');
+      // A spoken tens word binds to a following spoken unit: "twenty eight"
+      // is 28, even when followed by another number group.
+      const wholeTens = pair.endsWith('0')
+        ? '(?! +(?:' + RADIO_DIGITS.slice(1).join('|') + ')\\b)'
+        : '';
+      forms.push(
+        spokenPair +
+          wholeTens +
+          (rest ? ' +(?:' + numberGroups(rest).join('|') + ')' : ''),
+      );
+    }
+    if (allowLeadingPair && rest)
+      forms.push(pair + ' +(?:' + numberGroups(rest).join('|') + ')');
+    return forms;
+  };
   const carrier =
     '(?:' +
     radioCarrierAliases(call.carrier)
@@ -203,30 +213,98 @@ export function radioCallPattern(id: string) {
           );
         })
         .join('')
-    : '(?! +(?:[a-z]|' +
-      Object.values(phonetic)
-        .map((word) => word.toLowerCase().replace('-', '[- ]?'))
-        .join('|') +
-      '|alpha|juliet)\\b)';
-  const suffix =
-    '(?! +(?:[0-9]+|zero|oh|one|two|three|four|five|six|seven|eight|' +
-    digitWords[9] +
-    ')\\b)';
-  const aliases = [...(groups ? [groups] : []), units(n), grouped, n];
+    : '';
+  const suffixContinuation =
+    '(?! +(?:[a-z]|' +
+    Object.values(phonetic)
+      .map((word) => word.toLowerCase().replace('-', '[- ]?'))
+      .join('|') +
+    '|alpha|juliet)\\b)';
+  const numberContinuation =
+    '(?! +(?:[0-9]+|' +
+    RADIO_DIGITS.map((_, i) => digitWord(String(i))).join('|') +
+    '|' +
+    RADIO_TEENS.join('|') +
+    '|' +
+    RADIO_TENS.slice(2).join('|') +
+    '|fourty)\\b)';
   return new RegExp(
     '\\b' +
       carrier +
       '(?: +flight)?' +
       separator +
       '(?:' +
-      [...new Set(aliases)].join('|') +
+      numberGroups(n, n.length !== 3).join('|') +
       ')' +
       tail +
       '\\b' +
-      suffix,
+      suffixContinuation +
+      numberContinuation,
     'gi',
   );
 }
+// Diagnostics only: never use this fragment to select or move an aircraft.
+const names = new Map(
+  Object.entries(operators).flatMap(([code, name]) =>
+    radioCarrierAliases(code).map(
+      (alias) => [alias.toLowerCase(), name] as const,
+    ),
+  ),
+);
+const flightFragment = new RegExp(
+  '\\b(' +
+    [...names.keys()].sort((a, b) => b.length - a.length).join('|') +
+    ')(?: +flight)?(?= +|[0-9]) *(.*?)(?=\\b(?:runway|rwy|cleared|clear|line|hold|taxi|contact|switch|continue|go|exit|wind)\\b|$)',
+  'g',
+);
+function heardFlightNumber(text: string) {
+  const hits = [...text.matchAll(flightFragment)];
+  if (hits.length !== 1) return null;
+  const [, carrier, number] = hits[0],
+    parts = number.trim().split(/ +/);
+  if (!parts[0] || parts.length > 6) return null;
+  let digits = '';
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i],
+      unit = RADIO_DIGITS.indexOf(p),
+      teen = RADIO_TEENS.indexOf(p),
+      tens = RADIO_TENS.indexOf(p === 'fourty' ? 'forty' : p);
+    if (/^\d{1,5}$/.test(p)) digits += p;
+    else if (unit >= 0) digits += unit;
+    else if (p === 'oh') digits += '0';
+    else if (p === 'niner' || p === 'nineer') digits += '9';
+    else if (teen >= 0) digits += 10 + teen;
+    else if (tens >= 2) {
+      const next = RADIO_DIGITS.indexOf(parts[i + 1]);
+      digits += tens * 10 + (next > 0 ? next : 0);
+      if (next > 0) i++;
+    } else return null;
+  }
+  // The diagnostic decoder only proposes digits. Require the entire fragment
+  // to match a supported callsign form before showing those digits to the player.
+  // "twenty eight three" must not be presented as 283, nor repaired to 2083.
+  if (digits.length > 5) return null;
+  const id = names.get(carrier) + ' ' + digits,
+    fragment = carrier + ' ' + number.trim();
+  return fragment.match(radioCallPattern(id))?.[0] === fragment ? id : null;
+}
+export function unknownCallsign(raw: string) {
+  const heard = heardFlightNumber(
+    raw
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
+  return {
+    error: heard
+      ? 'Heard ' +
+        heard +
+        '. Say again with the full callsign, using individual digits.'
+      : 'Say again, with the full callsign using individual digits.',
+  };
+}
+
 const RADIO_DELIVERY = {
   checkIn:
     'Flat, compact check-in. Keep the identification and position together without a pause.',
