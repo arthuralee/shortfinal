@@ -10,6 +10,11 @@ export const groundActions = [
   'taxi',
   'holdTaxi',
   'resumeTaxi',
+  'disregardGround',
+  'reviseTaxi',
+  'holdShortTaxiway',
+  'giveWay',
+  'follow',
   'contactTower',
   'crossInactive',
 ] as const;

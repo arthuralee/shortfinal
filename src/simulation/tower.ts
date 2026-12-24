@@ -49,7 +49,7 @@ export function createTower(mission: Mission) {
     exits,
     traffic,
     events,
-    spacing.clearOfApronTraffic,
+    spacing,
   );
   let simulatedTower: ReturnType<typeof createSimulatedTower> | undefined;
   const { issue, resumeSurfacePlan } = clearances;
@@ -173,10 +173,13 @@ export function createTower(mission: Mission) {
       id: string,
       route?: string,
       p?: Aircraft,
+      hold = false,
     ): TaxiPreview | undefined =>
-      p?.arrival && p.id === id
-        ? clearances.previewArrival(p, route)
-        : groundDepartures.preview(id, route),
+      p?.id === id && route && !p.groundRequest && p.controller === 'ground'
+        ? clearances.previewAmendment(p, route, hold)
+        : p?.arrival && p.id === id
+          ? clearances.previewArrival(p, route)
+          : groundDepartures.preview(id, route),
     available,
     actionOptions,
   };

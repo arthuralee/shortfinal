@@ -6,9 +6,23 @@ export interface GroundRadioPermission {
   defaultRoute?: string;
   defaultEntry?: string;
   routes: string[];
+  holdPoints?: string[];
   crossings: string[][];
   inactive: string[];
   pushback?: true;
+}
+
+function routeHolds(
+  paths: { segments: string[] }[],
+  geometry: Pick<ReturnType<typeof createAirportGeometry>, 'groundSegment'>,
+) {
+  const holdPoints = new Set<string>();
+  for (const id of new Set(paths.flatMap((path) => path.segments))) {
+    const segment = geometry.groundSegment(id);
+    if (segment && !segment.crossing)
+      for (const name of segment.intersecting) holdPoints.add(name);
+  }
+  return [...holdPoints].sort();
 }
 
 export function groundRadioPermissions({
@@ -29,6 +43,7 @@ export function groundRadioPermissions({
   >;
   geometry: Pick<
     ReturnType<typeof createAirportGeometry>,
+    | 'groundSegment'
     | 'arrivalExits'
     | 'departureEntries'
     | 'groundArrivalOptions'
@@ -65,12 +80,13 @@ export function groundRadioPermissions({
     const crossings = flight.arrival
       ? (arrivalCrossings.get(runway) ?? [])
       : departurePaths.map((path) => path.crossings.map((c) => c.runway));
-    const paths: { label?: string }[] = flight.arrival
+    const paths: { label?: string; segments: string[] }[] = flight.arrival
       ? arrivalPaths
       : departurePaths;
     const routes = [
       ...new Set(paths.flatMap(({ label }) => (label ? [label] : []))),
     ];
+    const holdPoints = routeHolds(paths, geometry);
     const defaultRoute = groundRoutes.get(id)?.label;
     const defaultEntry = flight.arrival
       ? undefined
@@ -79,6 +95,7 @@ export function groundRadioPermissions({
       continue;
     permissions.set(id, {
       routes,
+      ...(holdPoints.length ? { holdPoints } : {}),
       ...(defaultRoute ? { defaultRoute } : {}),
       ...(defaultEntry ? { defaultEntry } : {}),
       crossings,

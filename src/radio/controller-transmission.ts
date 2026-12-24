@@ -1,11 +1,11 @@
-import type { Aircraft, CommandIntent } from '../simulation/types.ts';
+import type { Aircraft, CommandOption } from '../simulation/types.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import { isGroundAction } from './phraseology/ground-radio.ts';
 import { controllerMessage } from './phraseology/controller-radio.ts';
 import { activeDepartureEntry } from './phraseology/departure-entry.ts';
 export function controllerIntentTransmission(
   p: Aircraft,
-  intent: CommandIntent,
+  intent: CommandOption,
   mission: Mission,
 ) {
   if ('action' in intent) {
@@ -19,7 +19,12 @@ export function controllerIntentTransmission(
       rwy: intent.runway ?? p.rwy,
       ...(intent.destination === undefined
         ? {}
-        : { destination: intent.destination }),
+        : {
+            destination:
+              intent.action === 'reviseTaxi'
+                ? (intent.via ?? intent.destination)
+                : intent.destination,
+          }),
     };
     const line = controllerMessage(cue, mission);
     return line ? { cue, text: line.text } : null;

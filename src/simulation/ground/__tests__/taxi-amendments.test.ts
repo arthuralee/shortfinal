@@ -8,6 +8,8 @@ import {
   valleyDepartureEntries,
 } from '../../../certification/fixtures/valley.ts';
 import { defineScenario } from '../../../scenarios/scenario.ts';
+import { parseGround } from '../../ground-radio.ts';
+import { sayCall } from '../../../radio/phraseology/radio-performance.ts';
 import { replayShift } from '../../replay/recording.ts';
 import { createTower } from '../../tower.ts';
 import type { Aircraft, Point, Shift } from '../../types.ts';
@@ -79,7 +81,16 @@ test('Valley departure stops short of a taxiway fork and takes the revised runwa
     [1160, 100],
     [1160, 165],
   ]);
-  assert.ok(tower.execute(s, id, revision).text);
+  const parse = (text: string) =>
+    parseGround('United fifty five, ' + text, s.planes, mission, (p) =>
+      tower.actionOptions(p, s),
+    );
+  assert.ok(parse('turn left on Hotel').error);
+  assert.ok(parse('taxi via Hotel at Zulu').error);
+  const heard = parse('turn right onto taxiway Hotel');
+  assert.deepEqual(heard, { id, ...revision });
+  assert.ok(tower.transmit(s, '', heard).text);
+  assert.equal(s.events.at(-1)?.destination, 'H N2');
   advanceUntil(tower, s, () => p.groundRequest === 'tower');
   assert.equal(p.departureEntry, 'N2');
   at(p, createAirportGeometry(airport).departureQueue('27', 'N2').at(-1)!);
@@ -147,10 +158,17 @@ test('SFO arrival can revise the remaining taxi from its hold but cannot recaptu
   const preview = tower.previewTaxi(p.id, alternative, p);
   assert.deepEqual(preview?.taxi[0], stopped);
   assert.deepEqual(preview?.crossings, []);
-  assert.ok(
-    tower.execute(s, p.id, { action: 'reviseTaxi', destination: alternative })
-      .text,
+  const turn = sayCall(p.callsign) + ', turn left on Delta';
+  const parsed = parseGround(turn, s.planes, mission, (p) =>
+    tower.actionOptions(p, s),
   );
+  assert.deepEqual(parsed, {
+    id: p.id,
+    action: 'reviseTaxi',
+    destination: alternative,
+  });
+  assert.ok(tower.transmit(s, turn, parsed).text);
+  assert.match(s.events.at(-1)!.text, /Taxi via Delta Al(?:ph|f)a/);
   advanceUntil(
     tower,
     s,

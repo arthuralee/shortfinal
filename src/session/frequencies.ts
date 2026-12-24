@@ -24,7 +24,9 @@ export function createFrequencies(
 ) {
   let transmitOn: TransmitOn = mode === 'combined' ? 'both' : mode;
   const ground = (text: string) =>
-    parseGround(text, state.planes, tower.mission, tower.actionOptions);
+    parseGround(text, state.planes, tower.mission, (p) =>
+      tower.actionOptions(p, state),
+    );
   function forVoice(text: string): Frequency {
     if (transmitOn !== 'both') return transmitOn;
     // Both keys both transmitters. Exactly one seat can act on the call.
@@ -45,7 +47,7 @@ export function createFrequencies(
     return id && state.planes[id].controller === 'tower' ? 'tower' : 'ground';
   }
   function actionOptions(p: Aircraft) {
-    const options = tower.actionOptions(p);
+    const options = tower.actionOptions(p, state);
     if (transmitOn === 'both') return options;
     return options.filter((intent) => frequencyOf(intent) === transmitOn);
   }

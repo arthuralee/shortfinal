@@ -96,7 +96,7 @@ function groundEvidence(tower: Tower, state: Shift, p: Aircraft, text: string) {
   if ('error' in address || address.p !== p) return;
   const body = groundCommand(address.rest);
   if (!body || body === 'taxi') return;
-  const choices = tower.actionOptions(p);
+  const choices = tower.actionOptions(p, state);
   const heard = groundInstruction(body, p, tower.mission, choices);
   if (heard.error || heard.id !== p.id) return;
   return { body, heard, choices };
@@ -129,6 +129,7 @@ function corroborateGround(
   if (proposal.error || JSON.stringify(heard) !== JSON.stringify(proposal))
     return;
   if (frequency.test(body) !== frequency.test(words)) return;
+  if (heard.action === 'reviseTaxi' && body !== words) return;
   if (heard.action === 'taxi') {
     const source = taxiParts(body);
     const proposed = taxiParts(words);
@@ -162,6 +163,8 @@ function context(p: Aircraft) {
     p.groundLeg,
     p.groundRequest,
     p.taxiHeld,
+    p.taxiwayHold,
+    p.trafficSequence,
     p.pendingTaxi,
     p.taxiRoute,
     p.departureEntry,

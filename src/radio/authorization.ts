@@ -1,5 +1,8 @@
 import { surfacePilotMessage } from './phraseology/surface-radio.ts';
-import { groundPilotMessage } from './phraseology/ground-radio.ts';
+import {
+  groundPilotMessage,
+  groundReadbackContext,
+} from './phraseology/ground-radio.ts';
 import missions from '#content/radio';
 import {
   controllerCuePayload,
@@ -58,11 +61,17 @@ export function pilotCue(payload: unknown, registry = missions) {
           );
   if (!event) return null;
   const callsign = mission.fleet[event.id]?.callsign ?? event.id;
-  return pilotDelivery(
+  const delivery = pilotDelivery(
     event,
     callsign,
     mission.fleet[event.id]?.voiceIndex ?? 0,
   );
+  if (ground)
+    Object.assign(
+      delivery.readbackContext,
+      groundReadbackContext(radio, event.destination, mission),
+    );
+  return delivery;
 }
 
 export function controllerCue(payload: unknown, registry = missions) {

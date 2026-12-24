@@ -13,6 +13,8 @@ import {
 export interface ReadbackContext {
   callsign: string;
   taxiRoute?: string;
+  taxiway?: string;
+  trafficCallsign?: string;
   departureEntry?: string;
 }
 
@@ -206,24 +208,35 @@ export function compileReadbackValidation(
 ) {
   const approved = tokens(text);
   const words = approved.map(lower);
-  const call = context && {
-    pattern: callsignPattern(context.callsign),
-    words: tokens(sayCall(context.callsign)).map(lower),
-  };
-  const routeName = context?.departureEntry ?? context?.taxiRoute;
+  const calls = [context?.callsign, context?.trafficCallsign]
+    .flatMap((name) =>
+      name
+        ? [
+            {
+              pattern: callsignPattern(name),
+              words: tokens(sayCall(name)).map(lower),
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => b.words.length - a.words.length);
+  const routeName =
+    context?.taxiway ?? context?.departureEntry ?? context?.taxiRoute;
   const route = routeName && {
     pattern: groundRoutePattern(routeName),
     words: tokens(spokenGroundRoute(routeName)).map(lower),
   };
-  const routeIntro = context?.departureEntry ? 'at' : 'via';
+  const routeIntro = context?.taxiway
+    ? 'taxiway'
+    : context?.departureEntry
+      ? 'at'
+      : 'via';
   const entryWords = routeIntro === 'at' && route ? route.words.length : 0;
   const parts: string[] = [];
   for (let index = 0; index < words.length;) {
-    const callsign = call?.words.every(
-      (word, offset) => word === words[index + offset],
-    )
-      ? call
-      : undefined;
+    const callsign = calls.find((call) =>
+      call.words.every((word, offset) => word === words[index + offset]),
+    );
     const taxiways =
       route &&
       words[index - 1] === routeIntro &&

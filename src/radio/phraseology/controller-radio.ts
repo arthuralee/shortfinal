@@ -8,7 +8,11 @@ import type { Airport } from '../../airports/types.ts';
 import type { SurfaceAction } from '../../simulation/types.ts';
 import { spokenRunway as controllerRunway } from './runways.ts';
 import { surfaceInstruction } from './surface-radio.ts';
-import { groundControllerInstruction } from './ground-radio.ts';
+import {
+  groundControllerInstruction,
+  groundReadbackContext,
+  groundReadbackKey,
+} from './ground-radio.ts';
 import { sayCall } from './radio-performance.ts';
 import {
   authorizedDepartureEntry,
@@ -157,10 +161,11 @@ export function controllerMessage(payload: ControllerCue, mission: Mission) {
           callsign,
           instruction.line,
           station,
-          instruction.destination &&
-            (action === 'taxi' || action === 'reviseTaxi')
-            ? { taxiRoute: instruction.destination }
-            : undefined,
+          groundReadbackContext(
+            groundReadbackKey(action!),
+            instruction.destination,
+            mission,
+          ),
         )
       : null;
   }
@@ -188,7 +193,12 @@ export function controllerDelivery(
   callsign: string,
   line: string,
   station: ControllerCue['station'] = 'tower',
-  context: { taxiRoute?: string; departureEntry?: string } = {},
+  context: {
+    taxiRoute?: string;
+    departureEntry?: string;
+    taxiway?: string;
+    trafficCallsign?: string;
+  } = {},
 ) {
   return {
     station,

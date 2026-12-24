@@ -485,10 +485,6 @@ export function pilotDelivery(
     ),
     readbackContext: {
       callsign,
-      ...(event.destination &&
-      ['groundTaxi', 'groundReviseTaxi'].includes(event.radio)
-        ? { taxiRoute: event.destination }
-        : {}),
       ...(event.departureEntry ? { departureEntry: event.departureEntry } : {}),
     },
     voiceIndex,

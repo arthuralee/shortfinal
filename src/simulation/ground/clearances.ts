@@ -1,8 +1,11 @@
+import type { createAirportGeometry } from '../../airports/geometry.ts';
+import { createTaxiAmendments } from './taxi-amendments.ts';
 import type { arrivalPaths } from './arrival-paths.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
 import type {
   Aircraft,
   CommandIntent,
+  CommandOption,
   CommandResult,
   Shift,
 } from '../types.ts';
@@ -20,13 +23,31 @@ export function createGroundClearances(
     ReturnType<typeof createRunwayExits>,
     'taxiBlocked' | 'crossingBlocked'
   >,
-  clearOfApronTraffic: ReturnType<
-    typeof createGroundSpacing
-  >['clearOfApronTraffic'],
+  spacing: ReturnType<typeof createGroundSpacing>,
   inbound: ReturnType<typeof arrivalPaths>,
   startCrossing: (p: Aircraft) => void,
+  geometry: ReturnType<typeof createAirportGeometry>,
 ) {
   const { groundDepartures, activeRunway, continueGroundTaxi } = traffic;
+
+  const revisions = createTaxiAmendments(geometry, groundDepartures, inbound);
+  const { clearOfApronTraffic, trafficSequenceTargets, applyTrafficSequence } =
+    spacing;
+
+  function previewAmendment(p: Aircraft, destination: string, hold = false) {
+    const { amendments, holds } = revisions.options(p);
+    return hold
+      ? holds.find((h) => h.taxiway === destination)?.preview
+      : amendments.find((a) => a.destination === destination)?.preview;
+  }
+
+  function spokenIntent(p: Aircraft, intent: GroundIntent) {
+    if (intent.action !== 'reviseTaxi') return intent;
+    const option = revisions
+      .options(p)
+      .amendments.find((a) => a.destination === intent.destination);
+    return option ? { action: intent.action, destination: option.via } : intent;
+  }
 
   function taxiOptions(p: Aircraft): GroundIntent[] {
     if (p.arrival)
@@ -42,7 +63,32 @@ export function createGroundClearances(
       : [{ action: 'taxi' }];
   }
 
-  function options(p: Aircraft): GroundIntent[] {
+  function movingOptions(p: Aircraft, s?: Shift) {
+    const options: (GroundIntent & CommandOption)[] = [];
+    if (!p.taxiHeld) options.push({ action: 'holdTaxi' });
+    if (p.taxiHeld || p.taxiwayHold || p.trafficSequence)
+      options.push({ action: 'resumeTaxi' });
+    const { amendments, holds } = revisions.options(p);
+    for (const { taxiway } of holds)
+      if (taxiway !== p.taxiwayHold?.taxiway)
+        options.push({ action: 'holdShortTaxiway', destination: taxiway });
+    if (s) {
+      const planes = Object.values(s.planes).map(aircraftSnapshot);
+      for (const action of ['giveWay', 'follow'] as const)
+        for (const { id } of trafficSequenceTargets(planes, p, action))
+          options.push({ action, destination: id });
+    }
+    for (const { destination, via, turn } of amendments)
+      options.push({
+        action: 'reviseTaxi',
+        destination,
+        via,
+        ...(turn ? { turn } : {}),
+      });
+    return options;
+  }
+
+  function options(p: Aircraft, s?: Shift): (GroundIntent & CommandOption)[] {
     if (!p.manualGround) return [];
     if (p.controller === 'ramp' && p.phase === 'gate')
       return [{ action: p.pushbackHeld ? 'releasePushback' : 'holdPushback' }];
@@ -61,21 +107,63 @@ export function createGroundClearances(
           ? { action: 'contactTower' }
           : { action: 'crossInactive', runway },
       ];
-    if ((p.phase === 'taxiIn' || p.phase === 'taxi') && p.motion.route.length)
-      return [{ action: p.taxiHeld ? 'resumeTaxi' : 'holdTaxi' }];
+    if ((p.phase === 'taxiIn' || p.phase === 'taxi') && p.motion.route.length) {
+      return movingOptions(p, s);
+    }
     return [];
+  }
+
+  function amendTaxi(
+    s: Shift,
+    p: Aircraft,
+    { action, destination, runway }: GroundIntent,
+    available: GroundIntent[],
+  ) {
+    if (
+      runway !== undefined ||
+      !destination ||
+      !available.some((o) => o.destination === destination)
+    )
+      return {
+        error: 'Unable, that instruction is unavailable from our position.',
+      };
+    if (action === 'holdShortTaxiway') return revisions.hold(p, destination);
+    const planes = Object.values(s.planes).map(aircraftSnapshot);
+    if (action === 'giveWay' || action === 'follow')
+      return applyTrafficSequence(p, planes, action, destination);
+    const route = revisions
+      .options(p)
+      .amendments.find((a) => a.destination === destination);
+    if (!route || exits.taxiBlocked(route.firstLeg, planes, p.id))
+      return {
+        error:
+          'Unable, opposing taxi traffic. Hold position or choose another route.',
+      };
+    const result = revisions.apply(p, destination);
+    if (!result.error) delete p.trafficSequence;
+    return result;
   }
 
   function apply(s: Shift, p: Aircraft, intent: GroundIntent): CommandResult {
     const { action, runway, destination } = intent;
     if (action === 'holdPushback' || action === 'releasePushback')
       return applyGroundDispatch(p, { action, runway, destination });
-    const available = options(p).filter((option) => option.action === action);
+    const available = options(p, s).filter(
+      (option) => option.action === action,
+    );
     if (!available.length)
       return {
         error: 'Ground instruction unavailable from our current position.',
       };
     if (action === 'taxi') return clearTaxi(s, p, intent, available);
+    if (
+      action === 'reviseTaxi' ||
+      action === 'holdShortTaxiway' ||
+      action === 'giveWay' ||
+      action === 'follow'
+    ) {
+      return amendTaxi(s, p, intent, available);
+    }
     if (destination !== undefined)
       return { error: 'This Ground instruction does not take a taxi route.' };
     if (action === 'holdTaxi' || action === 'resumeTaxi') {
@@ -89,7 +177,11 @@ export function createGroundClearances(
           taxiOptions(p),
         );
       if (action === 'holdTaxi') p.taxiHeld = true;
-      else delete p.taxiHeld;
+      else {
+        delete p.taxiHeld;
+        delete p.taxiwayHold;
+        delete p.trafficSequence;
+      }
       return {
         text: action === 'holdTaxi' ? 'Holding position.' : 'Resuming taxi.',
       };
@@ -179,5 +271,5 @@ export function createGroundClearances(
     return { text: 'Tower has the aircraft.' };
   }
 
-  return { options, apply };
+  return { options, apply, previewAmendment, spokenIntent };
 }

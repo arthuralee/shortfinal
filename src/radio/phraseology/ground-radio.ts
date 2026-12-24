@@ -11,6 +11,11 @@ import { spokenRunway } from './runways.ts';
 
 const instructions = {
   taxi: 'groundTaxi',
+  reviseTaxi: 'groundReviseTaxi',
+  holdShortTaxiway: 'groundHoldShortTaxiway',
+  giveWay: 'groundGiveWay',
+  follow: 'groundFollow',
+  disregardGround: 'groundDisregard',
   holdTaxi: 'groundHoldTaxi',
   resumeTaxi: 'groundResumeTaxi',
   contactTower: 'groundContactTower',
@@ -146,6 +151,71 @@ interface GroundCue {
   destination?: string;
 }
 
+function movingInstruction(
+  action: 'reviseTaxi' | 'holdShortTaxiway' | 'follow' | 'giveWay',
+  id: string,
+  destination: string,
+  mission: RadioMission,
+  permission: GroundRadioPermission,
+  pilot: boolean,
+) {
+  if (action === 'reviseTaxi') {
+    if (
+      !permission.routes.some(
+        (route) => route === destination || route.endsWith(' ' + destination),
+      )
+    )
+      return;
+    return (
+      (pilot ? 'Taxi via ' : 'Revised taxi instructions, taxi via ') +
+      spokenGroundRoute(destination)
+    );
+  }
+  if (action === 'holdShortTaxiway') {
+    if (!permission.holdPoints?.includes(destination)) return;
+    return (
+      (pilot ? 'Holding' : 'Hold') +
+      ' short of taxiway ' +
+      spokenTaxiway(destination)
+    );
+  }
+  if (!mission.assignments.has(destination)) return;
+  const traffic = mission.fleet[destination]?.callsign;
+  if (!traffic || destination === id) return;
+  const verb =
+    action === 'follow'
+      ? pilot
+        ? 'Following '
+        : 'Follow '
+      : pilot
+        ? 'Giving way to '
+        : 'Give way to ';
+  return verb + sayCall(traffic);
+}
+
+function isMovingOrder(action: GroundAction) {
+  return (
+    action === 'reviseTaxi' ||
+    action === 'holdShortTaxiway' ||
+    action === 'follow' ||
+    action === 'giveWay'
+  );
+}
+
+export function groundReadbackContext(
+  radio: string | undefined,
+  destination: string | undefined,
+  mission: RadioMission,
+) {
+  if (!destination) return {};
+  if (radio === instructions.giveWay || radio === instructions.follow)
+    return { trafficCallsign: mission.fleet[destination].callsign };
+  if (radio === instructions.holdShortTaxiway) return { taxiway: destination };
+  if (radio === instructions.taxi || radio === instructions.reviseTaxi)
+    return { taxiRoute: destination };
+  return {};
+}
+
 function groundInstruction(
   { id, rwy, destination }: GroundCue,
   action: GroundAction,
@@ -155,18 +225,23 @@ function groundInstruction(
   const permission = mission.groundRadio?.get(id) ?? noGroundRoutes;
   const assigned = mission.assignments.get(id);
   if (!assigned || !rwy) return;
-  if (action !== 'taxi' && destination !== undefined) return;
   if (action === 'crossInactive') {
-    if (!permission.inactive.includes(rwy)) return;
+    if (destination !== undefined || !permission.inactive.includes(rwy)) return;
     return (pilot ? 'Crossing runway ' : 'cross runway ') + spokenRunway(rwy);
   }
   if (rwy !== assigned) return;
-  if (
-    action === 'contactTower' &&
-    mission.fleet[id].arrival &&
-    !hasActiveCrossing(permission)
-  )
-    return;
+  if (isMovingOrder(action)) {
+    if (!destination) return;
+    return movingInstruction(
+      action,
+      id,
+      destination,
+      mission,
+      permission,
+      pilot,
+    );
+  }
+
   if (action === 'taxi') {
     if (destination !== undefined && !permission.routes.includes(destination))
       return;
@@ -175,12 +250,36 @@ function groundInstruction(
       taxiDestination(mission, id, assigned, destination)
     );
   }
+  if (destination !== undefined) return;
+  return fixedInstruction(action, mission.fleet[id].arrival, permission, pilot);
+}
+
+function fixedInstruction(
+  action: Exclude<
+    GroundAction,
+    | 'crossInactive'
+    | 'taxi'
+    | 'reviseTaxi'
+    | 'holdShortTaxiway'
+    | 'follow'
+    | 'giveWay'
+  >,
+  arrival: boolean | undefined,
+  permission: GroundRadioPermission,
+  pilot: boolean,
+) {
+  if (action === 'contactTower' && arrival && !hasActiveCrossing(permission))
+    return;
   if (
     (action === 'holdPushback' || action === 'releasePushback') &&
     !permission.pushback
   )
     return;
   const wording = {
+    disregardGround: [
+      'disregard last transmission',
+      'Disregarding last transmission',
+    ],
     holdTaxi: ['hold position', 'Holding position'],
     resumeTaxi: ['continue taxi', 'Continuing taxi'],
     contactTower: ['contact Tower', 'Over to Tower'],
