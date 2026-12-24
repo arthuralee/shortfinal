@@ -155,3 +155,26 @@ test('registrations and multiword carriers use spoken identity, never client tex
   assert.deepEqual(decodeRoster(encodeRoster(['x'.repeat(6500)])), []);
   assert.equal(decodeRoster('not JSON'), null);
 });
+
+test('busy frequencies fit the Realtime limit without trimming a similar flight from the list', () => {
+  const { mission } = session('sfoPacific');
+  const flights = Array.from(
+    { length: 60 },
+    (_, i) => 'UAL ' + (1000 + i),
+  ).concat(['UAL 1791', 'UAL 7091']);
+  for (const count of [1, 6, 14, 25, 62]) {
+    const fleet = Object.fromEntries(
+      flights.slice(-count).map((callsign, i) => [String(i), { callsign }]),
+    );
+    const prompt = towerVocabulary(
+      { ...mission, fleet },
+      encodeRoster(Object.keys(fleet)),
+    )!;
+    assert.ok(prompt.length <= 1024);
+    assert.match(prompt, /7091|seventy ninety one/);
+    if (count > 1) assert.match(prompt, /1791|seventeen ninety one/);
+    if (count === 62)
+      for (const name of flights)
+        assert.ok(prompt.includes(name.slice(4)), name);
+  }
+});

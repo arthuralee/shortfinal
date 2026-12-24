@@ -10,22 +10,15 @@ import type { PaidRadioRequest } from './request.ts';
 
 export const transcribeModel = 'gpt-4o-transcribe';
 
-export function towerVocabulary({ airport, fleet }: Mission, roster?: unknown) {
-  // Older clients and the standalone mic check have no frequency snapshot.
-  const ids = roster === undefined ? undefined : decodeRoster(roster);
-  if (ids === null) return null;
-  const calls = new Set<string>();
-  for (const id of ids ?? []) {
-    if (!Object.hasOwn(fleet, id)) return null;
-    const { callsign } = fleet[id];
-    calls.add(callsign + ' (' + sayCall(callsign) + ')');
-  }
-  const context = calls.size
-    ? ' Callsigns on frequency, with example pronunciations: ' +
-      [...calls].sort().join(', ') +
-      '. Use these as spelling hints only. Other callsigns are possible. Preserve spoken numbers even when they differ from this list.'
-    : '';
+// Realtime rejects the entire session above 1,024 characters. Keep the
+// same hints on upload retries, and never cut a list between similar calls.
+const promptLimit = 1024;
+const instruction =
+  'Transcribe US ATC verbatim in English. Keep every digit, zero and repeated taxiway. Never guess or correct numbers.';
+const phraseology =
+  'Juliett, Papa, niner, runway, correction, hold short, taxi via, hold position, continue taxi, hold pushback, pushback approved, contact tower, line up and wait, cleared to land, cleared for takeoff';
 
+function stationWords({ airport, fleet }: Pick<Mission, 'airport' | 'fleet'>) {
   const vocabulary = new Set([
     airport.city + ' Tower',
     airport.code + ' Tower',
@@ -33,7 +26,7 @@ export function towerVocabulary({ airport, fleet }: Mission, roster?: unknown) {
     airport.code + ' Ground',
     airport.departure,
     ...(airport.departureAliases ?? []),
-    ...(ids ? [] : Object.values(fleet)).flatMap((flight) => {
+    ...Object.values(fleet).flatMap((flight) => {
       const call = parseCallsign(flight.callsign);
       return call.kind === 'airline' ? [radioCarrierName(call.carrier)] : [];
     }),
@@ -43,13 +36,59 @@ export function towerVocabulary({ airport, fleet }: Mission, roster?: unknown) {
       ),
     ),
   ]);
-  return (
-    'English speech on a simulated U.S. airport tower or ground frequency. Vocabulary and spellings: ' +
-    [...vocabulary].filter((word) => word && !/\d/.test(word)).join(', ') +
-    ', Juliett, Papa, niner, runway, correction, hold short, taxi via, hold position, continue taxi, hold pushback, pushback approved, contact tower, line up and wait, clear to land, cleared for takeoff.' +
-    context +
-    ' Transcribe what was actually spoken. Airline flight numbers are sometimes spoken as two fast groups. Preserve both groups separately, with every digit and any zero, rather than merging number words into a different number. Preserve runway and taxiway numbers and any repeated taxiway names. Do not correct, add, or complete an uncertain number. Use English letters, digits and punctuation.'
-  );
+  return [...vocabulary].filter((word) => word && !/\d/.test(word)).join(', ');
+}
+
+function compactCalls(calls: string[]) {
+  const groups = new Map<string, string[]>();
+  for (const name of calls) {
+    const call = parseCallsign(name);
+    if (call.kind === 'registration') {
+      groups.set(name, []);
+      continue;
+    }
+    const carrier = radioCarrierName(call.carrier);
+    const numbers = groups.get(carrier) ?? [];
+    numbers.push(call.digits + call.suffix);
+    groups.set(carrier, numbers);
+  }
+  return Array.from(groups, ([name, numbers]) =>
+    numbers.length ? name + ' ' + numbers.join(', ') : name,
+  ).join('; ');
+}
+
+function callsignHints(calls: string[]) {
+  if (!calls.length) return '';
+  const label = ' Possible callsigns (others may be heard): ';
+  const spoken = calls.map(sayCall);
+  const full = calls.map((call, i) => call + ' (' + spoken[i] + ')').join(', ');
+  for (const forms of [full, spoken.join(', '), compactCalls(calls)]) {
+    const hint = label + forms + '.';
+    if (instruction.length + hint.length <= promptLimit) return hint;
+  }
+  return '';
+}
+
+export function towerVocabulary({ airport, fleet }: Mission, roster?: unknown) {
+  // Older clients and the standalone mic check have no frequency snapshot.
+  const ids = roster === undefined ? undefined : decodeRoster(roster);
+  if (ids === null) return null;
+  const calls = new Set<string>();
+  for (const id of ids ?? []) {
+    if (!Object.hasOwn(fleet, id)) return null;
+    calls.add(fleet[id].callsign);
+  }
+  let prompt = instruction + callsignHints([...calls].sort());
+  const words = stationWords({ airport, fleet: ids ? {} : fleet });
+  for (const detail of [
+    words,
+    'Flight numbers may be spoken in two fast groups. Preserve both groups, including leading zeros',
+    phraseology,
+  ]) {
+    if (detail && prompt.length + detail.length + 2 <= promptLimit)
+      prompt += ' ' + detail + '.';
+  }
+  return prompt;
 }
 
 type TranscriptionResult = { text: string } | { code: 'invalid_transcript' };
