@@ -63,7 +63,7 @@ function heardFlightNumber(text: string) {
     if (/^\d{1,4}$/.test(p)) digits += p;
     else if (unit >= 0) digits += unit;
     else if (p === 'oh') digits += '0';
-    else if (p === 'niner') digits += '9';
+    else if (p === 'niner' || p === 'nineer') digits += '9';
     else if (teen >= 0) digits += 10 + teen;
     else if (Object.hasOwn(spokenTens, p)) {
       const next = N.indexOf(parts[i + 1]);

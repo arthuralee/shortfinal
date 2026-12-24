@@ -78,6 +78,49 @@ test('American 2358 can line up and wait while United 901 crosses 01R, but canno
   assert.deepEqual(replay.planes, host.view.planes);
 });
 
+test('a single nineer at 09:17 clears United 901 across 01L only', () => {
+  const host = createShiftHost(sfo);
+  const seat = host.connect('tower', 'local');
+  host.start();
+  host.advance(9 * 60 + 17);
+  const plane = Object.values(host.view.planes).find(
+    (p) => p.flight === 'UAL901',
+  );
+  assert.ok(plane);
+  assert.equal(plane.holdShortRunway, '01L');
+  const transcript =
+    'United nineer zero one, San Francisco Tower, cross runway zero one left. Hold short runway zero one right.';
+  for (const number of [
+    'nineer one',
+    'nineer zero two',
+    'nineer zero one nineer',
+    'nine nineer zero one',
+  ]) {
+    const wrong = transcript.replace('nineer zero one', number);
+    assert.equal(sfo.addressedPilot(wrong, host.view.planes), undefined, wrong);
+    assert.equal(host.preview(wrong), undefined, wrong);
+    assert.ok(seat.send({ transcript: wrong }).error, wrong);
+  }
+  assert.equal(host.playerCommands, 0);
+  const preview = host.preview(transcript);
+  assert.equal(preview?.id, plane.id);
+  assert.equal(
+    preview.text,
+    'Cross zero one left, hold short zero one right, United nine zero one.',
+  );
+  const result = seat.send({ transcript });
+  assert.equal(result.sequence, 1);
+  assert.equal(result.text, preview.text);
+  assert.equal(plane.crossingRunway, '01L');
+  advanceUntil(
+    host,
+    () => plane.holdShortRunway === '01R' && plane.phase === 'holdingCross',
+    90,
+  );
+  assert.equal(plane.crossingRunway, undefined);
+  assert.equal(host.playerCommands, 1);
+});
+
 test('United 901 accepts the recorded clearance once by voice or click and holds short after both crossings', () => {
   const voice = createShiftHost(sfo);
   const click = createShiftHost(sfo);

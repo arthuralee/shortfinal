@@ -114,6 +114,7 @@ test('grouped leading zeros work across operators, without changing pilot speech
     ['AAL 1004', 'American ten oh four'],
     ['DAL 2000', 'Delta twenty oh oh'],
     ['UAL 309', 'United three oh nine'],
+    ['AAL 1209', 'American twelve oh nineer'],
   ]) {
     assert.equal(radioCallPattern(call).exec(spoken)?.[0], spoken);
   }
