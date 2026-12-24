@@ -161,7 +161,7 @@ export function bindRadio(
       if (value.state === 'failed') pressed = txAllowed = false;
     },
     onTranscript(tx) {
-      const turn = stats.takeTurn();
+      const turn = stats.takeTurn(tx);
       if (
         !txAllowed ||
         current()?.paused ||

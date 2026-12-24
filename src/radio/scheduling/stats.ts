@@ -26,6 +26,8 @@ export interface RadioTurn {
   releaseToRequestMs?: number;
   requestToFirstTextMs?: number;
   requestToFinalMs?: number;
+  transcript?: string;
+  proposal?: string;
   outcome?: string;
   reason?: string;
   id?: string;
@@ -72,7 +74,8 @@ export function createRadioStats(now = performance.now()) {
         if (update.state === 'failed') capturing = undefined;
       }
     },
-    takeTurn() {
+    takeTurn(transcript?: string) {
+      if (capturing && transcript) capturing.transcript = transcript;
       const turn = capturing;
       capturing = undefined;
       return turn;
@@ -93,22 +96,24 @@ export function createRadioStats(now = performance.now()) {
         dialogue?: object;
         error?: string;
       },
-      proposal = false,
+      proposal?: string,
     ) {
       if (!applying) return;
       applying.id = result.id ?? applying.id;
       applying.reason = result.error;
-      applying.outcome = proposal
-        ? result.sequence
-          ? 'proposal_accepted'
-          : 'proposal_rejected'
-        : result.sequence
-          ? 'direct_accepted'
-          : result.dialogue
-            ? 'dialogue_requested'
-            : result.error
-              ? 'direct_rejected'
-              : 'local_reply';
+      applying.proposal = proposal;
+      applying.outcome =
+        proposal !== undefined
+          ? result.sequence
+            ? 'proposal_accepted'
+            : 'proposal_rejected'
+          : result.sequence
+            ? 'direct_accepted'
+            : result.dialogue
+              ? 'dialogue_requested'
+              : result.error
+                ? 'direct_rejected'
+                : 'local_reply';
     },
     delivery(
       e: Omit<RadioDeliveryRecord, 'state' | 'heard'>,

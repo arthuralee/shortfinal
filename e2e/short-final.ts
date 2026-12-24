@@ -1526,6 +1526,19 @@ async function groundDialogue(browser: Browser, url: string) {
     assert.equal(await taxi.count(), 1);
     assert.equal(attempts, 2);
     const exported = await downloadLog(page, page.locator('#communications'));
+    const { turns } = JSON.parse(
+      /Radio diagnostics \(JSON\)\n([^\n]+)/.exec(exported)![1],
+    );
+    assert.deepEqual(
+      turns.map(({ outcome, proposal }) => [outcome, proposal]),
+      [
+        ['direct_rejected', undefined],
+        ['proposal_rejected', proposals[0]],
+        ['proposal_accepted', proposals[1]],
+        ['direct_accepted', undefined],
+      ],
+    );
+    assert.ok(turns[1].transcript.endsWith(order));
     assert.match(exported, /route is unavailable or ambiguous/i);
     assert.match(exported, /\[ground\] You · United five seventy-three/i);
     assert.match(exported, /Holding position/i);

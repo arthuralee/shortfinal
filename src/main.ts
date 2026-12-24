@@ -76,7 +76,7 @@ function transmit(transcript: string) {
   if (dialogue && id && resolveInstruction)
     radio.dialogue(id, dialogue, (instruction) => {
       const outcome = resolveInstruction(instruction);
-      radio.voiceOutcome(outcome, true);
+      radio.voiceOutcome(outcome, instruction);
       if (outcome.sequence) selected = id;
       update();
     });

@@ -106,12 +106,12 @@ test('export distinguishes missing text, provider failure, and an interrupted pi
     { state: 'final', transport: 'upload', partial: true, timing },
     31,
   );
-  stats.duringTurn(stats.takeTurn(), () => {
+  stats.duringTurn(stats.takeTurn('test transmission'), () => {
     stats.voiceOutcome({ dialogue: {} });
     const { record, turn } = stats.delivery({ at: 31, kind: 'dialogue' }, true);
     Object.assign(record, { state: 'completed', reason: 'instruction' });
     stats.duringTurn(turn, () =>
-      stats.voiceOutcome({ error: 'Stale radio reply.' }, true),
+      stats.voiceOutcome({ error: 'Stale radio reply.' }, 'hold position'),
     );
   });
   const { record: missed } = stats.delivery(
@@ -141,6 +141,8 @@ test('export distinguishes missing text, provider failure, and an interrupted pi
     p95: 1630,
   });
   assert.equal(exported.turns[0].captureReason, 'empty_transcription');
+  assert.equal(exported.turns[1].transcript, 'test transmission');
+  assert.equal(exported.turns[1].proposal, 'hold position');
   assert.equal(exported.turns[1].outcome, 'proposal_rejected');
   assert.equal(exported.turns[1].keyUpToFinalMs, 250);
   assert.equal(exported.turns[1].deliveries[0].reason, 'instruction');
