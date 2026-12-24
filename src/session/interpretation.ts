@@ -161,6 +161,7 @@ function context(p: Aircraft) {
     p.groundLeg,
     p.groundRequest,
     p.taxiHeld,
+    p.pendingTaxi,
     p.taxiRoute,
     p.departureEntry,
     p.pushbackHeld,

@@ -226,3 +226,44 @@ test('Ground waits for interpreted taxi and handoff readbacks before moving and 
     host.view.planes,
   );
 });
+
+test('Ground can interrupt a taxi readback with a hold, then resume the same route without an early roll', () => {
+  const tower = session('sfoSchedule@630+1');
+  const host = createShiftHost(tower, 'ground', () => true);
+  const ground = host.connect('ground', 'local');
+  const send = (action: string) =>
+    ground.send({ transcript: 'United 573, San Francisco Ground, ' + action });
+  host.start();
+  host.advance(38);
+  const taxi = send('runway 28R taxi via Alpha Foxtrot Charlie');
+  assert.equal(taxi.sequence, 1);
+  const p = host.view.planes[taxi.id!];
+  const original = latest(host);
+  const start = [p.x, p.z];
+  assert.ok(send('resume taxi').error);
+  assert.ok(host.currentReport(original));
+  assert.equal(send('hold position').sequence, 2);
+  const hold = latest(host);
+  assert.equal(host.currentReport(original), false);
+  host.finishReadback(original);
+  host.advance(2);
+  assert.deepEqual([p.x, p.z], start);
+  host.finishReadback(hold);
+  host.advance(2);
+  assert.equal(p.taxiHeld, true);
+  assert.equal(p.taxiRoute, undefined);
+  assert.equal(send('resume taxi').sequence, 3);
+  const resume = latest(host);
+  host.advance(2);
+  assert.deepEqual([p.x, p.z], start);
+  host.finishReadback(resume);
+  host.advance(2);
+  assert.notDeepEqual([p.x, p.z], start);
+  assert.equal(p.taxiRoute, 'A F C');
+  assert.equal(p.pendingTaxi, undefined);
+  assert.equal(p.taxiHeld, undefined);
+  assert.deepEqual(
+    replayShift(tower, JSON.parse(JSON.stringify(host.view.recording))).planes,
+    host.view.planes,
+  );
+});

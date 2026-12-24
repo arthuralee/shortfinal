@@ -43,6 +43,12 @@ test('arrival suggestions keep the plain ramp instruction and rank two distinct 
     taxi('C'),
   ]);
 
+  assert.deepEqual(
+    taxiSuggestions([{ action: 'holdTaxi' }, ...options], 'arrival', host)
+      .intents,
+    [{ action: 'holdTaxi' }, taxi(), taxi('B'), taxi('C')],
+  );
+
   previewed.length = 0;
   const suggestions = taxiSuggestions(options, 'arrival', {
     ...host,

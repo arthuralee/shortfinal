@@ -28,23 +28,30 @@ export function createGroundClearances(
 ) {
   const { groundDepartures, activeRunway, continueGroundTaxi } = traffic;
 
+  function taxiOptions(p: Aircraft): GroundIntent[] {
+    if (p.arrival)
+      return [
+        { action: 'taxi' },
+        ...inbound
+          .labels(p)
+          .map((destination) => ({ action: 'taxi', destination })),
+      ];
+    const routes = groundDepartures.labels(p.id);
+    return routes.length
+      ? routes.map((destination) => ({ action: 'taxi', destination }))
+      : [{ action: 'taxi' }];
+  }
+
   function options(p: Aircraft): GroundIntent[] {
     if (!p.manualGround) return [];
     if (p.controller === 'ramp' && p.phase === 'gate')
       return [{ action: p.pushbackHeld ? 'releasePushback' : 'holdPushback' }];
     if (p.controller !== 'ground') return [];
     if (p.groundRequest === 'taxi') {
-      if (p.arrival)
-        return [
-          { action: 'taxi' },
-          ...inbound
-            .labels(p)
-            .map((destination) => ({ action: 'taxi', destination })),
-        ];
-      const routes = groundDepartures.labels(p.id);
-      return routes.length
-        ? routes.map((destination) => ({ action: 'taxi', destination }))
-        : [{ action: 'taxi' }];
+      const routes = taxiOptions(p);
+      if (p.pendingTaxi)
+        routes.unshift({ action: p.taxiHeld ? 'resumeTaxi' : 'holdTaxi' });
+      return routes;
     }
     if (p.groundRequest === 'tower') return [{ action: 'contactTower' }];
     const runway = crossingTarget(p);
@@ -74,6 +81,13 @@ export function createGroundClearances(
     if (action === 'holdTaxi' || action === 'resumeTaxi') {
       if (runway !== undefined)
         return { error: 'This Ground instruction does not take a runway.' };
+      if (action === 'resumeTaxi' && p.pendingTaxi)
+        return clearTaxi(
+          s,
+          p,
+          { action: 'taxi', ...p.pendingTaxi },
+          taxiOptions(p),
+        );
       if (action === 'holdTaxi') p.taxiHeld = true;
       else delete p.taxiHeld;
       return {
@@ -130,6 +144,8 @@ export function createGroundClearances(
       continueGroundTaxi(p, 0);
     }
     delete p.groundRequest;
+    delete p.pendingTaxi;
+    delete p.taxiHeld;
     return { text: 'Taxi clearance applied.' };
   }
 

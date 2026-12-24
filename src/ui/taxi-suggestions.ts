@@ -18,20 +18,13 @@ function samePath(a: TaxiPreview, b: TaxiPreview) {
   );
 }
 
-function suggestedCommands(
-  options: CommandIntent[],
+function suggestedRoutes(
+  options: TaxiIntent[],
   preview: (route?: string) => TaxiPreview | undefined,
   traffic: () => Parameters<typeof rankTaxiRoutes>[1],
   activeRunway: (runway: string) => boolean,
 ) {
-  if (
-    options.length < 2 ||
-    !options.every(
-      (intent): intent is TaxiIntent =>
-        'action' in intent && intent.action === 'taxi',
-    )
-  )
-    return options;
+  if (options.length < 2) return options;
 
   const routes = options.flatMap((intent) => {
     const label = intent.destination;
@@ -104,13 +97,19 @@ export function taxiSuggestions(
       previews.set(route, host.previewTaxi(id, route));
     return previews.get(route);
   }
-  return {
-    intents: suggestedCommands(
-      options,
+  const routes: TaxiIntent[] = [];
+  const intents: CommandIntent[] = [];
+  for (const option of options) {
+    if ('action' in option && option.action === 'taxi') routes.push(option);
+    else intents.push(option);
+  }
+  intents.push(
+    ...suggestedRoutes(
+      routes,
       preview,
       () => (id === undefined ? [] : host.taxiTraffic(id)),
       taxiCrossingActivity(host.mission),
     ),
-    preview,
-  };
+  );
+  return { intents, preview };
 }

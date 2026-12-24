@@ -85,6 +85,8 @@ export interface Aircraft
   manualGround?: boolean;
   groundRequest?: 'taxi' | 'crossing' | 'tower';
   taxiHeld?: boolean;
+  // Accepted route that has not started, including a hold during its readback.
+  pendingTaxi?: { runway?: string; destination?: string };
   taxiRoute?: string;
   groundLeg?: number;
   // Remaining waypoint counts at the end of the exit and at the Ramp boundary.

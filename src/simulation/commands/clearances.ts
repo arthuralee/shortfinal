@@ -202,6 +202,11 @@ export function createClearances(
         s.events.push(reply);
         s.lastPilotCallAt = preview.lastPilotCallAt;
         cancelPending(s, id);
+        if ('action' in intent && intent.action === 'taxi')
+          p.pendingTaxi = {
+            runway: intent.runway,
+            destination: intent.destination,
+          };
         (s.pendingReadbacks ??= []).push({
           command: log.commands.length,
           reply,
@@ -235,6 +240,7 @@ export function createClearances(
       if (!p) continue;
       const result = applyPlayerIntent(s, p, intent, false);
       if (result.error) {
+        if (!p.taxiHeld) delete p.pendingTaxi;
         info(s, result.error, id, 'advisory');
         radioCue(s, p, 'unablePlan', 'reply', 'plan-blocked');
       }
