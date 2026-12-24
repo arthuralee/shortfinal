@@ -24,6 +24,7 @@ async function stageCatalog(directory: string) {
     'index.html',
     'radio-check.html',
     'package.json',
+    'package-lock.json',
     'vite.client.ts',
     'vite.content.ts',
     'scripts',
