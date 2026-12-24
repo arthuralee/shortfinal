@@ -93,6 +93,38 @@ export function createGroundNetwork(
 ) {
   const pushbacks = ground && checkJunctions(code, ground);
   const routing = ground && createTaxiRouting(ground, Object.keys(directions));
+  const junctions = new Map<string, Set<string>>();
+  for (const [id, points] of Object.entries(ground?.segments ?? {})) {
+    if (ground?.crossings?.[id] || pushbacks?.has(id)) continue;
+    for (const point of [points[0], points.at(-1)!]) {
+      const key = point.join(',');
+      const names = junctions.get(key) ?? new Set<string>();
+      for (const name of ground?.taxiways?.[id] ?? []) names.add(name);
+      junctions.set(key, names);
+    }
+  }
+  function describeSegment(id: string) {
+    const points = ground?.segments[id];
+    if (!points) return;
+    const names = ground?.taxiways?.[id] ?? [];
+    const crossing = ground?.crossings?.[id];
+    const intersecting = new Set(junctions.get(points.at(-1)!.join(',')));
+    for (const turn of ground?.turns[id] ?? []) {
+      if (ground?.crossings?.[turn]) continue;
+      for (const name of ground?.taxiways?.[turn] ?? []) intersecting.add(name);
+    }
+    for (const name of names) intersecting.delete(name);
+    return { points, names, crossing, intersecting };
+  }
+  const segmentDescriptions = new Map<
+    string,
+    ReturnType<typeof describeSegment>
+  >();
+  function groundSegment(id: string) {
+    if (!segmentDescriptions.has(id))
+      segmentDescriptions.set(id, describeSegment(id));
+    return segmentDescriptions.get(id);
+  }
   for (const [runway, joins] of Object.entries(
     ground?.departureEntries ?? {},
   )) {
@@ -296,5 +328,6 @@ export function createGroundNetwork(
     groundPaths,
     groundArrival,
     groundArrivalOptions,
+    groundSegment,
   };
 }

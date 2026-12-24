@@ -81,6 +81,8 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
     return result;
   }
   return {
+    routes: options,
+    resolve,
     preview(id: string, route?: string) {
       const path = resolve(id, route);
       if (!path) return;

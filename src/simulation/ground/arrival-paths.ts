@@ -64,6 +64,8 @@ export function arrivalPaths(
     p.arrivalTaxi = { afterExit: afterExit.length, parking: path.parking };
   }
   return {
+    routes,
+    select,
     start,
     preview,
     labels: (p: Aircraft) =>
