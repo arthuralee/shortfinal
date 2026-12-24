@@ -68,7 +68,7 @@ export function createTaxiRouting(
     return results;
   }
 
-  function label(path: string[], runway?: string) {
+  function label(path: string[], runway?: string, entry?: string) {
     if (!taxiways) return;
     const ordered: string[] = [];
     for (const id of path) {
@@ -78,17 +78,23 @@ export function createTaxiRouting(
     }
     for (const name of (runway && network.queueExtensions?.[runway]) || [])
       if (ordered.at(-1) !== name) ordered.push(name);
+    if (entry && ordered.at(-1) !== entry) ordered.push(entry);
     if (!ordered.length)
       throw new Error('Unnamed taxi route via ' + path.join(', '));
     return ordered.join(' ');
   }
-  function routes(starts: string[], entries: string[], runway?: string) {
+  function routes(
+    starts: string[],
+    entries: string[],
+    runway?: string,
+    entry?: string,
+  ) {
     const alternatives = paths(starts, entries, runway === undefined);
-    if (alternatives.length > 1 && !taxiways)
+    if ((entry || alternatives.length > 1) && !taxiways)
       throw new Error('Missing taxiway designations for alternate routes');
     const seen = new Set<string>();
     return alternatives.map((segments) => {
-      const name = label(segments, runway);
+      const name = label(segments, runway, entry);
       if (name && seen.has(name))
         throw new Error(
           'Ambiguous taxi route from ' +

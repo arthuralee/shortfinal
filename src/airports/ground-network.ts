@@ -86,12 +86,29 @@ function checkJunctions(code: string, network: GroundNetwork) {
 
 export function createGroundNetwork(
   { code, ground, directions }: Airport,
-  runwayQueue: (runway: string) => Point[],
+  runwayQueue: (runway: string, entry?: string) => Point[],
+  departureEntries: (runway: string) => string[],
   arrivalEndpoint: (runway: string, exit: string) => Point | undefined,
   validatePath: (path: Point[], crossing?: string) => void,
 ) {
   const pushbacks = ground && checkJunctions(code, ground);
   const routing = ground && createTaxiRouting(ground, Object.keys(directions));
+  for (const [runway, joins] of Object.entries(
+    ground?.departureEntries ?? {},
+  )) {
+    const names = departureEntries(runway);
+    for (const [id, entry] of Object.entries(joins)) {
+      const endpoint = ground?.segments[id]?.at(-1);
+      if (
+        !endpoint ||
+        !names.includes(entry) ||
+        !runwayQueue(runway, entry).some((point) => connected(point, endpoint))
+      )
+        throw new Error(
+          `Invalid departure entry join at ${code}: ${runway} ${entry} via ${id}`,
+        );
+    }
+  }
 
   function trace(
     ground: GroundNetwork,
@@ -183,15 +200,28 @@ export function createGroundNetwork(
     const starts = stand
       ? ground?.turns[stand.pushback]
       : staging && [staging.start];
-    const entries = standId ? stand?.departures[runway] : staging?.entries;
-    const alternatives = routing?.routes(starts ?? [], entries ?? [], runway);
-    if (!ground || !alternatives?.length)
+    const joins = standId ? stand?.departures[runway] : staging?.entries;
+    const defaultEntry = directions[runway]?.routes?.entry.name;
+    const byEntry = new Map<string | undefined, string[]>();
+    for (const id of joins ?? []) {
+      const entry = ground?.departureEntries?.[runway]?.[id] ?? defaultEntry;
+      const group = byEntry.get(entry) ?? [];
+      group.push(id);
+      byEntry.set(entry, group);
+    }
+    // A path may pass the join of a different entry before reaching its own.
+    const alternatives = [...byEntry].flatMap(([entry, group]) => {
+      const queue = runwayQueue(runway, entry);
+      return (routing?.routes(starts ?? [], group, runway, entry) ?? []).map(
+        (path) => ({ ...path, entry, queue }),
+      );
+    });
+    if (!ground || !alternatives.some(({ entry }) => entry === defaultEntry))
       throw new Error(
         `No ground departure route to hold join at ${code} from ${standId ?? 'staging'} to ${runway}`,
       );
     const pushback = stand ? ground.segments[stand.pushback] : [];
-    const queue = runwayQueue(runway);
-    return alternatives.map(({ segments, label }) => {
+    return alternatives.map(({ segments, label, entry, queue }) => {
       const start = pushback.at(-1) ?? ground.segments[segments[0]]?.[0];
       if (!start || !segments.length)
         throw new Error(`Missing ground route start at ${code} for ${runway}`);
@@ -212,6 +242,8 @@ export function createGroundNetwork(
       return {
         segments,
         ...(label ? { label } : {}),
+        entry,
+        isDefaultEntry: entry === defaultEntry,
         pushback,
         taxi,
         crossings,
@@ -227,7 +259,11 @@ export function createGroundNetwork(
     let routes = options.get(key);
     if (!routes) {
       routes = buildOptions(standId, runway);
-      routes.sort((a, b) => a.length - b.length);
+      routes.sort(
+        (a, b) =>
+          Number(b.isDefaultEntry) - Number(a.isDefaultEntry) ||
+          a.length - b.length,
+      );
       options.set(key, routes);
     }
     return routes;

@@ -139,11 +139,9 @@ for (const stand of Object.keys(ground.stands)) {
   for (const runway of Object.keys(sfo.directions)) {
     test(`SFO ${stand} departures to ${runway} follow the advertised FAA taxiways`, () => {
       const lane = geometry.lane(runway);
-      const lineup = geometry
-        .lineEntry(lane)
-        .map((point) => geometry.localToWorld(lane, point));
       for (const {
         label,
+        entry,
         taxi,
         crossings,
         pushback,
@@ -152,8 +150,14 @@ for (const stand of Object.keys(ground.stands)) {
         assert.ok(label, id);
         assertTaxiPavement(pushback, id);
         assertDepartureTaxi(taxi, crossings, id);
+        const lineup = geometry
+          .lineEntry(lane, undefined, entry)
+          .map((point) => geometry.localToWorld(lane, point));
         assertPaved([taxi.at(-1)!, ...lineup], id);
         const expected = label.split(/ via | /);
+        // Charlie identifies the full-length entry at the crossing. The FAA
+        // polygons label its approach side Foxtrot and the far side Charlie.
+        if (entry === 'C') expected.pop();
         // The fixed lead-out from F11 to Bravo is published as B1 in FAA
         // pavement data and stays implicit in the selectable Bravo route.
         if (stand === 'concourse-f-long' && expected[0] === 'B')
@@ -190,6 +194,17 @@ test('SFO staged departures follow FAA pavement from their start to lineup', () 
     assertDepartureTaxi(taxi, crossings, `${runway} staged departure`);
     assertPaved([taxi.at(-1)!, ...lineup], `${runway} staged lineup`);
   }
+});
+
+test('SFO full-length 28L and the route to 28R share the paved Charlie hold', () => {
+  const charlie = geometry.groundDeparture('jetblue-stand', '28L')!;
+  const across = geometry.groundDeparture(undefined, '28R')!;
+  const [{ from, to }] = across.crossings;
+  assert.deepEqual(charlie.taxi.at(-1), across.taxi[from]);
+  const crossing = [...sample(across.taxi.slice(from, to + 1))];
+  assert.ok(crossing.some(({ surfaces }) => surfaces.has('Runway')));
+  assert.ok(crossing.some(({ surfaces }) => surfaces.has('C')));
+  assertPaved(across.taxi.slice(from, to + 1), 'Charlie crossing');
 });
 
 test('Every SFO arrival option follows FAA pavement and its advertised taxiways', () => {

@@ -9,7 +9,7 @@ import { sfoTurns } from './ground-turns.ts';
 const departures = {
   '01L': ['G-to-M', 'apron-to-M', 'M-to-01L', 'B-F-to-01L-queue'],
   '01R': ['A1'],
-  '28L': ['F-to-hold'],
+  '28L': ['F-to-C', 'F-to-hold'],
   '28R': ['C28L'],
 };
 const concourseC = {
@@ -140,8 +140,8 @@ export const SFO_GROUND: GroundNetwork = {
   segments: { ...sfoSegments, ...sfoArrivalSegments, ...sfoDepartureLinks },
   turns: sfoTurns,
   taxiways,
-  queueExtensions: { '28L': ['F2'] },
-  queueTaxiways: { '01L': 'M', '01R': 'A1', '28L': 'F2' },
+  queueTaxiways: { '01L': 'M', '01R': 'A1' },
+  departureEntries: { '28L': { 'F-to-hold': 'F2' } },
   arrivals: sfoArrivals,
   crossings: {
     g01L: '01L',

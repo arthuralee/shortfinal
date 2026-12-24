@@ -172,6 +172,39 @@ test('SFO southern stands offer both crossing and perimeter routes to runway 28L
   }
 });
 
+test('SFO 28L defaults to the full-length Charlie hold with Foxtrot Two as an alternate', () => {
+  const lane = geometry.lane('28L');
+  const stand = 'jetblue-stand';
+  const options = geometry.groundDepartureOptions(stand, '28L');
+  const [charlie] = options;
+  const foxtrotTwo = options.find(({ entry }) => entry === 'F2');
+  assert.ok(foxtrotTwo);
+  assert.deepEqual(geometry.departureEntries('28L'), ['C', 'F2']);
+  assert.equal(geometry.groundDeparture(stand, '28L'), charlie);
+  assert.equal(charlie.entry, 'C');
+  assert.equal(charlie.isDefaultEntry, true);
+  assert.equal(foxtrotTwo.isDefaultEntry, false);
+  assert.ok(foxtrotTwo.length < charlie.length);
+
+  assert.deepEqual(charlie.taxi.at(-1), ground.segments.C28L[0]);
+  assert.ok(charlie.crossings.every(({ runway }) => runway !== '28L'));
+  const to28R = geometry.groundDeparture(stand, '28R')!;
+  const crossing = to28R.crossings.at(-1)!;
+  assert.equal(crossing.runway, '28L');
+  assert.deepEqual(to28R.taxi[crossing.from], charlie.taxi.at(-1));
+
+  const lineup = geometry.lineEntry(lane);
+  const alternateLineup = geometry.lineEntry(lane, undefined, 'F2');
+  assert.ok(lane.len - lineup.at(-1)![0] < 80);
+  assert.ok(lineup.at(-1)![0] - alternateLineup.at(-1)![0] > 150);
+  for (const route of options) {
+    const lineup = geometry
+      .lineEntry(lane, undefined, route.entry)
+      .map((point) => geometry.localToWorld(lane, point));
+    assert.ok(sharpestTurn([...route.taxi, ...lineup]) <= 100, route.label);
+  }
+});
+
 test('SFO arrivals can leave Bravo through Delta or use the terminal-side connectors', () => {
   for (const [runway, exit] of [
     ['28L', 'E'],

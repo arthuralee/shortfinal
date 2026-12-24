@@ -96,6 +96,54 @@ export function scenario(airport: Airport, traffic: Scenario['traffic'] = []) {
   });
 }
 
+export function valleyDepartureEntries(): Airport {
+  const field = airport();
+  field.directions['27'].routes = {
+    entry: {
+      name: 'Z',
+      queue: [[1430, 100]],
+      feed: [[1460, 100]],
+      line: [
+        [1450, 50],
+        [1430, 0],
+      ],
+    },
+    alternateEntries: {
+      N2: {
+        queue: [[1200, 100]],
+        feed: [[1260, 100]],
+        line: [
+          [1250, 50],
+          [1230, 0],
+        ],
+      },
+    },
+  };
+  field.ground = {
+    stands: {
+      north: { pushback: 'push', departures: { '27': ['inner', 'end'] } },
+    },
+    segments: {
+      push: [
+        [1000, 160],
+        [1000, 100],
+      ],
+      inner: [
+        [1000, 100],
+        [1260, 100],
+      ],
+      end: [
+        [1260, 100],
+        [1460, 100],
+      ],
+    },
+    turns: { push: ['inner'], inner: ['end'] },
+    taxiways: { inner: ['B'], end: ['B'] },
+    departureEntries: { '27': { inner: 'N2' } },
+  };
+  return field;
+}
+
 const field = airport();
 field.directions['27'].routes = {
   entry: { queue: [[1430, 100]], feed: [[1460, 100]], line: [[1420, 0]] },

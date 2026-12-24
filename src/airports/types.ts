@@ -7,8 +7,15 @@ export interface TaxiExit {
   ground: Point[];
 }
 
+export interface TaxiEntry {
+  queue: Point[];
+  feed: Point[];
+  line: Point[];
+}
+
 export interface TaxiRoutes {
-  entry: { queue: Point[]; feed: Point[]; line: Point[] };
+  entry: TaxiEntry & { name?: string };
+  alternateEntries?: Record<string, TaxiEntry>;
   exits?: Record<string, TaxiExit>;
 }
 
@@ -31,6 +38,8 @@ export interface GroundNetwork {
   queueExtensions?: Record<string, string[]>;
   // Final queue turns that can be left implicit in a unique spoken route.
   queueTaxiways?: Record<string, string>;
+  // Runway → queue join segment → named entry. Unlisted joins feed the default.
+  departureEntries?: Record<string, Record<string, string>>;
   crossings?: Record<string, string>;
   // Runway → exit → permitted first segments, after all runway crossings.
   arrivals?: Record<string, Record<string, string[]>>;
