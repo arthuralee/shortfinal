@@ -1103,9 +1103,9 @@ async function fullDay(
       assert((await surface.isVisible()) && (await air.isHidden()));
       await namedButton(page, '28s').tap();
       await page.clock.runFor(64);
-      await page.locator('#finals button').filter({ hasText: 'UAL1243' }).tap();
+      assert.equal(await page.locator('#finals').count(), 0);
+      await page.locator('#air-tab').tap();
       assert((await air.isVisible()) && (await surface.isHidden()));
-      assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
       await page.locator('#surface-tab').tap();
       assert.equal(
         await namedButton(page, '28s').getAttribute('aria-pressed'),

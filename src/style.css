@@ -380,7 +380,7 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 .strip-cell small,.strip-time{font-size:10px}
 .strip[data-kind="departure"]{--strip-top:#eee9dc;--strip-bottom:#cecaba}
 .strip:hover:not(:disabled),.strip[aria-pressed="true"]{background:linear-gradient(#ffeec1,#eab963)}
-.radar-tabs,#finals{display:none}
+.radar-tabs{display:none}
 .scope-tools,#runway-presets{display:flex;align-items:center;gap:4px}
 .scope-tools{height:38px;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
 #runway-presets:empty{display:none}
@@ -415,10 +415,6 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
  #air-panel{grid-area:scope}
  .scope .hardware-title,.desk[data-scope="surface"] #air-panel,.desk[data-scope="air"] #surface-panel{display:none}
  .scope-housing{padding:5px}
- #finals{display:flex;align-items:center;justify-content:center;min-height:37px;margin-bottom:4px;border:1px solid #39505a;border-radius:3px;background:#0b202c;font:700 11px var(--mono);color:#badbe9}
- #finals button{flex:1;border:none;border-radius:0;font:inherit;color:#d9f2ff;background:transparent;padding:4px 0}
- #finals button+button{border-left:1px solid #39505a}
- #finals strong{display:block;color:#99dedb}
  .scope-tools{height:39px;padding-top:4px}
  .scope-tools button{min-height:33px}
  .scope-id{font-size:9px}

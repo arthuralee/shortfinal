@@ -7,7 +7,6 @@ import {
 } from '../render/surface-radar.ts';
 import {
   framePoints,
-  onFinal,
   selectedPoints,
   surfacePresets,
 } from '../render/radar-focus.ts';
@@ -252,8 +251,7 @@ export function bindRadarPanel(controls: RadarControls) {
   const surface = bindScope('surface', controls),
     air = bindScope('air', controls);
   const desk = requiredElement('.desk'),
-    expand = $('expand-surface'),
-    finals = $('finals');
+    expand = $('expand-surface');
   function show(mode: RadarMode) {
     desk.dataset.scope = mode;
     for (const name of ['air', 'surface'])
@@ -281,40 +279,10 @@ export function bindRadarPanel(controls: RadarControls) {
       /* Storage is optional. */
     }
   };
-  const buttons = Array.from({ length: 3 }, () => append(finals, 'button'));
-  const empty = append(finals, 'span', '', 'No aircraft on final');
-  let last = -Infinity;
-  function updateFinals() {
-    const { view, mission } = controls.host();
-    if (view.t >= last && view.t - last < 0.5) return;
-    last = view.t;
-    const arrivals = onFinal(mission.airport, view.planes);
-    empty.hidden = arrivals.length > 0;
-    buttons.forEach((button, i) => {
-      const arrival = arrivals[i];
-      button.hidden = !arrival;
-      if (!arrival) return;
-      const { plane, nm } = arrival;
-      const label =
-        (plane.stripIdent ?? plane.flight ?? plane.callsign) +
-        ' · ' +
-        plane.rwy;
-      const distance = nm.toFixed(1) + ' NM';
-      if (button.textContent !== label + distance) {
-        button.textContent = label;
-        append(button, 'strong', '', distance);
-      }
-      button.onclick = () => {
-        show('air');
-        controls.select(plane.id);
-      };
-    });
-  }
   return {
     reset() {
       surface.reset();
       air.reset();
-      last = -Infinity;
       show(
         (controls.host().view.controlMode ?? 'tower') === 'tower'
           ? 'air'
@@ -324,7 +292,6 @@ export function bindRadarPanel(controls: RadarControls) {
     paint() {
       surface.paint();
       air.paint();
-      if (finals.clientWidth) updateFinals();
     },
   };
 }
