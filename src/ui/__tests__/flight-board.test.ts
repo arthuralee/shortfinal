@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stripRunway } from '../flight-strip.ts';
+import { pendingStripMark, stripRunway } from '../flight-strip.ts';
 import { hasFlightStrip } from '../flight-board.ts';
 
 test('manual positions retain actionable surface flights after a Ground handoff', () => {
@@ -89,5 +89,38 @@ test('strips distinguish a departure crossing from its assigned runway and keep 
       nextCrossingRunway: '09',
     }),
     '09',
+  );
+});
+
+test('strip marks follow actual outstanding Tower clearances and handoffs', () => {
+  const inbound = {
+    controller: 'tower',
+    arrival: true,
+    phase: 'final',
+  } as const;
+  assert.equal(pendingStripMark(inbound), 'Landing clearance pending');
+  assert.equal(pendingStripMark({ ...inbound, clear: 'land' }), undefined);
+  const vacated = { ...inbound, phase: 'vacated' } as const;
+  assert.equal(pendingStripMark(vacated), 'Ground handoff pending');
+  assert.equal(
+    pendingStripMark({ ...vacated, nextCrossingRunway: '26' }),
+    undefined,
+  );
+  assert.equal(
+    pendingStripMark({
+      ...vacated,
+      surfacePlan: [{ action: 'handoffGround' }],
+    }),
+    undefined,
+  );
+  assert.equal(
+    pendingStripMark({ ...vacated, controller: 'ground' }),
+    undefined,
+  );
+  const airborne = { controller: 'tower', phase: 'airborne' } as const;
+  assert.equal(pendingStripMark(airborne), 'Departure handoff pending');
+  assert.equal(
+    pendingStripMark({ ...airborne, controller: 'departure' }),
+    undefined,
   );
 });

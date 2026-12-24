@@ -95,6 +95,7 @@ export interface Aircraft
   pushbackHeld?: boolean;
   airframe?: string;
   departureEntry?: string;
+  lineupAt?: number;
   departureSlot?: number;
   requestedExit?: string;
   exitName?: string;

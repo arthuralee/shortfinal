@@ -353,6 +353,8 @@ export function createClearances(
     }
     if (a === 'continue') cue = 'continue';
     if (a === 'lineup' || a === 'takeoff') {
+      if (a === 'lineup') p.lineupAt = s.t;
+      else delete p.lineupAt;
       p.clear = a;
       cue = a;
       if (p.phase === 'lined') {

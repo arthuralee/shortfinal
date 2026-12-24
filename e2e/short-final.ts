@@ -546,10 +546,15 @@ async function quietTimeControls(browser: Browser, url: string) {
     await namedButton(page, 'Line up & wait').tap();
     await advanceShift(page, 24_000);
     await flight.locator('[data-state="LUW"]').waitFor();
+    assert.match(
+      await flight.locator('.strip-elapsed').innerText(),
+      /^00:2[3-6]$/,
+    );
     await flight.tap();
     await namedButton(page, 'Clear for takeoff').tap();
     await next.tap();
-    await flight.locator('[data-state="AIR"]').waitFor();
+    await flight.locator('[data-state="AIR"][data-pending="true"]').waitFor();
+    assert.equal(await flight.locator('.strip-elapsed').count(), 0);
     await flight.tap();
     await namedButton(page, 'Contact departure').tap();
     const finish = namedButton(page, 'Finish shift');
@@ -1083,6 +1088,10 @@ async function fullDay(
     const arrival = strip(page, 'UAL1243');
     await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243');
     await arrival.getByText('FIN', { exact: true }).waitFor();
+    assert.equal(
+      await arrival.locator('.strip-state').getAttribute('data-pending'),
+      'true',
+    );
     assert.equal(
       await arrival.locator('.strip-runway small').textContent(),
       'G9',

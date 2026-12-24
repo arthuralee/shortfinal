@@ -3,6 +3,7 @@ import type {
   ControlMode,
   FlightStrip,
 } from '../simulation/types.ts';
+import { clock } from './hud.ts';
 import { append } from './dom.ts';
 import type { StripGroup } from './flight-board.ts';
 
@@ -18,7 +19,7 @@ interface StripOptions {
 const phases: Record<string, [string, string]> = {
   holding: ['HOLD SHORT', 'HOLD'],
   holdingCross: ['HOLD SHORT', 'HOLD'],
-  lined: ['LINE UP', 'LUW'],
+  lined: ['LINED UP AND WAITING', 'LUW'],
   final: ['ON FINAL', 'FIN'],
   gate: ['AT GATE', 'GATE'],
   turning: ['ENTERING RWY', 'ENTR'],
@@ -78,6 +79,30 @@ export function stripRunway(
   return aircraft.rwy;
 }
 
+export function pendingStripMark(
+  p?: Pick<
+    Aircraft,
+    | 'controller'
+    | 'phase'
+    | 'clear'
+    | 'arrival'
+    | 'nextCrossingRunway'
+    | 'surfacePlan'
+  >,
+) {
+  if (p?.controller !== 'tower') return;
+  if (p.phase === 'final' && p.clear !== 'land')
+    return 'Landing clearance pending';
+  if (p.phase === 'airborne' && !p.arrival) return 'Departure handoff pending';
+  if (
+    p.phase === 'vacated' &&
+    p.arrival &&
+    !p.nextCrossingRunway &&
+    !p.surfacePlan
+  )
+    return 'Ground handoff pending';
+}
+
 function stripDetails(
   aircraft: FlightStrip,
   { aircraft: live, mode, kind }: StripOptions,
@@ -106,6 +131,7 @@ function stripDetails(
       ? 'Back on Tower · Request crossing ' + aircraft.crossingRequest
       : undefined;
   const notice = request ?? crossingRequest;
+  const pending = pendingStripMark(live);
   return {
     label,
     state,
@@ -118,6 +144,7 @@ function stripDetails(
     gateLabel,
     responsibility,
     notice,
+    pending,
     accessibleLabel: [
       callsign,
       type,
@@ -127,6 +154,7 @@ function stripDetails(
       departure && 'departing runway ' + departure,
       gateLabel,
       label,
+      pending,
       responsibility && 'with ' + responsibility,
       notice,
     ]
@@ -171,6 +199,7 @@ export function renderStrip(
     gateLabel,
     responsibility,
     notice,
+    pending,
     accessibleLabel,
   } = stripDetails(aircraft, options);
   strip.setAttribute('aria-label', accessibleLabel);
@@ -224,9 +253,18 @@ export function renderStrip(
       (gateLabel ?? '') + ' · Representative simulated stand position';
   }
   const status = append(strip, 'span', 'strip-cell strip-state', state);
-  status.title = label;
+  status.title = pending ?? label;
+  if (pending) status.dataset.pending = 'true';
   status.dataset.state = state;
   if (responsibility)
     append(status, 'small', 'strip-controller', responsibility);
   if (notice) append(strip, 'span', 'strip-request', notice);
+  if (live?.lineupAt === undefined || live.clear !== 'lineup') return;
+  const start = live.lineupAt;
+  const timer = append(status, 'small', 'strip-elapsed');
+  timer.title = 'Elapsed since line up and wait clearance';
+  return (now: number) => {
+    const value = clock(Math.max(0, now - start));
+    if (timer.textContent !== value) timer.textContent = value;
+  };
 }

@@ -141,7 +141,46 @@ export function createFlightPanel(
     arrival: append(strips, 'section', 'strip-group'),
     departure: append(strips, 'section', 'strip-group'),
   };
+  const clocks: ((now: number) => void)[] = [];
   let previousSignature: { shift: Shift; value: string } | undefined;
+  function renderGroups(
+    shift: Shift,
+    mode: ControlMode,
+    selected: string | null,
+    aircraft?: Aircraft,
+  ) {
+    clocks.length = 0;
+    const board = flightBoard(shift);
+    for (const [kind, title] of [
+      ['arrival', 'Arrivals'],
+      ['departure', 'Departures'],
+    ] as const) {
+      const group = groups[kind];
+      group.replaceChildren();
+      group.dataset.kind = kind;
+      append(group, 'h3', 'strip-heading', title);
+      for (const row of board[kind]) {
+        const tick = renderStrip(group, row, {
+          menu,
+          aircraft: shift.planes[row.id],
+          mode,
+          selected,
+          kind,
+          onSelect: (id) => {
+            if (id === selected && aircraft?.groundRequest === 'taxi')
+              previousSignature = undefined;
+            onSelect(id);
+          },
+        });
+        if (tick) {
+          tick(shift.t);
+          clocks.push(tick);
+        }
+      }
+      if (!board[kind].length) append(group, 'p', 'strip-empty', 'None');
+    }
+  }
+
   function commandLabel(
     intent: CommandIntent,
     aircraft: Aircraft | undefined,
@@ -200,6 +239,8 @@ export function createFlightPanel(
         p.id,
         p.phase,
         p.clear,
+        p.lineupAt,
+        !!p.surfacePlan,
         p.controller,
         p.holdShortRunway,
         p.crossingRunway,
@@ -215,40 +256,18 @@ export function createFlightPanel(
     if (
       previousSignature?.shift === shift &&
       previousSignature.value === signature
-    )
+    ) {
+      for (const tick of clocks) tick(shift.t);
       return;
+    }
     const compoundWasOpen =
       previousSignature?.shift === shift &&
       commands.dataset.selected === selected &&
       commands.querySelector('details')?.open;
     previousSignature = { shift, value: signature };
 
-    const board = flightBoard(shift);
     boardDate.textContent = tower.mission.boardDate;
-    for (const [kind, title] of [
-      ['arrival', 'Arrivals'],
-      ['departure', 'Departures'],
-    ] as const) {
-      const group = groups[kind];
-      group.replaceChildren();
-      group.dataset.kind = kind;
-      append(group, 'h3', 'strip-heading', title);
-      for (const row of board[kind]) {
-        renderStrip(group, row, {
-          menu,
-          aircraft: shift.planes[row.id],
-          mode,
-          selected,
-          kind,
-          onSelect: (id) => {
-            if (id === selected && aircraft?.groundRequest === 'taxi')
-              previousSignature = undefined;
-            onSelect(id);
-          },
-        });
-      }
-      if (!board[kind].length) append(group, 'p', 'strip-empty', 'None');
-    }
+    renderGroups(shift, mode, selected, aircraft);
 
     if (commands.dataset.selected !== selected || shift.finished)
       menu.hidePopover();
