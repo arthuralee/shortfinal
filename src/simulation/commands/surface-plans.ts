@@ -213,6 +213,7 @@ export function createSurfacePlans(
     s: Shift,
     p: Aircraft,
     actions: SurfaceAction[],
+    readBack: boolean,
   ): CommandResult {
     if (
       actions[0].action === 'cross' &&
@@ -220,7 +221,7 @@ export function createSurfacePlans(
       exits.crossingBlocked(p, Object.values(s.planes).map(aircraftSnapshot))
     )
       return { error: blockedExit };
-    const readback = surfaceReadback(s, p, actions);
+    const readback = readBack ? surfaceReadback(s, p, actions) : undefined;
     advanceSurfacePlan(s, p, actions);
     return { text: readback?.text ?? 'Clearance accepted.' };
   }

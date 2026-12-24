@@ -207,6 +207,7 @@ export function createTowerTransmissions(
     s: Shift,
     text: string,
     parsed = parse(text, s.planes),
+    waitForReadback = false,
   ): CommandResult & {
     parsed: ParsedClearance;
     id?: string;
@@ -246,7 +247,7 @@ export function createTowerTransmissions(
         : undefined;
     if (!intent)
       return { parsed, id, error: 'Say again the full instruction.' };
-    const result = issue(s, id, intent);
+    const result = issue(s, id, intent, waitForReadback);
     return { parsed, id, ...result };
   }
 

@@ -95,6 +95,7 @@ export function createTower(mission: Mission) {
 
   function step(s: Shift, dt: number) {
     if (s.finished) return;
+    if (s.pendingReadbacks) clearances.releaseReadbacks(s);
     recordStep(s.recording, dt);
     s.t = Math.min(s.shiftDuration, s.t + dt);
     s.activeConflict = false;

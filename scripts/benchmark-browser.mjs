@@ -207,10 +207,22 @@ async function benchmarkPaidRadio(browser, url) {
   const unexpected = [];
   const fetch = globalThis.fetch;
   const info = console.info;
-  const advance = async (seconds) => {
-    const ms = (seconds * 1000) / 8;
-    for (let advanced = 0; advanced < ms; advanced += 1000) {
-      await page.clock.runFor(Math.min(1000, ms - advanced));
+  const advance = async (seconds, lastClearance) => {
+    let remaining = (seconds * 1000) / 8;
+    // Web Audio runs on wall time. Let the pilot finish before fast-forwarding
+    // the rest of the interval, keeping the same simulated command times.
+    const readback = page.locator('#log .clearance').nth(lastClearance);
+    while (remaining > 0 &&
+      (!(await readback.count()) || (await page.locator('#caption').isVisible()))) {
+      const step = Math.min(20, remaining);
+      await delay(step);
+      await page.clock.runFor(step);
+      remaining -= step;
+    }
+    while (remaining > 0) {
+      const step = Math.min(1000, remaining);
+      await page.clock.runFor(step);
+      remaining -= step;
     }
   };
   try {
@@ -287,7 +299,7 @@ async function benchmarkPaidRadio(browser, url) {
     );
     await namedButton(page, '8×').click();
     for (const [index, [seconds, callsign, command]] of practiceClearances.entries()) {
-      await advance(index === 0 ? seconds - elapsed : seconds);
+      await advance(index === 0 ? seconds - elapsed : seconds, index);
       const flight = page
         .locator('#strips .strip')
         .filter({ hasText: callsign });
@@ -300,7 +312,7 @@ async function benchmarkPaidRadio(browser, url) {
         await page.locator('#commands summary').click();
       await namedButton(page, command).click();
     }
-    await page.clock.runFor(1000);
+    await advance(8, practiceClearances.length);
     await page
       .locator('#debrief[open]')
       .getByText(/4 movements completed · 0 conflicts/)

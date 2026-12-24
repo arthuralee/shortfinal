@@ -118,9 +118,15 @@ export function createTowerEvents(mission: Mission) {
       else if (p.controller === 'tower' && p.phase !== 'taxiIn')
         radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
   }
-  function startGoAround(s: Shift, p: Aircraft, cause: string) {
+  function startGoAround(
+    s: Shift,
+    p: Aircraft,
+    cause: string,
+    readBack = true,
+  ) {
     p.phase = 'goaround';
     p.clear = null;
+    if (!readBack) return;
     return radioCue(
       s,
       p,

@@ -38,7 +38,11 @@ const inactive = 'The shift is not accepting commands.';
 
 // Only the host advances time. Local displays borrow a read-only view. A
 // reconnecting client receives a detached snapshot and a new input channel.
-export function createShiftHost(tower: Tower, mode?: ControlMode) {
+export function createShiftHost(
+  tower: Tower,
+  mode?: ControlMode,
+  waitForReadback?: () => boolean,
+) {
   const state = tower.fresh(mode);
   const channels = createFrequencies(tower, state, mode ?? 'tower');
   const recording = state.recording;
@@ -63,6 +67,7 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
     interpretation?: ReturnType<Tower['parse']>,
   ): Outcome {
     const before = recording.commands.length;
+    const wait = source !== 'automation' && waitForReadback?.();
     let result: Outcome;
     if ('transcript' in input) {
       if (seat === 'ground' && (!mode || mode === 'tower'))
@@ -80,13 +85,16 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
         (seat === 'ground' ? channels.ground(input.transcript) : undefined);
       if (seat === 'ground' && parsed?.error)
         return groundFailure(input.transcript, parsed, !!interpretation);
-      result = tower.transmit(state, input.transcript, parsed);
+      result = tower.transmit(state, input.transcript, parsed, wait);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
         return { error: 'This instruction belongs to the other controller.' };
       if (!Object.hasOwn(state.planes, input.id))
         return { error: 'Unknown flight.' };
-      result = { id: input.id, ...tower.issue(state, input.id, input.intent) };
+      result = {
+        id: input.id,
+        ...tower.issue(state, input.id, input.intent, wait),
+      };
     }
     if (recording.commands.length === before) return result;
     const command = recording.commands[before]!;
@@ -231,6 +239,14 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
 
   return {
     connect,
+    finishReadback(event: ShiftEvent) {
+      const pending = state.pendingReadbacks?.find(
+        ({ reply }) => reply === event,
+      );
+      if (!pending) return;
+      const command = recording.commands[pending.command]!;
+      if (command.readbackTick === null) command.readbackTick = recording.ticks;
+    },
     view: state as Readonly<Omit<Shift, 'planes'>> & {
       readonly planes: Readonly<
         Record<string, Readonly<Shift['planes'][string]>>

@@ -306,16 +306,26 @@ export async function exerciseLiveMic(
     assert.equal(await pilotLine.count(), 0);
     socket.send(JSON.stringify({ type: 'final', text: clearance }));
 
-    await cleared.waitFor();
     await log.locator('.tx').getByText(clearance).waitFor();
     await timing.filter({ hasText: /^Last readback / }).waitFor();
     await pilotLine.waitFor();
     assert(landingAudio && !landingAudio.writableEnded);
     // Wait for a gap, then send the remaining samples and observe speech resume.
     await caption.waitFor({ state: 'hidden' });
+    assert.equal(
+      await cleared.count(),
+      0,
+      'A gap in streaming audio is not the end of the readback',
+    );
     landingAudio.end(landingPcm.subarray(firstChunkBytes));
     await caption.getByText(/cleared to land/i).waitFor();
+    assert.equal(
+      await cleared.count(),
+      0,
+      'The last audio chunk is still playing',
+    );
     await caption.waitFor({ state: 'hidden' });
+    await cleared.waitFor();
 
     assert.equal(await pilotLine.count(), 1);
     assert.equal(await log.locator('.radio-error').count(), 0);

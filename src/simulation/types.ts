@@ -138,6 +138,7 @@ export interface ShiftEvent {
 
 export interface Shift {
   controlMode?: ControlMode;
+  pendingReadbacks?: { command: number; reply: ShiftEvent }[];
   recording: import('./replay/recording.ts').Recording;
   mode: string;
   airport: string;

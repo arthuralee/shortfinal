@@ -245,6 +245,7 @@ export function bindRadio(
       textOnly() ||
       host().view.finished
     ) {
+      shift.finishReadback(e);
       delivery.state = 'text';
       delivery.reason = exhausted
         ? 'radio_budget_exhausted'
@@ -293,6 +294,7 @@ export function bindRadio(
             ? () => shift.currentReport(e)
             : undefined,
         onState(state, reason) {
+          if (state !== 'generating') shift.finishReadback(e);
           delivery.state = state;
           delivery.reason =
             reason ??
@@ -386,6 +388,7 @@ export function bindRadio(
     muted: () => muted,
     closeLog: () => log.toggleLog(false),
     setSpeed: radio.setSpeed,
+    audibleRadio,
     unlock() {
       if (
         $<HTMLSelectElement>('radio-mode').value !== 'text' &&

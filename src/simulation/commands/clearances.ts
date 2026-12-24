@@ -142,14 +142,24 @@ export function createClearances(
     }
     return options;
   }
-  function issue(s: Shift, id: string, intent: CommandIntent): CommandResult {
-    const result = execute(s, id, intent);
+  function issue(
+    s: Shift,
+    id: string,
+    intent: CommandIntent,
+    waitForReadback = false,
+  ): CommandResult {
+    const result = execute(s, id, intent, waitForReadback ? null : undefined);
     if (result.exitRefusal)
       radioCue(s, s.planes[id], 'unableExit', 'reply', 'exit-unreachable');
     if (result.error) info(s, result.error, id, 'advisory');
     return result;
   }
-  function execute(s: Shift, id: string, intent: CommandIntent): CommandResult {
+  function execute(
+    s: Shift,
+    id: string,
+    intent: CommandIntent,
+    readbackTick?: number | null,
+  ): CommandResult {
     const p = s.planes[id];
     if (!p || s.finished) return { error: 'Unable in our current position.' };
     if ('action' in intent && !isGroundDispatch(intent)) {
@@ -172,30 +182,83 @@ export function createClearances(
           ...(destination !== undefined ? { destination } : {}),
         };
     }
-    const before = p.manualGround ? { ...p } : undefined;
-    const result = applyIntent(s, p, intent);
+    const log = s.recording;
+    const command = { tick: log.ticks, id, intent: structuredClone(intent) };
+    if (readbackTick !== undefined) {
+      // Validate against current traffic, but publish only the pilot's reply.
+      // The aircraft keeps flying its existing clearance during playback.
+      const draft = structuredClone(p);
+      const preview: Shift = {
+        ...s,
+        planes: { ...s.planes, [id]: draft },
+        events: [],
+      };
+      const result = applyPlayerIntent(preview, draft, intent, true);
+      if (result.error) return result;
+      const reply = preview.events.find(
+        (e) => e.kind === 'clearance' && e.radio,
+      );
+      if (reply) {
+        s.events.push(reply);
+        s.lastPilotCallAt = preview.lastPilotCallAt;
+        cancelPending(s, id);
+        (s.pendingReadbacks ??= []).push({
+          command: log.commands.length,
+          reply,
+        });
+        log.commands.push({ ...command, readbackTick });
+        return result;
+      }
+    }
+    const result = applyPlayerIntent(s, p, intent, true);
     if (!result.error) {
-      if (before) reportGroundCommand(s, p, before, intent);
-      const log = s.recording;
-      log.commands.push({
-        tick: log.ticks,
-        id,
-        intent: structuredClone(intent),
-      });
+      cancelPending(s, id);
+      log.commands.push(command);
     }
     return result;
   }
-  function reportGroundCommand(
+
+  function cancelPending(s: Shift, id: string) {
+    if (!s.pendingReadbacks) return;
+    s.pendingReadbacks = s.pendingReadbacks.filter(
+      ({ command }) => s.recording.commands[command].id !== id,
+    );
+    if (!s.pendingReadbacks.length) delete s.pendingReadbacks;
+  }
+
+  function releaseReadbacks(s: Shift) {
+    for (const { command } of s.pendingReadbacks ?? []) {
+      const { id, intent, readbackTick } = s.recording.commands[command];
+      if (readbackTick == null || readbackTick > s.recording.ticks) continue;
+      cancelPending(s, id);
+      const p = s.planes[id];
+      if (!p) continue;
+      const result = applyPlayerIntent(s, p, intent, false);
+      if (result.error) {
+        info(s, result.error, id, 'advisory');
+        radioCue(s, p, 'unablePlan', 'reply', 'plan-blocked');
+      }
+    }
+  }
+
+  function applyPlayerIntent(
     s: Shift,
     p: Aircraft,
-    before: Aircraft,
     intent: CommandIntent,
+    readBack: boolean,
   ) {
-    if (isGroundDispatch(intent)) groundReadback(s, before, intent);
-    if (p.groundRequest && before.groundRequest !== p.groundRequest)
-      groundCheckIn(s, p);
-    else if ('action' in intent && intent.action === 'contactTower')
-      groundCheckIn(s, p);
+    const before = p.manualGround ? { ...p } : undefined;
+    const result = applyIntent(s, p, intent, readBack);
+    if (!result.error && before) {
+      if (readBack && isGroundDispatch(intent))
+        groundReadback(s, before, intent);
+      if (
+        (p.groundRequest && before.groundRequest !== p.groundRequest) ||
+        ('action' in intent && intent.action === 'contactTower')
+      )
+        groundCheckIn(s, p);
+    }
+    return result;
   }
   function executeAutomatic(
     s: Shift,
@@ -214,10 +277,11 @@ export function createClearances(
     s: Shift,
     p: Aircraft,
     intent: CommandIntent,
+    readBack = true,
   ): CommandResult {
     if (isGroundDispatch(intent)) return ground.apply(s, p, intent);
     if ('action' in intent)
-      return applyCommand(s, p.id, intent.action, intent.destination);
+      return applyCommand(s, p.id, intent.action, intent.destination, readBack);
     const error = surfacePlanError(p, intent.actions);
     if (error) {
       const first = intent.actions?.[0];
@@ -225,7 +289,7 @@ export function createClearances(
         first?.action === 'exit' ? exitRefusal(p, first.exit) : undefined;
       return refusal ? { error, exitRefusal: refusal } : { error };
     }
-    return acceptSurfacePlan(s, p, structuredClone(intent.actions));
+    return acceptSurfacePlan(s, p, structuredClone(intent.actions), readBack);
   }
   function clearance(
     s: Shift,
@@ -334,7 +398,8 @@ export function createClearances(
     s: Shift,
     id: string,
     a: string,
-    destination?: string,
+    destination: string | undefined,
+    readBack: boolean,
   ): CommandResult {
     const p = s.planes[id];
     if (!p || s.finished) return { error: 'Unable in our current position.' };
@@ -348,7 +413,7 @@ export function createClearances(
       cue = 'land';
     }
     if (a === 'around') {
-      const m = startGoAround(s, p, 'ordered');
+      const m = startGoAround(s, p, 'ordered', readBack);
       return { text: m?.text || 'Go-around started.' };
     }
     if (a === 'continue') cue = 'continue';
@@ -371,20 +436,16 @@ export function createClearances(
       p.controller = 'departure';
       p.missedApproach = missed;
       if (missed) {
-        const m = radioCue(
-          s,
-          p,
-          'missedDeparture',
-          'clearance',
-          'missed-approach',
-        );
+        const m = readBack
+          ? radioCue(s, p, 'missedDeparture', 'clearance', 'missed-approach')
+          : null;
         return { text: m?.text || 'Missed approach transferred to departure.' };
       }
       s.moved++;
       s.score += 100;
       cue = 'departure';
     }
-    const m = cue ? radioCue(s, p, cue, 'clearance') : null;
+    const m = readBack && cue ? radioCue(s, p, cue, 'clearance') : null;
     return { text: m?.text || 'Command applied.' };
   }
 
@@ -392,6 +453,7 @@ export function createClearances(
     issue,
     execute,
     executeAutomatic,
+    releaseReadbacks,
     clearance,
     command,
     available,

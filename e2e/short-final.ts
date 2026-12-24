@@ -718,7 +718,8 @@ async function clickRadio(browser, url) {
     const arrival = strip(page, 'SIA32');
     await arrival.click();
     await namedButton(page, 'Clear to land').click();
-    await arrival.getByText('LAND', { exact: true }).waitFor();
+    const cleared = arrival.getByText('LAND', { exact: true });
+    assert.equal(await cleared.count(), 0);
     assert.equal(await caption.isVisible(), false);
     assert.equal(await log.getByText(/cleared to land/i).count(), 0);
 
@@ -738,6 +739,11 @@ async function clickRadio(browser, url) {
     await caption.waitFor({ state: 'hidden' });
     assert.equal(await log.locator('.clearance').count(), 0);
 
+    assert.equal(
+      await cleared.count(),
+      0,
+      'Controller playback cannot release a clearance',
+    );
     startPilot();
     await caption
       .filter({ hasText: 'SIA 32' })
@@ -750,8 +756,10 @@ async function clickRadio(browser, url) {
         .count(),
       1,
     );
+    assert.equal(await cleared.count(), 0, 'Pilot is still speaking');
     await page.locator('#audio').click();
     await caption.waitFor({ state: 'hidden', timeout: 500 });
+    await cleared.waitFor();
     console.log(
       'PASS click radio captions and log follow tower and pilot playback.',
     );
@@ -890,9 +898,10 @@ async function practiceRadioFallbacks(browser: Browser, url: string) {
       const arrival = strip(page, 'SIA32');
       await arrival.click();
       await namedButton(page, 'Clear to land').click();
-      await arrival.getByText('LAND', { exact: true }).waitFor();
       await tx(/cleared to land/i).waitFor();
       await readback(/cleared to land/i).waitFor();
+      if (complete) await page.clock.runFor(100);
+      await arrival.getByText('LAND', { exact: true }).waitFor();
 
       if (complete) await finishPracticeWithClicks(page);
       if (fixture === 'unavailable' || fixture === 'text')

@@ -7,7 +7,13 @@ export interface Recording {
   activated: boolean;
   ticks: number;
   cadence: { tick: number; dt: number }[];
-  commands: { tick: number; id: string; intent: CommandIntent }[];
+  commands: {
+    tick: number;
+    id: string;
+    intent: CommandIntent;
+    // Omitted for immediate commands, null until the pilot's radio turn ends.
+    readbackTick?: number | null;
+  }[];
 }
 
 export function newRecording(mode: string): Recording {
@@ -43,8 +49,8 @@ export function replayShift(
   let cadence = 0;
   for (let tick = 0; tick <= throughTick; tick++) {
     while (log.commands[command]?.tick === tick) {
-      const { id, intent } = log.commands[command++];
-      const result = tower.execute(s, id, intent);
+      const { id, intent, readbackTick } = log.commands[command++];
+      const result = tower.execute(s, id, intent, readbackTick);
       if (result.error)
         throw new Error(
           `Replay diverged at tick ${tick} for ${id}: ${result.error}`,
