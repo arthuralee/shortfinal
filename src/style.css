@@ -10,6 +10,8 @@
 .outside-controls{position:absolute;z-index:5;top:90px;left:clamp(18px,4vw,60px);right:clamp(18px,4vw,60px);display:flex;justify-content:flex-start;align-items:center;gap:8px;pointer-events:none}.clock,.camera-buttons button{background:#14201cd9;border:1px solid #5c6858;box-shadow:0 3px 6px #0004;border-radius:3px;color:#e6ead8;padding:5px 7px;font:700 10px var(--mono);letter-spacing:.045em}.camera-buttons{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px;max-width:70%;pointer-events:auto}.camera-buttons button{padding:6px 7px;font-size:11px}.camera-buttons button:hover{background:#344439}
 .speed-controls{display:flex;gap:4px;pointer-events:auto}
 .speed-controls button{min-width:34px;min-height:34px;padding:4px;background:#14201cd9;border-color:#5c6858;font:700 11px var(--mono)}
+#advance-time{padding-inline:8px;color:var(--warm);white-space:nowrap}
+@media(max-width:360px){.speed-controls{gap:2px}.speed-controls button{min-width:30px}#advance-time{padding-inline:4px;font-size:10px}}
 .speed-controls button[aria-pressed="true"]{background:#46432e;border-color:#bd965a;color:var(--warm)}
 .desk{position:absolute;z-index:3;inset:auto 0 20px;height:var(--desk);display:grid;grid-template-columns:minmax(268px,1.16fr) minmax(218px,.74fr) minmax(260px,1.02fr);grid-template-areas:'scope radio strips';align-items:end;gap:clamp(15px,3.4vw,67px);padding:0 clamp(24px,7.6vw,155px) 13px;transition:transform .26s cubic-bezier(.2,.82,.2,1),opacity .2s;pointer-events:none}
 .desk-shell{

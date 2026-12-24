@@ -94,7 +94,7 @@ export function debrief(
     'p',
     '',
     s.moved +
-      ' movements completed · ' +
+      (s.moved === 1 ? ' movement completed · ' : ' movements completed · ') +
       s.conflicts +
       ' conflicts · ' +
       Math.max(0, s.score) +

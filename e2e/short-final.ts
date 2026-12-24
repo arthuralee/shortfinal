@@ -525,6 +525,50 @@ async function groundPositions(browser: Browser, url: string) {
   }
 }
 
+async function quietTimeControls(browser: Browser, url: string) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 390, height: 844 }, hasTouch: true },
+    true,
+  );
+  try {
+    await chooseWindow(page, '13:33', 1);
+    await page.locator('#radio-mode').selectOption('text');
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    const flight = strip(page, 'DAL977');
+    const next = namedButton(page, 'Next call');
+    await next.tap();
+    await flight.locator('[data-state="HOLD"]').waitFor();
+    assert.equal(await next.count(), 0);
+    await flight.tap();
+    await namedButton(page, 'Line up & wait').tap();
+    await advanceShift(page, 24_000);
+    await flight.locator('[data-state="LUW"]').waitFor();
+    await flight.tap();
+    await namedButton(page, 'Clear for takeoff').tap();
+    await next.tap();
+    await flight.locator('[data-state="AIR"]').waitFor();
+    await flight.tap();
+    await namedButton(page, 'Contact departure').tap();
+    const finish = namedButton(page, 'Finish shift');
+    const bounds = await finish.boundingBox();
+    assert.ok(bounds && bounds.x + bounds.width <= 390);
+    await finish.tap();
+    await page
+      .locator('#debrief[open]')
+      .getByText(/1 movement completed · 0 conflicts/)
+      .waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Next call stops at lineup and airborne handoff, then Finish shift completes the quiet tail.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function departureCrossing(browser, url) {
   const { page, errors } = await openGame(
     browser,
@@ -1842,6 +1886,7 @@ async function main() {
       await practiceRadioFallbacks(browser, url);
       await practiceCrossing(browser, url);
       await lateGoAround(browser, url);
+      await quietTimeControls(browser, url);
       await departureCrossing(browser, url);
       await eveningTaxi(browser, url);
       await departureEntryChoice(browser, url);

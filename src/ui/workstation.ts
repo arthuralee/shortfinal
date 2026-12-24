@@ -38,8 +38,43 @@ export function bindWorkstation(
   $('resume').onclick = () => pause(false);
   const speedControls = $('simulation-speed');
   const speedButtons =
-    speedControls.querySelectorAll<HTMLButtonElement>('button');
+    speedControls.querySelectorAll<HTMLButtonElement>('button[data-speed]');
+  const advanceButton = $<HTMLButtonElement>('advance-time');
+  let skipping: ShiftHost['quietTime'];
+  const option = (shift: ShiftHost) =>
+    radio.busy() ? undefined : shift.quietTime;
+  advanceButton.onclick = () => {
+    const shift = host();
+    if (!shift) return;
+    const target = option(shift);
+    if (skipping || !target) skipping = undefined;
+    else if (target === advanceButton.dataset.option) {
+      setSimulationSpeed(1);
+      skipping = target;
+    }
+    advanceButton.blur();
+  };
+  function advanceTime(shift: ShiftHost, dt: number) {
+    if (skipping) {
+      if (radio.busy() || !shift.advanceQuietTime(skipping))
+        skipping = undefined;
+    } else shift.advance(dt * simulationSpeed);
+  }
+  function updateTimeControl(shift: ShiftHost) {
+    const target = option(shift);
+    if (target !== skipping) skipping = undefined;
+    advanceButton.hidden = !target;
+    if (!target) return;
+    advanceButton.dataset.option = target;
+    const label = skipping
+      ? 'Stop'
+      : target === 'next'
+        ? 'Next call'
+        : 'Finish shift';
+    if (advanceButton.textContent !== label) advanceButton.textContent = label;
+  }
   function setSimulationSpeed(speed: number) {
+    skipping = undefined;
     simulationSpeed = speed;
     radio.setSpeed(speed);
     for (const button of speedButtons)
@@ -130,8 +165,7 @@ export function bindWorkstation(
   });
   return {
     setSimulationSpeed,
-    get speed() {
-      return simulationSpeed;
-    },
+    advanceTime,
+    updateTimeControl,
   };
 }

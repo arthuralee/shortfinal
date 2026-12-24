@@ -110,6 +110,7 @@ function update() {
     paused,
     tower: host,
   });
+  controls.updateTimeControl(host);
   hud(host);
   if (s.finished && !$<HTMLDialogElement>('debrief').open)
     debrief(host, radio.finish);
@@ -182,7 +183,7 @@ function frame(now: number) {
   last = now;
   if (!host.paused) {
     const tick = host.tick;
-    host.advance(dt * controls.speed);
+    controls.advanceTime(host, dt);
     if (tick !== host.tick) update();
   }
   const conditions = environment.observe(host);
