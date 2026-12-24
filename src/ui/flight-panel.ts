@@ -10,9 +10,13 @@ import type {
   Shift,
 } from '../simulation/types.ts';
 import { spokenTaxiway } from '../radio/phraseology/radio-performance.ts';
-import { groundStatus, renderStrip } from './flight-strip.ts';
-import { append } from './dom.ts';
-import { flightBoard, hasFlightStrip } from './flight-board.ts';
+import {
+  groundStatus,
+  renderStrip,
+  stripDepartureEntry,
+} from './flight-strip.ts';
+import { append, requiredElement } from './dom.ts';
+import { hasFlightStrip, stripGroups } from './flight-board.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
 
 interface FlightPanelElements {
@@ -25,7 +29,7 @@ interface FlightPanelElements {
 }
 
 interface FlightPanelActions {
-  onSelect(id: string): void;
+  onSelect(id: string | null): void;
   onIssue(id: string, intent: CommandIntent): void;
   onPreview(route?: TaxiPreview): void;
 }
@@ -61,13 +65,9 @@ function selectedFlightLabel(
       ' requests crossing runway ' +
       aircraft.crossingRequest;
   }
-  const entry =
-    aircraft.departureEntry &&
-    aircraft.groundRequest !== 'taxi' &&
-    !['gate', 'pushing', 'airborne'].includes(aircraft.phase)
-      ? ' · ' + aircraft.rwy + ' at ' + aircraft.departureEntry
-      : '';
-  return (aircraft.callsign ?? aircraft.id) + ' · ' + status + entry;
+  const entry = stripDepartureEntry(aircraft);
+  const assignment = entry ? ' · ' + aircraft.rwy + ' at ' + entry : '';
+  return (aircraft.callsign ?? aircraft.id) + ' · ' + status + assignment;
 }
 
 function taxiTarget(aircraft: Aircraft | undefined, arrivalTarget?: string) {
@@ -126,6 +126,11 @@ export function createFlightPanel(
   }: FlightPanelElements,
   { onSelect, onIssue, onPreview }: FlightPanelActions,
 ) {
+  requiredElement<HTMLButtonElement>('.close-actions', menu).onclick = (e) => {
+    e.preventDefault();
+    menu.hidePopover();
+    onSelect(null);
+  };
   menu.addEventListener('beforetoggle', (e) => {
     if (e.newState === 'closed') {
       onPreview();
@@ -137,10 +142,25 @@ export function createFlightPanel(
           ?.focus({ preventScroll: true });
     }
   });
+  const active = append(strips, 'div', 'strip-active');
   const groups = {
-    arrival: append(strips, 'section', 'strip-group'),
-    departure: append(strips, 'section', 'strip-group'),
+    arrival: append(active, 'section', 'strip-group'),
+    departure: append(active, 'section', 'strip-group'),
   };
+  const upcoming = append(strips, 'details', 'strip-upcoming');
+  const summary = append(upcoming, 'summary');
+  append(summary, 'span', 'strip-upcoming-label', 'Upcoming');
+  const upcomingCounts = append(summary, 'span', 'strip-count');
+  const upcomingRows = append(upcoming, 'div', 'strip-upcoming-rows');
+  const footer = append(strips, 'div', 'strip-footer');
+  append(footer, 'span', '', '◇ Manual mark');
+  const markedCount = append(footer, 'span');
+  const marks = new Set<string>();
+  let visibleMarks = 0;
+  const count = (value: number) => String(value).padStart(2, '0');
+  function showMarkCount() {
+    markedCount.textContent = count(visibleMarks) + ' marked';
+  }
   const clocks: ((now: number) => void)[] = [];
   let previousSignature: { shift: Shift; value: string } | undefined;
   function renderGroups(
@@ -149,26 +169,53 @@ export function createFlightPanel(
     selected: string | null,
     aircraft?: Aircraft,
   ) {
+    const focused = document.activeElement;
+    const focusId = focused?.closest<HTMLElement>('.strip-row')?.dataset.flight;
     clocks.length = 0;
-    const board = flightBoard(shift);
-    for (const [kind, title] of [
-      ['arrival', 'Arrivals'],
-      ['departure', 'Departures'],
-    ] as const) {
+    upcomingRows.replaceChildren();
+    visibleMarks = 0;
+    const counts = [];
+    for (const { kind, active: flights, upcoming: scheduled } of stripGroups(
+      shift,
+    )) {
+      const title = kind === 'arrival' ? 'Arrivals' : 'Departures';
       const group = groups[kind];
       group.replaceChildren();
       group.dataset.kind = kind;
-      append(group, 'h3', 'strip-heading', title);
-      for (const row of board[kind]) {
-        const tick = renderStrip(group, row, {
+      const heading = append(group, 'h3', 'strip-heading', title);
+      append(heading, 'span', 'strip-count', count(flights.length));
+      const scheduledGroup = append(upcomingRows, 'section');
+      if (scheduled.length)
+        append(scheduledGroup, 'h3', 'strip-heading', title);
+      counts.push(
+        count(scheduled.length) + ' ' + (kind === 'arrival' ? 'ARR' : 'DEP'),
+      );
+      for (const row of [...flights, ...scheduled]) {
+        const live = Object.hasOwn(shift.planes, row.id)
+          ? shift.planes[row.id]
+          : undefined;
+        const marked = !!live && marks.has(row.id);
+        if (marked) visibleMarks++;
+        const tick = renderStrip(live ? group : scheduledGroup, row, {
           menu,
-          aircraft: shift.planes[row.id],
+          aircraft: live,
           mode,
           selected,
           kind,
+          marked,
+          onMark: (id, next) => {
+            if (next) marks.add(id);
+            else marks.delete(id);
+            visibleMarks += next ? 1 : -1;
+            showMarkCount();
+          },
           onSelect: (id) => {
-            if (id === selected && aircraft?.groundRequest === 'taxi')
-              previousSignature = undefined;
+            if (
+              id === selected &&
+              aircraft?.groundRequest === 'taxi' &&
+              previousSignature
+            )
+              previousSignature.value = '';
             onSelect(id);
           },
         });
@@ -177,7 +224,20 @@ export function createFlightPanel(
           clocks.push(tick);
         }
       }
-      if (!board[kind].length) append(group, 'p', 'strip-empty', 'None');
+      if (!flights.length) append(group, 'p', 'strip-empty', 'None');
+    }
+    upcomingCounts.textContent = counts.join(' ');
+    upcoming.hidden = !upcomingRows.querySelector('.strip');
+    showMarkCount();
+    if (focusId !== undefined) {
+      const row = Array.from(
+        active.querySelectorAll<HTMLElement>('.strip-row'),
+      ).find((element) => element.dataset.flight === focusId);
+      row
+        ?.querySelector<HTMLElement>(
+          focused?.classList.contains('strip-mark') ? '.strip-mark' : '.strip',
+        )
+        ?.focus({ preventScroll: true });
     }
   }
 
@@ -249,6 +309,7 @@ export function createFlightPanel(
         p.crossingRequest,
         p.groundRequest,
         p.departureEntry,
+        p.rwy,
         p.taxiHeld,
         p.pushbackHeld,
       ]),
@@ -264,6 +325,10 @@ export function createFlightPanel(
       previousSignature?.shift === shift &&
       commands.dataset.selected === selected &&
       commands.querySelector('details')?.open;
+    if (previousSignature?.shift !== shift) {
+      marks.clear();
+      upcoming.open = false;
+    }
     previousSignature = { shift, value: signature };
 
     boardDate.textContent = tower.mission.boardDate;

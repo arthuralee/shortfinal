@@ -7,6 +7,11 @@ import type {
 
 export type StripGroup = 'arrival' | 'departure';
 type BoardFlight = FlightStrip & Partial<Pick<Aircraft, 'controller'>>;
+type BoardShift = Pick<
+  Shift,
+  'rollingBoard' | 'schedule' | 'planes' | 'controlMode'
+>;
+const stripKinds = ['arrival', 'departure'] as const;
 
 export function hasFlightStrip(
   p: BoardFlight | undefined,
@@ -20,10 +25,12 @@ export function hasFlightStrip(
   return p.controller === 'ground' || p.controller === 'ramp';
 }
 
-export function flightBoard(s: Shift) {
+export function flightBoard(s: BoardShift) {
   const rollingBoard = s.rollingBoard;
   const rows = s.schedule?.length
-    ? s.schedule.map((seed) => s.planes[seed.id] || seed)
+    ? s.schedule.map((seed) =>
+        Object.hasOwn(s.planes, seed.id) ? s.planes[seed.id] : seed,
+      )
     : Object.values(s.planes);
   const out: Record<StripGroup, FlightStrip[]> = {
     arrival: [],
@@ -34,7 +41,7 @@ export function flightBoard(s: Shift) {
     const group = p.arrival ? 'arrival' : 'departure';
     out[group].push(p);
   }
-  for (const name of ['arrival', 'departure'] as const) {
+  for (const name of stripKinds) {
     const group = out[name];
     group.sort((a, b) =>
       rollingBoard
@@ -44,8 +51,23 @@ export function flightBoard(s: Shift) {
     );
     if (rollingBoard) {
       let upcoming = 0;
-      out[name] = group.filter((p) => s.planes[p.id] || ++upcoming <= 3);
+      out[name] = group.filter(
+        (p) => Object.hasOwn(s.planes, p.id) || ++upcoming <= 3,
+      );
     }
   }
   return out;
+}
+
+export function stripGroups(shift: BoardShift) {
+  const board = flightBoard(shift);
+  return stripKinds.map((kind) => ({
+    kind,
+    active: board[kind].filter((flight) =>
+      Object.hasOwn(shift.planes, flight.id),
+    ),
+    upcoming: board[kind].filter(
+      (flight) => !Object.hasOwn(shift.planes, flight.id),
+    ),
+  }));
 }

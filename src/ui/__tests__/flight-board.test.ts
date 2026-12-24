@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pendingStripMark, stripRunway } from '../flight-strip.ts';
-import { hasFlightStrip } from '../flight-board.ts';
+import {
+  pendingStripMark,
+  stripClearanceRunway,
+  stripDepartureEntry,
+} from '../flight-strip.ts';
+import { hasFlightStrip, stripGroups } from '../flight-board.ts';
 
 test('manual positions retain actionable surface flights after a Ground handoff', () => {
   const taxi = {
@@ -70,18 +74,28 @@ test('strips distinguish a departure crossing from its assigned runway and keep 
     rwy: '27',
     phase: 'holdingCross',
     holdShortRunway: '14',
+    departureEntry: 'A2',
   } as const;
-  assert.equal(stripRunway(p), '14');
+  assert.equal(stripClearanceRunway(p), '14');
+  assert.equal(stripDepartureEntry(p), 'A2');
+  assert.equal(stripDepartureEntry({ ...p, groundRequest: 'taxi' }), undefined);
   assert.equal(
-    stripRunway(
+    stripClearanceRunway(
       { ...p, phase: 'crossing', nextCrossingRunway: '15' },
       { crossingRunway: '14' },
     ),
     '14',
   );
-  assert.equal(stripRunway({ ...p, phase: 'holding' }), '27');
   assert.equal(
-    stripRunway({
+    stripClearanceRunway({
+      ...p,
+      phase: 'holding',
+      holdShortRunway: undefined,
+    }),
+    '27',
+  );
+  assert.equal(
+    stripClearanceRunway({
       id: 'in',
       arrival: true,
       phase: 'holdingCross',
@@ -90,6 +104,36 @@ test('strips distinguish a departure crossing from its assigned runway and keep 
     }),
     '09',
   );
+});
+
+test('the board groups scheduled flights separately by opaque id and keeps rolling order', () => {
+  const callsign = 'United 12';
+  const live = {
+    id: 'live_[12]',
+    arrival: true,
+    callsign,
+    phase: 'final',
+  } as const;
+  const first = {
+    id: 'constructor',
+    arrival: true,
+    callsign,
+    scheduledOrder: 1,
+  };
+  const second = { id: 'later', arrival: true, scheduledOrder: 2 };
+  const third = { id: 'third', arrival: true, scheduledOrder: 3 };
+  const fourth = { id: 'fourth', arrival: true, scheduledOrder: 4 };
+  const dep = { id: 'dep', scheduledOrder: 1 };
+  const departed = { id: 'spent', phase: 'departed' } as const;
+  const [arrivals, departures] = stripGroups({
+    rollingBoard: true,
+    schedule: [fourth, third, live, second, first, dep, departed],
+    planes: { [live.id]: live, [departed.id]: departed },
+  });
+  assert.deepEqual(arrivals.active, [live]);
+  assert.deepEqual(arrivals.upcoming, [first, second, third]);
+  assert.deepEqual(departures.active, []);
+  assert.deepEqual(departures.upcoming, [dep]);
 });
 
 test('strip marks follow actual outstanding Tower clearances and handoffs', () => {

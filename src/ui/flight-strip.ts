@@ -13,7 +13,9 @@ interface StripOptions {
   mode: ControlMode;
   selected: string | null;
   kind: StripGroup;
+  marked: boolean;
   onSelect(id: string): void;
+  onMark(id: string, marked: boolean): void;
 }
 
 const phases: Record<string, [string, string]> = {
@@ -39,12 +41,8 @@ const phases: Record<string, [string, string]> = {
 
 function stripPhase(aircraft: FlightStrip, active: boolean): [string, string] {
   if (!active) return ['Scheduled', 'SCH'];
-  const hold =
-    aircraft.holdShortRunway ??
-    (aircraft.phase === 'holdingCross'
-      ? aircraft.nextCrossingRunway
-      : undefined);
-  if (hold) return ['HOLD SHORT OF ' + hold, 'HOLD'];
+  if (aircraft.phase === 'crossing') return phases.crossing;
+  if (aircraft.holdShortRunway) return phases.holding;
   if (aircraft.phase === 'final' && aircraft.clear === 'land')
     return ['Land cleared', 'LAND'];
   if (aircraft.phase === 'rolling' && !aircraft.arrival)
@@ -66,17 +64,30 @@ export function groundStatus(aircraft: Aircraft) {
   if (aircraft.groundRequest === 'tower') return 'Ready to contact Tower';
 }
 
-export function stripRunway(
+export function stripClearanceRunway(
   aircraft: FlightStrip,
   live?: Pick<Aircraft, 'crossingRunway'>,
 ) {
   if (aircraft.phase === 'crossing')
-    return live?.crossingRunway ?? aircraft.nextCrossingRunway ?? aircraft.rwy;
-  if (aircraft.phase === 'holdingCross')
-    return (
-      aircraft.holdShortRunway ?? aircraft.nextCrossingRunway ?? aircraft.rwy
-    );
-  return aircraft.rwy;
+    return live?.crossingRunway ?? aircraft.nextCrossingRunway;
+  if (aircraft.holdShortRunway) return aircraft.holdShortRunway;
+  if (aircraft.phase === 'holdingCross') return aircraft.nextCrossingRunway;
+  if (aircraft.phase === 'holding') return aircraft.rwy;
+}
+
+export function stripDepartureEntry(
+  aircraft?: Pick<
+    Aircraft,
+    'arrival' | 'phase' | 'groundRequest' | 'departureEntry'
+  >,
+) {
+  if (
+    aircraft &&
+    !aircraft.arrival &&
+    aircraft.groundRequest !== 'taxi' &&
+    !['gate', 'pushing', 'airborne'].includes(aircraft.phase)
+  )
+    return aircraft.departureEntry;
 }
 
 export function pendingStripMark(
@@ -111,9 +122,9 @@ function stripDetails(
   const callsign = aircraft.callsign ?? aircraft.id;
   const type = aircraft.type ?? '';
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;
-  const runway = stripRunway(aircraft, live);
-  const departure =
-    !aircraft.arrival && runway !== aircraft.rwy ? aircraft.rwy : undefined;
+  const runway = aircraft.rwy;
+  const clearanceRunway = live && stripClearanceRunway(aircraft, live);
+  const entry = stripDepartureEntry(live);
   const request = live && mode !== 'tower' ? groundStatus(live) : undefined;
   const responsibility = mode !== 'tower' ? live?.controller : undefined;
   const assignment = aircraft.arrival
@@ -139,7 +150,8 @@ function stripDetails(
     type,
     route,
     runway,
-    departure,
+    clearanceRunway,
+    entry,
     assignment,
     gateLabel,
     responsibility,
@@ -150,10 +162,10 @@ function stripDetails(
       type,
       route,
       aircraft.scheduledLocal,
-      runway && 'runway ' + runway,
-      departure && 'departing runway ' + departure,
+      runway && (aircraft.arrival ? 'runway ' : 'departing runway ') + runway,
+      entry && 'entry ' + entry,
       gateLabel,
-      label,
+      clearanceRunway ? label + ' ' + clearanceRunway : label,
       pending,
       responsibility && 'with ' + responsibility,
       notice,
@@ -168,8 +180,34 @@ export function renderStrip(
   aircraft: FlightStrip,
   options: StripOptions,
 ) {
-  const { aircraft: live, selected, kind, onSelect, menu } = options;
-  const strip = append(group, 'button', 'strip');
+  const {
+    aircraft: live,
+    selected,
+    kind,
+    marked,
+    onMark,
+    onSelect,
+    menu,
+  } = options;
+  const row = append(group, 'div', 'strip-row');
+  row.dataset.flight = aircraft.id;
+  row.dataset.marked = String(marked);
+  if (live) {
+    const mark = append(row, 'button', 'strip-mark');
+    mark.type = 'button';
+    mark.setAttribute(
+      'aria-label',
+      'Mark ' + (aircraft.callsign ?? aircraft.id),
+    );
+    mark.setAttribute('aria-pressed', String(marked));
+    mark.onclick = () => {
+      const next = mark.getAttribute('aria-pressed') !== 'true';
+      mark.setAttribute('aria-pressed', String(next));
+      row.dataset.marked = String(next);
+      onMark(aircraft.id, next);
+    };
+  }
+  const strip = append(row, 'button', 'strip');
   strip.type = 'button';
   strip.setAttribute('aria-pressed', String(selected === aircraft.id));
   strip.dataset.done = String(aircraft.phase === 'parked');
@@ -194,7 +232,8 @@ export function renderStrip(
     type,
     route,
     runway,
-    departure,
+    clearanceRunway,
+    entry,
     assignment,
     gateLabel,
     responsibility,
@@ -231,14 +270,11 @@ export function renderStrip(
     'strip-cell strip-runway',
     runway ?? '',
   );
-  if (departure) {
-    const target = append(
-      runwayCell,
-      'small',
-      'strip-departure',
-      '→' + departure,
-    );
-    target.title = 'Departing runway ' + departure;
+  if (entry) {
+    const target = append(runwayCell, 'small', 'strip-entry', 'AT ' + entry);
+    target.title = ['Departure entry ' + entry, gateLabel]
+      .filter(Boolean)
+      .join(' · ');
   } else if (assignment) {
     const gate = append(
       runwayCell,
@@ -253,11 +289,16 @@ export function renderStrip(
       (gateLabel ?? '') + ' · Representative simulated stand position';
   }
   const status = append(strip, 'span', 'strip-cell strip-state', state);
-  status.title = pending ?? label;
+  status.title =
+    pending ?? (clearanceRunway ? label + ' ' + clearanceRunway : label);
   if (pending) status.dataset.pending = 'true';
   status.dataset.state = state;
-  if (responsibility)
-    append(status, 'small', 'strip-controller', responsibility);
+  if (clearanceRunway)
+    append(status, 'small', 'strip-clearance-runway', clearanceRunway);
+  if (responsibility) {
+    if (clearanceRunway) status.title += ' · With ' + responsibility;
+    else append(status, 'small', 'strip-controller', responsibility);
+  }
   if (notice) append(strip, 'span', 'strip-request', notice);
   if (live?.lineupAt === undefined || live.clear !== 'lineup') return;
   const start = live.lineupAt;
