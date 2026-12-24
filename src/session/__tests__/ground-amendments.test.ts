@@ -4,6 +4,7 @@ import {
   lakeCrossingTaxi,
   lakeTaxi,
   northHold,
+  southHold,
 } from '../../certification/fixtures/lake-taxi.ts';
 import { controllerIntentTransmission } from '../../radio/controller-transmission.ts';
 import { readbackCue } from '../../radio/scheduling/readback-api.ts';
@@ -11,6 +12,10 @@ import { authorizeCue } from '../../server/radio-cue.ts';
 import { compileReadbackValidation } from '../../server/readback-validation.ts';
 import { FOLLOW_SPACING } from '../../simulation/ground/sequencing.ts';
 import { replayShift } from '../../simulation/replay/recording.ts';
+import { sampleDefinition } from '../../certification/fixtures/lake.ts';
+import { defineScenario } from '../../scenarios/scenario.ts';
+import { createTower } from '../../simulation/tower.ts';
+import { SURFACE_SPACING } from '../../simulation/movement/aircraft-dynamics.ts';
 import type { Point } from '../../simulation/types.ts';
 import { session } from '../registry.ts';
 import { createShiftHost } from '../shift-host.ts';
@@ -215,4 +220,65 @@ test('a spoken follow order maintains an in-trail gap and continue taxi releases
   assert.ok(alpha.x - bravo.x >= FOLLOW_SPACING - 0.02);
   assert.ok(send('United one continue taxi').sequence);
   assert.equal(alpha.trafficSequence, undefined);
+});
+
+test('a named intersection hold leaves the crossing taxiway usable by other traffic', () => {
+  const { airport } = lakeCrossingTaxi(false).mission;
+  const junction: Point = [600, -550];
+  const tower = createTower(
+    defineScenario({
+      ...sampleDefinition,
+      active: ['09', '08'],
+      airport: {
+        ...airport,
+        ground: {
+          stands: {},
+          staging: {
+            '09': { start: 'west', entries: ['east'] },
+            '08': { start: 'north', entries: ['south'] },
+          },
+          segments: {
+            west: [[425, -550], junction],
+            east: [junction, [945, -550], [945, -300], [90, -300], northHold],
+            north: [[600, -375], junction],
+            south: [junction, [600, -1010], southHold],
+          },
+          turns: { west: ['east'], north: ['south'] },
+          taxiways: { west: ['A'], east: ['A'], north: ['B'], south: ['B'] },
+        },
+      },
+      traffic: [
+        {
+          id: 'alpha',
+          callsign: 'UAL 1',
+          rwy: '09',
+          due: 0,
+          type: 'B738',
+          color: '#fff',
+        },
+        {
+          id: 'bravo',
+          callsign: 'UAL 2',
+          rwy: '08',
+          due: 0,
+          type: 'B738',
+          color: '#fff',
+        },
+      ],
+    }),
+  );
+  const { host, send, alpha, bravo } = lake(tower);
+  assert.ok(send('United one hold short of Bravo').sequence);
+  host.advance(40);
+  assert.equal(alpha.groundSpeed, 0);
+  assert.ok(alpha.x <= junction[0] - SURFACE_SPACING);
+  assert.ok(bravo.z < junction[1] - SURFACE_SPACING);
+  assert.ok(send('United one resume taxi').sequence);
+  host.advance(35);
+  assert.ok(alpha.x > junction[0]);
+  assert.equal(host.view.conflicts, 0);
+  assert.deepEqual(
+    replayShift(tower, host.view.recording).planes,
+    host.view.planes,
+  );
 });

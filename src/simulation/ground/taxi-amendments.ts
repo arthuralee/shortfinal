@@ -1,3 +1,5 @@
+import { SURFACE_SPACING } from '../movement/aircraft-dynamics.ts';
+import { pathPrefix } from './merge.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, CommandResult, Point, TaxiPreview } from '../types.ts';
 import type { arrivalPaths } from './arrival-paths.ts';
@@ -9,7 +11,8 @@ type Arrivals = ReturnType<typeof arrivalPaths>;
 type DepartureRoute = NonNullable<ReturnType<Departures['resolve']>>;
 type Route = DepartureRoute | NonNullable<ReturnType<Arrivals['select']>>;
 
-const HOLD_SETBACK = 35;
+// Keep a held aircraft outside the spacing envelope of traffic crossing the junction.
+const HOLD_SETBACK = SURFACE_SPACING + 1;
 
 export function taxiwayHoldDistance({
   motion,
@@ -38,26 +41,6 @@ function direction(before: Point, junction: Point, after: Point) {
   if (Math.abs(angle) < Math.PI / 12 || Math.abs(angle) > (Math.PI * 11) / 12)
     return;
   return angle > 0 ? ('right' as const) : ('left' as const);
-}
-
-function throughDistance(taxi: Point[], distance: number) {
-  const result = [taxi[0]];
-  for (let i = 1; i < taxi.length; i++) {
-    const [x, z] = taxi[i - 1];
-    const [nx, nz] = taxi[i];
-    const length = Math.hypot(nx - x, nz - z);
-    if (distance < length) {
-      result.push([
-        x + ((nx - x) * distance) / length,
-        z + ((nz - z) * distance) / length,
-      ]);
-      break;
-    }
-    result.push(taxi[i]);
-    distance -= length;
-    if (distance <= 0) break;
-  }
-  return result;
 }
 
 function crossings(route: Route) {
@@ -159,7 +142,10 @@ export function createTaxiAmendments(
         holds.push({
           taxiway,
           marker,
-          preview: { taxi: throughDistance(taxi, distance), crossings: [] },
+          preview: {
+            taxi: pathPrefix(taxi[0], taxi.slice(1), distance),
+            crossings: [],
+          },
         });
       }
     }

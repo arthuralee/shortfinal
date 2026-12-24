@@ -8,6 +8,7 @@ import {
   valleyDepartureEntries,
 } from '../../../certification/fixtures/valley.ts';
 import { defineScenario } from '../../../scenarios/scenario.ts';
+import { SURFACE_SPACING } from '../../movement/aircraft-dynamics.ts';
 import { parseGround } from '../../ground-radio.ts';
 import { sayCall } from '../../../radio/phraseology/radio-performance.ts';
 import { replayShift } from '../../replay/recording.ts';
@@ -63,8 +64,8 @@ test('Valley departure stops short of a taxiway fork and takes the revised runwa
   assert.ok(
     tower.execute(s, id, { action: 'holdShortTaxiway', destination: 'H' }).text,
   );
-  advanceUntil(tower, s, () => p.x > 1100 && p.groundSpeed === 0);
-  assert.ok(p.x < 1160 && p.x > 1100);
+  advanceUntil(tower, s, () => p.x > 1040 && p.groundSpeed === 0);
+  assert.ok(1160 - p.x >= SURFACE_SPACING && 1160 - p.x < SURFACE_SPACING + 2);
   const stopped: Point = [p.x, p.z];
   tower.step(s, 10);
   at(p, stopped);

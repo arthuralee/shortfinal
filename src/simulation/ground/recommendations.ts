@@ -1,3 +1,4 @@
+import { taxiwayHoldDistance } from './taxi-amendments.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
 import { SURFACE_SPACING } from '../movement/aircraft-dynamics.ts';
@@ -49,7 +50,7 @@ export function taxiTraffic(
     const path = [from];
     if (p.motion.route.length && !p.taxiHeld && p.groundRequest !== 'taxi') {
       const runway = lane(p.rwy);
-      let remaining = TRAFFIC_LOOKAHEAD;
+      let remaining = Math.min(TRAFFIC_LOOKAHEAD, taxiwayHoldDistance(p));
       for (const local of p.motion.route) {
         const to = localToWorld(runway, local);
         const dx = to[0] - from[0];
