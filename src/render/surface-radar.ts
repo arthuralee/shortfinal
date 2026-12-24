@@ -138,12 +138,9 @@ function createSurfaceMap(scenery: AirportScenery) {
         g.closePath();
         g.fillStyle = surfaceInk.runway;
         g.fill();
-        g.strokeStyle = surfaceInk.edge;
-        g.lineWidth = 0.75;
-        g.stroke();
       }
       if (scale > 0.16) {
-        g.fillStyle = surfaceInk.edge;
+        g.fillStyle = surfaceInk.stand;
         for (const [x, z] of stands.values()) {
           const [px, py] = project(x, z);
           g.fillRect(px - 1, py - 1, 2, 2);

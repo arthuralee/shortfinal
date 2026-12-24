@@ -7,12 +7,12 @@ export const surfaceInk = {
   back: '#10313b',
   apron: '#2c4851',
   building: '#1b3038',
-  taxiway: '#526972',
-  runway: '#07151f',
-  edge: '#80949d',
+  taxiway: '#3c5761',
+  runway: '#050f18',
+  stand: '#80949d',
   label: '#edf6ff',
-  taxiLabel: '#829ba1',
-  taxiLabelNear: '#98afb3',
+  taxiLabel: '#6b868e',
+  taxiLabelNear: '#829ca3',
   instrument: '#cce7ef',
 };
 
@@ -55,8 +55,8 @@ export function drawSurfaceLabels(
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'round';
-  g.lineWidth = 3;
-  g.strokeStyle = surfaceInk.runway;
+  g.lineWidth = 1;
+  g.strokeStyle = surfaceInk.runway + '80';
   function label(text: string, x: number, y: number, taxi = false) {
     const spacing = taxi && text.length > 1 && scale < 0.12 ? 14 : 3;
     const half = Math.ceil(text.length * size * 0.31);
@@ -87,7 +87,7 @@ export function drawSurfaceLabels(
     placed.push({ x, y, half, text });
     chartLabels?.push({ x: x - half, y: y - size / 2, w: 2 * half, h: size });
     g.fillStyle = taxi ? taxiColor : surfaceInk.label;
-    g.strokeText(text, x, y);
+    if (taxi) g.strokeText(text, x, y);
     g.fillText(text, x, y);
     return true;
   }
@@ -115,8 +115,6 @@ export function drawSurfaceLabels(
     runwayEnd(left, ...start, -dx / length, -dy / length);
     runwayEnd(right, ...end, dx / length, dy / length);
   }
-  g.lineWidth = 1;
-  g.strokeStyle = surfaceInk.runway + '80';
   for (const [name, x, z] of labels) {
     label(name, ...project(x, z), true);
   }
