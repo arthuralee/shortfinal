@@ -1,11 +1,13 @@
 import { sfo } from '../airport.ts';
+import { createAirRunwayChart } from '../../../render/air-runway-chart.ts';
 import { runwayDiagram } from '../../../render/runway-diagram.ts';
 import type { RadarView } from '../../../render/scenery.ts';
 import {
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
-  SFO_TAXI_LABELS,
 } from './terrain/sfo-pavement.ts';
+import { sfoRadarLand } from './terrain/sfo-radar-land.ts';
+
 export const sfoTowerArt = {
   camera: { x: -1064.5, z: 269.4, y: 67 },
 };
@@ -40,24 +42,6 @@ const shore = [
   [-1120, 1450],
   [-1430, 1870],
   [-3000, 2100],
-];
-const radarShore = [
-  [-2900, -14000],
-  [-1850, -8700],
-  [-500, -5300],
-  [-1660, -4740],
-  [-1710, -3650],
-  [-2920, -2500],
-  ...shore,
-  [-2600, 3000],
-  [-1700, 3890],
-  [-560, 4900],
-  [350, 5200],
-  [1160, 6140],
-  [1140, 6700],
-  [3000, 7950],
-  [5300, 11000],
-  [7900, 19000],
 ];
 // Terminal/concourses hand-built for this view, not precision stand positions.
 const buildings = [
@@ -117,15 +101,6 @@ function pavement(g, polygons, project, fill, edge?: string) {
     if (edge) g.stroke();
   }
   if (edge) g.lineWidth = 1;
-}
-function line(g, pts, col, width = 1) {
-  g.beginPath();
-  g.moveTo(...pts[0]);
-  for (const a of pts.slice(1)) g.lineTo(...a);
-  g.strokeStyle = col;
-  g.lineWidth = width;
-  g.stroke();
-  g.lineWidth = 1;
 }
 export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
   const bay = g.createLinearGradient(0, horizon, 0, h);
@@ -300,66 +275,21 @@ export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
       );
   }
 }
-export function drawSfoRadarTerrain({ g, sx, sz, h }: RadarView) {
-  const coast = radarShore.map(([x, z]) => [sx(x), sz(z)]);
-  const [northX, northY] = coast[0];
-  const [southX, southY] = coast[coast.length - 1];
-  const west = Math.min(0, ...coast.map(([x]) => x));
-  const top = Math.min(0, northY);
-  const bottom = Math.max(h, southY);
-
+export function drawSfoRadarTerrain({ g, sx, sz }: RadarView) {
+  g.fillStyle = '#121a19';
+  g.strokeStyle = '#3c4946';
+  g.lineWidth = 0.75;
   g.beginPath();
-  g.moveTo(west, top);
-  g.lineTo(northX, top);
-  for (const [x, y] of coast) g.lineTo(x, y);
-  g.lineTo(southX, bottom);
-  g.lineTo(west, bottom);
-  g.closePath();
-  g.fillStyle = '#102027';
-  g.fill();
-  line(g, coast, '#29434c', 0.85);
-}
-
-export function drawSfoRadar({ g, sx, sz, w, h, edge, secondary }: RadarView) {
-  const point = ([x, z]) => [sx(x), sz(z)];
-  const project = (ring) => ring.map(point);
-  pavement(g, SFO_APRON_PAVEMENT, project, '#101a20');
-  pavement(g, SFO_TAXI_PAVEMENT, project, '#25251e', secondary);
-  for (const r of runways) {
-    const { n, quad } = rwy(r);
-    const pts = quad(0, n, -30.5, 30.5).map(([x, , z]) => point([x, z]));
-    line(g, [...pts, pts[0]], edge, 1);
-  }
-  g.font = '600 9px monospace';
-  g.fillStyle = edge;
-  for (const r of runways) {
-    const [ax, ay] = point(r.a),
-      [bx, by] = point(r.b),
-      span = Math.hypot(bx - ax, by - ay) || 1;
-    const side = r.right === '28L' ? 1 : -1,
-      offset = 9 * side;
-    const x = ax + 0.46 * (bx - ax) - ((by - ay) / span) * offset,
-      y = ay + 0.46 * (by - ay) + ((bx - ax) / span) * offset;
-    if (x > 9 && x < w - 14 && y > 9 && y < h - 3)
-      g.fillText(r.right.startsWith('19') ? r.left : r.right, x - 8, y);
-  }
-  if (Math.abs(sx(1000) - sx(0)) >= 110) {
-    g.font = '8px monospace';
-    g.fillStyle = edge;
-    const placed = [];
-    for (const [name, east, south] of SFO_TAXI_LABELS) {
-      const x = sx(east),
-        y = sz(south);
-      if (
-        x < 9 ||
-        x > w - 20 ||
-        y < 9 ||
-        y > h - 6 ||
-        placed.some(([a, b]) => Math.abs(a - x) < 16 && Math.abs(b - y) < 10)
-      )
-        continue;
-      g.fillText(name, x + 2, y - 2);
-      placed.push([x, y]);
+  for (const rings of sfoRadarLand) {
+    for (const [first, ...rest] of rings) {
+      g.moveTo(sx(first[0]), sz(first[1]));
+      for (const [x, z] of rest) g.lineTo(sx(x), sz(z));
+      g.closePath();
     }
   }
+  g.fill('evenodd');
+  g.stroke();
+  g.lineWidth = 1;
 }
+
+export const drawSfoRadar = createAirRunwayChart(sfo);

@@ -1,19 +1,21 @@
+import type { LabelBox } from './scenery.ts';
+
 // Reference-style north-up scope with physical range rings, true bearings,
 // and actual simulated track data. CSS pixels are never shown as distances.
-const METRES_PER_NM = 1852,
-  FEET_PER_METRE = 3.280839895,
-  KNOTS_PER_MPS = 3600 / METRES_PER_NM;
+export const METRES_PER_NM = 1852;
+const FEET_PER_METRE = 3.280839895;
+const KNOTS_PER_MPS = 3600 / METRES_PER_NM;
 export const scopeInk = {
-  back: '#06101a',
-  edge: '#ba9a54',
-  secondary: '#6b603f',
-  ring: '#24495d',
-  bezel: '#2f6680',
-  digits: '#6099b4',
+  back: '#060a0a',
+  edge: '#b3a87f',
+  secondary: '#736e58',
+  ring: '#394542',
+  bezel: '#788983',
+  digits: '#aebbb3',
   target: '#59d3f5',
   transferred: '#7c96a8',
   transferredDetail: '#67859a',
-  label: '#dbe9f3',
+  label: '#a4fcb0',
   selected: '#a8edff',
   alert: '#ff9b83',
   destination: '#ffda65',
@@ -52,7 +54,14 @@ export function radarRangeNm(pixelsPerMetre, compact) {
     64
   );
 }
-export function drawScopeGrid(g, w, h, { sx, sz }, compact) {
+export function drawScopeGrid(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  { sx, sz }: { sx(x: number): number; sz(z: number): number },
+  compact: boolean,
+  chartLabels: LabelBox[] = [],
+) {
   const line = (x, y, a, b, c) => {
     g.strokeStyle = c;
     g.beginPath();
@@ -67,70 +76,80 @@ export function drawScopeGrid(g, w, h, { sx, sz }, compact) {
     radius = step * METRES_PER_NM * ppm;
   const minR = Math.hypot(Math.max(0, -cx, cx - w), Math.max(0, -cy, cy - h));
   const maxR = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy));
-  g.lineWidth = 0.7;
+  g.lineWidth = 0.65;
+  g.strokeStyle = scopeInk.ring;
   for (
     let i = Math.max(1, Math.ceil(minR / radius));
     i <= Math.floor(maxR / radius);
     i++
   ) {
-    g.strokeStyle = scopeInk.ring;
     g.beginPath();
     g.arc(cx, cy, radius * i, 0, Math.PI * 2);
     g.stroke();
   }
-  g.strokeStyle = scopeInk.ring;
-  g.strokeRect(2.5, 2.5, w - 5, h - 5);
-  if (cx > 4 && cx < w - 4 && cy > 4 && cy < h - 4) {
-    line(cx - 3, cy, cx + 3, cy, scopeInk.digits);
-    line(cx, cy - 3, cx, cy + 3, scopeInk.digits);
-    const inset = 3,
-      tickStep = compact ? 30 : 10,
-      labelStep = compact ? 90 : 30;
-    const last = [];
-    g.font = '600 7px monospace';
-    for (let bearing = 0; bearing < 360; bearing += tickStep) {
-      const a = (bearing * Math.PI) / 180,
-        dx = Math.sin(a),
-        dy = -Math.cos(a);
-      const end = Math.min(
-        Math.abs(dx) < 1e-5
-          ? Infinity
-          : ((dx > 0 ? w - inset : inset) - cx) / dx,
-        Math.abs(dy) < 1e-5
-          ? Infinity
-          : ((dy > 0 ? h - inset : inset) - cy) / dy,
-      );
-      const x = cx + end * dx,
-        y = cy + end * dy,
-        major = bearing % labelStep === 0,
-        len = major ? 6 : 3;
-      line(
-        x,
-        y,
-        x - dx * len,
-        y - dy * len,
-        major ? scopeInk.bezel : scopeInk.ring,
-      );
-      if (!major) continue;
-      const tx = Math.max(5, Math.min(w - 17, x - dx * 11 - 6)),
-        ty = Math.max(11, Math.min(h - 5, y - dy * 12 + 2));
-      if (
-        last.some(([px, py]) => Math.abs(px - tx) < 17 && Math.abs(py - ty) < 9)
-      )
-        continue;
-      last.push([tx, ty]);
-      g.fillStyle = scopeInk.digits;
-      g.fillText(String(bearing).padStart(3, '0'), tx, ty);
+  const rangeText = step + ' NM / RING';
+  g.font = '700 9px monospace';
+  const textWidth = g.measureText(rangeText).width;
+  const legend = { x: w - textWidth - 9, y: h - 17, w: textWidth + 5, h: 13 };
+  const xMin = 4,
+    xMax = w - 4,
+    yMin = 4,
+    yMax = h - 4;
+  const originInside =
+    cx > xMin + 22 && cx < xMax - 22 && cy > yMin + 16 && cy < yMax - 16;
+  // When panned off the airport, keep a north-up bearing scale around the view.
+  const ox = originInside ? cx : w / 2;
+  const oy = originInside ? cy : h / 2;
+  const tickStep = compact ? 30 : 10;
+  const labelStep = compact ? 90 : 30;
+  const labelWidth = Math.max(15, g.measureText('000').width);
+  g.font = '600 9px monospace';
+  for (let bearing = 0; bearing < 360; bearing += tickStep) {
+    const radians = (bearing * Math.PI) / 180;
+    const dx = Math.sin(radians);
+    const dy = -Math.cos(radians);
+    const reach = Math.min(
+      Math.abs(dx) < 1e-5 ? Infinity : ((dx > 0 ? xMax : xMin) - ox) / dx,
+      Math.abs(dy) < 1e-5 ? Infinity : ((dy > 0 ? yMax : yMin) - oy) / dy,
+    );
+    const x = ox + reach * dx;
+    const y = oy + reach * dy;
+    const major = bearing % labelStep === 0;
+    const length = major ? 5 : 2.5;
+    line(x, y, x - dx * length, y - dy * length, scopeInk.bezel);
+    if (!major) continue;
+    const tx = Math.max(
+      5,
+      Math.min(w - 5 - labelWidth, x - dx * 15 - labelWidth / 2),
+    );
+    let ty = Math.max(13, Math.min(h - 4, y - dy * 12 + 3));
+    if (
+      tx + labelWidth + 3 > legend.x &&
+      ty > legend.y &&
+      ty - 9 < legend.y + legend.h
+    ) {
+      ty = Math.max(13, legend.y - 2);
     }
+    const top = ty - 9;
+    if (
+      chartLabels.some(
+        (box) =>
+          tx < box.x + box.w + 3 &&
+          tx + labelWidth + 3 > box.x &&
+          top < box.y + box.h &&
+          ty > box.y,
+      )
+    )
+      continue;
+    chartLabels.push({ x: tx, y: top, w: labelWidth, h: 9 });
+    g.fillStyle = scopeInk.digits;
+    g.fillText(String(bearing).padStart(3, '0'), tx, ty);
   }
-  g.font = '700 8px monospace';
-  g.fillStyle = scopeInk.digits;
-  const txt = String(step) + ' NM / RING',
-    txtW = g.measureText(txt).width;
+  g.font = '700 9px monospace';
   g.fillStyle = scopeInk.back;
-  g.fillRect(w - txtW - 7, h - 14, txtW + 3, 10);
+  g.fillRect(legend.x, legend.y, legend.w, legend.h);
   g.fillStyle = scopeInk.digits;
-  g.fillText(txt, w - txtW - 6, h - 6);
+  g.fillText(rangeText, legend.x + 2, legend.y + 10);
   g.lineWidth = 1;
-  return { x: w - txtW - 7, y: h - 14, w: txtW + 3, h: 10 };
+  return legend;
 }
