@@ -265,6 +265,7 @@ function authorizedRunway(
       'crossHold',
       'hold',
       'requestCrossing',
+      'crossingReminder',
     ].includes(key);
     if (
       crossing
@@ -281,9 +282,12 @@ function authorizedRunway(
     );
   } else if (key === 'ground') {
     return assigned === rwy && canReturnGround(mission, id);
-  } else if (key === 'cross' || assigned !== rwy) {
+  } else if (
+    ['cross', 'departureCrossingCheckIn'].includes(key) ||
+    assigned !== rwy
+  ) {
     if (
-      !['cross', 'hold', 'departureCheckIn'].includes(key) ||
+      !['cross', 'hold', 'departureCrossingCheckIn'].includes(key) ||
       !isDepartureCrossing(mission, id, rwy)
     )
       return false;
@@ -294,6 +298,7 @@ function authorizedRunway(
         'runwayTraffic',
         'requestGround',
         'requestCrossing',
+        'crossingReminder',
         'missedExit',
         'land',
         'continue',
@@ -312,6 +317,7 @@ function authorizedRunway(
       ]
     : [
         'departureCheckIn',
+        'departureCrossingCheckIn',
         'readyAgain',
         'stillLined',
         'requestDeparture',
@@ -455,6 +461,8 @@ export function pilotDelivery(
     requestDeparture: 'clarification',
     requestGround: 'clarification',
     requestCrossing: 'checkIn',
+    departureCrossingCheckIn: 'checkIn',
+    crossingReminder: 'clarification',
     runwayTraffic: 'clarification',
     missedExit: 'unable',
     goAround: 'goAround',

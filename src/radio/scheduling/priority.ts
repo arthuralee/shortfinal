@@ -11,9 +11,11 @@ export function radioPriority(cue: RadioCue): RadioPriority {
       return 'urgent';
     case 'visual':
     case 'departureCheckIn':
+    case 'departureCrossingCheckIn':
     case 'readyAgain':
     case 'requestDeparture':
     case 'requestCrossing':
+    case 'crossingReminder':
     case 'requestGround':
     case 'groundTaxiRequest':
     case 'groundCrossingRequest':

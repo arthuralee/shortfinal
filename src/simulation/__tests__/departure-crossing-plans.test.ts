@@ -292,7 +292,7 @@ test('ordered readback cues require the flight, recorded window, contiguous cros
   assert.notEqual(readbackKey(cue), readbackKey(reversed));
   assert.equal(readbackKey(cue), readbackKey(structuredClone(cue)));
   assert.equal(
-    superseded({ ...cue, radio: 'departureCheckIn' }, cue),
+    superseded({ ...cue, radio: 'departureCrossingCheckIn' }, cue),
     'answered',
   );
 });
@@ -396,7 +396,7 @@ test('Valley departure follows three crossings or stops at the first uncleared p
       .filter(({ radio }) => radio)
       .map(({ radio, rwy }) => [radio, rwy]),
     [
-      ['departureCheckIn', '25'],
+      ['departureCrossingCheckIn', '25'],
       ['crossSequence', '18'],
       ['departureCheckIn', '18'],
     ],
@@ -411,7 +411,7 @@ test('Valley departure follows three crossings or stops at the first uncleared p
   assert(!stop.occupied('27'));
   assert.deepEqual(
     stop.view.events.filter(({ radio }) => radio).map(({ radio }) => radio),
-    ['departureCheckIn', 'crossSequence'],
+    ['departureCrossingCheckIn', 'crossSequence'],
   );
   assert.equal(
     stopTower.send({ transcript: 'United 55 cross runway 27' }).sequence,

@@ -72,7 +72,14 @@ export function createGroundManeuvers(
           p.crossingRequest = target;
           resumeSurfacePlan(s, p);
           if (p.holdShortRunway && shouldReportHold(p, target))
-            radioCue(s, p, 'departureCheckIn', 'request', undefined, target);
+            radioCue(
+              s,
+              p,
+              'departureCrossingCheckIn',
+              'request',
+              'departure-crossing',
+              target,
+            );
         }
       }
     }

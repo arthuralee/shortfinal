@@ -28,6 +28,21 @@ export const reports = {
       r +
       ', request crossing.',
   ),
+  crossingReminder: report(
+    'awaiting-crossing',
+    (c, r) =>
+      'Tower, ' + c + ', holding short of runway ' + r + ', request crossing.',
+  ),
+  departureCrossingCheckIn: report(
+    'departure-crossing',
+    (c, r, station) =>
+      station +
+      ', ' +
+      c +
+      ', holding short of runway ' +
+      r +
+      ', request crossing.',
+  ),
   requestGround: report(
     'awaiting-ground',
     (c, r) => 'Tower, ' + c + ', clear of runway ' + r + ', over to ground?',

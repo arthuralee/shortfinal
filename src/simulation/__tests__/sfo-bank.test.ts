@@ -153,7 +153,8 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
       const checkIn = authorizeCue({
         scenario: scope,
         id,
-        radio: row.arrival ? 'visual' : 'departureCheckIn',
+        radio: row.arrival ? 'visual' : 'departureCrossingCheckIn',
+        ...(row.arrival ? {} : { cause: 'departure-crossing' }),
         rwy: wrong,
       });
       const route = tower.mission.groundRoutes.get(id);
@@ -324,10 +325,27 @@ test('a departure for 28R checks in at Charlie and crosses only on a tower clear
   assert.deepEqual(
     s.events
       .filter(
-        (event) => event.id === departure && event.radio === 'departureCheckIn',
+        (event) =>
+          event.id === departure &&
+          ['departureCheckIn', 'departureCrossingCheckIn'].includes(
+            event.radio ?? '',
+          ),
       )
       .map((event) => event.rwy),
     ['01L', '01R', '28L', '28R'],
+  );
+  const crossingCalls = s.events.filter(
+    (event) =>
+      event.radio === 'departureCrossingCheckIn' && event.id === departure,
+  );
+  assert.equal(crossingCalls.length, 3);
+  assert.match(
+    crossingCalls[0].text,
+    /holding short of runway zero one left, request crossing/i,
+  );
+  assert.match(
+    crossingCalls[1].text,
+    /holding short of runway zero one right, request crossing/i,
   );
 });
 

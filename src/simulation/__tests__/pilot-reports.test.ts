@@ -94,16 +94,24 @@ test('follow-ups require a matching flight, cause, direction and complete verifi
   const lake = defineScenario(sampleDefinition);
   const registry = register([lake, practice]);
   for (const [radio, entry] of Object.entries(reports)) {
-    const crossing = radio === 'requestCrossing';
-    const mission = crossing ? practice : lake;
+    const crossing = ['requestCrossing', 'crossingReminder'].includes(radio);
+    const departureCrossing = radio === 'departureCrossingCheckIn';
+    const mission = crossing || departureCrossing ? practice : lake;
     const arriving = ['runwayTraffic', 'requestGround', 'missedExit'].includes(
       radio,
     );
-    const id = crossing ? 'SINGAPORE 32' : arriving ? arrival.id : departure.id;
+    const id = crossing
+      ? 'SINGAPORE 32'
+      : departureCrossing
+        ? 'UNITED 234'
+        : arriving
+          ? arrival.id
+          : departure.id;
+    const rwy = departureCrossing ? '01R' : crossing ? '28L' : '09';
     const cue = readbackCue(mission.id, {
       radio,
       id,
-      rwy: crossing ? '28L' : '09',
+      rwy,
       cause: entry.causes?.[0],
       kind: 'request',
       text: '',
@@ -114,14 +122,23 @@ test('follow-ups require a matching flight, cause, direction and complete verifi
     const other = authorizeCue(
       {
         ...cue,
-        id: crossing ? 'UNITED 234' : arriving ? departure.id : arrival.id,
+        id: crossing
+          ? 'UNITED 234'
+          : departureCrossing
+            ? 'SINGAPORE 32'
+            : arriving
+              ? departure.id
+              : arrival.id,
       },
       registry,
     );
     if (radio === 'unablePlan') assert.ok(other);
     else assert.equal(other, null);
     assert.equal(
-      authorizeCue({ ...cue, rwy: crossing ? '28R' : '27' }, registry),
+      authorizeCue(
+        { ...cue, rwy: departureCrossing ? '28L' : crossing ? '28R' : '27' },
+        registry,
+      ),
       null,
     );
     const verify = compileReadbackValidation(line.text, line.readbackContext);
@@ -141,4 +158,50 @@ test('a late runway warning is valid only while traffic is physically present on
   const waiting = tower.fresh().planes[departure.id];
   shift.planes[departure.id] = waiting;
   assert.equal(tower.currentReport(shift, report), false);
+});
+
+test('an arrival waiting to cross requests its actual runway and asks for Ground after crossing', () => {
+  const tower = createTower(practice);
+  const shift = tower.fresh();
+  const id = 'SINGAPORE 32';
+  const runUntil = (target: () => boolean, seconds: number) => {
+    const deadline = shift.t + seconds;
+    while (!target() && !shift.finished && shift.t < deadline)
+      tower.step(shift, 0.25);
+    assert(target());
+  };
+  tower.activate(shift);
+  runUntil(() => !!shift.planes[id], 100);
+  assert(!tower.command(shift, id, 'land').error);
+  const p = shift.planes[id];
+  runUntil(() => p.phase === 'holdingCross', 150);
+  const reminders = () =>
+    shift.events.filter(
+      (event) => event.id === id && event.radio === 'crossingReminder',
+    );
+  runUntil(() => reminders().length === 1, 65);
+  const [request] = reminders();
+  assert.equal(request.rwy, '28L');
+  assert.match(
+    request.text,
+    /holding short of runway two eight left, request crossing/i,
+  );
+  assert(tower.currentReport(shift, request));
+  assert(!tower.currentReport(shift, { ...request, rwy: '28R' }));
+  assert(
+    !shift.events.some(
+      (event) => event.id === id && event.radio === 'requestGround',
+    ),
+  );
+  assert(!tower.command(shift, id, 'cross', '28L').error);
+  assert(!tower.currentReport(shift, request));
+  runUntil(
+    () =>
+      shift.events.some(
+        (event) => event.id === id && event.radio === 'requestGround',
+      ),
+    120,
+  );
+  assert.equal(reminders().length, 1);
+  assert.deepEqual(replayShift(tower, shift.recording).events, shift.events);
 });

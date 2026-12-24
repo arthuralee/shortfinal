@@ -6,7 +6,7 @@ import type { createTowerEvents } from './tower-events.ts';
 import { flightSample } from '../radio/phraseology/crew.ts';
 
 export function explicitHold(p: Aircraft, runway: string) {
-  if (p.arrival) p.pilotWait = { call: 'requestGround' };
+  if (p.arrival) p.pilotWait = { call: 'crossingReminder' };
   else if (runway === p.rwy) p.pilotWait = { call: 'readyAgain' };
 }
 const reminders = {
@@ -14,6 +14,7 @@ const reminders = {
   stillLined: { seconds: 90, cause: 'extended-lineup' },
   requestDeparture: { seconds: 32, cause: 'awaiting-departure' },
   requestGround: { seconds: 42, cause: 'awaiting-ground' },
+  crossingReminder: { seconds: 42, cause: 'awaiting-crossing' },
 };
 
 function waitingFor(p: Aircraft) {
@@ -29,7 +30,7 @@ function waitingFor(p: Aircraft) {
       if (!p.nextCrossingRunway) return 'requestGround';
       break;
     case 'holdingCross':
-      if (p.arrival && !p.crossingRequest) return 'requestGround';
+      if (p.arrival && p.nextCrossingRunway) return 'crossingReminder';
   }
 }
 
@@ -55,7 +56,14 @@ export function createPilotReports(
     )
       return;
     delete p.pilotWait.at;
-    radioCue(s, p, call, 'request', cause);
+    radioCue(
+      s,
+      p,
+      call,
+      'request',
+      cause,
+      call === 'crossingReminder' ? p.nextCrossingRunway : p.rwy,
+    );
   }
 
   function currentGroundRequest(p: Aircraft, event: ShiftEvent) {
@@ -66,11 +74,38 @@ export function createPilotReports(
       (p.holdShortRunway ?? p.nextCrossingRunway ?? p.rwy) === event.rwy
     );
   }
+  function currentPositionReport(p: Aircraft, event: ShiftEvent) {
+    switch (event.radio) {
+      case 'requestCrossing':
+        return (
+          p.controller === 'tower' &&
+          p.phase === 'holdingCross' &&
+          p.crossingRequest === event.rwy
+        );
+      case 'departureCheckIn':
+        return !p.arrival && p.controller === 'tower' && p.phase === 'holding';
+      case 'departureCrossingCheckIn':
+        return (
+          !p.arrival &&
+          p.phase === 'holdingCross' &&
+          p.crossingRequest === event.rwy &&
+          p.holdShortRunway === event.rwy
+        );
+      case 'crossingReminder':
+        return (
+          p.controller === 'tower' &&
+          waitingFor(p) === event.radio &&
+          p.nextCrossingRunway === event.rwy
+        );
+    }
+  }
   function current(s: Shift, event: ShiftEvent) {
     if (!event.id || !event.radio) return true;
     const p = s.planes[event.id];
     if (!p) return false;
     if (event.frequency === 'ground') return currentGroundRequest(p, event);
+    const positionReport = currentPositionReport(p, event);
+    if (positionReport !== undefined) return positionReport;
     switch (event.radio) {
       case 'runwayTraffic':
         return (
@@ -84,17 +119,6 @@ export function createPilotReports(
       case 'confirmLand':
       case 'visual':
         return p.phase === 'final' && p.clear !== 'land';
-      case 'requestCrossing':
-        return (
-          p.controller === 'tower' &&
-          p.phase === 'holdingCross' &&
-          p.crossingRequest === event.rwy
-        );
-      case 'departureCheckIn':
-        return (
-          p.phase === 'holding' ||
-          (p.phase === 'holdingCross' && p.holdShortRunway === event.rwy)
-        );
       default:
         return (
           !Object.hasOwn(reminders, event.radio) ||

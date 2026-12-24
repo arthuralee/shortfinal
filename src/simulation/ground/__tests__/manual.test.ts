@@ -132,8 +132,9 @@ test('manual taxi holds, a reciprocal active crossing and handoffs replay in Com
     shift.events.some(
       (event) =>
         event.id === p.id &&
-        event.radio === 'departureCheckIn' &&
-        event.rwy === '36',
+        event.radio === 'departureCrossingCheckIn' &&
+        event.rwy === '36' &&
+        /holding short of runway three six, request crossing/i.test(event.text),
     ),
   );
   assert.ok(

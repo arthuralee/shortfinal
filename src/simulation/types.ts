@@ -102,7 +102,12 @@ export interface Aircraft
   checked?: boolean;
   trafficReported?: boolean;
   pilotWait?: {
-    call: 'readyAgain' | 'stillLined' | 'requestDeparture' | 'requestGround';
+    call:
+      | 'readyAgain'
+      | 'stillLined'
+      | 'requestDeparture'
+      | 'requestGround'
+      | 'crossingReminder';
     at?: number;
   };
   crossedRunway?: string;

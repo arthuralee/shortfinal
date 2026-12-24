@@ -336,15 +336,21 @@ export function groundCheckIn(
     const radio =
       p.arrival && p.holdShortRunway
         ? 'requestCrossing'
-        : !p.arrival && ['holding', 'holdingCross'].includes(p.phase)
-          ? 'departureCheckIn'
-          : undefined;
+        : !p.arrival && p.phase === 'holdingCross' && p.holdShortRunway
+          ? 'departureCrossingCheckIn'
+          : !p.arrival && p.phase === 'holding'
+            ? 'departureCheckIn'
+            : undefined;
     const call =
       radio &&
       pilotMessage(
         p.id,
         radio,
-        p.arrival ? 'ground-return' : undefined,
+        radio === 'requestCrossing'
+          ? 'ground-return'
+          : radio === 'departureCrossingCheckIn'
+            ? 'departure-crossing'
+            : undefined,
         target,
         mission,
         undefined,
