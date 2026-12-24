@@ -17,7 +17,11 @@ export function quietTimeOption(tower: Tower, state: Shift) {
   for (const p of Object.values(state.planes)) {
     if (p.phase === 'departed' || p.phase === 'parked') continue;
     pending = true;
-    if (mode !== 'ground' && tower.available(p).length) return;
+    if (
+      mode !== 'ground' &&
+      tower.available(p).some((action) => action !== 'cancelTakeoff')
+    )
+      return;
     if (
       mode !== 'tower' &&
       p.controller !== 'tower' &&

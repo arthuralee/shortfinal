@@ -40,6 +40,8 @@ export function createConflictDetection(
       if (exit) return exit.exit;
       return [[Math.max(0, q.x - q.spd ** 2 / (2 * q.perf.brake)), 0]];
     }
+    if (p.phase === 'rolling' && p.clear === 'lineup')
+      return [[q.x - q.spd ** 2 / (2 * q.perf.brake), 0]];
     if (
       p.phase === 'rolling' ||
       (p.phase === 'turning' && p.clear === 'takeoff')

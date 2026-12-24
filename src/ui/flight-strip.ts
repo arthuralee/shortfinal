@@ -46,13 +46,16 @@ function stripPhase(aircraft: FlightStrip, active: boolean): [string, string] {
   if (aircraft.phase === 'final' && aircraft.clear === 'land')
     return ['Land cleared', 'LAND'];
   if (aircraft.phase === 'rolling' && !aircraft.arrival)
-    return ['ON RUNWAY', 'T/O'];
+    return aircraft.clear === 'lineup'
+      ? ['BRAKING', 'BRK']
+      : ['ON RUNWAY', 'T/O'];
   const phase = aircraft.phase ?? '';
   return phases[phase] ?? [phase, '—'];
 }
 
 export function groundStatus(aircraft: Aircraft) {
   if (aircraft.pushbackHeld) return 'Pushback held';
+  if (aircraft.taxiwayHold) return 'Hold short ' + aircraft.taxiwayHold.taxiway;
   if (aircraft.taxiHeld) return 'Taxi held';
   if (aircraft.groundRequest === 'taxi') return 'Requests taxi';
   if (aircraft.groundRequest === 'crossing')

@@ -256,8 +256,8 @@ export function createShiftHost(
     actionOptions: channels.actionOptions,
     taxiTraffic: (id: string) =>
       tower.taxiTraffic(id, Object.values(state.planes)),
-    previewTaxi: (id: string, route?: string) =>
-      tower.previewTaxi(id, route, state.planes[id]),
+    previewTaxi: (id: string, route?: string, hold = false) =>
+      tower.previewTaxi(id, route, state.planes[id], hold),
     voiceSeat: channels.forVoice,
     activeFlightIds: channels.activeFlightIds,
     transmitsOn: (frequency: Frequency = 'tower') =>
@@ -271,7 +271,9 @@ export function createShiftHost(
     },
     currentReport: (event: ShiftEvent) =>
       event.kind === 'clearance'
-        ? !!state.pendingReadbacks?.some(({ reply }) => reply === event)
+        ? ['cancelTakeoff', 'disregard', 'groundDisregard'].includes(
+            event.radio ?? '',
+          ) || !!state.pendingReadbacks?.some(({ reply }) => reply === event)
         : tower.currentReport(state, event),
     occupied: (runway: string) => tower.occupied(state, runway),
     preview: (text: string) => (playing() ? channels.preview(text) : undefined),

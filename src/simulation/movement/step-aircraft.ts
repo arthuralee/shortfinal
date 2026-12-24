@@ -29,6 +29,17 @@ const goAroundControl = (q: Aircraft['motion']) => ({
   climb: q.perf.climb,
 });
 
+function stepDepartureRoll(p: Aircraft, dt: number) {
+  const q = p.motion;
+  if (p.clear === 'lineup') {
+    advanceAircraft(q, { mode: 'rollout', speed: 0 }, dt);
+    if (q.spd === 0) p.phase = 'lined';
+    return;
+  }
+  advanceAircraft(q, takeoffControl(q), dt);
+  if (q.y > RUNWAY_CLEAR_HEIGHT) p.phase = 'airborne';
+}
+
 export function createAircraftStep(
   geometry: ReturnType<typeof createAirportGeometry>,
   traffic: ReturnType<typeof createTraffic>,
@@ -109,10 +120,8 @@ export function createAircraftStep(
         break;
       }
       case 'rolling':
-        if (!p.arrival) {
-          advance(takeoffControl(q));
-          if (q.y > RUNWAY_CLEAR_HEIGHT) p.phase = 'airborne';
-        } else {
+        if (!p.arrival) stepDepartureRoll(p, dt);
+        else {
           stepArrivalRollout(
             s,
             p,

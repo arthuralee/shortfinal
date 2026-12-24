@@ -4,6 +4,7 @@ import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type {
   Aircraft,
   CommandIntent,
+  CommandOption,
   CommandResult,
   Shift,
   SurfaceAction,
@@ -16,6 +17,15 @@ import type { createGroundSpacing } from '../ground/spacing.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
 import { canMakeExit } from '../runway-operations/exits.ts';
 import { candidateActions, commandAuthorityError } from './authority.ts';
+import {
+  applyCancellation,
+  canCancelActiveTakeoff,
+  cancelPending,
+  heldTaxiBeforeReadback,
+  isCancellation,
+  pendingCancellationOptions,
+  restoreHeldTaxi,
+} from './amendments.ts';
 import { createSurfacePlans, crossingTarget } from './surface-plans.ts';
 
 // Allow time to change frequencies even when handed off at the hold line.
@@ -34,9 +44,7 @@ export function createClearances(
     | 'groundReadback'
     | 'groundCheckIn'
   >,
-  clearOfApronTraffic: ReturnType<
-    typeof createGroundSpacing
-  >['clearOfApronTraffic'],
+  spacing: ReturnType<typeof createGroundSpacing>,
 ) {
   const { lane, lineEntry, tracedExits } = geometry;
   const { arrivalLeg, feasibleExits, namedExit, usedExit } = exits;
@@ -61,9 +69,10 @@ export function createClearances(
   const ground = createGroundClearances(
     traffic,
     exits,
-    clearOfApronTraffic,
+    spacing,
     inbound,
     startCrossing,
+    geometry,
   );
 
   function exitRefusal(p: Aircraft, name: string) {
@@ -80,10 +89,14 @@ export function createClearances(
     return { exit: name, ...(alternative ? { alternative } : {}) };
   }
   function available(p: Aircraft) {
-    return candidateActions(p).filter((action) => !commandError(p, action));
+    const actions = candidateActions(p).filter(
+      (action) => !commandError(p, action),
+    );
+    if (canCancelActiveTakeoff(p)) actions.push('cancelTakeoff');
+    return actions;
   }
-  function actionOptions(p: Aircraft): CommandIntent[] {
-    const options: CommandIntent[] = ground.options(p);
+  function actionOptions(p: Aircraft, s?: Shift): CommandOption[] {
+    const options: CommandOption[] = ground.options(p, s);
     const addPlan = (actions: SurfaceAction[]) => {
       if (!surfacePlanError(p, actions)) options.push({ actions });
     };
@@ -140,6 +153,7 @@ export function createClearances(
         }
       } else options.push({ action, runway: p.rwy });
     }
+    if (s) options.push(...pendingCancellationOptions(s, p));
     return options;
   }
   function issue(
@@ -162,6 +176,7 @@ export function createClearances(
   ): CommandResult {
     const p = s.planes[id];
     if (!p || s.finished) return { error: 'Unable in our current position.' };
+    if (isCancellation(intent)) return applyCancellation(s, p, intent, events);
     if ('action' in intent && !isGroundDispatch(intent)) {
       if (intent.runway && intent.runway !== p.rwy)
         return { error: p.id + ' is assigned runway ' + p.rwy + '.' };
@@ -185,35 +200,8 @@ export function createClearances(
     const log = s.recording;
     const command = { tick: log.ticks, id, intent: structuredClone(intent) };
     if (readbackTick !== undefined) {
-      // Validate against current traffic, but publish only the pilot's reply.
-      // The aircraft keeps flying its existing clearance during playback.
-      const draft = structuredClone(p);
-      const preview: Shift = {
-        ...s,
-        planes: { ...s.planes, [id]: draft },
-        events: [],
-      };
-      const result = applyPlayerIntent(preview, draft, intent, true);
-      if (result.error) return result;
-      const reply = preview.events.find(
-        (e) => e.kind === 'clearance' && e.radio,
-      );
-      if (reply) {
-        s.events.push(reply);
-        s.lastPilotCallAt = preview.lastPilotCallAt;
-        cancelPending(s, id);
-        if ('action' in intent && intent.action === 'taxi')
-          p.pendingTaxi = {
-            runway: intent.runway,
-            destination: intent.destination,
-          };
-        (s.pendingReadbacks ??= []).push({
-          command: log.commands.length,
-          reply,
-        });
-        log.commands.push({ ...command, readbackTick });
-        return result;
-      }
+      const deferred = deferReadback(s, p, command, readbackTick);
+      if (deferred) return deferred;
     }
     const result = applyPlayerIntent(s, p, intent, true);
     if (!result.error) {
@@ -223,16 +211,47 @@ export function createClearances(
     return result;
   }
 
-  function cancelPending(s: Shift, id: string) {
-    if (!s.pendingReadbacks) return;
-    s.pendingReadbacks = s.pendingReadbacks.filter(
-      ({ command }) => s.recording.commands[command].id !== id,
-    );
-    if (!s.pendingReadbacks.length) delete s.pendingReadbacks;
+  function deferReadback(
+    s: Shift,
+    p: Aircraft,
+    command: Shift['recording']['commands'][number],
+    readbackTick: number | null,
+  ) {
+    const { id, intent } = command;
+    const log = s.recording;
+    // Validate against current traffic, but publish only the pilot's reply.
+    // The aircraft keeps flying its existing clearance during playback.
+    const draft = structuredClone(p);
+    const preview: Shift = {
+      ...s,
+      planes: { ...s.planes, [id]: draft },
+      events: [],
+    };
+    const result = applyPlayerIntent(preview, draft, intent, true);
+    if (result.error) return result;
+    const reply = preview.events.find((e) => e.kind === 'clearance' && e.radio);
+    if (reply) {
+      s.events.push(reply);
+      s.lastPilotCallAt = preview.lastPilotCallAt;
+      const heldTaxi = heldTaxiBeforeReadback(s, p);
+      cancelPending(s, id);
+      if ('action' in intent && intent.action === 'taxi')
+        p.pendingTaxi = {
+          runway: intent.runway,
+          destination: intent.destination,
+        };
+      (s.pendingReadbacks ??= []).push({
+        command: log.commands.length,
+        reply,
+        ...(heldTaxi ? { heldTaxi } : {}),
+      });
+      log.commands.push({ ...command, readbackTick });
+      return result;
+    }
   }
 
   function releaseReadbacks(s: Shift) {
-    for (const { command } of s.pendingReadbacks ?? []) {
+    for (const { command, heldTaxi } of s.pendingReadbacks ?? []) {
       const { id, intent, readbackTick } = s.recording.commands[command];
       if (readbackTick == null || readbackTick > s.recording.ticks) continue;
       cancelPending(s, id);
@@ -240,7 +259,8 @@ export function createClearances(
       if (!p) continue;
       const result = applyPlayerIntent(s, p, intent, false);
       if (result.error) {
-        if (!p.taxiHeld) delete p.pendingTaxi;
+        if ('action' in intent && intent.action === 'taxi')
+          restoreHeldTaxi(p, heldTaxi);
         info(s, result.error, id, 'advisory');
         radioCue(s, p, 'unablePlan', 'reply', 'plan-blocked');
       }
@@ -254,10 +274,14 @@ export function createClearances(
     readBack: boolean,
   ) {
     const before = p.manualGround ? { ...p } : undefined;
+    const spoken =
+      readBack && isGroundDispatch(intent)
+        ? ground.spokenIntent(p, intent)
+        : intent;
     const result = applyIntent(s, p, intent, readBack);
     if (!result.error && before) {
       if (readBack && isGroundDispatch(intent))
-        groundReadback(s, before, intent);
+        groundReadback(s, before, spoken);
       if (
         (p.groundRequest && before.groundRequest !== p.groundRequest) ||
         ('action' in intent && intent.action === 'contactTower')
@@ -466,5 +490,6 @@ export function createClearances(
     actionOptions,
     resumeSurfacePlan,
     previewArrival: inbound.preview,
+    previewAmendment: ground.previewAmendment,
   };
 }

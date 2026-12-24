@@ -33,6 +33,9 @@ export function towerInstruction(
     around: 'go around',
     lineup: departure + ', line up and wait',
     takeoff: departure + ', cleared for takeoff',
+    cancelTakeoff:
+      'runway ' + controllerRunway(p.rwy) + ', cancel takeoff clearance',
+    disregard: 'disregard last transmission',
     hold: 'hold short of runway ' + controllerRunway(target ?? p.rwy),
     cross: target ? 'cross runway ' + controllerRunway(target) : undefined,
     handoff: 'contact ' + airport.departure,
@@ -47,6 +50,8 @@ const towerActions = [
   'around',
   'lineup',
   'takeoff',
+  'cancelTakeoff',
+  'disregard',
   'hold',
   'cross',
   'handoff',
@@ -114,9 +119,21 @@ function towerCueInstruction(payload: ControllerCue, mission: Mission) {
       ? isArrivalCrossing(mission, assigned, rwy)
       : isDepartureCrossing(mission, id, rwy));
   if (!crossing && assigned !== rwy) return;
-  if (arrival && (surface ? !crossing : ['lineup', 'takeoff'].includes(action)))
+  if (
+    arrival &&
+    (surface
+      ? !crossing
+      : ['lineup', 'takeoff', 'cancelTakeoff'].includes(action))
+  )
     return;
-  const departureActions = ['lineup', 'takeoff', 'hold', 'handoff'];
+  const departureActions = [
+    'lineup',
+    'takeoff',
+    'cancelTakeoff',
+    'disregard',
+    'hold',
+    'handoff',
+  ];
   if (canReturnGround(mission, id)) departureActions.push('handoffGround');
   if (!arrival && !crossing && !departureActions.includes(action)) return;
   return towerInstruction(
@@ -140,7 +157,8 @@ export function controllerMessage(payload: ControllerCue, mission: Mission) {
           callsign,
           instruction.line,
           station,
-          instruction.destination
+          instruction.destination &&
+            (action === 'taxi' || action === 'reviseTaxi')
             ? { taxiRoute: instruction.destination }
             : undefined,
         )

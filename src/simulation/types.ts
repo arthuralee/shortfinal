@@ -85,6 +85,8 @@ export interface Aircraft
   manualGround?: boolean;
   groundRequest?: 'taxi' | 'crossing' | 'tower';
   taxiHeld?: boolean;
+  taxiwayHold?: { remaining: number; offset: number; taxiway: string };
+  trafficSequence?: { action: 'giveWay' | 'follow'; target: string };
   // Accepted route that has not started, including a hold during its readback.
   pendingTaxi?: { runway?: string; destination?: string };
   taxiRoute?: string;
@@ -140,7 +142,11 @@ export interface ShiftEvent {
 
 export interface Shift {
   controlMode?: ControlMode;
-  pendingReadbacks?: { command: number; reply: ShiftEvent }[];
+  pendingReadbacks?: {
+    command: number;
+    reply: ShiftEvent;
+    heldTaxi?: Aircraft['pendingTaxi'];
+  }[];
   recording: import('./replay/recording.ts').Recording;
   mode: string;
   airport: string;
@@ -172,6 +178,11 @@ export type SurfaceAction =
 export type CommandIntent =
   | { action: string; destination?: string; runway?: string }
   | { actions: SurfaceAction[] };
+
+export type CommandOption = CommandIntent & {
+  via?: string;
+  turn?: { direction: 'left' | 'right'; taxiway: string };
+};
 
 export interface ParsedClearance {
   departureEntry?: string;

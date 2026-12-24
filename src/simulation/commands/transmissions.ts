@@ -1,4 +1,5 @@
 import { towerCanAddress } from './authority.ts';
+import { isCancellation, pendingFor } from './amendments.ts';
 import { newRecording } from '../replay/recording.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type {
@@ -17,6 +18,7 @@ import type { createRunwayOccupancy } from '../runway-operations/occupancy.ts';
 import type { createClearances } from './clearances.ts';
 import { parseSurface } from '../../radio/phraseology/surface-clearance.ts';
 import { embeddedInstruction } from '../../radio/phraseology/embedded-instruction.ts';
+import { isGroundDispatch } from '../ground/dispatch.ts';
 import {
   parseTowerClearance,
   pilotClarification,
@@ -146,12 +148,19 @@ export function createTowerTransmissions(
   ) {
     const { id } = parsed;
     if (parsed.error || !id || !s.planes[id]) return;
-    // Only the addressed aircraft can change. An arrival crossing also
-    // needs to see opposing traffic at the far end of the crossing.
+    // Surface clearances can depend on opposing traffic or another flight.
     const aircraft = structuredClone(s.planes[id]);
     const checkTraffic =
-      aircraft.arrival &&
-      parsed.actions?.some((step) => step.action === 'cross');
+      (parsed.action !== undefined &&
+        isGroundDispatch({ action: parsed.action })) ||
+      (aircraft.arrival &&
+        parsed.actions?.some((step) => step.action === 'cross'));
+    const recording = newRecording(s.mode);
+    const pending =
+      parsed.action && isCancellation({ action: parsed.action })
+        ? pendingFor(s, id)
+        : undefined;
+    if (pending) recording.commands.push(s.recording.commands[pending.command]);
     const preview: Shift = {
       mode: s.mode,
       controlMode: s.controlMode,
@@ -168,7 +177,8 @@ export function createTowerTransmissions(
       total: s.total,
       schedule: [],
       queue: [],
-      recording: newRecording(s.mode),
+      recording,
+      ...(pending ? { pendingReadbacks: [{ ...pending, command: 0 }] } : {}),
       planes: checkTraffic
         ? { ...s.planes, [id]: aircraft }
         : { [id]: aircraft },

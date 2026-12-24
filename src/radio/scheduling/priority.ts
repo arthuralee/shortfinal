@@ -5,6 +5,7 @@ export function radioPriority(cue: RadioCue): RadioPriority {
     case 'missedExit':
     case 'runwayTraffic':
     case 'around':
+    case 'cancelTakeoff':
     case 'goAround':
     case 'unablePlan':
     case 'unableExit':

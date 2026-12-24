@@ -1,5 +1,17 @@
 import type { PilotPhrase } from './pilot-radio.ts';
 
+export const acknowledgements: Record<string, Omit<PilotPhrase, 'source'>> = {
+  cancelTakeoff: {
+    category: 'normal',
+    template: (c, r) =>
+      'Takeoff clearance canceled, runway ' + r + ', ' + c + '.',
+  },
+  disregard: {
+    category: 'normal',
+    template: (c) => 'Disregarding last transmission, ' + c + '.',
+  },
+};
+
 // Game-authored position reports, separate from verbatim transcript sources.
 // A cause is mandatory so these cannot double as a clearance readback.
 type Report = Pick<PilotPhrase, 'template' | 'causes' | 'category'>;

@@ -55,7 +55,7 @@ export function normalizeTowerAddress(
 // Resolve a spoken correction before interpreting the clearance.
 // A replacement is a fresh instruction, not a command appended to the old one.
 const towerCorrectionStart =
-  /^(?:cross|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up)\b/i;
+  /^(?:cross|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard)\b/i;
 
 export function resolveRadioCorrection(
   raw: string,
@@ -214,6 +214,8 @@ const towerCommands: [RegExp, string][] = [
   [/^clear(?:ed)?(?: for| to)? take ?off$/, 'takeoff'],
   [/^clear(?:ed)?(?: to| for)? land$/, 'land'],
   [/^line up and wait$/, 'lineup'],
+  [/^cancel take ?off clearance$/, 'cancelTakeoff'],
+  [/^disregard last transmission$/, 'disregard'],
   [
     /^(?:contact|switch to) departures?(?: (?:on )?[0-9]{3} (?:point|decimal) [0-9]{1,3})?$/,
     'handoff',
@@ -228,7 +230,11 @@ function towerInstruction(command: string) {
     : command;
   const body = qualified.match(qualifiedCommand)?.groups?.instruction ?? '';
   const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
-  return { entry, body, action };
+  return {
+    entry,
+    body,
+    action: action === 'disregard' && command !== body ? undefined : action,
+  };
 }
 
 export function parseTowerClearance(

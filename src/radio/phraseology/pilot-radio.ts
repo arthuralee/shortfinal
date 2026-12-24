@@ -12,7 +12,7 @@ import {
 } from '../../scenarios/crossings.ts';
 import type { ShiftEvent } from '../../simulation/types.ts';
 import { variantTemplate, type Phrasing } from './variations.ts';
-import { reports } from './reports.ts';
+import { acknowledgements, reports } from './reports.ts';
 import { spokenRunway } from './runways.ts';
 import {
   authorizedDepartureEntry,
@@ -231,6 +231,7 @@ export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
 const approved: Record<string, Omit<PilotPhrase, 'source'>> = {
   ...pilotPhrases,
   ...reports,
+  ...acknowledgements,
   goAhead: { category: 'normal', template: (c) => 'Go ahead, ' + c + '.' },
   confirmLineup: {
     category: 'normal',
@@ -312,6 +313,7 @@ function authorizedRunway(
         'crossHold',
         'hold',
         'unablePlan',
+        'disregard',
         'again',
         'goAhead',
       ]
@@ -328,6 +330,8 @@ function authorizedRunway(
         'confirmLineup',
         'alreadyLined',
         'takeoff',
+        'cancelTakeoff',
+        'disregard',
         'departure',
         'unablePlan',
         'again',
@@ -481,7 +485,10 @@ export function pilotDelivery(
     ),
     readbackContext: {
       callsign,
-      ...(event.destination ? { taxiRoute: event.destination } : {}),
+      ...(event.destination &&
+      ['groundTaxi', 'groundReviseTaxi'].includes(event.radio)
+        ? { taxiRoute: event.destination }
+        : {}),
       ...(event.departureEntry ? { departureEntry: event.departureEntry } : {}),
     },
     voiceIndex,
