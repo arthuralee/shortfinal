@@ -113,6 +113,8 @@ test('a proposal cannot retarget an aircraft, change the action or add a qualifi
     landing + ' if able',
     landing + ' and contact ground',
     landing + ' wind calm',
+    landing + ' traffic departing west',
+    landing + ' caution wake turbulence',
   ]) {
     const { host, seat } = start();
     const resolve = offer(seat, spoken);

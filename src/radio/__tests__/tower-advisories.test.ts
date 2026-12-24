@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { sampleDefinition } from '../../certification/fixtures/lake.ts';
+import { defineScenario } from '../../scenarios/scenario.ts';
+import { session } from '../../session/registry.ts';
+import { createShiftHost } from '../../session/shift-host.ts';
+import { createTower } from '../../simulation/tower.ts';
+
+for (const [scenario, flight, transcript, plain, action] of [
+  [
+    'sfoSchedule@833+30',
+    'UAL1791',
+    'United seventeen ninety-one San Francisco Tower runway zero one right line up and wait. Traffic departing west.',
+    'United 1791 runway 01R line up and wait',
+    'lineup',
+  ],
+  [
+    'sfoSchedule@810+30',
+    'AAL1022',
+    'American ten twenty-two, San Francisco Tower, traffic is on a 5 mile final, runway 1 left cleared for takeoff',
+    'American 1022 runway 01L cleared for takeoff',
+    'takeoff',
+  ],
+  [
+    'sfoPacific',
+    'UNITED 234',
+    'United 234 runway 28 left cleared for takeoff, caution wake turbulence, Boeing triple seven departing the parallel',
+    'United 234 runway 28L cleared for takeoff',
+    'takeoff',
+  ],
+]) {
+  test(
+    flight +
+      ' hears one clearance with the advisory left in the controller log',
+    () => {
+      const host = createShiftHost(session(scenario), 'tower', () => true);
+      const seat = host.connect('tower', 'local');
+      host.start();
+      const { id } = host.view.schedule.find(
+        (f) => f.flight === flight || f.id === flight,
+      );
+      while (host.view.t < 500 && host.view.planes[id]?.phase !== 'holding')
+        host.advance(1);
+      const plane = host.view.planes[id];
+      const baseline = host.preview(plain);
+      assert.equal(baseline?.radio, action);
+      assert.deepEqual(host.preview(transcript), baseline);
+      assert.equal(host.playerCommands, 0);
+      const result = seat.send({ transcript });
+      assert.equal(result.dialogue, undefined);
+      assert.equal(result.sequence, 1);
+      const reply = host.view.events.at(-1);
+      assert.deepEqual(reply, baseline);
+      assert.equal(host.view.events.at(-2)?.text, 'YOU · ' + transcript);
+      host.advance(1);
+      assert.equal(plane.clear, null);
+      host.finishReadback(reply);
+      host.advance(1);
+      assert.equal(plane.clear, action);
+      assert.equal(host.playerCommands, 1);
+    },
+  );
+}
+
+const lake = createTower(defineScenario(sampleDefinition));
+
+test('Tower accepts complete traffic and wake reports alongside wind, entry, and runway qualifiers', () => {
+  const { planes } = lake.fresh();
+  const id = 'UAL 77';
+  for (const transcript of [
+    'United 77 Lake Tower traffic on a five-mile final wind calm runway zero nine cleared for takeoff',
+    'United 77, runway 09, wind 270 at 10, traffic departing to the northwest, cleared for takeoff',
+    'United 77 traffic on short final runway 09 cleared for takeoff caution wake turbulence',
+    'United 77 runway 09 cleared for takeoff caution wake turbulence Boeing 777 departing on the parallel runway',
+    'Runway 09 cleared for takeoff, caution wake turbulence, Airbus A350 departing east, United 77',
+  ]) {
+    assert.deepEqual(
+      lake.parse(transcript, planes),
+      { id, action: 'takeoff', runway: '09' },
+      transcript,
+    );
+  }
+  assert.deepEqual(
+    lake.parse(
+      'United 77 runway 09 at Bravo line up and wait traffic departing west',
+      {
+        ...planes,
+        [id]: { ...planes[id], departureEntry: 'B' },
+      },
+    ),
+    { id, action: 'lineup', runway: '09', departureEntry: 'B' },
+  );
+});
+
+test('a conversational clearance with traffic still requires a matching AI proposal', () => {
+  const host = createShiftHost(lake);
+  const seat = host.connect('tower', 'local');
+  host.start();
+  const transcript =
+    'United 77 traffic on a five mile final, you are cleared for takeoff on runway 09';
+  for (const instruction of [
+    'runway 09 line up and wait',
+    'runway 27 cleared for takeoff',
+  ]) {
+    const { resolveInstruction } = seat.send({ transcript });
+    assert.ok(resolveInstruction?.(instruction).error);
+    assert.equal(host.playerCommands, 0);
+  }
+  const { resolveInstruction } = seat.send({ transcript });
+  assert.equal(
+    resolveInstruction?.('runway 09 cleared for takeoff').sequence,
+    1,
+  );
+});
+
+test('advisories cannot supply the clearance, conceal a restriction, or retarget the pilot through dialogue', () => {
+  const host = createShiftHost(lake);
+  const seat = host.connect('tower', 'local');
+  host.start();
+  for (const words of [
+    'traffic departing west',
+    'traffic on a five mile final cleared for takeoff',
+    'cleared for takeoff traffic on a five mile final runway 09',
+    'traffic on a five mile final runway 27 cleared for takeoff',
+    'traffic departing west runway 09 cleared for takeoff runway',
+    'traffic departing west runway 091 cleared for takeoff',
+    'traffic on final runway 09 at Bravo cleared for takeoff',
+    'runway 09 cleared for takeoff traffic departing west runway 27',
+    'runway 09 cleared for takeoff traffic departing west hold short of runway 09',
+    'runway 09 cleared for takeoff after traffic departing west',
+    'runway 09 cleared for takeoff caution wake turbulence cancel takeoff clearance',
+    'runway 09 cleared for takeoff caution wake turbulence Boeing 777 departing the parallel if able',
+    'runway 09 cleared for takeoff caution wake turbulence United 1243 departing the parallel',
+    'runway 09 cleared for takeoff traffic departing west?',
+    'traffic is on a five mile final runway 09 not cleared for takeoff',
+    'runway 09 cleared for takeoff traffic departing',
+    'runway 09 cleared for takeoff traffic departing west or line up and wait',
+  ]) {
+    const transcript = 'United 77 ' + words;
+    assert.equal(host.preview(transcript), undefined, transcript);
+    const result = seat.send({ transcript });
+    const outcome =
+      result.resolveInstruction?.('runway 09 cleared for takeoff') ?? result;
+    assert.ok(outcome.error, transcript);
+    assert.equal(host.playerCommands, 0, transcript);
+  }
+});

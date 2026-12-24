@@ -63,6 +63,7 @@ function corroborate(
   if (
     unsafe.test(body) ||
     unsafe.test(instruction) ||
+    /\b(?:traffic|caution)\b/i.test(instruction) ||
     frequency.test(body) !== frequency.test(instruction)
   )
     return;

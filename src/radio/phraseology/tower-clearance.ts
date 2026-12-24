@@ -188,9 +188,24 @@ const entryQualifier = new RegExp(
 );
 const windReport =
   'wind (?:calm|(?:[0-9]{3}|variable) at [0-9]{1,2}(?: (?:gusts?|gusting) [0-9]{1,2})?(?: knots)?)';
+// After commandNumbers, "triple seven" is "triple 7". Keep the type and
+// position bounded so a report cannot swallow a callsign or restriction.
+const aircraftType =
+  '(?:(?:boeing|airbus) )?(?:(?:[ab] ?)?[0-9]{3}|triple 7|[37] (?:twenty|thirty|forty|fifty|sixty|seventy|eighty)(?: [0-9])?)(?: heavy)?';
+const departure =
+  'departing (?:(?:to )?(?:the )?(?:north|south|(?:north ?|south ?)?(?:east|west))|(?:on )?(?:the )?parallel(?: runway)?)';
+const onFinal =
+  '(?:on )?(?:(?:a )?(?:[0-9]{1,2}|ten|eleven|twelve) miles? |short )?final';
+const position = '(?:' + departure + '|' + onFinal + ')';
+const trafficReport = 'traffic (?:' + aircraftType + ' )?(?:is )?' + position;
+const wakeReport =
+  'caution wake turbulence(?: ' + aircraftType + ' (?:is )?' + position + ')?';
+const advisory = '(?:' + trafficReport + '|' + wakeReport + ')';
 const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
+// A runway mentioned after a trailing traffic report could belong to the
+// other aircraft. Never use it to complete the player's clearance.
 const qualifiedCommand = new RegExp(
-  '^(?:' + qualifier + ' )*(?<instruction>.+?)(?: ' + qualifier + ')*$',
+  `^(?:(?:${qualifier}|${advisory}) )*(?<instruction>.+?)(?: ${qualifier})*(?: ${advisory})*$`,
 );
 const runwayMention = new RegExp('\\b' + runwayQualifier, 'g');
 const towerCommands: [RegExp, string][] = [
@@ -250,14 +265,15 @@ export function parseTowerClearance(
       (action && action !== 'lineup' && action !== 'takeoff'))
   )
     return { id, error: 'Say again the departure entry.' };
-  if (/\b(?:runway|rwy) *(?:\d{3,}|$)/.test(command))
-    return { id, error: 'Say again the runway.' };
-  if (!action)
+  if (!action) {
+    if (/\b(?:runway|rwy) *(?:\d{3,}|$)/.test(command))
+      return { id, error: 'Say again the runway.' };
     return {
       id,
       error: 'Say again. That instruction or combination is not supported.',
       dialogue: true,
     };
+  }
   if (action === 'handoff') {
     const frequency = body.match(/(\d{3}) (?:point|decimal) (\d{1,3})$/);
     if (

@@ -304,11 +304,15 @@ export async function exerciseLiveMic(
       'Commit waits for the final transcript',
     );
     assert.equal(await pilotLine.count(), 0);
-    socket.send(JSON.stringify({ type: 'final', text: clearance }));
+    const final =
+      clearance +
+      ', caution wake turbulence, Boeing triple seven departing the parallel';
+    socket.send(JSON.stringify({ type: 'final', text: final }));
 
-    await log.locator('.tx').getByText(clearance).waitFor();
+    await log.locator('.tx').getByText(final).waitFor();
     await timing.filter({ hasText: /^Last readback / }).waitFor();
     await pilotLine.waitFor();
+    assert.doesNotMatch(await pilotLine.innerText(), /wake|boeing/i);
     assert(landingAudio && !landingAudio.writableEnded);
     // Wait for a gap, then send the remaining samples and observe speech resume.
     await caption.waitFor({ state: 'hidden' });
