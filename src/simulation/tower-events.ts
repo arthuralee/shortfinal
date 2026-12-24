@@ -37,15 +37,16 @@ export function createTowerEvents(mission: Mission) {
       activeDepartureEntry(p, mission, key, rwy),
     );
     if (m) {
-      const groundRepeat =
-        key === 'again' && p.manualGround && p.controller !== 'tower';
+      const groundReply =
+        kind === 'reply' && p.manualGround && p.controller !== 'tower';
       s.events.push({
         ...m,
         kind,
         t: s.t,
-        ...(groundRepeat ? { frequency: 'ground' } : {}),
+        ...(groundReply ? { frequency: 'ground' } : {}),
       });
-      if (key !== 'again' && key !== 'unableExit') s.lastPilotCallAt = s.t;
+      if (kind !== 'reply' && key !== 'again' && key !== 'unableExit')
+        s.lastPilotCallAt = s.t;
     }
     return m;
   }

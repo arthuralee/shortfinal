@@ -18,6 +18,7 @@ import type { createClearances } from './clearances.ts';
 import { parseSurface } from '../../radio/phraseology/surface-clearance.ts';
 import {
   parseTowerClearance,
+  pilotClarification,
   resolveRadioCorrection,
   normalizeTowerAddress,
   radioAddress,
@@ -52,7 +53,7 @@ export function createTowerTransmissions(
     );
   }
   function pilotSituation(
-    p: Aircraft,
+    p: Aircraft | undefined,
     station: Frequency = 'tower',
   ): PilotSituation | null {
     if (!p || !canRespond(p, station)) return null;
@@ -86,7 +87,7 @@ export function createTowerTransmissions(
   ].map((name) =>
     name
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replace(/ departure$/i, '(?: departure)?'),
+      .replace(/ departure$/i, '(?: departures?)?'),
   );
   const handoff = new RegExp(
     '\\b(contact|switch to) +(?:' + departureNames.join('|') + ')\\b',
@@ -158,6 +159,46 @@ export function createTowerTransmissions(
         (e) => e.radio && e.id === id && e.kind === 'clearance',
       );
   }
+  function localPilotReply(
+    s: Shift,
+    text: string,
+    p: Aircraft,
+  ): CommandResult | undefined {
+    const clarification = pilotClarification(
+      normalizeTowerAddress(text, s.planes, address),
+      s.planes,
+    );
+    if (clarification?.id !== p.id || !canRespond(p, 'tower')) return;
+    if (clarification.radio === 'confirmLineup') {
+      if (
+        p.arrival ||
+        p.phase !== 'holding' ||
+        p.holdShortRunway ||
+        p.controller !== 'tower'
+      )
+        return;
+      if (clarification.runway && clarification.runway !== p.rwy) {
+        const error = p.callsign + ' is assigned runway ' + p.rwy + '.';
+        info(s, error, p.id, 'advisory');
+        return { error };
+      }
+    }
+    const reply = radioCue(s, p, clarification.radio, 'reply');
+    if (reply) return { text: reply.text };
+  }
+
+  function repeatedLineup(p: Aircraft, parsed: ParsedClearance) {
+    return (
+      parsed.action === 'lineup' &&
+      parsed.runway === p.rwy &&
+      p.phase === 'lined' &&
+      p.clear === 'lineup' &&
+      !p.arrival &&
+      p.controller === 'tower' &&
+      canRespond(p, 'tower')
+    );
+  }
+
   function transmit(
     s: Shift,
     text: string,
@@ -171,7 +212,12 @@ export function createTowerTransmissions(
       const id = parsed.dialogue
         ? addressedPilot(text, s.planes)
         : (parsed.id ?? addressedPilot(text, s.planes));
-      const situation = pilotSituation(s.planes[id]);
+      const p = id ? s.planes[id] : undefined;
+      if (parsed.dialogue && p) {
+        const reply = localPilotReply(s, text, p);
+        if (reply) return { parsed, id, ...reply };
+      }
+      const situation = pilotSituation(p);
       if (parsed.dialogue && situation)
         return { parsed, id, dialogue: { transmission: text, situation } };
       info(s, parsed.error, id, 'advisory');
@@ -179,6 +225,11 @@ export function createTowerTransmissions(
       return { parsed, id, error: parsed.error };
     }
     const { id } = parsed;
+    const p = id ? s.planes[id] : undefined;
+    if (p && repeatedLineup(p, parsed)) {
+      const reply = radioCue(s, p, 'alreadyLined', 'reply');
+      if (reply) return { parsed, id, text: reply.text };
+    }
     const result = issue(
       s,
       id,

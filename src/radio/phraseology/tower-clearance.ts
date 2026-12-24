@@ -279,3 +279,24 @@ export function parseTowerClearance(
   if (entry) return { id, action, runway: runways[0], departureEntry: entry };
   return runways.length ? { id, action, runway: runways[0] } : { id, action };
 }
+
+export function pilotClarification(raw: string, planes: Planes) {
+  const words = cleanInstruction(raw)
+    .replace(/[?？]+$/, '')
+    .trim();
+  const { s, matches } = matchRadioCallsigns(words, planes);
+  if (matches.length !== 1) return;
+  const [{ id, hit }] = matches;
+  if (hit.index !== 0 && hit.index + hit[0].length !== s.length) return;
+  const command = commandNumbers(removeCallsigns(s, matches));
+  if (!command) return { id, radio: 'goAhead' };
+  if (/^(?:yes|affirm|affirmative)$/.test(command))
+    return { id, radio: 'again' };
+  const { body } = towerInstruction(command);
+  if (!/^(?:land and wait|land when ready)$/.test(body)) return;
+  const runways = [
+    ...new Set([...command.matchAll(runwayMention)].map(runwayId)),
+  ];
+  if (runways.length > 1) return;
+  return { id, radio: 'confirmLineup', runway: runways[0] };
+}

@@ -231,6 +231,16 @@ export const pilotPhrases: Readonly<Record<string, PilotPhrase>> =
 const approved: Record<string, Omit<PilotPhrase, 'source'>> = {
   ...pilotPhrases,
   ...reports,
+  goAhead: { category: 'normal', template: (c) => 'Go ahead, ' + c + '.' },
+  confirmLineup: {
+    category: 'normal',
+    template: (c, r) =>
+      'Confirm line up and wait, runway ' + r + ', ' + c + '?',
+  },
+  alreadyLined: {
+    category: 'normal',
+    template: (c, r) => 'Already in position, runway ' + r + ', ' + c + '.',
+  },
   continue: {
     category: 'normal',
     template: (c) => 'Continuing approach, ' + c + '.',
@@ -298,6 +308,7 @@ function authorizedRunway(
         'hold',
         'unablePlan',
         'again',
+        'goAhead',
       ]
     : [
         'departureCheckIn',
@@ -308,10 +319,13 @@ function authorizedRunway(
         'cross',
         'crossHold',
         'lineup',
+        'confirmLineup',
+        'alreadyLined',
         'takeoff',
         'departure',
         'unablePlan',
         'again',
+        'goAhead',
       ];
   return allowed.includes(key);
 }
@@ -445,6 +459,9 @@ export function pilotDelivery(
     missedExit: 'unable',
     goAround: 'goAround',
     again: 'clarification',
+    goAhead: 'clarification',
+    confirmLineup: 'clarification',
+    alreadyLined: 'clarification',
     unableExit: 'unable',
     unablePlan: 'unable',
   };

@@ -10,6 +10,7 @@ import type {
 import type { createTower } from '../simulation/tower.ts';
 import { isGroundDispatch } from '../simulation/ground/dispatch.ts';
 import { groundDialogue, pendingInterpretation } from './interpretation.ts';
+import { groundAddress } from '../simulation/ground-radio.ts';
 import { appendShiftEvent } from '../simulation/events.ts';
 
 export type Seat = Frequency;
@@ -107,6 +108,21 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
     proposed: boolean,
   ): Outcome {
     const { id, error } = parsed;
+    if (!proposed) {
+      const address = groundAddress(
+        text.replace(/[?？]+\s*$/, ''),
+        state.planes,
+        tower.mission,
+      );
+      if (
+        'p' in address &&
+        !address.rest &&
+        tower.pilotSituation(address.p, 'ground')
+      ) {
+        const reply = tower.radioCue(state, address.p, 'goAhead', 'reply');
+        if (reply) return { id: address.p.id, parsed, text: reply.text };
+      }
+    }
     if (id && !proposed) {
       const dialogue = groundDialogue(tower, state, id, text);
       if (dialogue) return { id, parsed, dialogue };
