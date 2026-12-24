@@ -3,25 +3,16 @@ import type {
   TranscriptionUpdate,
   TransmissionTiming,
 } from '../types.ts';
-import { createLiveTranscription } from './live-transcription.ts';
+import {
+  canUploadAfterLiveFailure,
+  createLiveTranscription,
+  minLivePcmBytes,
+} from './live-transcription.ts';
 import { createPcmCapture } from './pcm.ts';
 import { createTowerTranscription } from './transcription.ts';
 
 type Timer = ReturnType<typeof setTimeout> | number;
 type PcmCapture = NonNullable<ReturnType<typeof createPcmCapture>>;
-
-// A manual commit needs at least 100 ms of 24 kHz PCM16.
-const minPcmBytes = 4800;
-const liveFallbackCodes = new Set([
-  'live_unavailable',
-  'worker_runtime_unsupported',
-  'provider_upgrade_failed',
-  'provider_disconnected',
-  'provider_connection_failed',
-  'provider_dns_failed',
-  'provider_tls_failed',
-  'provider_timeout',
-]);
 
 interface LiveTurn {
   pcm: NonNullable<ReturnType<PcmCapture['start']>>;
@@ -308,7 +299,7 @@ export function createMicrophone({
         turn.socket.append(frame);
       },
       onFlushed() {
-        if (turn.bytes >= minPcmBytes) turn.socket.commit();
+        if (turn.bytes >= minLivePcmBytes) turn.socket.commit();
         else liveFailed(t, turn);
       },
       onFailure: () => liveFailed(t, turn),
@@ -361,7 +352,7 @@ export function createMicrophone({
   function liveFailed(t: Transmission, turn: LiveTurn, code?: string) {
     if (active !== t || t.live !== turn) return;
     endLive(t);
-    if (code !== undefined && !liveFallbackCodes.has(code))
+    if (code !== undefined && !canUploadAfterLiveFailure(code))
       return transcriptionError(t, code);
     t.progress.liveFallback = code ?? 'live_incomplete';
     if (t.predicted) onDiscard();

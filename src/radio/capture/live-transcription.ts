@@ -12,6 +12,22 @@ const connecting = 0;
 const opened = 1;
 const maxBufferedPcm = 96_000;
 const commitMessage = JSON.stringify({ type: 'commit' });
+// A manual commit needs at least 100 ms of 24 kHz PCM16.
+export const minLivePcmBytes = 4800;
+const fallbackCodes = new Set([
+  'live_unavailable',
+  'worker_runtime_unsupported',
+  'provider_upgrade_failed',
+  'provider_disconnected',
+  'provider_connection_failed',
+  'provider_dns_failed',
+  'provider_tls_failed',
+  'provider_timeout',
+]);
+
+export function canUploadAfterLiveFailure(code: string) {
+  return fallbackCodes.has(code);
+}
 
 export function createLiveTranscription(api: string, onMetric?: RadioMetric) {
   let warmSocket: WebSocket | undefined;

@@ -16,6 +16,7 @@ import { radioPriority } from '../radio/scheduling/priority.ts';
 import { createTowerRadio, readbackCue } from '../radio/realtime.ts';
 import { radioDebrief } from './radio-debrief.ts';
 import { createRadioLog } from './radio-log.ts';
+import { bindRadioFrequency } from './radio-frequency.ts';
 
 export function bindRadio(
   current: () => ShiftHost | undefined,
@@ -28,56 +29,6 @@ export function bindRadio(
     return active;
   }
   const log = createRadioLog(host, () => stats.export());
-  const selector = $<HTMLSelectElement>('radio-frequency');
-  function tune() {
-    const {
-      view,
-      mission: { airport },
-      transmitOn,
-    } = host();
-    const combined = view.controlMode === 'combined';
-    $('frequency-control').hidden = !combined;
-    selector.value = transmitOn;
-    const ground = airport.groundFrequency
-      ? Number(airport.groundFrequency).toFixed(3)
-      : 'GND';
-    const station = {
-      tower: 'TWR COM 1',
-      ground: 'GND COM 2',
-      both: 'TWR + GND',
-    };
-    const frequencies = {
-      tower: airport.frequency,
-      ground,
-      both: airport.frequency + ' + ' + ground,
-    };
-    $('radio-station').textContent = station[transmitOn];
-    requiredElement('.frequency-box strong').textContent =
-      frequencies[transmitOn];
-    document.body.dataset.transmit = transmitOn;
-    $('guide-station').textContent =
-      airport.city.toUpperCase() +
-      ' · ' +
-      station[transmitOn] +
-      ' · ' +
-      frequencies[transmitOn];
-  }
-  selector.onchange = () => {
-    const value = selector.value;
-    if (
-      !current()?.started ||
-      host().view.controlMode !== 'combined' ||
-      (value !== 'both' && value !== 'ground' && value !== 'tower')
-    )
-      return;
-    if (pressed || txAllowed) {
-      txAllowed = pressed = false;
-      radio.abort('frequency_changed');
-    }
-    host().setTransmitOn(value);
-    tune();
-    refresh();
-  };
   let muted = false,
     txAllowed = false,
     pressed = false,
@@ -222,6 +173,16 @@ export function bindRadio(
       stats.duringTurn(turn, () => transmit(tx));
     },
   });
+  const tune = bindRadioFrequency(
+    current,
+    () => {
+      if (pressed || txAllowed) {
+        txAllowed = pressed = false;
+        radio.abort('frequency_changed');
+      }
+    },
+    refresh,
+  );
   function updateMicControl(state: string) {
     const p = $<HTMLButtonElement>('ptt');
     const transmitting = state === 'listening';
@@ -435,7 +396,7 @@ export function bindRadio(
         radio.unlock();
     },
     activate() {
-      tune();
+      tune(host());
       radio.resetShift();
       log.clear();
       unseen = 0;
