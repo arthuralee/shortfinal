@@ -165,6 +165,7 @@ export type CommandIntent =
   | { actions: SurfaceAction[] };
 
 export interface ParsedClearance {
+  departureEntry?: string;
   id?: string;
   action?: string;
   actions?: SurfaceAction[];

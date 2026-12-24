@@ -42,12 +42,26 @@ for (const [entry, spoken, other] of [
         assert.equal(p.phase, 'holding');
         assert.equal(p.departureEntry, entry);
       }
+      const request = 'United 234, please line up and wait runway 28L';
+      const qualifier = ' at ' + spoken;
+      function interpret(transcript: string, proposal: string) {
+        const { resolveInstruction } = tower.send({ transcript });
+        assert.ok(resolveInstruction, transcript);
+        return resolveInstruction(
+          'runway 28L' + proposal + ' line up and wait',
+        );
+      }
+      assert.ok(interpret(request + qualifier, '').error);
+      assert.ok(interpret(request, qualifier).error);
+      assert.ok(interpret(request + qualifier, ' at ' + other).error);
+      assert.equal(host.playerCommands, 2);
+      assert.equal(p.phase, 'holding');
       const lineup =
         'United two thirty four, runway two eight left at ' +
         spoken +
         ', line up and wait.';
       assert.equal(host.preview(lineup)?.radio, 'lineup');
-      assert.equal(tower.send({ transcript: lineup }).sequence, 3);
+      assert.equal(interpret(request + qualifier, ' at ' + entry).sequence, 3);
       host.advance(30);
       assert.equal(p.phase, 'lined');
       const wrong =

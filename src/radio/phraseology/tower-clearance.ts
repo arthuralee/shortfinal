@@ -286,6 +286,17 @@ const towerCommands: [RegExp, string][] = [
   ],
 ];
 
+function towerInstruction(command: string) {
+  const location = command.match(entryQualifier)?.groups;
+  const entry = location && taxiwayId(location.entry);
+  const qualified = location
+    ? command.replace(entryQualifier, location.runway)
+    : command;
+  const body = qualified.match(qualifiedCommand)?.groups?.instruction ?? '';
+  const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
+  return { entry, body, action };
+}
+
 export function parseTowerClearance(
   raw: string,
   planes: Planes,
@@ -312,15 +323,12 @@ export function parseTowerClearance(
       dialogue: true,
     };
   const command = commandNumbers(removeCallsigns(s, matches));
-  const location = command.match(entryQualifier)?.groups;
-  const body =
-    command.replace(entryQualifier, '$<runway>').match(qualifiedCommand)?.groups
-      ?.instruction ?? '';
-  const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
+  const { entry, body, action } = towerInstruction(command);
   if (
-    location &&
-    ((action !== 'lineup' && action !== 'takeoff') ||
-      taxiwayId(location.entry) !== planes[id].departureEntry)
+    entry &&
+    (entry !== planes[id].departureEntry ||
+      /\bat\b/.test(body) ||
+      (action && action !== 'lineup' && action !== 'takeoff'))
   )
     return { id, error: 'Say again the departure entry.' };
   if (!action)
@@ -347,5 +355,6 @@ export function parseTowerClearance(
       id,
       error: 'Say again which runway: ' + runways.join(' or ') + '.',
     };
+  if (entry) return { id, action, runway: runways[0], departureEntry: entry };
   return runways.length ? { id, action, runway: runways[0] } : { id, action };
 }
