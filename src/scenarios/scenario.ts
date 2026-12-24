@@ -2,7 +2,7 @@ import { groundRadioPermissions } from './ground-radio.ts';
 import { flightIdentity } from '../aircraft/identity.ts';
 import { MIN_SEPARATION } from '../simulation/movement/aircraft-dynamics.ts';
 import { airframeFor, equipment } from '../aircraft/catalog.ts';
-import type { Airport } from '../airports/types.ts';
+import type { Airport, TaxiRoutes } from '../airports/types.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { TrafficSeed, FlightStrip, Point } from '../simulation/types.ts';
 
@@ -116,6 +116,21 @@ function validatePavements(airport: Airport) {
   }
 }
 
+function validDepartureEntries(routes: TaxiRoutes) {
+  const { entry, alternateEntries } = routes;
+  const names = Object.keys(alternateEntries ?? {});
+  if (names.length && !entry.name) return false;
+  if (entry.name !== undefined) names.push(entry.name);
+  return (
+    new Set(names).size === names.length &&
+    names.every((name) => /^[A-Z]+\d*$/.test(name)) &&
+    [entry, ...Object.values(alternateEntries ?? {})].every(
+      ({ queue, feed, line }) =>
+        validPath(queue) && validPath(feed) && validPath(line),
+    )
+  );
+}
+
 function validateDirections(airport: Airport) {
   for (const [rwy, lane] of Object.entries(airport.directions)) {
     const crosses = [
@@ -124,7 +139,6 @@ function validateDirections(airport: Airport) {
         crossings.map(({ runway }) => runway),
       ),
     ];
-    const entry = lane.routes?.entry;
     if (
       !/^(?:0[1-9]|[12]\d|3[0-6])[LRC]?$/.test(rwy) ||
       !Object.hasOwn(airport.pavements, lane.pavement) ||
@@ -135,10 +149,8 @@ function validateDirections(airport: Airport) {
           !Object.hasOwn(airport.directions, target) ||
           airport.directions[target].pavement === lane.pavement,
       ) ||
-      (entry
-        ? !validPath(entry.queue) ||
-          !validPath(entry.feed) ||
-          !validPath(entry.line)
+      (lane.routes
+        ? !validDepartureEntries(lane.routes)
         : !validPath(airport.taxi.entry)) ||
       (lane.routes?.exits
         ? Object.values(lane.routes.exits).some(
@@ -162,15 +174,17 @@ function validateRunwayPositions(
     const r = geometry.lane(rwy);
     const exits = geometry.arrivalExits(rwy);
     const inRunway = (x: number) => x >= 0 && x <= r.len;
-    const entry = geometry.lineEntry(r);
-    const [entryX, entryZ] = entry[entry.length - 1];
+    const entries = geometry.departureEntries(rwy);
+    const invalidEntry = (name?: string) => {
+      const [x, z] = geometry.lineEntry(r, undefined, name).at(-1)!;
+      return !inRunway(x) || Math.abs(z) > 0.1;
+    };
     const area = geometry.protectedArea(rwy);
     const onRunway = (local: Point) =>
       geometry.onRunway(area, geometry.localToWorld(r, local));
     if (
       !inRunway(r.threshold) ||
-      !inRunway(entryX) ||
-      Math.abs(entryZ) > 0.1 ||
+      (entries.length ? entries.some(invalidEntry) : invalidEntry()) ||
       !Number.isFinite(r.clear) ||
       r.clear < r.halfWidth ||
       (!direction.routes && !inRunway(r.entry)) ||

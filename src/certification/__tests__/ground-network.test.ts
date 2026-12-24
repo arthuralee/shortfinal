@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createAirportGeometry } from '../../airports/geometry.ts';
 import { certifyAirport } from '../content.ts';
-import { airport } from '../fixtures/valley.ts';
+import { airport, valleyDepartureEntries } from '../fixtures/valley.ts';
 
 function valleyApron() {
   const field = airport();
@@ -167,4 +167,27 @@ test('alternate paths require complete, distinct, well-formed taxiway names', ()
   delete ground.queueTaxiways;
   ground.queueExtensions = { '99': ['C'] };
   assert.throws(options, /Invalid queue extension/);
+});
+
+test('certification checks names, queue segments and centerline alignment for every entry', () => {
+  const field = valleyDepartureEntries();
+  const routes = field.directions['27'].routes!;
+  const alternate = routes.alternateEntries!.N2;
+  certifyAirport(field);
+  for (const name of [undefined, 'N2', 'Z 1']) {
+    routes.entry.name = name;
+    assert.throws(() => certifyAirport(field), /Invalid runway layout/);
+  }
+  routes.entry.name = 'Z';
+  alternate.line = [];
+  assert.throws(() => certifyAirport(field), /Invalid runway layout/);
+  alternate.line = [[1230, 14]];
+  assert.throws(() => certifyAirport(field), /Invalid runway positions/);
+  alternate.line = [[1230, 0]];
+  // The endpoints are clear but the path between them cuts across the runway.
+  alternate.queue = [[1200, -100]];
+  assert.throws(
+    () => certifyAirport(field),
+    /departure queue enters runway 27.*N2/,
+  );
 });

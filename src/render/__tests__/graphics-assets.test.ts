@@ -12,6 +12,7 @@ import { createAirportGeometry } from '../../airports/geometry.ts';
 import { SFO_TAXI_PAVEMENT } from '../../airports/sfo/scenery/terrain/sfo-pavement.ts';
 import { fleet } from '../../debug/fleet-catalog.ts';
 const SFO_RUNWAYS = sfo.pavements;
+const geometry = createAirportGeometry(sfo);
 const {
   groundDeparture,
   groundDepartureOptions,
@@ -19,7 +20,7 @@ const {
   lane,
   taxiPaths: sfoTaxiPaths,
   worldToLocal,
-} = createAirportGeometry(sfo);
+} = geometry;
 const req = (path, method = 'GET') =>
   worker.fetch(
     new Request('https://short-final.example' + path, { method }),
@@ -185,8 +186,26 @@ const onRunway = (x, z) =>
       return along >= 0 && along <= length && Math.abs(across) <= 34;
     },
   )?.[0];
-assert.equal(sfoTaxiPaths().length, 9);
+const taxiPaths = sfoTaxiPaths();
+for (const entry of ['C', 'F2']) {
+  const runway = lane('28L');
+  const path = [
+    ...geometry.departureQueue('28L', entry),
+    ...geometry
+      .lineEntry(runway, undefined, entry)
+      .map((p) => geometry.localToWorld(runway, p)),
+  ];
+  assert.ok(
+    taxiPaths.some(
+      (candidate) =>
+        candidate.length === path.length &&
+        candidate.every(([x, z], i) => x === path[i][0] && z === path[i][1]),
+    ),
+    'Missing 28L entry via ' + entry,
+  );
+}
 const domestic = groundDeparture('jetblue-stand', '28L');
+assert.equal(domestic.entry, 'C');
 assert.deepEqual(
   domestic.crossings.map(({ runway }) => runway),
   ['01L', '01R'],
@@ -216,7 +235,7 @@ for (const { taxi, crossings } of groundPaths)
     assert(Math.min(Math.abs(near), Math.abs(far)) >= sfo.layout.clear);
   }
 const surfacePaths = [
-  ...sfoTaxiPaths().map((path) => ({ path, crossings: [], kind: 'tower' })),
+  ...taxiPaths.map((path) => ({ path, crossings: [], kind: 'tower' })),
   ...groundPaths.flatMap(({ pushback, taxi, crossings }) => [
     { path: pushback, crossings: [], kind: 'pushback' },
     { path: taxi, crossings, kind: 'ground' },

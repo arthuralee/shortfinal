@@ -6,7 +6,6 @@ import type { Airport } from '../airports/types.ts';
 import { equipment, resolveAppearance } from '../aircraft/catalog.ts';
 import { performanceFor } from '../aircraft/performance.ts';
 import { missions } from '../scenarios/missions.ts';
-import type { Point } from '../simulation/types.ts';
 import {
   buildScheduleWindow,
   defineScenario,
@@ -85,19 +84,20 @@ export function certifyAirport(airport: Airport) {
   for (const [runway, direction] of Object.entries(directions)) {
     const lane = geometry.lane(runway);
     assert(lane);
-    const entry = direction.routes?.entry;
-    const waiting: Point[] = entry
-      ? [...entry.queue, ...entry.feed]
-      : [[lane.entry, lane.side * airport.taxi.hold]];
-    assert(
-      waiting.every((point) => {
-        const area = geometry.protectedArea(runway);
-        return (
-          area && !geometry.onRunway(area, geometry.localToWorld(lane, point))
-        );
-      }),
-      `${station}: departure queue enters runway ${runway} before clearance`,
-    );
+    const entries = geometry.departureEntries(runway);
+    for (const entry of entries.length ? entries : [undefined]) {
+      const points = geometry.departureQueue(runway, entry);
+      const area = geometry.protectedArea(runway);
+      assert(
+        points.every(
+          (point, i) =>
+            !geometry.onRunway(area, point) &&
+            (!i ||
+              !geometry.segmentThrough(area, points[i - 1], point, area.clear)),
+        ),
+        `${station}: departure queue enters runway ${runway} before clearance${entry ? ' via ' + entry : ''}`,
+      );
+    }
     const other = Object.entries(directions).filter(
       ([id, candidate]) =>
         candidate.pavement === direction.pavement && id !== runway,

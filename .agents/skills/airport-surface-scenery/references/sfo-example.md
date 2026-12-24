@@ -21,7 +21,7 @@ The origin is 37°37.115′ N, 122°22.375′ W. The game uses metres east and s
 
 ## Movement checks
 
-- 28R departures stage on C and enter via C2. 28L departures stage on F and enter via F2.
+- 28R departures stage on C and enter via C2. 28L departures default to the full-length Charlie alignment at the shared hold on F. Foxtrot Two is an alternate intersection entry.
 - 28R arrivals exit via T by default and D as an alternate. Their connecting path has a hold-short point before 28L. With a crossing clearance they continue along that connector and then toward the ground handoff boundary.
 - 28L arrivals exit via E by default, with T and D as additional exits. Routes continue on the terminal side after handoff. The 01s are active in the recorded Evening Bank. Both enter the runway from taxiway M, with 01L reached via B and 01R via L.
-- The FAA coverage test checks four departure paths and five arrival paths. The Chromium check covered the textured WebGL tower, Canvas fallback, and zoomed radar. Ground movement models tower operations through handoff, with game-specific holding buffers.
+- The FAA coverage test checks departure entries and arrival paths. The Chromium check covered the textured WebGL tower, Canvas fallback, and zoomed radar. Ground movement models tower operations through handoff, with game-specific holding buffers.
