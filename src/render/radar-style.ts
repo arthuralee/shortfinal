@@ -1,4 +1,5 @@
 import type { LabelBox } from './scenery.ts';
+import type { Aircraft } from '../simulation/types.ts';
 
 // Reference-style north-up scope with physical range rings, true bearings,
 // and actual simulated track data. CSS pixels are never shown as distances.
@@ -12,11 +13,11 @@ export const scopeInk = {
   ring: '#394542',
   bezel: '#788983',
   digits: '#aebbb3',
-  target: '#59d3f5',
+  target: '#267aca',
   transferred: '#7c96a8',
   transferredDetail: '#67859a',
   label: '#a4fcb0',
-  selected: '#a8edff',
+  selected: '#ffdb70',
   alert: '#ff9b83',
   destination: '#ffda65',
 };
@@ -31,7 +32,9 @@ const movingGroundPhases = new Set([
   'turning',
   'taxiIn',
 ]);
-export function trackMetrics(a) {
+export function trackMetrics(
+  a: Pick<Aircraft, 'y' | 'phase' | 'spd' | 'groundSpeed'>,
+) {
   const y = Math.max(0, Number.isFinite(a.y) ? a.y : 0);
   const airborne = y >= 3 || airbornePhases.has(a.phase);
   const usingFlightSpeed = airborne || a.phase === 'rolling';
@@ -47,7 +50,7 @@ export function trackMetrics(a) {
         : 'GND',
   };
 }
-export function radarRangeNm(pixelsPerMetre, compact) {
+export function radarRangeNm(pixelsPerMetre: number, compact: boolean) {
   const nm = [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64];
   return (
     nm.find((x) => x * METRES_PER_NM * pixelsPerMetre >= (compact ? 21 : 29)) ??
@@ -62,7 +65,7 @@ export function drawScopeGrid(
   compact: boolean,
   chartLabels: LabelBox[] = [],
 ) {
-  const line = (x, y, a, b, c) => {
+  const line = (x: number, y: number, a: number, b: number, c: string) => {
     g.strokeStyle = c;
     g.beginPath();
     g.moveTo(x, y);

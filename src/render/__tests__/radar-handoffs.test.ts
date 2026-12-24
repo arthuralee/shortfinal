@@ -5,6 +5,7 @@ import { createShiftHost } from '../../session/shift-host.ts';
 import { createTower } from '../../simulation/tower.ts';
 import type { Aircraft, Shift } from '../../simulation/types.ts';
 import { scopeInk, trackMetrics } from '../radar-style.ts';
+import { groundTag } from '../radar-symbols.ts';
 import { radar } from '../radar-view.ts';
 import type { RadarMode } from '../surface-radar.ts';
 
@@ -32,7 +33,9 @@ function plot(state: Shift, mode: RadarMode, p: Aircraft, selected = false) {
   return {
     hit,
     label: labels.get(p.stripIdent!),
-    detail: labels.get(trackMetrics(p).text),
+    detail: labels.get(
+      mode === 'surface' ? groundTag(p) : trackMetrics(p).text,
+    ),
   };
 }
 
@@ -83,8 +86,9 @@ test('Departure retains a live, dim radar track until simulation stops updating 
 test('surface tracks dim on actual handoff and brighten on a return for crossing', () => {
   const { state, send, until } = practiceShift();
   const p = state.planes['SINGAPORE 32'];
-  const surface = () => plot(state, 'surface', p, true);
+  const surface = () => plot(state, 'surface', p);
   until(() => p.phase === 'vacated');
+  assert.equal(plot(state, 'surface', p, true).label, scopeInk.selected);
   assert.equal(surface().label, scopeInk.label);
   send('Singapore 32 contact ground');
   assert.ok(surface().hit);

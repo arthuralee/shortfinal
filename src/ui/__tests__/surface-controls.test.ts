@@ -174,6 +174,9 @@ function draw(airport, coords, view, select = true) {
     },
     closePath() {},
     setLineDash() {},
+    strokeText() {},
+    save() {},
+    restore() {},
     fill() {},
     stroke() {
       paths.push(current);

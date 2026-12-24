@@ -1,0 +1,67 @@
+import type { Aircraft, Point } from '../simulation/types.ts';
+import { poly } from './canvas-view.ts';
+import type { TrackScan } from './track-history.ts';
+import type { radarProjection } from './view-math.ts';
+
+type Projection = ReturnType<typeof radarProjection>;
+
+export function groundTag(aircraft: Aircraft) {
+  const place = aircraft.arrival ? aircraft.arrivalGate?.gate : aircraft.to;
+  return [aircraft.type, place].filter(Boolean).join(' ');
+}
+
+const airframe: Point[] = [
+  [6, 0],
+  [4, -1],
+  [1, -1],
+  [-2, -5],
+  [-3, -5],
+  [-2, -1],
+  [-4, -1],
+  [-6, -2],
+  [-5, 0],
+  [-6, 2],
+  [-4, 1],
+  [-2, 1],
+  [-3, 5],
+  [-2, 5],
+  [1, 1],
+  [4, 1],
+];
+
+export function surfaceSymbol(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  heading: number,
+  color: string,
+) {
+  const dx = Math.cos(heading),
+    dy = Math.sin(heading);
+  poly(
+    g,
+    airframe.map(([u, v]) => [x + u * dx - v * dy, y + u * dy + v * dx]),
+    color,
+    '#10252b',
+  );
+}
+
+const trail = ['#619eec', '#4a7acc', '#395c9e', '#2b4775', '#1f3256'];
+export function drawHistory(
+  g: CanvasRenderingContext2D,
+  projection: Projection,
+  scans: readonly TrackScan[],
+  traffic: readonly Aircraft[],
+) {
+  for (const plane of traffic) {
+    const [x, y] = projection.project(plane.x, plane.z);
+    for (let i = 0; i < scans.length; i++) {
+      const point = scans[i].positions.get(plane.id);
+      if (!point) break;
+      const [u, v] = projection.project(...point);
+      if (Math.hypot(x - u, y - v) < 4) continue;
+      g.fillStyle = trail[i];
+      g.fillRect(u - 1.5, v - 1.5, 3, 3);
+    }
+  }
+}

@@ -1,5 +1,11 @@
 import { append, byId as $, requiredElement } from './dom.ts';
-import { pickRadarTarget, radar, type RadarHit } from '../render/radar-view.ts';
+import {
+  airBounds,
+  pickRadarTarget,
+  radar,
+  type RadarHit,
+} from '../render/radar-view.ts';
+import { createTrackHistory } from '../render/track-history.ts';
 import {
   surfaceMap,
   isSurfaceTarget,
@@ -38,11 +44,12 @@ function bindScope(
   const fit = requiredElement<HTMLButtonElement>('.fit', panel);
   const locate = requiredElement<HTMLButtonElement>('.locate', panel);
   const scopeView = { zoom: 1, dx: 0, dy: 0 };
+  const history = mode === 'air' ? createTrackHistory() : undefined;
   let hits: RadarHit[] = [];
   const bounds = () =>
     mode === 'surface'
       ? surfaceMap(host().mission.airport).bounds
-      : host().mission.bounds;
+      : airBounds(host().mission.bounds);
   scope.title = 'Scroll or pinch to zoom · drag to pan · double-click to reset';
   scope.setAttribute(
     'aria-description',
@@ -188,8 +195,7 @@ function bindScope(
     if (width && height) {
       const previous = radarProjection(width, height, bounds()),
         next = radarProjection(w, h, bounds());
-      const ratio =
-        (next.sx(1) - next.sx(0)) / (previous.sx(1) - previous.sx(0));
+      const ratio = next.scale / previous.scale;
       scopeView.dx *= (ratio * width) / w;
       scopeView.dy *= (ratio * height) / h;
     }
@@ -218,6 +224,7 @@ function bindScope(
       resetScope();
     },
     paint() {
+      const scans = history?.(host().view);
       const w = scope.clientWidth,
         h = scope.clientHeight;
       if (!w || !h) {
@@ -242,6 +249,7 @@ function bindScope(
         tower.mission,
         mode,
         preview(),
+        scans,
       );
     },
   };

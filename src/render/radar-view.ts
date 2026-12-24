@@ -11,6 +11,8 @@ import { sceneryFor, type LabelBox } from './scenery.ts';
 import { radarProjection } from './view-math.ts';
 import { radarBackground } from './radar-background.ts';
 import { scopeInk, trackMetrics } from './radar-style.ts';
+import { drawHistory, groundTag, surfaceSymbol } from './radar-symbols.ts';
+import type { TrackScan } from './track-history.ts';
 import {
   isSurfaceTarget,
   surfaceMap,
@@ -18,6 +20,13 @@ import {
   type RadarDestination,
 } from './surface-radar.ts';
 import { size, poly, line } from './canvas-view.ts';
+
+// Leave room around the initial approach sector for departures and turns.
+export function airBounds({ xMin, xMax, zMin, zMax }: Mission['bounds']) {
+  const dx = (xMax - xMin) / 2,
+    dz = (zMax - zMin) / 2;
+  return { xMin: xMin - dx, xMax: xMax + dx, zMin: zMin - dz, zMax: zMax + dz };
+}
 
 // A label may flip sides near the edge, but its measured box and leader
 // remain tied to the marker's actual projected position.
@@ -32,9 +41,9 @@ export function layoutScopeLabel(
   chartLabels: LabelBox[] = [],
 ) {
   const margin = 2,
-    pad = 3,
+    pad = 2,
     bw = Math.ceil(tw) + 2 * pad,
-    gap = 8;
+    gap = 6;
   if (bw + 2 * margin > w || bh + 2 * margin > h) return null;
   const boxAt = (left: number, top: number) => {
     const bx = Math.max(margin, Math.min(w - bw - margin, left)),
@@ -104,6 +113,7 @@ export function radar(
   mission: Mission,
   mode: RadarMode = 'air',
   taxiPreview?: TaxiPreview,
+  history: readonly TrackScan[] = [],
 ): RadarHit[] {
   const [g, w, h] = size(canvas);
   if (!w || !h) return [];
@@ -112,11 +122,11 @@ export function radar(
   const projection = radarProjection(
     w,
     h,
-    surface?.bounds ?? mission.bounds,
+    surface?.bounds ?? airBounds(mission.bounds),
     view,
   );
   const compact = w < 220 || h < 105;
-  const legend = radarBackground(canvas, g, w, h, projection, scenery);
+  const legend = radarBackground(canvas, g, w, h, projection, scenery, mode);
   const aircraft = selected && s.planes[selected];
   if (surface && aircraft && isSurfaceTarget(aircraft)) {
     // Keep live routes below the names already painted into the cached chart.
@@ -132,6 +142,7 @@ export function radar(
     (plane) =>
       hasLivePosition(plane) && isSurfaceTarget(plane) === (mode === 'surface'),
   );
+  if (!surface && history.length) drawHistory(g, projection, history, traffic);
   const markers = drawScopeTracks(
     g,
     projection,
@@ -139,6 +150,7 @@ export function radar(
     h,
     traffic,
     selected,
+    mode,
     s.controlMode,
   );
   const occupied: LabelBox[] = [legend];
@@ -158,13 +170,22 @@ export function radar(
       h,
     );
   }
-  drawTrackLabels(g, markers, legend.chartLabels, occupied, w, h, compact);
+  drawTrackLabels(
+    g,
+    markers,
+    legend.chartLabels,
+    occupied,
+    w,
+    h,
+    compact,
+    mode,
+  );
   return markers;
 }
 
 function drawDestination(
   g: CanvasRenderingContext2D,
-  { sx, sz }: ReturnType<typeof radarProjection>,
+  { project }: ReturnType<typeof radarProjection>,
   destination: RadarDestination,
   markers: RadarHit[],
   occupied: LabelBox[],
@@ -173,8 +194,7 @@ function drawDestination(
   h: number,
 ) {
   const { point, label } = destination;
-  const px = sx(point[0]),
-    py = sz(point[1]);
+  const [px, py] = project(...point);
   const x = Math.max(8, Math.min(w - 8, px));
   const y = Math.max(8, Math.min(h - 8, py));
   const color = scopeInk.destination;
@@ -238,11 +258,12 @@ function isTransferred(a: Aircraft, mode: ControlMode) {
 
 function drawScopeTracks(
   g: CanvasRenderingContext2D,
-  { sx, sz }: ReturnType<typeof radarProjection>,
+  { project, rotation }: ReturnType<typeof radarProjection>,
   w: number,
   h: number,
   traffic: Aircraft[],
   selected: string | null,
+  scope: RadarMode,
   mode: ControlMode = 'tower',
 ) {
   const ink = scopeInk;
@@ -255,58 +276,37 @@ function drawScopeTracks(
     detail: string;
   })[] = [];
   for (const a of traffic) {
-    const x = sx(a.x),
-      y = sz(a.z);
+    const [x, y] = project(a.x, a.z);
     if (x < 0 || x > w || y < 0 || y > h) continue;
     const active = selected === a.id,
       alert = a.phase === 'runwaystop';
     const dimmed = !alert && isTransferred(a, mode);
+    const ground = scope === 'surface';
     const c = dimmed
       ? ink.transferred
       : alert
         ? ink.alert
         : active
           ? ink.selected
-          : ink.target;
-    const r = active ? 3.5 : 2.6,
-      metrics = trackMetrics(a);
-    poly(
-      g,
-      [
-        [x, y - r],
-        [x + r, y],
-        [x, y + r],
-        [x - r, y],
-      ],
-      active ? null : c,
-      c,
-    );
-    if (active)
-      poly(
-        g,
-        [
-          [x - 6, y - 6],
-          [x + 6, y - 6],
-          [x + 6, y + 6],
-          [x - 6, y + 6],
-        ],
-        null,
-        c,
-      );
-    if (metrics.speed >= 0.26 && Number.isFinite(a.heading)) {
-      const vx = sx(a.x + Math.cos(a.heading) * metrics.speed * 20) - x;
-      const vy = sz(a.z + Math.sin(a.heading) * metrics.speed * 20) - y;
-      const d = Math.hypot(vx, vy) || 1,
-        visible = Math.min(46, d);
-      line(
-        g,
-        [
-          [x, y],
-          [x + (vx / d) * visible, y + (vy / d) * visible],
-        ],
-        c,
-        0.9,
-      );
+          : ink.label;
+    const highlight = active || alert || dimmed;
+    if (ground && Number.isFinite(a.heading)) {
+      surfaceSymbol(g, x, y, a.heading + rotation, highlight ? c : '#f1fbff');
+    } else {
+      g.beginPath();
+      g.arc(x, y, 3.6, 0, Math.PI * 2);
+      g.fillStyle = dimmed ? '#496177' : ink.target;
+      g.fill();
+      g.fillStyle = highlight ? c : '#dcffff';
+      g.fillRect(x - 1.5, y - 1.5, 3, 3);
+    }
+    if (active) {
+      g.beginPath();
+      g.arc(x, y, 7, 0, Math.PI * 2);
+      g.strokeStyle = c;
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.lineWidth = 1;
     }
     markers.push({
       id: a.id,
@@ -317,7 +317,7 @@ function drawScopeTracks(
       alert,
       dimmed,
       label: a.stripIdent ?? flightIdentity(a.id, a).stripIdent,
-      detail: metrics.text,
+      detail: ground ? groundTag(a) : trackMetrics(a).text,
     });
   }
   return markers;
@@ -330,8 +330,8 @@ function drawTrackLabels(
   w: number,
   h: number,
   compact: boolean,
+  scope: RadarMode,
 ) {
-  const ink = scopeInk;
   const priority = (a: (typeof markers)[number]) =>
     a.alert ? 3 : a.active ? 2 : a.dimmed ? 0 : 1;
   markers.sort((a, b) => priority(b) - priority(a));
@@ -341,12 +341,14 @@ function drawTrackLabels(
     const font =
       (a.active || a.alert ? '700' : '600') +
       ' ' +
-      (compact ? 9 : 10) +
+      (compact ? 9 : scope === 'air' ? 12 : 10.5) +
       'px monospace';
+    const detailFont =
+      scope === 'air' ? '600 10px monospace' : '600 9px monospace';
     g.font = font;
     let tw = g.measureText(label).width;
     if (detail) {
-      g.font = '600 8px monospace';
+      g.font = detailFont;
       tw = Math.max(tw, g.measureText(detail).width);
     }
     const neighbors = markers
@@ -361,7 +363,7 @@ function drawTrackLabels(
         w,
         h,
         opts,
-        showDetail ? 23 : 13,
+        showDetail ? (scope === 'air' ? 26 : 22) : 14,
         chartLabels,
       );
     if (!q && showDetail) {
@@ -381,33 +383,49 @@ function drawTrackLabels(
     if (!q) continue;
     a.box = q;
     placed.push(q);
-    const ex = Math.max(q.x, Math.min(q.x + q.w, a.x)),
-      ey = Math.max(q.y, Math.min(q.y + q.h, a.y));
-    const dx = ex - a.x,
-      dy = ey - a.y,
-      n = Math.hypot(dx, dy) || 1;
-    line(
-      g,
-      [
-        [a.x + (dx / n) * 4, a.y + (dy / n) * 4],
-        [ex, ey],
-      ],
-      a.c,
-      0.8,
-    );
-    g.fillStyle = ink.back;
-    g.fillRect(q.x, q.y, q.w, q.h);
-    g.font = font;
-    g.fillStyle = a.alert || a.dimmed ? a.c : ink.label;
-    g.fillText(label, q.x + 3, q.y + 10);
-    if (showDetail) {
-      g.font = '600 8px monospace';
-      g.fillStyle = a.dimmed
-        ? ink.transferredDetail
-        : a.active
-          ? a.c
-          : '#96b5ca';
-      g.fillText(detail, q.x + 3, q.y + 19);
-    }
+    paintTrackLabel(g, a, q, scope, font, showDetail ? detailFont : null);
+  }
+}
+
+function paintTrackLabel(
+  g: CanvasRenderingContext2D,
+  a: ReturnType<typeof drawScopeTracks>[number],
+  q: LabelBox,
+  scope: RadarMode,
+  font: string,
+  detailFont: string | null,
+) {
+  const ink = scopeInk;
+  const ex = Math.max(q.x, Math.min(q.x + q.w, a.x)),
+    ey = Math.max(q.y, Math.min(q.y + q.h, a.y));
+  const dx = ex - a.x,
+    dy = ey - a.y,
+    n = Math.hypot(dx, dy) || 1;
+  line(
+    g,
+    [
+      [a.x + (dx / n) * 4, a.y + (dy / n) * 4],
+      [ex, ey],
+    ],
+    a.c,
+    0.9,
+  );
+  g.font = font;
+  g.fillStyle = a.c;
+  const top = q.y + (scope === 'air' ? 11 : 10);
+  const text = (value: string, y: number) => {
+    g.strokeStyle = scope === 'air' ? ink.back : '#0c2026';
+    g.lineWidth = 2.5;
+    g.strokeText(value, q.x + 2, y);
+    g.lineWidth = 1;
+    g.fillText(value, q.x + 2, y);
+  };
+  text(a.label, top);
+  if (detailFont) {
+    g.font = detailFont;
+    if (a.dimmed) g.fillStyle = ink.transferredDetail;
+    else if (scope === 'surface' && !a.active && !a.alert)
+      g.fillStyle = '#c8e9ca';
+    text(a.detail, top + (scope === 'air' ? 12 : 10));
   }
 }
