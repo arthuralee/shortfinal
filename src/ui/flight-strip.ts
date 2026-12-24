@@ -180,6 +180,7 @@ export function renderStrip(
   aircraft: FlightStrip,
   options: StripOptions,
 ) {
+  const details = stripDetails(aircraft, options);
   const {
     aircraft: live,
     selected,
@@ -231,16 +232,12 @@ export function renderStrip(
     callsign,
     type,
     route,
-    runway,
     clearanceRunway,
-    entry,
-    assignment,
-    gateLabel,
     responsibility,
     notice,
     pending,
     accessibleLabel,
-  } = stripDetails(aircraft, options);
+  } = details;
   strip.setAttribute('aria-label', accessibleLabel);
   const idCell = append(strip, 'span', 'strip-cell strip-ident');
   append(
@@ -264,31 +261,9 @@ export function renderStrip(
       ? 'Recorded operation, local time'
       : 'Scheduled local time';
   }
-  const runwayCell = append(
-    strip,
-    'span',
-    'strip-cell strip-runway',
-    runway ?? '',
-  );
-  if (entry) {
-    const target = append(runwayCell, 'small', 'strip-entry', 'AT ' + entry);
-    target.title = ['Departure entry ' + entry, gateLabel]
-      .filter(Boolean)
-      .join(' · ');
-  } else if (assignment) {
-    const gate = append(
-      runwayCell,
-      'small',
-      '',
-      assignment.gate
-        ? (assignment.match === 'carrier-time-inferred' ? '≈' : '') +
-            assignment.gate
-        : 'SIM',
-    );
-    gate.title =
-      (gateLabel ?? '') + ' · Representative simulated stand position';
-  }
-  const status = append(strip, 'span', 'strip-cell strip-state', state);
+  renderRunway(strip, details);
+  const status = append(strip, 'span', 'strip-cell strip-state');
+  append(status, 'span', '', state);
   status.title =
     pending ?? (clearanceRunway ? label + ' ' + clearanceRunway : label);
   if (pending) status.dataset.pending = 'true';
@@ -308,4 +283,30 @@ export function renderStrip(
     const value = clock(Math.max(0, now - start));
     if (timer.textContent !== value) timer.textContent = value;
   };
+}
+
+function renderRunway(
+  strip: HTMLElement,
+  { runway, entry, assignment, gateLabel }: ReturnType<typeof stripDetails>,
+) {
+  const cell = append(strip, 'span', 'strip-cell strip-runway');
+  if (runway) append(cell, 'span', '', runway);
+  if (entry) {
+    const target = append(cell, 'small', 'strip-entry', 'AT ' + entry);
+    target.title = ['Departure entry ' + entry, gateLabel]
+      .filter(Boolean)
+      .join(' · ');
+  } else if (assignment) {
+    const gate = append(
+      cell,
+      'small',
+      '',
+      assignment.gate
+        ? (assignment.match === 'carrier-time-inferred' ? '≈' : '') +
+            assignment.gate
+        : 'SIM',
+    );
+    gate.title =
+      (gateLabel ?? '') + ' · Representative simulated stand position';
+  }
 }
