@@ -45,6 +45,9 @@ test('the addressed pilot gets the next slot while routine calls wait for a gap 
 test('a late answer cancels only the addressed pending request', () => {
   for (const [ask, answer] of [
     ['confirmLand', 'land'],
+    ['confirmLineup', 'lineup'],
+    ['confirmLineup', 'takeoff'],
+    ['alreadyLined', 'takeoff'],
     ['readyAgain', 'hold'],
     ['departureCheckIn', 'crossHold'],
     ['stillLined', 'takeoff'],
@@ -52,6 +55,9 @@ test('a late answer cancels only the addressed pending request', () => {
     ['requestGround', 'handoffGround'],
     ['requestCrossing', 'crossGround'],
     ['requestCrossing', 'hold'],
+    ['requestCrossing', 'crossingReminder'],
+    ['departureCrossingCheckIn', 'crossSequence'],
+    ['crossingReminder', 'crossGround'],
   ]) {
     const pending = call('one', ask).cue,
       response = call('one', answer).cue;

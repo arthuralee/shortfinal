@@ -19,7 +19,6 @@
     "src/server/cloudflare.ts": 2,
     "src/server/radio-usage.ts": 3,
     "src/server/readback-validation.ts": 2,
-    "src/simulation/commands/transmissions.ts": 8,
     "src/simulation/conflicts/detection.ts": 2,
     "src/simulation/runway-operations/exits.ts": 2
   },

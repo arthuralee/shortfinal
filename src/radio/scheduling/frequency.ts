@@ -36,6 +36,8 @@ export function superseded(pending: RadioCue, next: RadioCue) {
     groundTowerRequest: ['contactTower', 'groundContactTower'],
     visual: ['land', 'continue', 'confirmLand'],
     confirmLand: ['land'],
+    confirmLineup: ['lineup', 'takeoff'],
+    alreadyLined: ['takeoff'],
     departureCheckIn: [
       'hold',
       'cross',

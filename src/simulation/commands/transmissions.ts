@@ -103,7 +103,7 @@ export function createTowerTransmissions(
       normalizeTowerAddress(text, planes, address),
       planes,
     );
-    if (corrected.error) return corrected;
+    if (corrected.text === undefined) return { error: corrected.error };
     text = normalizeTowerAddress(corrected.text, planes, address);
     const surface = parseSurface(text, planes, airport.groundFrequency);
     if (surface) return surface;
@@ -113,14 +113,18 @@ export function createTowerTransmissions(
       airport.departureFrequency,
     );
     if (c.error) return c;
-    if (addressedPilot(text, planes) !== c.id)
+    if (!c.id || addressedPilot(text, planes) !== c.id)
       return { error: 'Say again, with the full callsign.' };
     const p = planes[c.id];
     if (!p) return { error: 'Say again, with the full callsign.' };
     if (c.runway && c.runway !== p.rwy) {
       return { error: p.callsign + ' is assigned runway ' + p.rwy + '.' };
     }
-    if (['land', 'lineup', 'takeoff'].includes(c.action) && !c.runway)
+    if (
+      c.action &&
+      ['land', 'lineup', 'takeoff'].includes(c.action) &&
+      !c.runway
+    )
       return { error: 'Say again with runway ' + p.rwy + '.' };
     return c;
   }
@@ -130,7 +134,7 @@ export function createTowerTransmissions(
     parsed = parse(text, s.planes),
   ) {
     const { id } = parsed;
-    if (parsed.error || !s.planes[id]) return;
+    if (parsed.error || !id || !s.planes[id]) return;
     // Commands affect only the addressed aircraft and shift counters. Keep the
     // rest of the fleet, flight schedule and replay out of speculative work.
     const preview: Shift = {
@@ -225,22 +229,24 @@ export function createTowerTransmissions(
       return { parsed, id, error: parsed.error };
     }
     const { id } = parsed;
-    const p = id ? s.planes[id] : undefined;
+    if (!id) return { parsed, error: 'Say again, with the full callsign.' };
+    const p = s.planes[id];
     if (p && repeatedLineup(p, parsed)) {
       const reply = radioCue(s, p, 'alreadyLined', 'reply');
       if (reply) return { parsed, id, text: reply.text };
     }
-    const result = issue(
-      s,
-      id,
-      parsed.actions
-        ? { actions: parsed.actions }
-        : {
+    const intent = parsed.actions
+      ? { actions: parsed.actions }
+      : parsed.action
+        ? {
             action: parsed.action,
             destination: parsed.destination,
             runway: parsed.runway,
-          },
-    );
+          }
+        : undefined;
+    if (!intent)
+      return { parsed, id, error: 'Say again the full instruction.' };
+    const result = issue(s, id, intent);
     return { parsed, id, ...result };
   }
 
