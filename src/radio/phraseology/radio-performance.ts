@@ -139,7 +139,21 @@ export function sayCall(id: string) {
     (suffix ? ' ' + suffix : '')
   );
 }
+const callPatterns = new Map<string, RegExp>();
+
 export function radioCallPattern(id: string) {
+  let pattern = callPatterns.get(id);
+  if (!pattern) {
+    pattern = buildCallPattern(id);
+    if (callPatterns.size >= 256)
+      callPatterns.delete(callPatterns.keys().next().value!);
+    callPatterns.set(id, pattern);
+  }
+  // Each global match needs its own lastIndex, including interleaved previews.
+  return new RegExp(pattern);
+}
+
+function buildCallPattern(id: string) {
   const call = parseCallsign(id);
   const digitWords: Record<string, string> = {
     0: '(?:zero|oh|o)',

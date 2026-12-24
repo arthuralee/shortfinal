@@ -4,6 +4,7 @@ import { sampleDefinition } from '../../certification/fixtures/lake.ts';
 import { defineScenario } from '../../scenarios/scenario.ts';
 import { session } from '../../session/registry.ts';
 import { createShiftHost } from '../../session/shift-host.ts';
+import { radioCallPattern } from '../phraseology/radio-performance.ts';
 import { parseGround } from '../../simulation/ground-radio.ts';
 import { createTower } from '../../simulation/tower.ts';
 
@@ -254,4 +255,18 @@ test('the SFO live microphone fixture needs both the correct runway and complete
     }).sequence,
     1,
   );
+});
+
+test('interleaved previews can scan the same callsign independently', () => {
+  const text = 'United nineer zero one, hold short';
+  const first = radioCallPattern('UAL 901');
+  assert.ok(first.exec(text));
+  const cursor = first.lastIndex;
+  assert.equal(radioCallPattern('UAL 901').exec(text)?.index, 0);
+  assert.equal(
+    radioCallPattern('UAL 901').test('United nineer zero two'),
+    false,
+  );
+  assert.equal(first.lastIndex, cursor);
+  assert.equal(first.exec(text), null);
 });
