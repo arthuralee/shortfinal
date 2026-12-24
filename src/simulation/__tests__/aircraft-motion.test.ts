@@ -13,6 +13,24 @@ const { lane, localToWorld, arrivalExits } = createAirportGeometry(
 );
 const [tango, delta] = arrivalExits(runway);
 
+test('ground movement cannot snap past a hold just before a waypoint', () => {
+  const { plane } = flight('B738');
+  const motion = plane.motion;
+  Object.assign(motion, { x: 0, z: 0, groundSpeed: 4, route: [[1, 0]] });
+  assert.equal(
+    advanceAircraft(motion, { mode: 'ground', speed: 4, stopDistance: 0.99 }, 1)
+      .routeDone,
+    false,
+  );
+  assert.equal(motion.x, 0.99);
+  assert.equal(motion.groundSpeed, 0);
+  assert.deepEqual(motion.route, [[1, 0]]);
+  assert.equal(
+    advanceAircraft(motion, { mode: 'ground', speed: 4 }, 1).routeDone,
+    true,
+  );
+});
+
 function flight(type: string, arrival = true, rwy = runway) {
   const id = 'UNITED 55';
   const tower = createTower(

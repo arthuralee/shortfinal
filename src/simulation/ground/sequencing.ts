@@ -1,0 +1,141 @@
+import { SURFACE_SPACING } from '../movement/aircraft-dynamics.ts';
+import {
+  aircraftOrder,
+  aircraftSnapshot,
+  type AircraftSnapshot,
+} from '../movement/snapshot.ts';
+import type { Aircraft, CommandResult } from '../types.ts';
+import { corridorClearance, findMerge, taxiCorridor } from './merge.ts';
+
+export const FOLLOW_SPACING = SURFACE_SPACING * 1.5;
+
+type SequenceAction = 'giveWay' | 'follow';
+type Corridor = ReturnType<typeof taxiCorridor>;
+type CorridorFor = (p: AircraftSnapshot) => Corridor;
+
+export function sequencingTaxi(p: AircraftSnapshot) {
+  return (
+    p.motion.route.length > 0 &&
+    (p.phase === 'taxi' || p.phase === 'taxiIn' || p.phase === 'vacated') &&
+    p.groundRequest !== 'taxi'
+  );
+}
+
+function canFollow(follower: Corridor, target: Corridor) {
+  // A leader whose remaining route runs through the follower would have to pass it.
+  if (corridorClearance(follower.start, target) < 1) return false;
+  return follower.segments.some((a) =>
+    target.segments.some((b) => {
+      if (a.ux * b.ux + a.uz * b.uz < 0.99) return false;
+      const dx = b.start[0] - a.start[0];
+      const dz = b.start[1] - a.start[1];
+      const start = dx * a.ux + dz * a.uz;
+      return (
+        Math.abs(dx * a.uz - dz * a.ux) < 1 &&
+        Math.min(a.length, start + b.length) - Math.max(0, start) > 1
+      );
+    }),
+  );
+}
+
+function hasDependency(
+  start: AircraftSnapshot,
+  id: string,
+  planes: ReadonlyMap<string, AircraftSnapshot>,
+) {
+  const visited = new Set<string>();
+  let current: AircraftSnapshot | undefined = start;
+  while (current?.trafficSequence && !visited.has(current.id)) {
+    visited.add(current.id);
+    if (current.trafficSequence.target === id) return true;
+    current = planes.get(current.trafficSequence.target);
+  }
+  return false;
+}
+
+export function createTrafficSequencing(corridorFor: CorridorFor) {
+  function trafficSequenceTargets(
+    planes: readonly AircraftSnapshot[],
+    p: Aircraft,
+    action: SequenceAction,
+  ) {
+    const own = aircraftSnapshot(p);
+    if (!sequencingTaxi(own)) return [];
+    const path = corridorFor(own);
+    const indexed = new Map(planes.map((other) => [other.id, other]));
+    return planes
+      .filter((other) => {
+        if (
+          other.id === p.id ||
+          !(sequencingTaxi(other) || other.phase === 'crossing') ||
+          hasDependency(other, p.id, indexed)
+        )
+          return false;
+        const target = corridorFor(other);
+        const entries = findMerge(path, target);
+        return (
+          !!entries &&
+          (action === 'giveWay'
+            ? entries[0] > 0 || entries[1] === 0
+            : canFollow(path, target))
+        );
+      })
+      .sort(aircraftOrder);
+  }
+
+  function applyTrafficSequence(
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+    action: SequenceAction,
+    target: string,
+  ): CommandResult {
+    if (
+      !trafficSequenceTargets(planes, p, action).some(
+        (other) => other.id === target,
+      )
+    )
+      return {
+        error:
+          'Unable, that traffic instruction is unavailable from our position.',
+      };
+    p.trafficSequence = { action, target };
+    return {
+      text:
+        action === 'follow' ? 'Following traffic.' : 'Giving way to traffic.',
+    };
+  }
+
+  return { trafficSequenceTargets, applyTrafficSequence };
+}
+
+export function sequencePriority<
+  T extends { p: AircraftSnapshot; firstEntry: number },
+>(routes: readonly T[], conflicts: ReadonlyMap<string, ReadonlySet<string>>) {
+  const waiting = new Set(
+    routes.toSorted(
+      (a, b) =>
+        Number(b.p.phase === 'crossing') - Number(a.p.phase === 'crossing') ||
+        a.firstEntry - b.firstEntry ||
+        aircraftOrder(a.p, b.p),
+    ),
+  );
+  const priority = new Map<string, number>();
+  while (waiting.size) {
+    let first: T | undefined;
+    for (const route of waiting) {
+      const target = route.p.trafficSequence?.target;
+      if (
+        !target ||
+        !conflicts.get(route.p.id)?.has(target) ||
+        priority.has(target)
+      ) {
+        first = route;
+        break;
+      }
+    }
+    first ??= waiting.values().next().value!;
+    waiting.delete(first);
+    priority.set(first.p.id, priority.size);
+  }
+  return priority;
+}

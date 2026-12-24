@@ -103,12 +103,15 @@ function followGround(
     stopping || ahead ? 0 : limit,
     (stopping || ahead || p.groundSpeed > limit ? p.perf.brake : 1.65) * dt,
   );
-  let move = Math.min(((p.groundSpeed + next) * dt) / 2, stopDistance);
-  p.groundSpeed = next;
-  if (ahead) move = Math.min(move, Math.max(0, trafficDistance - 30));
+  const available = Math.min(
+    stopDistance,
+    ahead ? Math.max(0, trafficDistance - 30) : Infinity,
+  );
+  const move = Math.min(((p.groundSpeed + next) * dt) / 2, available);
+  p.groundSpeed = move >= available ? 0 : next;
   if (d > 0.01 && move > 0)
     p.heading = Math.atan2(dz, dx) + (push ? Math.PI : 0);
-  if (move >= d - 0.015 && (move > 0 || d < 0.02)) {
+  if (d <= available && move >= d - 0.015 && (move > 0 || d < 0.02)) {
     p.x = x;
     p.z = z;
     p.route.shift();

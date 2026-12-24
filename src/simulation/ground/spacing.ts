@@ -1,10 +1,25 @@
-import { corridorClearance, findMerge, taxiCorridor } from './merge.ts';
+import {
+  corridorClearance,
+  findMerge,
+  taxiCorridor,
+  pathPrefix,
+} from './merge.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Motion, Point } from '../types.ts';
 import { aircraftOrder, type AircraftSnapshot } from '../movement/snapshot.ts';
-import { SURFACE_SPACING } from '../movement/aircraft-dynamics.ts';
+import {
+  PARKING_SPEED,
+  PUSHBACK_SPEED,
+  SURFACE_SPACING,
+} from '../movement/aircraft-dynamics.ts';
 import type { createTraffic } from './traffic.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
+import {
+  createTrafficSequencing,
+  FOLLOW_SPACING,
+  sequencePriority,
+} from './sequencing.ts';
+import { taxiwayHoldDistance } from './taxi-amendments.ts';
 
 export const onGround = (p: { phase: string; motion?: Pick<Motion, 'y'> }) =>
   p.motion != null &&
@@ -65,6 +80,11 @@ export function createGroundSpacing(
   usedExit: ReturnType<typeof createRunwayExits>['usedExit'],
 ) {
   const { lane, localToWorld, worldToLocal } = geometry;
+  const remainingPath = (p: AircraftSnapshot) =>
+    p.motion.route.map((point) => localToWorld(lane(p.rwy), point));
+  const sequencing = createTrafficSequencing((p) =>
+    taxiCorridor([p.x, p.z], remainingPath(p)),
+  );
   function crossingExitPath(p: Aircraft | AircraftSnapshot) {
     const route = usedExit(p);
     const index = p.arrivalCrossingIndex ?? 0;
@@ -159,12 +179,66 @@ export function createGroundSpacing(
         v = z - q.z;
       const along = (u * dx + v * dz) / length;
       const across = (u * dz - v * dx) / length;
-      if (along > 0 && Math.abs(across) < SURFACE_SPACING) {
-        const edge = along - Math.sqrt(SURFACE_SPACING ** 2 - across ** 2);
+      const spacing =
+        p.trafficSequence?.action === 'follow' &&
+        p.trafficSequence.target === o.id
+          ? FOLLOW_SPACING
+          : SURFACE_SPACING;
+      if (along > 0 && Math.abs(across) < spacing) {
+        const edge = along - Math.sqrt(spacing ** 2 - across ** 2);
         limit = Math.min(limit, Math.max(0, edge));
       }
     }
     return limit;
+  }
+  function pushbackBlocked(
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+    now: number,
+  ) {
+    const path = groundDepartures.get(p.id, p.taxiRoute);
+    if (!path) return false;
+    // Account for time spent accelerating from the stand before the reverse
+    // corridor is clear. Aircraft already moving on the apron get priority.
+    const reverseTime =
+      path.pushbackLength / PUSHBACK_SPEED + PUSHBACK_SPEED / 1.65;
+    return planes.some((other) => {
+      if (other.id === p.id || !onGround(other)) return false;
+      const position: Point = [other.x, other.z];
+      if (pathNearPoints(path.spawnArea, [position])) return true;
+      if (other.phase === 'gate') {
+        if (
+          other.pushbackHeld ||
+          (other.pushbackAt ?? Infinity) > now ||
+          aircraftOrder(other, p) > 0
+        )
+          return false;
+        const competing = groundDepartures.get(other.id, other.taxiRoute);
+        return (
+          !!competing &&
+          !pathNearPoints(competing.spawnArea, [[p.x, p.z]]) &&
+          pathsConflict(path.spawnArea, competing.spawnArea)
+        );
+      }
+      if (!other.motion.route.length || other.groundRequest === 'taxi')
+        return false;
+      const speed =
+        other.phase === 'pushing'
+          ? PUSHBACK_SPEED
+          : other.controller === 'ramp'
+            ? Math.min(PARKING_SPEED, other.motion.perf.taxi)
+            : other.motion.perf.taxi;
+      const reach = Math.min(
+        other.taxiHeld
+          ? other.motion.groundSpeed ** 2 / (2 * other.motion.perf.brake)
+          : taxiwayHoldDistance(other),
+        SURFACE_SPACING + reverseTime * speed,
+      );
+      return pathsConflict(
+        path.spawnArea,
+        pathPrefix(position, remainingPath(other), reach),
+      );
+    });
   }
   function surfaceMergeLimits(planes: readonly AircraftSnapshot[]) {
     const limits = new Map<string, number>();
@@ -174,14 +248,17 @@ export function createGroundSpacing(
         (p.arrival
           ? p.phase === 'taxi' ||
             p.phase === 'vacated' ||
-            p.phase === 'crossing'
-          : (p.phase === 'taxiIn' || p.phase === 'pushing') &&
-            groundDepartures.has(p.id)),
+            p.phase === 'crossing' ||
+            p.phase === 'exiting'
+          : p.phase === 'taxiIn' ||
+            p.phase === 'pushing' ||
+            p.phase === 'crossing') &&
+        p.groundRequest !== 'taxi',
     );
     if (taxiing.length < 2) return limits;
     const routes = taxiing.map((p) => {
-      const r = lane(p.rwy);
-      const route = p.motion.route.map((point) => localToWorld(r, point));
+      const position: Point = [p.x, p.z];
+      let route = remainingPath(p);
       // Reserve the turn out of pushback before another aircraft can enter
       // the lane the departure needs to clear the stand.
       if (p.phase === 'pushing')
@@ -191,13 +268,20 @@ export function createGroundSpacing(
       // Protect the far side of an authorized crossing until it has cleared.
       // A clearance may arrive well after the original request for a gap.
       if (p.phase === 'crossing') route.push(...crossingExitPath(p).slice(1));
+      const holdDistance = p.taxiHeld
+        ? p.motion.groundSpeed ** 2 / (2 * p.motion.perf.brake)
+        : taxiwayHoldDistance(p);
+      if (holdDistance < Infinity)
+        route = pathPrefix(position, route, holdDistance).slice(1);
       return {
         p,
-        path: taxiCorridor([p.x, p.z], route),
+        path: taxiCorridor(position, route),
         firstEntry: Infinity,
       };
     });
     const junctions = [];
+    const sequencingActive = routes.some(({ p }) => p.trafficSequence);
+    const conflicts = new Map<string, Set<string>>();
     for (let i = 0; i < routes.length; i++) {
       const a = routes[i]!;
       for (let j = i + 1; j < routes.length; j++) {
@@ -208,8 +292,17 @@ export function createGroundSpacing(
         a.firstEntry = Math.min(a.firstEntry, aEntry);
         b.firstEntry = Math.min(b.firstEntry, bEntry);
         junctions.push({ a, b, aEntry, bEntry });
+        if (sequencingActive) {
+          if (!conflicts.has(a.p.id)) conflicts.set(a.p.id, new Set());
+          if (!conflicts.has(b.p.id)) conflicts.set(b.p.id, new Set());
+          conflicts.get(a.p.id)!.add(b.p.id);
+          conflicts.get(b.p.id)!.add(a.p.id);
+        }
       }
     }
+    const order = sequencingActive
+      ? sequencePriority(routes, conflicts)
+      : undefined;
     for (const { a, b, aEntry, bEntry } of junctions) {
       // An occupant has right of way. A common order for the approaching
       // aircraft avoids cyclic yielding between consecutive intersections.
@@ -220,6 +313,7 @@ export function createGroundSpacing(
           ? corridorClearance(a.path.start, b.path) -
             corridorClearance(b.path.start, a.path)
           : Number(bInside) - Number(aInside) ||
+            (order ? order.get(a.p.id)! - order.get(b.p.id)! : 0) ||
             Number(b.p.phase === 'crossing') -
               Number(a.p.phase === 'crossing') ||
             a.firstEntry - b.firstEntry;
@@ -242,5 +336,7 @@ export function createGroundSpacing(
     trafficAhead,
     surfaceStopDistance,
     surfaceMergeLimits,
+    pushbackBlocked,
+    ...sequencing,
   };
 }

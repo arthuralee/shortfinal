@@ -11,12 +11,16 @@ export type AircraftSnapshot = Readonly<
     | 'arrivalCrossingIndex'
     | 'groundRequest'
     | 'taxiHeld'
+    | 'taxiwayHold'
+    | 'trafficSequence'
     | 'taxiRoute'
     | 'manualGround'
     | 'controller'
     | 'crossingRequest'
     | 'nextCrossingRunway'
     | 'phase'
+    | 'pushbackAt'
+    | 'pushbackHeld'
     | 'x'
     | 'y'
     | 'z'
@@ -25,8 +29,8 @@ export type AircraftSnapshot = Readonly<
     | 'runwayExit'
   > & {
     motion: Readonly<
-      Pick<Motion, 'x' | 'y' | 'spd'> & {
-        perf: Readonly<Pick<Motion['perf'], 'brake' | 'exitSpeed'>>;
+      Pick<Motion, 'x' | 'y' | 'z' | 'spd' | 'groundSpeed'> & {
+        perf: Readonly<Pick<Motion['perf'], 'brake' | 'exitSpeed' | 'taxi'>>;
         route: readonly Point[];
       }
     >;
@@ -56,12 +60,16 @@ export function aircraftSnapshot(p: Aircraft): AircraftSnapshot {
     arrivalCrossingIndex: p.arrivalCrossingIndex,
     groundRequest: p.groundRequest,
     taxiHeld: p.taxiHeld,
+    taxiwayHold: p.taxiwayHold,
+    trafficSequence: p.trafficSequence,
     taxiRoute: p.taxiRoute,
     manualGround: p.manualGround,
     controller: p.controller,
     crossingRequest: p.crossingRequest,
     nextCrossingRunway: p.nextCrossingRunway,
     phase,
+    pushbackAt: p.pushbackAt,
+    pushbackHeld: p.pushbackHeld,
     x,
     y: p.y,
     z,
@@ -71,8 +79,14 @@ export function aircraftSnapshot(p: Aircraft): AircraftSnapshot {
     motion: {
       x: q.x,
       y: q.y,
+      z: q.z,
       spd: q.spd,
-      perf: { brake: q.perf.brake, exitSpeed: q.perf.exitSpeed },
+      groundSpeed: q.groundSpeed,
+      perf: {
+        brake: q.perf.brake,
+        exitSpeed: q.perf.exitSpeed,
+        taxi: q.perf.taxi,
+      },
       route: [...q.route],
     },
   };

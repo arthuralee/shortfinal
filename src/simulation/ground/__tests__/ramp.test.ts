@@ -308,3 +308,51 @@ test('automated Ground steers an arrival around a busy taxiway without recording
     assert.deepEqual(replayShift(tower, s.recording), s);
   }
 });
+
+test('Lake Ramp waits for taxi traffic before starting a released pushback', () => {
+  const scenario = lakeRamp();
+  const ground = scenario.airport.ground!;
+  ground.segments.pushSouth = [
+    [2010, -340],
+    [2010, -190],
+  ];
+  ground.segments.outSouth = [
+    [2010, -190],
+    [1400, -290],
+    [150, -180],
+    [90, -10],
+  ];
+  ground.turns.pushSouth = ['outSouth'];
+  ground.stands.s2 = {
+    pushback: 'pushSouth',
+    departures: { '09': ['outSouth'] },
+  };
+  scenario.traffic.push({
+    ...sampleDefinition.traffic[1],
+    departureStand: 's2',
+  });
+  const tower = createTower(defineScenario(scenario));
+  const s = tower.fresh('combined');
+  const [arrival, departure] = Object.values(s.planes);
+  tower.activate(s);
+  assert.ok(tower.execute(s, departure.id, { action: 'holdPushback' }).text);
+  assert.ok(tower.command(s, arrival.id, 'land').text);
+  while (arrival.phase !== 'vacated' && !s.finished) tower.step(s, 0.5);
+  assert.ok(tower.command(s, arrival.id, 'handoffGround').text);
+  assert.ok(tower.execute(s, arrival.id, { action: 'taxi' }).text);
+  assert.ok(tower.execute(s, departure.id, { action: 'releasePushback' }).text);
+  const moved = s.t + 5;
+  while (s.t < moved && !s.finished) tower.step(s, 0.5);
+  assert.equal(departure.phase, 'gate');
+  assert.equal(departure.controller, 'ramp');
+  assert.equal(departure.pushbackHeld, undefined);
+  while (departure.groundRequest !== 'taxi' && !s.finished) {
+    tower.step(s, 0.5);
+    assert(Math.hypot(arrival.x - departure.x, arrival.z - departure.z) >= 80);
+  }
+  assert.equal(departure.phase, 'taxiIn');
+  assert.equal(departure.controller, 'ground');
+  assert.equal(s.conflicts, 0);
+  assert.equal(s.recording.commands.length, 5);
+  assert.deepEqual(replayShift(tower, s.recording), s);
+});

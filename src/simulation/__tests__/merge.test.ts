@@ -1,77 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sampleDefinition } from '../../certification/fixtures/lake.ts';
-import { defineScenario } from '../../scenarios/scenario.ts';
-import { findMerge, taxiCorridor } from '../ground/merge.ts';
+import {
+  lakeTaxi,
+  lakeCrossingTaxi,
+  northHold,
+  southHold,
+} from '../../certification/fixtures/lake-taxi.ts';
+import { findMerge, opposingCorridors, taxiCorridor } from '../ground/merge.ts';
+import { FOLLOW_SPACING } from '../ground/sequencing.ts';
+import { replayShift } from '../replay/recording.ts';
 import { SURFACE_SPACING } from '../movement/aircraft-dynamics.ts';
 import { createTower } from '../tower.ts';
 import type { Point, Shift } from '../types.ts';
-
-const northHold: Point = [90, -10];
-const southHold: Point = [90, -1010];
-
-function lakeTaxi(alpha: Point[], bravo: Point[], sharedRunway = false) {
-  const field = structuredClone(sampleDefinition.airport);
-  const airport = {
-    ...field,
-    pavements: {
-      ...field.pavements,
-      south: { start: [3000, -1100] as Point, end: [0, -1100] as Point },
-    },
-    directions: {
-      ...field.directions,
-      '08': { pavement: 'south', side: -1 as const },
-    },
-  };
-  const mission = defineScenario({
-    ...sampleDefinition,
-    airport,
-    active: ['09', '08'],
-    traffic: [
-      {
-        id: 'alpha',
-        callsign: 'UAL 1',
-        rwy: '09',
-        due: 0,
-        type: 'B738',
-        color: '#fff',
-      },
-      {
-        id: 'bravo',
-        callsign: 'UAL 1',
-        rwy: sharedRunway ? '09' : '08',
-        due: 0,
-        type: 'B738',
-        color: '#fff',
-      },
-    ],
-  });
-  // Install synthetic taxi traces in the resolved Lake mission to isolate
-  // their junctions from stand admission and pushback reservations.
-  const groundRoutes = new Map([
-    [
-      'alpha',
-      {
-        taxi: alpha,
-        pushback: [],
-        crossings: [],
-        length: 0,
-        pushbackLength: 0,
-      },
-    ],
-    [
-      'bravo',
-      {
-        taxi: bravo,
-        pushback: [],
-        crossings: [],
-        length: 0,
-        pushbackLength: 0,
-      },
-    ],
-  ]);
-  return createTower({ ...mission, groundRoutes });
-}
 
 function runUntil(
   tower: ReturnType<typeof createTower>,
@@ -128,6 +68,13 @@ test('corridor entry accounts for caps, overlapping segments and intersections b
   assert.equal(following[1], 0);
 });
 
+test('opposite taxi paths still conflict after one aircraft passes the segment start', () => {
+  const east = taxiCorridor([50, 0], [[180, 0]]);
+  assert(opposingCorridors(east, taxiCorridor([210, 0], [[10, 0]])));
+  assert(!opposingCorridors(east, taxiCorridor([210, 5], [[10, 5]])));
+  assert(!opposingCorridors(east, taxiCorridor([10, 0], [[210, 0]])));
+});
+
 test('an acute Lake merge clears in both tick orders and leaves a normal runway queue', () => {
   const shared: Point[] = [[600, -600], [600, -250], [90, -250], northHold];
   const tower = lakeTaxi(
@@ -154,10 +101,7 @@ test('an acute Lake merge clears in both tick orders and leaves a normal runway 
 });
 
 test('a transverse Lake junction gives consistent priority to an equal claim', () => {
-  const tower = lakeTaxi(
-    [[425, -550], [945, -550], [945, -300], [90, -300], northHold],
-    [[600, -375], [600, -1010], southHold],
-  );
+  const tower = lakeCrossingTaxi();
   compareOrders(tower, (shift) => {
     const { alpha, bravo } = shift.planes;
     runUntil(tower, shift, () => alpha.x >= 600, 40);
@@ -187,4 +131,78 @@ test('opposed Lake departures use the shared stretch one at a time', () => {
       180,
     );
   });
+});
+
+test('a give-way order reverses the Lake crossing priority and replays by flight ID', () => {
+  const tower = lakeCrossingTaxi();
+  function encounter(reverse: boolean, giveWay: boolean) {
+    const shift = tower.fresh('combined');
+    const { alpha, bravo } = shift.planes;
+    if (reverse) shift.planes = { bravo, alpha };
+    for (const p of [alpha, bravo])
+      assert.ok(tower.execute(shift, p.id, { action: 'taxi' }).text);
+    if (giveWay) {
+      assert.ok(
+        tower.execute(shift, alpha.id, {
+          action: 'giveWay',
+          destination: bravo.id,
+        }).text,
+      );
+      assert.ok(
+        tower.execute(shift, bravo.id, {
+          action: 'giveWay',
+          destination: alpha.id,
+        }).error,
+      );
+      assert.ok(
+        tower.execute(shift, alpha.id, {
+          action: 'follow',
+          destination: bravo.id,
+        }).error,
+      );
+    }
+    runUntil(tower, shift, () => alpha.x >= 600 || bravo.z <= -550, 60);
+    const winner = alpha.x >= 600 ? alpha.id : bravo.id;
+    runUntil(
+      tower,
+      shift,
+      () => alpha.phase === 'holding' && bravo.phase === 'holding',
+      180,
+    );
+    assert.equal(shift.recording.commands.length, giveWay ? 3 : 2);
+    assert.deepEqual(replayShift(tower, shift.recording), shift);
+    return { winner, shift };
+  }
+  assert.equal(encounter(false, false).winner, 'alpha');
+  const forward = encounter(false, true);
+  assert.equal(forward.winner, 'bravo');
+  assert.deepEqual(encounter(true, true), forward);
+});
+
+test('a Lake follow order preserves extra spacing when two aircraft taxi in trail', () => {
+  const common: Point[] = [[650, -550], [300, -550], [90, -300], northHold];
+  const tower = lakeTaxi(
+    [[1000, -550], ...common],
+    [[900, -550], ...common],
+    true,
+  );
+  function trail(follow: boolean) {
+    const shift = tower.fresh('combined');
+    const { alpha, bravo } = shift.planes;
+    for (const p of [alpha, bravo])
+      assert.ok(tower.execute(shift, p.id, { action: 'taxi' }).text);
+    if (follow)
+      assert.ok(
+        tower.execute(shift, alpha.id, {
+          action: 'follow',
+          destination: bravo.id,
+        }).text,
+      );
+    runUntil(tower, shift, () => alpha.x < 790, 50);
+    const gap = alpha.x - bravo.x;
+    assert.deepEqual(replayShift(tower, shift.recording), shift);
+    return gap;
+  }
+  assert(trail(false) < FOLLOW_SPACING);
+  assert(trail(true) >= FOLLOW_SPACING - 0.02);
 });

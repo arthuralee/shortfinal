@@ -48,7 +48,7 @@
       "voiceAPI": 21
     },
     "src/simulation/ground/maneuvers.ts": {
-      "stepGround": 32
+      "stepGround": 28
     },
     "src/ui/flight-panel.ts": {
       "render": 21

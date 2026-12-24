@@ -1,9 +1,20 @@
 import type { createAirportGeometry } from '../../airports/geometry.ts';
-import { usesOpposingEdges } from '../../airports/ground-network.ts';
 import type { AircraftSnapshot } from '../movement/snapshot.ts';
 import type { RunwayExit } from '../runway-operations/exits.ts';
 import type { Point } from '../types.ts';
 import { pathNearPoints } from './spacing.ts';
+import { opposingCorridors, taxiCorridor } from './merge.ts';
+
+function opposing(path: readonly Point[], other: readonly Point[]) {
+  return (
+    path.length > 1 &&
+    other.length > 1 &&
+    opposingCorridors(
+      taxiCorridor(path[0], path.slice(1)),
+      taxiCorridor(other[0], other.slice(1)),
+    )
+  );
+}
 
 // Local spacing cannot untangle aircraft once they meet head-on. Reserve
 // opposing pavement on the last crossing (or direct exit) and taxi clearance.
@@ -14,7 +25,10 @@ export function createApronAccess(
   const { lane, localToWorld, groundArrival } = geometry;
   function remaining(p: AircraftSnapshot) {
     const r = lane(p.rwy);
-    return p.motion.route.map((pt) => localToWorld(r, pt));
+    return [
+      [p.x, p.z] as Point,
+      ...p.motion.route.map((pt) => localToWorld(r, pt)),
+    ];
   }
 
   function inbound(p: AircraftSnapshot, exit: RunwayExit) {
@@ -41,8 +55,8 @@ export function createApronAccess(
     const last = exit.crossings.at(-1)?.points.at(-1) ?? exit.exit.at(-1)!;
     path.unshift(localToWorld(lane(p.rwy), last));
     return departures.some((o) => {
-      const route: Point[] = [[o.x, o.z], ...remaining(o)];
-      return usesOpposingEdges(path, route) || pathNearPoints(route, [path[0]]);
+      const route = remaining(o);
+      return opposing(path, route) || pathNearPoints(route, [path[0]]);
     });
   }
 
@@ -67,8 +81,8 @@ export function createApronAccess(
     return planes.some((o) => {
       if (o.id === self) return false;
       if (!o.arrival)
-        return o.phase === 'taxiIn' && usesOpposingEdges(remaining(o), path);
-      if (o.arrivalTaxi) return usesOpposingEdges(remaining(o), path);
+        return o.phase === 'taxiIn' && opposing(remaining(o), path);
+      if (o.arrivalTaxi) return opposing(remaining(o), path);
       if (!['crossing', 'exiting', 'vacated', 'taxi'].includes(o.phase))
         return false;
       const exit = usedExit(o);
@@ -77,7 +91,7 @@ export function createApronAccess(
       return (
         !!exit &&
         completed === exit.crossings.length &&
-        usesOpposingEdges(inbound(o, exit), path)
+        opposing(inbound(o, exit), path)
       );
     });
   }

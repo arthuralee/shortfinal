@@ -5,6 +5,7 @@ import type { AircraftSnapshot } from '../movement/snapshot.ts';
 import type { createTraffic } from './traffic.ts';
 import type { createGroundSpacing } from './spacing.ts';
 import { onGround } from './spacing.ts';
+import { taxiwayHoldDistance } from './taxi-amendments.ts';
 import {
   onExitTaxiway,
   type createRunwayExits,
@@ -36,7 +37,7 @@ export function createGroundManeuvers(
   const { lane, localToWorld, onRunway, protectedArea } = geometry;
   const { continueGroundTaxi, groundDepartures } = traffic;
   const { arrivalLeg } = exits;
-  const { surfaceStopDistance, clearOfApronTraffic } = spacing;
+  const { surfaceStopDistance, clearOfApronTraffic, pushbackBlocked } = spacing;
   const { info, radioCue } = events;
   function requestArrivalCrossing(s: Shift, p: Aircraft, runway: string) {
     p.crossingRequest = p.holdShortRunway = runway;
@@ -55,6 +56,7 @@ export function createGroundManeuvers(
     const next = (p.groundLeg ?? -1) + 1;
     if (!continueGroundTaxi(p, next)) {
       p.phase = 'holding';
+      delete p.trafficSequence;
       delete p.groundLeg;
       if (p.manualGround) {
         p.controller = 'ground';
@@ -67,6 +69,7 @@ export function createGroundManeuvers(
       const target = groundDepartures.get(p.id, p.taxiRoute)?.legs[next].runway;
       if (target) {
         p.holdShortRunway = target;
+        delete p.trafficSequence;
         if (p.manualGround) p.groundRequest = 'crossing';
         else {
           p.crossingRequest = target;
@@ -124,10 +127,12 @@ export function createGroundManeuvers(
       p.controller === 'ground'
     ) {
       p.controller = 'ramp';
+      delete p.trafficSequence;
       info(s, 'Ground transferred aircraft to Ramp for parking.', p.id);
     }
     if (remaining) return;
     p.phase = 'parked';
+    delete p.trafficSequence;
     s.moved++;
     s.score += 100;
     info(
@@ -170,6 +175,7 @@ export function createGroundManeuvers(
       routeDone
     ) {
       p.phase = 'holdingCross';
+      delete p.trafficSequence;
       delete p.taxiHeld;
       if (p.manualGround && p.controller === 'ground')
         p.groundRequest = 'crossing';
@@ -177,6 +183,24 @@ export function createGroundManeuvers(
         info(s, 'Holding short of runway ' + p.nextCrossingRunway + '.', p.id);
     }
     advanceArrival(s, p);
+  }
+
+  function beginPushback(
+    s: Shift,
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+  ) {
+    if (
+      (p.pushbackAt ?? Infinity) > s.t ||
+      p.pushbackHeld ||
+      pushbackBlocked(p, planes, s.t)
+    )
+      return;
+    const path = groundDepartures.get(p.id, p.taxiRoute);
+    if (!path) throw new Error('Missing pushback route for ' + p.id);
+    p.phase = 'pushing';
+    delete p.pushbackAt;
+    p.motion.route = [...path.reverse];
   }
 
   return function stepGround(
@@ -214,23 +238,14 @@ export function createGroundManeuvers(
           stopDistance: Math.min(
             surfaceStopDistance(planes, p, r, sharesSurface),
             mergeLimit,
+            taxiwayHoldDistance(p),
           ),
         },
         dt,
       );
     switch (p.phase) {
       case 'gate':
-        if (
-          p.pushbackAt !== undefined &&
-          !p.pushbackHeld &&
-          s.t >= p.pushbackAt
-        ) {
-          const path = groundDepartures.get(p.id, p.taxiRoute);
-          if (!path) throw new Error('Missing pushback route for ' + p.id);
-          p.phase = 'pushing';
-          delete p.pushbackAt;
-          q.route = [...path.reverse];
-        }
+        beginPushback(s, p, planes);
         break;
       case 'pushing':
         if (taxi(true).routeDone) {

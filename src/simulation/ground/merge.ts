@@ -16,6 +16,31 @@ type Segment = Bounds & {
 };
 type Corridor = Bounds & { start: Point; segments: Segment[] };
 
+export function pathPrefix(
+  start: Point,
+  waypoints: readonly Point[],
+  distance: number,
+) {
+  const points = [start];
+  let from = start;
+  for (const point of waypoints) {
+    const dx = point[0] - from[0];
+    const dz = point[1] - from[1];
+    const length = Math.hypot(dx, dz);
+    if (length > distance) {
+      points.push([
+        from[0] + (dx * distance) / length,
+        from[1] + (dz * distance) / length,
+      ]);
+      break;
+    }
+    points.push(point);
+    distance -= length;
+    from = point;
+  }
+  return points;
+}
+
 export function taxiCorridor(
   start: Point,
   waypoints: Iterable<Point>,
@@ -52,6 +77,23 @@ export function taxiCorridor(
     from = point;
   }
   return { start, segments, minX, maxX, minZ, maxZ };
+}
+
+export function opposingCorridors(a: Corridor, b: Corridor) {
+  if (!boundsOverlap(a, b)) return false;
+  return a.segments.some((x) =>
+    b.segments.some((y) => {
+      if (!boundsOverlap(x, y) || x.ux * y.ux + x.uz * y.uz > -0.99999)
+        return false;
+      const dx = y.end[0] - x.start[0];
+      const dz = y.end[1] - x.start[1];
+      const length = dx * x.ux + dz * x.uz;
+      return (
+        Math.abs(dx * x.uz - dz * x.ux) < 1 &&
+        Math.min(x.length, length + y.length) - Math.max(0, length) > 1
+      );
+    }),
+  );
 }
 
 function boundsOverlap(a: Bounds, b: Bounds) {
