@@ -33,6 +33,11 @@ export type AircraftSnapshot = Readonly<
   }
 >;
 
+// Departure takes the frequency before the climb leaves the simulation.
+export function hasLivePosition(p: Pick<Aircraft, 'phase' | 'y'>) {
+  return p.phase !== 'parked' && (p.phase !== 'departed' || p.y < 1500);
+}
+
 export const aircraftOrder = (
   a: Pick<Aircraft, 'id'>,
   b: Pick<Aircraft, 'id'>,

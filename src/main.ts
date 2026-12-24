@@ -1,3 +1,4 @@
+import { hasLivePosition } from './simulation/movement/snapshot.ts';
 import { createShiftHost, type ShiftHost } from './session/shift-host.ts';
 import { setScenery } from './render/scenery.ts';
 import { frequencyOf } from './session/frequencies.ts';
@@ -96,10 +97,7 @@ function update() {
   const { view: s, started, paused } = host;
   radio.update();
   const aircraft = selected ? s.planes[selected] : undefined;
-  if (
-    selected &&
-    (!aircraft || aircraft.phase === 'departed' || aircraft.phase === 'parked')
-  ) {
+  if (selected && (!aircraft || !hasLivePosition(aircraft))) {
     selected = null;
     view.untrack();
   }

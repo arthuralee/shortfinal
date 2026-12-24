@@ -11,12 +11,14 @@ export const scopeInk = {
   bezel: '#2f6680',
   digits: '#6099b4',
   target: '#59d3f5',
-  dim: '#dbe9f3',
+  transferred: '#7c96a8',
+  transferredDetail: '#67859a',
+  label: '#dbe9f3',
   selected: '#a8edff',
   alert: '#ff9b83',
   destination: '#ffda65',
 };
-const airbornePhases = new Set(['final', 'airborne', 'goaround']);
+const airbornePhases = new Set(['final', 'airborne', 'goaround', 'departed']);
 const movingGroundPhases = new Set([
   'rolling',
   'crossing',

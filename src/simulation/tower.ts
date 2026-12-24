@@ -14,7 +14,11 @@ import { createClearances } from './commands/clearances.ts';
 import { createTowerTransmissions } from './commands/transmissions.ts';
 import { createTowerEvents } from './tower-events.ts';
 import { createAircraftStep } from './movement/step-aircraft.ts';
-import { aircraftOrder, aircraftSnapshot } from './movement/snapshot.ts';
+import {
+  aircraftOrder,
+  aircraftSnapshot,
+  hasLivePosition,
+} from './movement/snapshot.ts';
 
 export function createTower(mission: Mission) {
   const { airport } = mission;
@@ -98,9 +102,7 @@ export function createTower(mission: Mission) {
       if (p.groundRequest) events.groundCheckIn(s, p);
       else radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
     const ps = Object.values(s.planes)
-      .filter(
-        (p) => p.phase !== 'parked' && (p.phase !== 'departed' || p.y < 1500),
-      )
+      .filter(hasLivePosition)
       .sort(aircraftOrder);
     if (s.controlMode === 'ground' && Math.floor(s.t) > Math.floor(s.t - dt)) {
       simulatedTower ??= createSimulatedTower(
