@@ -350,7 +350,9 @@ export function bindRadio(
       void radio.arm();
       return;
     }
-    if (radio.start(audibleRadio(), host().view.mode)) {
+    if (
+      radio.start(audibleRadio(), host().view.mode, host().activeFlightIds())
+    ) {
       pressed = true;
       txAllowed = true;
     }

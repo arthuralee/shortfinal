@@ -1,3 +1,4 @@
+import { decodeRoster } from '../src/radio/transcription-roster.ts';
 import { practiceClearances } from './fixtures/practice-clearances.ts';
 import { exerciseLiveMic } from './live-mic.ts';
 import assert from 'node:assert/strict';
@@ -1465,9 +1466,17 @@ async function groundDialogue(browser: Browser, url: string) {
     await page.route('**/api/radio/status', (route) =>
       route.fulfill({ json: { enabled: true } }),
     );
-    await page.route('**/api/radio/transcribe', (route) =>
-      route.fulfill({ json: { text: transcript } }),
-    );
+    const departure = Object.values(
+      session('sfoSchedule@630+1').fresh('ground').planes,
+    ).find((p) => p.flight === 'UAL573');
+    assert(departure);
+    await page.route('**/api/radio/transcribe', (route) => {
+      const headers = route.request().headers();
+      assert.deepEqual(decodeRoster(headers['x-short-final-roster']), [
+        departure.id,
+      ]);
+      return route.fulfill({ json: { text: transcript } });
+    });
     await page.route('**/api/radio/readback', (route) => route.fulfill(audio));
     await page.route('**/api/radio/reply', (route) => {
       const cue = route.request().postDataJSON();

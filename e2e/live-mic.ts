@@ -1,3 +1,4 @@
+import { encodeRoster } from '../src/radio/transcription-roster.ts';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { createServer, request, type ServerResponse } from 'node:http';
@@ -133,7 +134,11 @@ export async function exerciseLiveMic(
           if (typeof message === 'string') {
             const control = JSON.parse(message);
             if (control.type === 'start') {
-              assert.deepEqual(control, { type: 'start', scenario });
+              assert.deepEqual(control, {
+                type: 'start',
+                scenario,
+                roster: encodeRoster(['SINGAPORE 32']),
+              });
               assert(!started, 'One start per live microphone turn');
               started = true;
               starts++;

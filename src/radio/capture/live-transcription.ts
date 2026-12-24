@@ -49,7 +49,10 @@ export function createLiveTranscription(api: string, onMetric?: RadioMetric) {
     warmSocket = undefined;
   }
 
-  function start(scenario: string, callbacks: LiveCallbacks) {
+  function start(
+    { scenario, roster }: { scenario: string; roster?: string },
+    callbacks: LiveCallbacks,
+  ) {
     warm();
     const socket = warmSocket;
     warmSocket = undefined;
@@ -57,7 +60,7 @@ export function createLiveTranscription(api: string, onMetric?: RadioMetric) {
     let closed = false;
     let buffered = 0;
     let committed = false;
-    const startMessage = JSON.stringify({ type: 'start', scenario });
+    const startMessage = JSON.stringify({ type: 'start', scenario, roster });
     const pending: (string | ArrayBuffer)[] = [startMessage];
 
     function end() {

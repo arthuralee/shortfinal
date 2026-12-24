@@ -1,3 +1,4 @@
+import { encodeRoster } from '../transcription-roster.ts';
 import type {
   TowerRadioCallbacks,
   TranscriptionUpdate,
@@ -33,6 +34,7 @@ interface Transmission {
   timer?: Timer;
   live?: LiveTurn;
   scenario: string;
+  roster?: string;
   predicted?: boolean;
   progress: Omit<
     Exclude<TranscriptionUpdate, { state: 'started' }>,
@@ -205,11 +207,12 @@ export function createMicrophone({
     onIdle();
     onSettled();
   }
-  function start(sound: boolean, scenario: string) {
+  function start(sound: boolean, scenario: string, ids?: readonly string[]) {
     if (!enabled() || !capable || active || !mic) return false;
     const t: Transmission = {
       abort: new AbortController(),
       scenario,
+      roster: ids && encodeRoster(ids),
       progress: { partial: false },
     };
     active = t;
@@ -305,7 +308,7 @@ export function createMicrophone({
       onFailure: () => liveFailed(t, turn),
     });
     if (!capture) return;
-    const socket = live.start(t.scenario, {
+    const socket = live.start(t, {
       onPartial(text) {
         if (!text) return;
         turn.firstTextAt ??= performance.now();
@@ -424,6 +427,7 @@ export function createMicrophone({
         blob,
         signal: t.abort.signal,
         scenario: t.scenario,
+        roster: t.roster,
         micSeconds,
         onPartial(partial) {
           firstTextAt ??= performance.now();

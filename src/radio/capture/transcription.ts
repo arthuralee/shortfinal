@@ -57,6 +57,7 @@ interface TranscriptionUpload {
   blob: Blob;
   signal: AbortSignal;
   scenario: string;
+  roster?: string;
   micSeconds?: number;
   onPartial(text: string): void;
 }
@@ -69,6 +70,7 @@ export function createTowerTranscription(api: string, onMetric?: RadioMetric) {
       blob,
       signal,
       scenario,
+      roster,
       micSeconds,
       onPartial,
     }: TranscriptionUpload): Promise<
@@ -84,6 +86,7 @@ export function createTowerTranscription(api: string, onMetric?: RadioMetric) {
             'Content-Type': blob.type,
             Accept: 'text/event-stream, application/json',
             'X-Short-Final-Scenario': scenario,
+            ...(roster && { 'X-Short-Final-Roster': roster }),
           },
           body: blob,
           signal,

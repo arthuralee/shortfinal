@@ -243,6 +243,7 @@ export function createShiftHost(tower: Tower, mode?: ControlMode) {
     previewTaxi: (id: string, route?: string) =>
       tower.previewTaxi(id, route, state.planes[id]),
     voiceSeat: channels.forVoice,
+    activeFlightIds: channels.activeFlightIds,
     get transmitOn() {
       return channels.transmitOn;
     },

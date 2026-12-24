@@ -1,3 +1,4 @@
+import { commandAuthorityError } from '../simulation/commands/authority.ts';
 import { normalizeTowerAddress } from '../radio/phraseology/tower-clearance.ts';
 import type { createTower } from '../simulation/tower.ts';
 import type {
@@ -47,7 +48,21 @@ export function createFrequencies(
     if (transmitOn === 'both') return options;
     return options.filter((intent) => frequencyOf(intent) === transmitOn);
   }
+  function onFrequency(p: Aircraft) {
+    if (p.phase === 'parked' || p.phase === 'departed') return false;
+    if (p.controller !== 'ground' && p.controller !== 'tower') return false;
+    // Automated Ground retains the taxi route while the pilot asks Tower to cross.
+    const frequency =
+      p.controller === 'ground' && !commandAuthorityError(p, 'cross')
+        ? 'tower'
+        : p.controller;
+    return transmitOn === 'both' || transmitOn === frequency;
+  }
   return {
+    activeFlightIds: () =>
+      Object.values(state.planes)
+        .filter(onFrequency)
+        .map((p) => p.id),
     ground,
     forVoice,
     actionOptions,

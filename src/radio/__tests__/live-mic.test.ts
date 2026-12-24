@@ -1,3 +1,4 @@
+import { encodeRoster } from '../transcription-roster.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -333,12 +334,15 @@ test('failure after commit uploads once, discards the pending readback, and igno
       ),
   });
   const socket = mic.sockets[0];
-  assert(mic.radio.start(false, scenario));
+  const ids = ['SINGAPORE 32'];
+  const roster = encodeRoster(ids);
+  assert(mic.radio.start(false, scenario, ids));
+  ids.push('UNITED 234');
   await mic.record();
   assert.deepEqual(socket.sent, []);
   await mic.stop();
   socket.open();
-  assert.deepEqual(socket.sent[0], { type: 'start', scenario });
+  assert.deepEqual(socket.sent[0], { type: 'start', scenario, roster });
   assert.deepEqual(socket.sent.at(-1), { type: 'commit' });
   socket.receive({ type: 'partial', text: 'Singapore 32 cross 28L' });
   await advanceEvents();
@@ -347,6 +351,7 @@ test('failure after commit uploads once, discards the pending readback, and igno
   socket.receive({ type: 'final', text: 'Stale clearance' });
   await advanceEvents();
   assert.equal(mic.uploads.length, 1);
+  assert.equal(mic.uploads[0].headers['X-Short-Final-Roster'], roster);
   assert.deepEqual(mic.transcripts, ['Uploaded clearance']);
   assert.equal(
     mic.readbacks.length,
