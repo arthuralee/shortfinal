@@ -79,7 +79,20 @@ export function superseded(pending: RadioCue, next: RadioCue) {
 }
 
 const rank = { urgent: 0, normal: 1, routine: 2 };
-type Waiting = { cue: RadioCue; priority: RadioPriority };
+type Waiting = { cue: RadioCue; priority: RadioPriority; retries?: number };
+export function pilotCall(cue: RadioCue) {
+  return cue.station !== 'tower' && cue.station !== 'ground';
+}
+
+// Only operational calls that can still be checked against the shift may
+// survive a new transmission. A dialogue could contain an old command.
+export function canRepeat(call: Waiting & { current?: () => boolean }) {
+  return (
+    pilotCall(call.cue) &&
+    !call.cue.dialogue &&
+    (initiatesCall(call.cue) || !!call.current)
+  );
+}
 export function orderFrequency<T extends Waiting>(
   waiting: T[],
   owed?: RadioCue,
@@ -94,14 +107,15 @@ export function orderFrequency<T extends Waiting>(
       index,
       order:
         owed &&
-        call.cue.station !== 'tower' &&
-        call.cue.station !== 'ground' &&
+        pilotCall(call.cue) &&
         !initiatesCall(call.cue) &&
         call.cue.id === owed.id &&
         call.cue.scenario === owed.scenario
           ? -1
           : index,
-      rank: rank[call.priority],
+      rank:
+        rank[call.priority] +
+        (call.retries && call.priority === 'normal' ? 0.5 : 0),
     }))
     .reverse()
     .map((entry) => {
@@ -128,8 +142,7 @@ export function orderFrequency<T extends Waiting>(
     .map(({ call }) => call);
 }
 
-// Each frequency owns its own quiet interval. Only unsolicited calls listen
-// for a gap. Replies never wait on a simulated reaction timer.
+// Retries and unsolicited calls listen for a gap. A fresh reply can start immediately.
 export function createFrequency() {
   let idleSince = -Infinity;
   let owed: RadioCue | undefined;
@@ -155,7 +168,11 @@ export function createFrequency() {
       owed = undefined;
     },
     wait(call: Waiting, speed: number) {
-      if (!initiatesCall(call.cue) || call.priority === 'urgent') return 0;
+      if (
+        (!initiatesCall(call.cue) && !call.retries) ||
+        call.priority === 'urgent'
+      )
+        return 0;
       const gap = 260 + flightSample(call.cue.id, 'listen') * 270;
       return Math.max(0, Math.ceil(idleSince + gap / speed - Date.now()));
     },

@@ -229,7 +229,7 @@ export function bindRadio(
   ) {
     const shift = host();
     const deliver = log.reserve(e);
-    const { record: delivery, turn } = stats.delivery(
+    const { record, turn, onRetry } = stats.delivery(
       {
         at: e.t ?? shift.view.t,
         id: e.id,
@@ -246,8 +246,8 @@ export function bindRadio(
       host().view.finished
     ) {
       shift.finishReadback(e);
-      delivery.state = 'text';
-      delivery.reason = exhausted
+      record.state = 'text';
+      record.reason = exhausted
         ? 'radio_budget_exhausted'
         : !serviceAvailable
           ? 'service_unavailable'
@@ -270,7 +270,7 @@ export function bindRadio(
           return;
         }
         if (!audibleRadio() || current()?.paused) return;
-        delivery.heard = true;
+        record.heard = true;
         deliver(false, replyText);
         log.speech(e, replyText);
       },
@@ -280,33 +280,33 @@ export function bindRadio(
           ? (instruction) =>
               stats.duringTurn(turn, () => onInstruction(instruction))
           : undefined,
-        onTiming: (timing) => {
-          delivery.timing = timing;
-        },
+        onTiming: (timing) => (record.timing = timing),
+        onRetry,
         priority: radioPriority(cue),
+        onFrequency: () => shift.transmitsOn(e.frequency),
         current: cue.dialogue
           ? () =>
               current() === shift &&
               shift.started &&
               !shift.paused &&
               !shift.view.finished
-          : e.kind === 'request'
+          : ['request', 'clearance'].includes(e.kind)
             ? () => shift.currentReport(e)
             : undefined,
         onState(state, reason) {
           if (state !== 'generating') shift.finishReadback(e);
-          delivery.state = state;
-          delivery.reason =
+          record.state = state;
+          record.reason =
             reason ??
             (state === 'completed' && cue.dialogue?.textOnly
               ? 'dialogue_text_only'
               : undefined);
-          if (reason === 'instruction') return deliver.cancel();
           if (
-            current() === shift &&
-            current()?.started &&
-            state !== 'generating'
+            reason === 'instruction' ||
+            (cue.dialogue && reason === 'push_to_talk')
           )
+            return deliver.cancel();
+          if (current() === shift && shift.started && state !== 'generating')
             deliver(
               reason !== 'stale_report' &&
                 reason !== 'answered' &&

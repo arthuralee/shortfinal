@@ -1,4 +1,10 @@
-import { createFrequency, initiatesCall, superseded } from './frequency.ts';
+import {
+  canRepeat,
+  createFrequency,
+  initiatesCall,
+  pilotCall,
+  superseded,
+} from './frequency.ts';
 import type { createRadioPlayback, DecodeAttempt } from '../playback/audio.ts';
 import { canPlayPcm } from '../playback/pcm.ts';
 import type {
@@ -27,20 +33,17 @@ interface Prediction extends PreparedReadback {
   startedAt: number;
 }
 
-interface QueuedReadback extends PreparedReadback {
+interface QueuedReadback extends PreparedReadback, RadioDeliveryOptions {
   cue: RadioCue;
   key: string | null;
   priority: RadioPriority;
   queuedAt: number;
   prediction?: { startedAt: number; matchedAt: number };
   onSpeech?: (audible: boolean, replyText?: string) => void;
-  onInstruction?: RadioDeliveryOptions['onInstruction'];
-  onState?: RadioDeliveryOptions['onState'];
-  onTiming?: RadioDeliveryOptions['onTiming'];
   timing?: TransmissionTiming;
   terminal?: RadioTerminal;
   heard?: boolean;
-  current?: () => boolean;
+  retries?: number;
 }
 
 interface QueueOptions {
@@ -72,6 +75,8 @@ export function createRadioQueue({
   const frequency = createFrequency();
   let listenTimer: Timer = 0;
   const speechQueue: QueuedReadback[] = [];
+  let transmitting: QueuedReadback | undefined;
+  let keyed = false;
   let prepared: Prediction | null = null;
   let streaming: { work: ReadbackWork; update(): void } | null = null;
   let applyingFinal = false;
@@ -169,6 +174,7 @@ export function createRadioQueue({
   }
 
   function silence(reason = 'silenced') {
+    keyed = false;
     discardPrepared();
     clearWaiting('interrupted', reason);
     playback.silence(reason);
@@ -187,7 +193,13 @@ export function createRadioQueue({
   }
   function expireWaiting() {
     clearTimeout(queueTimer);
+    if (keyed && (capturing() || applyingFinal)) return;
     const now = Date.now();
+    if (keyed) {
+      keyed = false;
+      frequency.release();
+      for (const call of speechQueue) call.queuedAt = now;
+    }
     for (const call of [...speechQueue]) {
       if (call.current && !call.current())
         finish(call, 'dropped', 'stale_report');
@@ -206,38 +218,36 @@ export function createRadioQueue({
   function takeFrequency() {
     discardPrepared();
     clearTimeout(listenTimer);
+    keyed = true;
+    clearTimeout(queueTimer);
     for (const call of [...speechQueue]) {
-      if (!initiatesCall(call.cue)) finish(call, 'interrupted', 'push_to_talk');
+      if (!canRepeat(call)) finish(call, 'interrupted', 'push_to_talk');
     }
     frequency.reset();
+    const active = transmitting;
+    if (active?.onFrequency?.() === false) return;
     playback.silence('push_to_talk');
+    if (active && pilotCall(active.cue)) {
+      onMetric?.('radio_overlap');
+      playback.overlap();
+    }
   }
 
   function say(
     cue: RadioCue,
     onSpeech?: QueuedReadback['onSpeech'],
-    {
-      current,
-      measure = false,
-      priority = 'normal',
-      onState,
-      onTiming: onCallTiming,
-      onInstruction,
-    }: RadioDeliveryOptions = {},
+    options: RadioDeliveryOptions = {},
   ) {
     const key = readbackKey(cue);
-    const timing = measure ? (completing ?? undefined) : undefined;
+    const timing = options.measure ? (completing ?? undefined) : undefined;
     if (timing) completing = null;
     const call: QueuedReadback = {
+      ...options,
       cue,
       key,
       onSpeech,
-      onState,
-      onTiming: onCallTiming,
-      onInstruction,
       timing,
-      priority,
-      current,
+      priority: options.priority ?? 'normal',
       queuedAt: Date.now(),
     };
     const reason = unavailable();
@@ -268,14 +278,18 @@ export function createRadioQueue({
       if (reason) finish(pending, 'dropped', reason);
     }
     speechQueue.push(call);
-    onState?.('generating');
+    call.onState?.('generating');
     expireWaiting();
+    trimQueue();
+    playNext();
+    return true;
+  }
+
+  function trimQueue() {
     if (speechQueue.length > maxWaiting) {
       const last = frequency.order(speechQueue).at(-1);
       if (last) finish(last, 'dropped', 'queue_full');
     }
-    playNext();
-    return true;
   }
 
   function decodePrediction(prediction: Prediction) {
@@ -382,6 +396,8 @@ export function createRadioQueue({
     };
 
     function complete(reason?: string) {
+      if (call.terminal) return;
+      transmitting = undefined;
       if (!reason) frequency.release();
       if ('pcm' in source) {
         streaming = null;
@@ -393,6 +409,18 @@ export function createRadioQueue({
           onVoiceSource?.('unavailable', failure);
           return;
         }
+      }
+      if (
+        reason === 'push_to_talk' &&
+        canRepeat(call) &&
+        (call.retries ?? 0) < 2
+      ) {
+        // Keep this work, including any PCM still downloading. A new playback
+        // starts at byte zero without a second log entry or synthesis request.
+        call.retries = (call.retries ?? 0) + 1;
+        speechQueue.unshift(call);
+        trimQueue();
+        return;
       }
       finish(call, reason ? 'interrupted' : 'completed', reason);
     }
@@ -423,10 +451,15 @@ export function createRadioQueue({
       playNext();
       return;
     }
+    transmitting = call;
+    if (call.retries) {
+      onMetric?.('radio_retry');
+      call.onRetry?.(call.retries);
+    }
     frequency.start(call.cue);
     speechQueue.splice(speechQueue.indexOf(call), 1);
     const readyAt = 'pcm' in source ? source.work.pcmReadyAt : source.readyAt;
-    if (call.prediction && readyAt !== undefined) {
+    if (!call.retries && call.prediction && readyAt !== undefined) {
       const { matchedAt, startedAt } = call.prediction;
       const saved = Math.min(matchedAt, readyAt) - startedAt;
       onMetric?.('prediction_saved_ms', Math.max(0, saved));

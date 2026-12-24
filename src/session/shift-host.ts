@@ -260,6 +260,8 @@ export function createShiftHost(
       tower.previewTaxi(id, route, state.planes[id]),
     voiceSeat: channels.forVoice,
     activeFlightIds: channels.activeFlightIds,
+    transmitsOn: (frequency: Frequency = 'tower') =>
+      channels.transmitOn === 'both' || channels.transmitOn === frequency,
     get transmitOn() {
       return channels.transmitOn;
     },
@@ -267,7 +269,10 @@ export function createShiftHost(
       channels.setTransmitOn(next);
       pendingVoice.clear();
     },
-    currentReport: (event: ShiftEvent) => tower.currentReport(state, event),
+    currentReport: (event: ShiftEvent) =>
+      event.kind === 'clearance'
+        ? !!state.pendingReadbacks?.some(({ reply }) => reply === event)
+        : tower.currentReport(state, event),
     occupied: (runway: string) => tower.occupied(state, runway),
     preview: (text: string) => (playing() ? channels.preview(text) : undefined),
     get tick() {

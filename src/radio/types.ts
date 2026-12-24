@@ -71,6 +71,8 @@ export interface RadioDeliveryOptions {
   onInstruction?: (instruction: string) => void;
   measure?: boolean;
   current?: () => boolean;
+  onFrequency?: () => boolean;
+  onRetry?: (attempt: number) => void;
   priority?: RadioPriority;
   onState?: (state: 'generating' | RadioTerminal, reason?: string) => void;
   onTiming?: (timing: ReadbackTiming) => void;

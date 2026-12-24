@@ -197,6 +197,10 @@ function setup(sizes: string[]) {
     voiceSource,
     context: Audio.context,
     capture: () => (capturing = true),
+    release: () => {
+      capturing = false;
+      queue.playNext();
+    },
   };
 }
 
@@ -482,5 +486,156 @@ test('pilot pauses spanning silent and low-noise PCM blocks do not play as dead 
     voices[1].node.buffer.getChannelData(0),
     voices[0].node.buffer.getChannelData(0),
   );
+  queue.silence();
+});
+
+const southwest = {
+  id: 'SFO-46156390',
+  scenario: 'sfoSchedule@810+30',
+  radio: 'departureCheckIn',
+  rwy: '01R',
+};
+
+test('12:29 Southwest check-in stepped on before the first word restarts from the first PCM sample after the new reply', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = waveform(4);
+  const size = String(data.length);
+  const { queue, requests, context, metrics, capture, final } = setup([
+    size,
+    size,
+  ]);
+  const states = [],
+    captions = [];
+  queue.say(southwest, (heard) => captions.push(heard), {
+    priority: 'routine',
+    current: () => true,
+    onState: (state) => states.push(state),
+  });
+  requests[0].send(data.subarray(0, blockBytes * 2));
+  await flush();
+  const first = context.voices()[0];
+  assert.ok(first);
+  capture();
+  queue.takeFrequency();
+  assert.equal(first.node.stopped, true);
+  assert.deepEqual(captions, []);
+  assert.deepEqual(states, ['generating']);
+  requests[0].send(data.subarray(blockBytes * 2));
+  requests[0].close();
+  await flush();
+  assert.equal(requests[0].signal.aborted, false);
+  queue.setSpeed(8);
+  t.mock.timers.tick(5000);
+  final('United');
+  assert.equal(requests[1].id, 'United');
+  requests[1].send(data);
+  requests[1].close();
+  await flush();
+  assert.equal(context.voices().length, 6);
+  context.currentTime = context.heard = 1;
+  t.mock.timers.tick(100);
+  await flush();
+  t.mock.timers.tick(200);
+  await flush();
+  assert.equal(requests.length, 2);
+  assert.equal(context.voices().length, 10);
+  assert.deepEqual(
+    context.voices()[6].node.buffer.getChannelData(0),
+    first.node.buffer.getChannelData(0),
+  );
+  context.currentTime = context.heard = 1.15;
+  t.mock.timers.tick(160);
+  context.currentTime = context.heard = 2;
+  t.mock.timers.tick(160);
+  await flush();
+  assert.deepEqual(captions, [true, false]);
+  assert.deepEqual(states, ['generating', 'completed']);
+  assert.equal(metrics.filter(([k]) => k === 'radio_overlap').length, 1);
+  assert.equal(metrics.filter(([k]) => k === 'radio_retry').length, 1);
+  queue.silence();
+});
+
+test('a call still buffering waits for PTT without a false collision, and a different frequency never cuts off the pilot', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = waveform(3);
+  const { queue, requests, context, metrics, capture, release } = setup([
+    String(data.length),
+  ]);
+  queue.say(southwest, undefined, { onFrequency: () => false });
+  capture();
+  queue.takeFrequency();
+  requests[0].send(data);
+  requests[0].close();
+  await flush();
+  assert.equal(context.voices().length, 0);
+  release();
+  t.mock.timers.tick(600);
+  assert.equal(context.voices().length, 3);
+  capture();
+  queue.takeFrequency();
+  assert.ok(context.voices().every(({ node }) => !node.stopped));
+  assert.ok(!metrics.some(([k]) => k === 'radio_overlap'));
+  queue.silence();
+});
+
+test('an answered or stale check-in and a superseded clearance do not retry', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const mode of ['answered', 'stale', 'revised']) {
+    const data = waveform(3);
+    const { queue, requests, context, metrics, capture, release } = setup([
+      String(data.length),
+      String(data.length),
+    ]);
+    const states = [];
+    let current = true;
+    queue.say(
+      mode === 'revised' ? { ...southwest, radio: 'lineup' } : southwest,
+      undefined,
+      {
+        current: () => current,
+        onState: (state, reason) => states.push([state, reason]),
+      },
+    );
+    requests[0].send(data);
+    requests[0].close();
+    await flush();
+    capture();
+    queue.takeFrequency();
+    if (mode === 'answered') queue.say({ ...southwest, radio: 'takeoff' });
+    else current = false;
+    release();
+    t.mock.timers.tick(1000);
+    assert.deepEqual(states.at(-1), [
+      'dropped',
+      mode === 'answered' ? 'answered' : 'stale_report',
+    ]);
+    assert.equal(context.voices().length, 3);
+    assert.ok(!metrics.some(([k]) => k === 'radio_retry'));
+    queue.silence();
+  }
+});
+
+test('repeated overlaps have a bounded retry budget and settle once without resynthesis', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = waveform(3);
+  const { queue, requests, metrics, capture, release } = setup([
+    String(data.length),
+  ]);
+  const states = [];
+  queue.say(southwest, undefined, { onState: (state) => states.push(state) });
+  requests[0].send(data);
+  requests[0].close();
+  await flush();
+  for (let i = 0; i < 3; i++) {
+    capture();
+    queue.takeFrequency();
+    release();
+    t.mock.timers.tick(600);
+    await flush();
+  }
+  assert.deepEqual(states, ['generating', 'interrupted']);
+  assert.equal(requests.length, 1);
+  assert.equal(metrics.filter(([k]) => k === 'radio_retry').length, 2);
+  assert.equal(queue.pending(), false);
   queue.silence();
 });

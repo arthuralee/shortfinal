@@ -28,6 +28,7 @@ export function createVhfRadio(
   let audio: AudioContext | null = null,
     noise: AudioBuffer | null = null,
     keys: Partial<Record<'down' | 'up', AudioBuffer>> = {};
+  let overlapAudio: AudioBuffer | undefined;
   const bursts = new Set<{ stop(): void }>();
   const curve = Float32Array.from({ length: 513 }, (_, i) =>
     Math.tanh(4.0 * (i / 256 - 1)),
@@ -44,6 +45,15 @@ export function createVhfRadio(
         const context = (audio = new Context());
         noise = null;
         keys = {};
+        overlapAudio = undefined;
+        if (typeof document !== 'undefined')
+          void fetch('./vhf-overlap.wav')
+            .then((response) => response.arrayBuffer())
+            .then((data) => context.decodeAudioData(data))
+            .then((buffer) => {
+              if (audio === context) overlapAudio = buffer;
+            })
+            .catch(() => {});
         context.addEventListener?.('statechange', () => {
           if (audio === context) onContextState?.(context.state);
         });
@@ -152,6 +162,21 @@ export function createVhfRadio(
     };
     src.start(at, 0, duration);
     return true;
+  }
+  function overlap() {
+    if (!overlapAudio || audio?.state !== 'running') return;
+    const src = audio.createBufferSource();
+    const gain = audio.createGain();
+    src.buffer = overlapAudio;
+    gain.gain.value = 0.48;
+    src.connect(gain).connect(audio.destination);
+    bursts.add(src);
+    src.onended = () => {
+      bursts.delete(src);
+      src.disconnect();
+      gain.disconnect();
+    };
+    src.start();
   }
   function silence() {
     for (const burst of bursts) {
@@ -442,6 +467,7 @@ export function createVhfRadio(
   return {
     unlock,
     key,
+    overlap,
     silence,
     play,
     stream,

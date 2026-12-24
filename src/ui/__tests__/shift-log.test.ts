@@ -155,3 +155,25 @@ test('export distinguishes missing text, provider failure, and an interrupted pi
     'sfoPacific',
   );
 });
+
+test('a recovered pilot check-in remains visible in delivery diagnostics', () => {
+  const stats = createRadioStats();
+  const { record, onRetry } = stats.delivery(
+    { at: 749, id: 'flight', kind: 'departureCheckIn' },
+    false,
+  );
+  onRetry(1);
+  record.heard = true;
+  record.state = 'completed';
+  const { deliveryIssues } = stats.export();
+  assert.deepEqual(deliveryIssues, [
+    {
+      at: 749,
+      id: 'flight',
+      kind: 'departureCheckIn',
+      heard: true,
+      state: 'completed',
+      retries: 1,
+    },
+  ]);
+});

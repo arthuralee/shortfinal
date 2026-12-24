@@ -10,6 +10,7 @@ const dist = join(root, 'dist');
 const binaryTypes = {
   '.glb': 'model/gltf-binary',
   '.webm': 'audio/webm',
+  '.wav': 'audio/wav',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',

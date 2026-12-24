@@ -12,6 +12,7 @@ export interface RadioDeliveryRecord {
   state: 'generating' | 'text' | RadioTerminal;
   reason?: string;
   heard: boolean;
+  retries?: number;
   timing?: ReadbackTiming;
 }
 
@@ -126,7 +127,13 @@ export function createRadioStats(now = performance.now()) {
         heard: false,
       };
       (turn?.deliveries ?? deliveries).push(record);
-      return { record, turn };
+      return {
+        record,
+        turn,
+        onRetry(attempt: number) {
+          record.retries = attempt;
+        },
+      };
     },
     export() {
       const { p50, p95, samples } = this.summary(0);
@@ -135,7 +142,8 @@ export function createRadioStats(now = performance.now()) {
         keyUpToPlaybackMs: { samples, p50: p50 ?? null, p95: p95 ?? null },
         turns,
         deliveryIssues: deliveries.filter(
-          ({ state }) => state !== 'completed' && state !== 'text',
+          ({ state, retries }) =>
+            retries || (state !== 'completed' && state !== 'text'),
         ),
       };
     },

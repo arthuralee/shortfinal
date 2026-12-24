@@ -1,3 +1,4 @@
+import { exerciseOverlap } from './radio-overlap.ts';
 import { checkMobileRadars } from './radar-controls.ts';
 import { decodeRoster } from '../src/radio/transcription-roster.ts';
 import { practiceClearances } from './fixtures/practice-clearances.ts';
@@ -1953,6 +1954,7 @@ async function main() {
       await arrivalTaxiByVoice(browser, url);
       await exerciseMicPermission(browser, url);
       await exerciseLiveMic(browser, url);
+      await exerciseOverlap(browser, url);
       await radioWorkbench(browser, url);
     } else {
       for (const [width, height] of [

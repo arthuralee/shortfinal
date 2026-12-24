@@ -224,6 +224,7 @@ export function createRadioPlayback({
       return vhf.context;
     },
     key: vhf.key,
+    overlap: vhf.overlap,
     unlock,
     reset,
     silence,

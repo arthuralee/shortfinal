@@ -87,8 +87,7 @@ function issue(id: string, intent: CommandIntent) {
   if (!aircraft || !host.started || host.paused || host.view.finished) return;
   const seat = frequencyOf(intent);
   const controller = controllers[seat];
-  if (!controller || (host.transmitOn !== 'both' && host.transmitOn !== seat))
-    return;
+  if (!controller || !host.transmitsOn(seat)) return;
   const tx = controllerIntentTransmission(aircraft, intent, host.mission);
   const result = controller.send({ id, intent });
   if (!result.error && tx) radio.controller(tx.cue, id, tx.text);
