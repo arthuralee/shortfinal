@@ -67,6 +67,9 @@ export function createTowerTransmissions(
     return {
       ...(station === 'ground' ? { station } : {}),
       phase: p.phase,
+      ...(!p.arrival && p.phase === 'holding'
+        ? { readyForDeparture: p.readyAt === undefined }
+        : {}),
       clearance: p.clear ?? null,
       altitudeAgl: Math.max(0, Math.round(p.y * 3.281)),
       speedKnots: Math.max(0, Math.round(p.spd * 1.944)),
@@ -200,6 +203,16 @@ export function createTowerTransmissions(
       s.planes,
     );
     if (clarification?.id !== p.id || !canRespond(p, 'tower')) return;
+    if (clarification.radio === 'readiness') {
+      if (p.arrival || p.phase !== 'holding' || p.controller !== 'tower')
+        return;
+      const reply =
+        p.readyAt === undefined
+          ? radioCue(s, p, 'checksComplete', 'reply', 'checks-complete')
+          : radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
+      if (reply) return { text: reply.text };
+      return;
+    }
     if (clarification.radio === 'confirmLineup') {
       if (
         p.arrival ||

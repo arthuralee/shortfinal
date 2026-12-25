@@ -97,6 +97,9 @@ function within(value: unknown, max: number): value is number {
     value <= max
   );
 }
+function validReading(value: unknown, max: number): value is number {
+  return within(value, max) && Number.isInteger(value);
+}
 function validDestination(value: unknown): value is string | null {
   return (
     value === null ||
@@ -111,6 +114,7 @@ function dialogueSituation(situation: unknown): PilotSituation | null {
   if (!record(situation)) return null;
   const {
     station,
+    readyForDeparture,
     phase,
     clearance,
     altitudeAgl,
@@ -128,13 +132,13 @@ function dialogueSituation(situation: unknown): PilotSituation | null {
     v === null || (typeof v === 'string' && /^[A-Z][0-9]?$/.test(v));
   if (
     (station !== undefined && station !== 'ground') ||
+    (readyForDeparture !== undefined &&
+      (phase !== 'holding' || typeof readyForDeparture !== 'boolean')) ||
     typeof phase !== 'string' ||
     !/^[a-zA-Z]{1,20}$/.test(phase) ||
     !validClearance(clearance) ||
-    !within(altitudeAgl, 60000) ||
-    !Number.isInteger(altitudeAgl) ||
-    !within(speedKnots, 800) ||
-    !Number.isInteger(speedKnots) ||
+    !validReading(altitudeAgl, 60000) ||
+    !validReading(speedKnots, 800) ||
     !runway(onRunway) ||
     !runway(holdingShort) ||
     !taxiway(nextExit) ||
@@ -145,6 +149,7 @@ function dialogueSituation(situation: unknown): PilotSituation | null {
     return null;
   return {
     ...(station === 'ground' ? { station } : {}),
+    ...(typeof readyForDeparture === 'boolean' ? { readyForDeparture } : {}),
     phase,
     clearance,
     altitudeAgl,

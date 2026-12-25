@@ -1,3 +1,4 @@
+import { dialogueRequest } from '../../server/radio-cue.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -92,4 +93,48 @@ test('a short SFO shift can advance to the ready call without skipping takeoff',
   host.advance(61);
   assert.equal(quietTimeOption(tower, host.snapshot().state), undefined);
   assert.equal(s.events.filter((e) => e.radio === 'checksComplete').length, 1);
+});
+
+test('Tower can ask about readiness and a late interpretation cannot use the new checklist status', () => {
+  const tower = session('sfoSchedule@813+1');
+  const host = createShiftHost(tower, 'tower', undefined, 0);
+  const seat = host.connect('tower', 'local');
+  host.start();
+  const id = host.view.schedule.find((f) => f.flight === 'DAL977')!.id;
+  while (host.view.t < 300 && host.view.planes[id]?.phase !== 'holding')
+    host.advance(1);
+  const p = host.view.planes[id];
+  assert.ok(p.readyAt);
+  const send = (text: string) =>
+    seat.send({ transcript: 'Delta nine seventy seven ' + text });
+  assert.match(
+    send('are you ready for departure?').text!,
+    /need another minute/,
+  );
+  host.advance(p.readyAt - host.view.t - 2);
+  const pending = send('you are cleared for takeoff on runway zero one right');
+  assert.equal(pending.dialogue?.situation.readyForDeparture, false);
+  const cue = { id, scenario: host.mission.id, dialogue: pending.dialogue };
+  assert.equal(dialogueRequest(cue)?.context.readyForDeparture, false);
+  assert.equal(
+    dialogueRequest({
+      ...cue,
+      dialogue: {
+        ...pending.dialogue,
+        situation: {
+          ...pending.dialogue?.situation,
+          readyForDeparture: 'true',
+        },
+      },
+    }),
+    null,
+  );
+  host.advance(3);
+  assert.match(
+    pending.resolveInstruction!('runway 01R cleared for takeoff').error!,
+    /Stale/,
+  );
+  assert.match(send('ready for takeoff?').text!, /now ready/);
+  assert.equal(p.phase, 'holding');
+  assert.equal(host.playerCommands, 0);
 });

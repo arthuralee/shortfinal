@@ -1,4 +1,5 @@
 export interface PilotSituation {
+  readyForDeparture?: boolean;
   station?: 'ground';
   phase: string;
   clearance: string | null;
