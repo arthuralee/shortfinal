@@ -94,6 +94,11 @@ export async function exerciseMicPermission(browser: Browser, url: string) {
     await page.keyboard.up('Space');
     assert.equal(uploads, 0);
 
+    const departure = page
+      .locator('#strips .strip')
+      .filter({ hasText: 'UAL234' });
+    await departure.click();
+    assert.equal(await departure.getAttribute('aria-pressed'), 'true');
     await ptt.hover();
     await page.mouse.down();
     await opening.waitFor();
@@ -107,6 +112,7 @@ export async function exerciseMicPermission(browser: Browser, url: string) {
       .getByText('LAND', { exact: true })
       .waitFor();
     assert.equal(uploads, 1);
+    assert.equal(await departure.getAttribute('aria-pressed'), 'true');
     assert.equal(
       await page.locator('body').getAttribute('data-recordings'),
       '1',

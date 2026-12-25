@@ -1793,10 +1793,12 @@ async function pilotDialogue(browser, url) {
     );
     assert.equal(await log.getByText('No pilot reply received.').count(), 0);
     assert.equal(requests.length, 3);
+    assert.equal(await plane.getAttribute('aria-pressed'), 'false');
     transcript = 'Singapore 32 go around';
     await transmit();
     await log.locator('.tx').filter({ hasText: transcript }).waitFor();
     await plane.getByText('LAND', { exact: true }).waitFor({ state: 'hidden' });
+    assert.equal(await plane.getAttribute('aria-pressed'), 'false');
     assert.equal(
       requests.length,
       3,

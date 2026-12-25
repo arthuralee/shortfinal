@@ -75,14 +75,12 @@ function transmit(transcript: string) {
     return radio.voiceOutcome({ error: 'No controller available.' });
   const result = controller.send({ transcript });
   radio.voiceOutcome(result);
-  if (result.id && result.parsed && !result.parsed.error) selected = result.id;
   update();
   const { dialogue, id, resolveInstruction } = result;
   if (dialogue && id && resolveInstruction)
     radio.dialogue(id, dialogue, (instruction) => {
       const outcome = resolveInstruction(instruction);
       radio.voiceOutcome(outcome, instruction);
-      if (outcome.sequence) selected = id;
       update();
     });
 }
