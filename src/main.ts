@@ -93,7 +93,8 @@ function issue(id: string, intent: CommandIntent) {
   if (!controller || !host.transmitsOn(seat)) return;
   const tx = controllerIntentTransmission(aircraft, intent, host.mission);
   const result = controller.send({ id, intent });
-  if (!result.error && tx) radio.controller(tx.cue, id, tx.text);
+  if (tx && (!result.error || result.pilotRefusal))
+    radio.controller(tx.cue, id, tx.text);
   selected = id;
   update();
 }

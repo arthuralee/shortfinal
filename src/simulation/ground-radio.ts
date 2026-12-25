@@ -443,10 +443,7 @@ function towerReport(p: Aircraft) {
   if (p.arrival) return;
   if (p.phase === 'holdingCross' && p.holdShortRunway)
     return ['departureCrossingCheckIn', 'departure-crossing'];
-  if (p.phase === 'holding')
-    return p.readyAt !== undefined
-      ? ['needTime', 'finishing-checks']
-      : ['departureCheckIn'];
+  if (p.phase === 'holding') return ['departureCheckIn'];
 }
 
 export function groundCheckIn(

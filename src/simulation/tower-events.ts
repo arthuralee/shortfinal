@@ -43,6 +43,13 @@ export function createTowerEvents(
       activeDepartureEntry(p, mission, key, rwy),
     );
     if (m) {
+      if (key === 'needTime' && !p.willCallReady) {
+        p.willCallReady = true;
+        (s.recording.readyPromises ??= []).push({
+          tick: s.recording.ticks,
+          id: p.id,
+        });
+      }
       const groundReply =
         kind === 'reply' && p.manualGround && p.controller !== 'tower';
       s.events.push({
@@ -66,14 +73,15 @@ export function createTowerEvents(
     if (
       'action' in intent &&
       awaitingChecks(p, intent.action) &&
-      intent.runway === p.rwy
+      (intent.runway === undefined || intent.runway === p.rwy)
     ) {
       radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
-      return;
+      return { ...result, pilotRefusal: true };
     }
     if (result.exitRefusal)
       radioCue(s, p, 'unableExit', 'reply', 'exit-unreachable');
     if (result.error) info(s, result.error, id, 'advisory');
+    return result;
   }
   function surfaceReadback(s: Shift, p: Aircraft, actions: SurfaceAction[]) {
     const [first, next] = actions;

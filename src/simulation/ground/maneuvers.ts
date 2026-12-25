@@ -64,10 +64,7 @@ export function createGroundManeuvers(
         p.groundRequest = 'tower';
       } else {
         p.controller = 'tower';
-        const report = shouldReportHold(p, p.rwy);
-        if (p.readyAt !== undefined)
-          radioCue(s, p, 'needTime', 'request', 'finishing-checks');
-        else if (report) radioCue(s, p, 'departureCheckIn');
+        if (shouldReportHold(p, p.rwy)) radioCue(s, p, 'departureCheckIn');
       }
     } else {
       const target = groundDepartures.get(p.id, p.taxiRoute)?.legs[next].runway;

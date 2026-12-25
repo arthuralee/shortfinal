@@ -41,7 +41,7 @@ const phases: Record<string, [string, string]> = {
 
 function stripPhase(aircraft: FlightStrip, live?: Aircraft): [string, string] {
   if (!live) return ['Scheduled', 'SCH'];
-  if (live.controller === 'tower' && live.readyAt !== undefined)
+  if (live.controller === 'tower' && live.willCallReady)
     return ['Not ready for departure', 'WAIT'];
   if (aircraft.phase === 'crossing') return phases.crossing;
   if (aircraft.holdShortRunway) return phases.holding;

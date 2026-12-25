@@ -32,6 +32,6 @@ export function exitTaxiSpeed(s: Shift, p: Aircraft) {
 export function finishDepartureTaxi(s: Shift, p: Aircraft) {
   p.phase = 'holding';
   // Longer taxis already give the crew time to finish the before-takeoff checks.
-  if (s.t - p.due < 240 && crewRequests(s, p, 'checklist', 0.12))
+  if (s.t - p.due < 240 && crewRequests(s, p, 'checklist', 0.025))
     p.readyAt = s.t + 30 + Math.round(30 * crewSample(s, p, 'checklist-time'));
 }

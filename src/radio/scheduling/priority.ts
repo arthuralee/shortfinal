@@ -19,7 +19,6 @@ const routine = new Set([
   'visual',
   'departureCheckIn',
   'departureCrossingCheckIn',
-  'needTime',
   'checksComplete',
   'readyAgain',
   'requestDeparture',

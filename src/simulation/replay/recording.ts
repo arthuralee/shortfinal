@@ -8,6 +8,8 @@ export interface Recording {
   activated: boolean;
   ticks: number;
   cadence: { tick: number; dt: number }[];
+  // A pilot can promise a later call without accepting a clearance.
+  readyPromises?: { tick: number; id: string }[];
   commands: {
     tick: number;
     id: string;
@@ -28,11 +30,11 @@ export function recordStep(log: Recording, dt: number) {
 }
 
 // Reconstruct physical state and simulation events with the same mission and
-// rules. Voice audio, dialogue and rejected transmissions are presentation only.
+// rules. Only a promised callback outlives a rejected transmission.
 export function replayShift(
   tower: Pick<
     ReturnType<typeof createTower>,
-    'mission' | 'fresh' | 'activate' | 'execute' | 'step'
+    'mission' | 'fresh' | 'activate' | 'execute' | 'step' | 'radioCue'
   >,
   log: Recording,
   throughTick = log.ticks,
@@ -47,6 +49,7 @@ export function replayShift(
   const s = tower.fresh(log.controlMode, log.seed);
   if (log.activated) tower.activate(s);
   let command = 0;
+  let promise = 0;
   let cadence = 0;
   for (let tick = 0; tick <= throughTick; tick++) {
     while (log.commands[command]?.tick === tick) {
@@ -56,6 +59,13 @@ export function replayShift(
         throw new Error(
           `Replay diverged at tick ${tick} for ${id}: ${result.error}`,
         );
+    }
+    while (log.readyPromises?.[promise]?.tick === tick) {
+      const { id } = log.readyPromises[promise++];
+      const p = s.planes[id];
+      if (p?.readyAt === undefined || p.willCallReady)
+        throw new Error('Unexpected readiness call for ' + id);
+      tower.radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
     }
     if (tick === throughTick) break;
     if (log.cadence[cadence + 1]?.tick === tick) cadence++;

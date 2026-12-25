@@ -143,7 +143,10 @@ export function createPilotReports(
     if (p.readyAt !== undefined) {
       if (s.t < p.readyAt) return;
       delete p.readyAt;
+      const promised = p.willCallReady;
+      delete p.willCallReady;
       if (
+        promised &&
         s.recording.activated &&
         p.controller === 'tower' &&
         p.phase === 'holding'

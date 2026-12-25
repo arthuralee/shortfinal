@@ -21,17 +21,11 @@ function report(cause: string, template: Report['template']): Report {
 export const reports = {
   needTime: report(
     'finishing-checks',
-    (c, r, station) =>
-      station +
-      ', ' +
-      c +
-      ', holding short of runway ' +
-      r +
-      ', need another minute for checks.',
+    (c) => "Unable, we'll call you ready, " + c + '.',
   ),
   checksComplete: report(
     'checks-complete',
-    (c, r) => 'Tower, ' + c + ', now ready at runway ' + r + '.',
+    (c, r) => 'Tower, ' + c + ', ready for departure, runway ' + r + '.',
   ),
   readyAgain: report(
     'unanswered',

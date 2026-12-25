@@ -570,12 +570,16 @@ async function quietTimeControls(browser: Browser, url: string) {
     const flight = strip(page, 'DAL977');
     const next = namedButton(page, 'Next call');
     await next.tap();
-    await flight.locator('[data-state="HOLD"],[data-state="WAIT"]').waitFor();
-    if (await flight.locator('[data-state="WAIT"]').count()) await next.tap();
     await flight.locator('[data-state="HOLD"]').waitFor();
     assert.equal(await next.count(), 0);
     await flight.tap();
     await namedButton(page, 'Line up & wait').tap();
+    if (await flight.locator('[data-state="WAIT"]').count()) {
+      await next.tap();
+      await flight.locator('[data-state="HOLD"]').waitFor();
+      await flight.tap();
+      await namedButton(page, 'Line up & wait').tap();
+    }
     await advanceShift(page, 24_000);
     await flight.locator('[data-state="LUW"]').waitFor();
     assert.match(

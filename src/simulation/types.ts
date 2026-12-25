@@ -100,6 +100,7 @@ export interface Aircraft
   airframe?: string;
   departureEntry?: string;
   readyAt?: number;
+  willCallReady?: boolean;
   lineupAt?: number;
   thrustAt?: number;
   departureSlot?: number;
@@ -204,6 +205,7 @@ export interface ExitRefusal {
 }
 
 export interface CommandResult {
+  pilotRefusal?: boolean;
   exitRefusal?: ExitRefusal;
   text?: string;
   error?: string;

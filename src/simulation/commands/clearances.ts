@@ -17,7 +17,11 @@ import { createGroundClearances } from '../ground/clearances.ts';
 import type { createGroundSpacing } from '../ground/spacing.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
 import { canMakeExit } from '../runway-operations/exits.ts';
-import { candidateActions, commandAuthorityError } from './authority.ts';
+import {
+  awaitingChecks,
+  candidateActions,
+  commandAuthorityError,
+} from './authority.ts';
 import {
   applyCancellation,
   canCancelActiveTakeoff,
@@ -92,7 +96,9 @@ export function createClearances(
   }
   function available(p: Aircraft) {
     const actions = candidateActions(p).filter(
-      (action) => !commandError(p, action),
+      (action) =>
+        !commandError(p, action) ||
+        (!p.willCallReady && awaitingChecks(p, action)),
     );
     if (canCancelActiveTakeoff(p)) actions.push('cancelTakeoff');
     return actions;
@@ -165,7 +171,7 @@ export function createClearances(
     waitForReadback = false,
   ): CommandResult {
     const result = execute(s, id, intent, waitForReadback ? null : undefined);
-    if (result.error) events.refusal(s, id, intent, result);
+    if (result.error) return events.refusal(s, id, intent, result);
     return result;
   }
   function execute(
@@ -311,7 +317,7 @@ export function createClearances(
   ): CommandResult {
     if (isGroundDispatch(intent)) return ground.apply(s, p, intent);
     if ('action' in intent)
-      return applyCommand(s, p.id, intent.action, intent.destination, readBack);
+      return applyCommand(s, p, intent.action, intent.destination, readBack);
     const result = acceptSurfacePlan(s, p, intent.actions, readBack);
     if (result.error) {
       const first = intent.actions?.[0];
@@ -426,13 +432,11 @@ export function createClearances(
   }
   function applyCommand(
     s: Shift,
-    id: string,
+    p: Aircraft,
     a: string,
     destination: string | undefined,
     readBack: boolean,
   ): CommandResult {
-    const p = s.planes[id];
-    if (!p || s.finished) return { error: 'Unable in our current position.' };
     const error = commandError(p, a, destination);
     if (error) return { error };
     const r = lane(p.rwy),

@@ -316,7 +316,7 @@ export function createFlightPanel(
         p.phase,
         p.clear,
         p.lineupAt,
-        p.readyAt,
+        p.willCallReady,
         !!p.surfacePlan,
         p.controller,
         p.holdShortRunway,

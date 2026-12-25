@@ -462,7 +462,7 @@ export function pilotDelivery(
     visual: 'checkIn',
     departureCheckIn: 'checkIn',
     confirmLand: 'clarification',
-    needTime: 'checkIn',
+    needTime: 'unable',
     checksComplete: 'checkIn',
     readyAgain: 'checkIn',
     stillLined: 'clarification',

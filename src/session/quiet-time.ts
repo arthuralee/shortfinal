@@ -19,7 +19,7 @@ export function quietTimeOption(tower: Tower, state: Shift) {
     pending = true;
     if (
       mode !== 'ground' &&
-      p.readyAt === undefined &&
+      !p.willCallReady &&
       tower.available(p).some((action) => action !== 'cancelTakeoff')
     )
       return;

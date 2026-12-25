@@ -13,7 +13,6 @@ const initiators = new Set([
   'departureCheckIn',
   'departureCrossingCheckIn',
   'confirmLand',
-  'needTime',
   'checksComplete',
   'readyAgain',
   'stillLined',
@@ -52,6 +51,8 @@ export function superseded(pending: RadioCue, next: RadioCue) {
     confirmLineup: ['lineup', 'takeoff'],
     alreadyLined: ['takeoff'],
     departureCheckIn: [
+      'needTime',
+      'checksComplete',
       'hold',
       'cross',
       'crossHold',
