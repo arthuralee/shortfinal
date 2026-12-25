@@ -380,26 +380,31 @@ test('UAL2842 can clear the intersection ahead of SKW5831 with time to spare', (
 
 test('the game accepts a 28R takeoff and landing and scores the actual timing', () => {
   const tower = session('sfoSchedule@720+60');
-  const shift = tower.fresh();
-  const arrival = shift.schedule.find((f) => f.flight === 'UAL3774');
-  const departure = shift.schedule.find((f) => f.flight === 'SIA31');
-  isolate(shift, [arrival.id, departure.id]);
-  const touchdown = arrival.second - shift.clockStart;
-  taxiToCharlie(tower, shift, departure.id, departure.due + 445);
-  assert(tower.command(shift, departure.id, 'cross').text);
-  runUntil(tower, shift, touchdown - 55);
-  assert.equal(shift.planes[departure.id].phase, 'holding');
-  assert(tower.command(shift, arrival.id, 'land').text);
-  const late = structuredClone(shift);
-  assert(tower.command(shift, departure.id, 'takeoff').text);
-  runUntil(tower, shift, touchdown + 60);
-  assert.equal(shift.planes[arrival.id].phase, 'vacated');
-  assert.equal(shift.conflicts, 0);
-  runUntil(tower, late, touchdown - 46);
-  assert(tower.command(late, departure.id, 'takeoff').text);
-  runUntil(tower, late, touchdown + 60);
-  assert.equal(late.conflicts, 1);
-  assert(late.score < shift.score);
+  for (const [seed, expectedConflicts] of [
+    [11, 0],
+    [0, 1],
+  ]) {
+    const shift = tower.fresh('tower', seed);
+    const arrival = shift.schedule.find((f) => f.flight === 'UAL3774');
+    const departure = shift.schedule.find((f) => f.flight === 'SIA31');
+    isolate(shift, [arrival.id, departure.id]);
+    const touchdown = arrival.second - shift.clockStart;
+    taxiToCharlie(tower, shift, departure.id, departure.due + 445);
+    assert(tower.command(shift, departure.id, 'cross').text);
+    runUntil(tower, shift, touchdown - 55);
+    assert.equal(shift.planes[departure.id].phase, 'holding');
+    assert(tower.command(shift, arrival.id, 'land').text);
+    const late = structuredClone(shift);
+    assert(tower.command(shift, departure.id, 'takeoff').text);
+    runUntil(tower, shift, touchdown + 60);
+    assert.equal(shift.planes[arrival.id].phase, 'vacated');
+    assert.equal(shift.conflicts, expectedConflicts);
+    runUntil(tower, late, touchdown - 46);
+    assert(tower.command(late, departure.id, 'takeoff').text);
+    runUntil(tower, late, touchdown + 60);
+    assert.equal(late.conflicts, 1);
+    if (!expectedConflicts) assert(late.score < shift.score);
+  }
 });
 
 test('simultaneous parallel landings can pass separate intersections', () => {

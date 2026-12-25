@@ -1,4 +1,4 @@
-import { flightSample } from './crew.ts';
+import { flightSample } from '../../flight-sample.ts';
 import type { PilotPhrase } from './pilot-radio.ts';
 
 export type Phrasing = 'brief' | 'friendly' | 'alternate';

@@ -121,10 +121,10 @@ export function createSimulatedTower(
         reserved.some((other) => conflicts(runway, other))
       )
         continue;
-      // Include lineup, the roll to rotation, and time to climb clear.
+      // Include lineup, thrust buildup, the roll to rotation, and time to climb clear.
       const margin = crossing
         ? 30
-        : 25 + p.motion.perf.rotation / p.motion.perf.takeoffAccel;
+        : 30 + p.motion.perf.rotation / p.motion.perf.takeoffAccel;
       if (busy(p, runway, planes, margin)) continue;
       if (crossing && p.arrival && !clearOfApronTraffic(p, snapshot)) continue;
       const result = execute(

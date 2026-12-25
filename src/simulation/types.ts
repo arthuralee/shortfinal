@@ -100,6 +100,7 @@ export interface Aircraft
   airframe?: string;
   departureEntry?: string;
   lineupAt?: number;
+  thrustAt?: number;
   departureSlot?: number;
   requestedExit?: string;
   exitName?: string;

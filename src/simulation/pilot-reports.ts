@@ -3,7 +3,7 @@ import type { AircraftSnapshot } from './movement/snapshot.ts';
 import type { createAirportGeometry } from '../airports/geometry.ts';
 import type { createRunwayOccupancy } from './runway-operations/occupancy.ts';
 import type { createTowerEvents } from './tower-events.ts';
-import { flightSample } from '../radio/phraseology/crew.ts';
+import { flightSample } from '../flight-sample.ts';
 
 export function explicitHold(p: Aircraft, runway: string) {
   if (p.arrival) p.pilotWait = { call: 'crossingReminder' };

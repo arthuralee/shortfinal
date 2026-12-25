@@ -124,6 +124,7 @@ function stopTakeoff(s: Shift, p: Aircraft) {
   if (p.clear !== 'takeoff') return;
   p.clear = 'lineup';
   p.lineupAt = s.t;
+  delete p.thrustAt;
   if (p.phase === 'rolling' && p.motion.spd === 0) p.phase = 'lined';
 }
 

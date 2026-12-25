@@ -59,7 +59,12 @@ const shiftSetup = bindShiftSetup(async (entry, window, mode) => {
   ]);
   setScenery(config.airport, scene);
   tower = loadShift(config, window);
-  host = createShiftHost(tower, mode, radio.audibleRadio);
+  host = createShiftHost(
+    tower,
+    mode,
+    radio.audibleRadio,
+    crypto.getRandomValues(new Uint32Array(1))[0],
+  );
   environment.prepare(host.mission);
   await view.prepare();
   activate(host);
@@ -144,7 +149,12 @@ function activate(shift: ShiftHost) {
 $('restart').onclick = () => {
   $<HTMLDialogElement>('debrief').close();
   activate(
-    createShiftHost(tower, current().view.controlMode, radio.audibleRadio),
+    createShiftHost(
+      tower,
+      current().view.controlMode,
+      radio.audibleRadio,
+      current().view.recording.seed,
+    ),
   );
 };
 

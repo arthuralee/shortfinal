@@ -158,7 +158,7 @@ export function createTraffic(
     sync(p);
     return p;
   }
-  function fresh(controlMode?: ControlMode): Shift {
+  function fresh(controlMode?: ControlMode, seed?: number): Shift {
     const shift: Shift = {
       airport: airport.code,
       mode: mission.id,
@@ -179,6 +179,7 @@ export function createTraffic(
       finished: false,
       total: source.length,
     };
+    if (seed !== undefined) shift.recording.seed = seed;
     if (controlMode !== undefined) {
       shift.controlMode = controlMode;
       shift.recording.controlMode = controlMode;

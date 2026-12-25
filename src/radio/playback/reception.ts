@@ -1,4 +1,4 @@
-import { flightSample } from '../phraseology/crew.ts';
+import { flightSample } from '../../flight-sample.ts';
 
 interface Position {
   x: number;

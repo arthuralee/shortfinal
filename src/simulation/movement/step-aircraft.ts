@@ -12,8 +12,8 @@ import { RUNWAY_CLEAR_HEIGHT } from '../runway-operations/occupancy.ts';
 import { stepArrivalRollout } from '../runway-operations/rollout.ts';
 import { advanceAircraft, GLIDESLOPE } from './aircraft-dynamics.ts';
 import type { AircraftSnapshot } from './snapshot.ts';
+import { beginTakeoffRoll, crewSample } from '../crew.ts';
 
-const LINEUP_SPEED = 9;
 const SHORT_FINAL_CHECK = 330;
 const takeoffControl = (q: Aircraft['motion']) => ({
   mode: 'accelerate' as const,
@@ -29,12 +29,17 @@ const goAroundControl = (q: Aircraft['motion']) => ({
   climb: q.perf.climb,
 });
 
-function stepDepartureRoll(p: Aircraft, dt: number) {
+function stepDepartureRoll(s: Shift, p: Aircraft, dt: number) {
   const q = p.motion;
   if (p.clear === 'lineup') {
     advanceAircraft(q, { mode: 'rollout', speed: 0 }, dt);
     if (q.spd === 0) p.phase = 'lined';
     return;
+  }
+  if (p.thrustAt !== undefined) {
+    if (s.t <= p.thrustAt) return;
+    dt = Math.min(dt, s.t - p.thrustAt);
+    delete p.thrustAt;
   }
   advanceAircraft(q, takeoffControl(q), dt);
   if (q.y > RUNWAY_CLEAR_HEIGHT) p.phase = 'airborne';
@@ -108,19 +113,20 @@ export function createAircraftStep(
       case 'turning': {
         const out = advance({
           mode: 'ground',
-          speed: Math.min(LINEUP_SPEED, q.perf.taxi),
+          speed: Math.min(8 + 2 * crewSample(s, p, 'lineup'), q.perf.taxi),
           cornering: true,
           trafficDistance: distance,
         });
         if (out.routeDone) {
-          p.phase = p.clear === 'takeoff' ? 'rolling' : 'lined';
+          if (p.clear === 'takeoff') beginTakeoffRoll(s, p);
+          else p.phase = 'lined';
           q.heading = Math.PI;
           q.spd = 0;
         }
         break;
       }
       case 'rolling':
-        if (!p.arrival) stepDepartureRoll(p, dt);
+        if (!p.arrival) stepDepartureRoll(s, p, dt);
         else {
           stepArrivalRollout(
             s,

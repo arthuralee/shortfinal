@@ -1,3 +1,4 @@
+import { exitTaxiSpeed } from '../crew.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Shift } from '../types.ts';
 import type { createTowerEvents } from '../tower-events.ts';
@@ -230,7 +231,7 @@ export function createGroundManeuvers(
             ? PUSHBACK_SPEED
             : p.controller === 'ramp'
               ? Math.min(PARKING_SPEED, q.perf.taxi)
-              : q.perf.taxi,
+              : exitTaxiSpeed(s, p),
           push,
           stopping:
             p.taxiHeld || (p.manualGround && p.groundRequest === 'taxi'),

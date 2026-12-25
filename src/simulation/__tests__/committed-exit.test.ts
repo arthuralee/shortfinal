@@ -54,7 +54,7 @@ test('03:33 Alaska 570 has already turned onto Tango before the final transcript
     assert(seat.send({ transcript: rejected }).error, rejected);
     assert.deepEqual(p.surfacePlan, preview.actions.slice(1));
   }
-  host.advance(9);
+  for (let i = 0; i < 14 && p.phase === 'exiting'; i++) host.advance(1);
   assert.equal(p.crossingRunway, '28L');
   assert.equal(p.controller, 'tower');
   host.advance(60);
@@ -100,7 +100,7 @@ test('a click accepted on rollout still works when the aircraft vacates during r
   const intent = { actions: preview.actions };
   assert.equal(seat.send({ id: p.id, intent }).sequence, 2);
   const reply = host.view.events.at(-1);
-  host.advance(17);
+  for (let i = 0; i < 22 && p.phase !== 'vacated'; i++) host.advance(1);
   assert.equal(p.phase, 'vacated');
   assert.equal(p.crossingRunway, undefined);
   host.finishReadback(reply);

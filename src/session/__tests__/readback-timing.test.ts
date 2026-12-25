@@ -131,7 +131,9 @@ test('crossings, lineup, takeoff and transfer only start after the relevant pilo
   assert.equal(p.phase, 'lined');
   assert.equal(p.motion.spd, 0);
   host.finishReadback(takeoff);
-  host.advance(2);
+  host.advance(1);
+  assert.equal(p.motion.spd, 0);
+  host.advance(3.1);
   assert.equal(p.phase, 'rolling');
   assert.ok(p.motion.spd > 0);
   host.advance(42);

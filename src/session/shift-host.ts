@@ -42,8 +42,9 @@ export function createShiftHost(
   tower: Tower,
   mode?: ControlMode,
   waitForReadback?: () => boolean,
+  seed?: number,
 ) {
-  const state = tower.fresh(mode);
+  const state = tower.fresh(mode, seed);
   const channels = createFrequencies(tower, state, mode ?? 'tower');
   const recording = state.recording;
   const history: Entry[] = [];

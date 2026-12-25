@@ -1,3 +1,4 @@
+import { beginTakeoffRoll } from '../crew.ts';
 import { arrivalPaths } from '../ground/arrival-paths.ts';
 import type { AircraftSnapshot } from '../movement/snapshot.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
@@ -453,7 +454,7 @@ export function createClearances(
       p.clear = a;
       cue = a;
       if (p.phase === 'lined') {
-        p.phase = 'rolling';
+        beginTakeoffRoll(s, p);
         q.spd = q.groundSpeed = 0;
       } else {
         p.phase = 'turning';

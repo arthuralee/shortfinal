@@ -1,11 +1,6 @@
 import { operatorCode, parseCallsign } from '../../aircraft/identity.ts';
 
-export function flightSample(id: string, trait: string) {
-  let seed = 2166136261;
-  for (const char of id + '/' + trait)
-    seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
-  return (seed >>> 0) / 4294967296;
-}
+import { flightSample } from '../../flight-sample.ts';
 
 const regional: Record<string, string> = Object.create(null);
 for (const [accent, codes] of Object.entries({

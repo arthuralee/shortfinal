@@ -1,5 +1,5 @@
 import type { RadioCue, RadioPriority } from '../types.ts';
-import { flightSample } from '../phraseology/crew.ts';
+import { flightSample } from '../../flight-sample.ts';
 
 const initiators = new Set([
   'visual',
