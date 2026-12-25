@@ -1,3 +1,4 @@
+import type { createRouteRequest } from './ground/route-request.ts';
 import { awaitingChecks } from './commands/authority.ts';
 import type { CommandResult } from './types.ts';
 import { surfacePilotMessage } from '../radio/phraseology/surface-radio.ts';
@@ -10,9 +11,12 @@ import {
 import type { Aircraft, Shift, CommandIntent, SurfaceAction } from './types.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import { activeDepartureEntry } from '../radio/phraseology/departure-entry.ts';
-import { aircraftOrder } from './movement/snapshot.ts';
+import { aircraftOrder, type AircraftSnapshot } from './movement/snapshot.ts';
 
-export function createTowerEvents(mission: Mission) {
+export function createTowerEvents(
+  mission: Mission,
+  routeRequest: ReturnType<typeof createRouteRequest>,
+) {
   const info = (s: Shift, text: string, id?: string, kind = 'info') =>
     s.events.push({ kind, text, t: s.t, id });
   function radioCue(
@@ -121,8 +125,12 @@ export function createTowerEvents(mission: Mission) {
     if (event) s.events.push({ ...event, kind: 'clearance', t: s.t });
     return event;
   }
-  function groundCheckIn(s: Shift, p: Aircraft) {
-    const event = checkIn(p, mission);
+  function groundCheckIn(
+    s: Shift,
+    p: Aircraft,
+    snapshot?: readonly AircraftSnapshot[],
+  ) {
+    const event = checkIn(p, mission, routeRequest(s, p, snapshot));
     if (event) s.events.push({ ...event, kind: 'request', t: s.t });
   }
   function activate(s: Shift) {

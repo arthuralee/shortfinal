@@ -211,7 +211,11 @@ export function groundReadbackContext(
   if (radio === instructions.giveWay || radio === instructions.follow)
     return { trafficCallsign: mission.fleet[destination].callsign };
   if (radio === instructions.holdShortTaxiway) return { taxiway: destination };
-  if (radio === instructions.taxi || radio === instructions.reviseTaxi)
+  if (
+    radio === 'groundTaxiRequest' ||
+    radio === instructions.taxi ||
+    radio === instructions.reviseTaxi
+  )
     return { taxiRoute: destination };
   return {};
 }
@@ -330,6 +334,32 @@ function groundRadioRoute(
   );
 }
 
+function taxiRequest(
+  mission: RadioMission,
+  id: string,
+  assigned: string,
+  callsign: string,
+  route?: string,
+) {
+  if (
+    route !== undefined &&
+    !mission.groundRadio?.get(id)?.routes.includes(route)
+  )
+    return;
+  const target =
+    mission.fleet[id].arrival || route !== undefined
+      ? ' to ' + taxiDestination(mission, id, assigned, route)
+      : '';
+  return (
+    mission.airport.city +
+    ' Ground, ' +
+    callsign +
+    ', request taxi' +
+    target +
+    '.'
+  );
+}
+
 export function groundPilotMessage(
   cue: GroundCue & { radio: string },
   mission: RadioMission,
@@ -355,22 +385,11 @@ export function groundPilotMessage(
       true,
     );
     if (line) text = line + ', ' + callsign + '.';
+  } else if (radio === 'groundTaxiRequest' && rwy === assigned) {
+    text = taxiRequest(mission, id, assigned, callsign, destination);
   } else if (destination === undefined) {
     const station = mission.airport.city + ' Ground';
-    if (radio === 'groundTaxiRequest' && rwy === assigned)
-      text =
-        station +
-        ', ' +
-        callsign +
-        ', request taxi' +
-        (mission.fleet[id].arrival
-          ? ' to ' + taxiDestination(mission, id, assigned)
-          : '') +
-        '.';
-    else if (
-      radio === 'groundCrossingRequest' &&
-      permission.inactive.includes(rwy)
-    )
+    if (radio === 'groundCrossingRequest' && permission.inactive.includes(rwy))
       text =
         station +
         ', ' +

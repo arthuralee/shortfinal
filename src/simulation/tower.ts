@@ -1,3 +1,4 @@
+import { createRouteRequest } from './ground/route-request.ts';
 import { cancelPending } from './commands/amendments.ts';
 import { taxiTraffic } from './ground/recommendations.ts';
 import { createSimulatedTower } from './runway-operations/simulated-tower.ts';
@@ -30,7 +31,10 @@ export function createTower(mission: Mission) {
   const { allocateExits } = exits;
   const { occupied, reservation, physicallyOccupies } =
     createRunwayOccupancy(geometry);
-  const events = createTowerEvents(mission);
+  const events = createTowerEvents(
+    mission,
+    createRouteRequest(geometry, exits, traffic),
+  );
   const { activate, info, radioCue } = events;
   const reports = createPilotReports(geometry, physicallyOccupies, radioCue);
   const { checkRunwayConflicts, checkSeparation } = createConflictDetection(
@@ -137,7 +141,7 @@ export function createTower(mission: Mission) {
         exitDecisions.get(p.id),
       );
       if (p.groundRequest && p.groundRequest !== snapshot[i].groundRequest)
-        events.groundCheckIn(tick, p);
+        events.groundCheckIn(tick, p, snapshot);
       reports.observe(tick, p, snapshot[i], snapshot);
     }
     if (tick.lastPilotCallAt !== undefined)

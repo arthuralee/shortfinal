@@ -447,6 +447,7 @@ function towerReport(p: Aircraft) {
 export function groundCheckIn(
   p: Aircraft,
   mission: Mission,
+  preferredRoute?: string,
 ): ShiftEvent | undefined {
   const target = p.holdShortRunway ?? p.nextCrossingRunway ?? p.rwy;
   if (p.controller === 'tower') {
@@ -478,6 +479,7 @@ export function groundCheckIn(
       {
         id: p.id,
         radio: keys[p.groundRequest],
+        destination: preferredRoute,
         rwy: p.groundRequest === 'taxi' ? p.rwy : target,
       },
       mission,
