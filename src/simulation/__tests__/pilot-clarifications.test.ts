@@ -92,6 +92,38 @@ test('Tower answers exact hails and asks for the full lineup clearance without m
   );
 });
 
+test('an acknowledgement cannot supply a missing clearance or erase a restriction', () => {
+  const host = createShiftHost(createTower(mission));
+  const seat = host.connect('tower', 'local');
+  host.start();
+  const lineup = 'runway 09 line up and wait';
+  const original = host.preview('United 77 ' + lineup);
+  assert.ok(original);
+  for (const word of ['affirm', 'affirmative', 'yes']) {
+    const prefix = 'United 77, ' + word + ', ';
+    assert.deepEqual(host.preview(prefix + lineup), original);
+    for (const rest of [
+      '',
+      'runway 09',
+      'line up and wait',
+      'runway 27 line up and wait',
+      'negative ' + lineup,
+      lineup + '?',
+      lineup + ' after the arrival',
+      'United 1243 ' + lineup,
+    ]) {
+      const transcript = prefix + rest;
+      assert.equal(host.preview(transcript), undefined, transcript);
+      const result = seat.send({ transcript });
+      assert.equal(result.sequence, undefined, transcript);
+      if (result.resolveInstruction)
+        assert.ok(result.resolveInstruction(lineup).error, transcript);
+    }
+  }
+  assert.equal(host.playerCommands, 0);
+  assert.equal(host.view.planes[departure.id].phase, 'holding');
+});
+
 test('a shared callsign needs a unique address for a local pilot reply', () => {
   const traffic = [{ ...arrival, callsign: 'UAL 77' }, departure];
   const tower = createTower(defineScenario({ ...sampleDefinition, traffic }));

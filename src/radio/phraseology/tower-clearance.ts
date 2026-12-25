@@ -202,10 +202,12 @@ const wakeReport =
   'caution wake turbulence(?: ' + aircraftType + ' (?:is )?' + position + ')?';
 const advisory = '(?:' + trafficReport + '|' + wakeReport + ')';
 const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
+const acknowledgement = '(?:yes|affirm|affirmative)';
+const acknowledgementOnly = new RegExp('^' + acknowledgement + '$');
 // A runway mentioned after a trailing traffic report could belong to the
 // other aircraft. Never use it to complete the player's clearance.
 const qualifiedCommand = new RegExp(
-  `^(?:(?:${qualifier}|${advisory}) )*(?<instruction>.+?)(?: ${qualifier})*(?: ${advisory})*$`,
+  `^(?:${acknowledgement} )?(?:(?:${qualifier}|${advisory}) )*(?<instruction>.+?)(?: ${qualifier})*(?: ${advisory})*$`,
 );
 const runwayMention = new RegExp('\\b' + runwayQualifier, 'g');
 const towerCommands: [RegExp, string][] = [
@@ -316,8 +318,7 @@ export function pilotClarification(raw: string, planes: Planes) {
     /^(?:(?:are )?you )?ready(?: for (?:departure|take ?off))?$/.test(command)
   )
     return { id, radio: 'readiness' };
-  if (/^(?:yes|affirm|affirmative)$/.test(command))
-    return { id, radio: 'again' };
+  if (acknowledgementOnly.test(command)) return { id, radio: 'again' };
   const { body } = towerInstruction(command);
   if (!/^(?:land and wait|land when ready)$/.test(body)) return;
   const runways = [

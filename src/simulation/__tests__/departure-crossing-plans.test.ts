@@ -258,6 +258,47 @@ test('United 901 accepts the recorded clearance once by voice or click and holds
   );
 });
 
+test('United 901 can confirm lineup on 28L with a complete clearance after a misheard command', () => {
+  const host = createShiftHost(sfo, 'tower', () => true);
+  const seat = host.connect('tower', 'local');
+  host.start();
+  host.advance(542);
+  assert.equal(seat.send({ transcript }).sequence, 1);
+  host.finishReadback(host.view.events.at(-1)!);
+  host.advance(239);
+  const p = Object.values(host.view.planes).find((p) => p.flight === 'UAL901')!;
+  assert.equal(p.phase, 'holding');
+  const clarify = seat.send({
+    transcript: 'United nine zero one, runway two eight left, land and wait.',
+  });
+  assert.match(clarify.text ?? '', /Confirm line up and wait/i);
+  assert.equal(clarify.sequence, undefined);
+  host.advance(12);
+  const confirmation =
+    'United nine zero one affirmative runway two eight left line up and wait.';
+  const preview = host.preview(confirmation);
+  assert.equal(preview?.radio, 'lineup');
+  assert.deepEqual(
+    preview,
+    host.preview(
+      'United niner zero one runway two eight left line up and wait.',
+    ),
+  );
+  const result = seat.send({ transcript: confirmation });
+  assert.equal(result.dialogue, undefined);
+  assert.equal(result.sequence, 2);
+  const readback = host.view.events.at(-1)!;
+  assert.equal(readback.radio, 'lineup');
+  assert.equal(readback.rwy, '28L');
+  assert.equal(readback.id, p.id);
+  host.advance(2);
+  assert.equal(p.phase, 'holding');
+  host.finishReadback(readback);
+  host.advance(1);
+  assert.equal(p.phase, 'turning');
+  assert.equal(p.clear, 'lineup');
+});
+
 test('ordered readback cues require the flight, recorded window, contiguous crossings, and any final hold', () => {
   const { id } = sfo.fresh().schedule.find(({ flight }) => flight === 'UAL901');
   const cue = readbackCue(sfo.mission.id, {
