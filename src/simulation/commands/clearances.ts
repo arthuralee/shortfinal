@@ -44,6 +44,7 @@ export function createClearances(
     | 'startGoAround'
     | 'groundReadback'
     | 'groundCheckIn'
+    | 'refusal'
   >,
   spacing: ReturnType<typeof createGroundSpacing>,
 ) {
@@ -164,9 +165,7 @@ export function createClearances(
     waitForReadback = false,
   ): CommandResult {
     const result = execute(s, id, intent, waitForReadback ? null : undefined);
-    if (result.exitRefusal)
-      radioCue(s, s.planes[id], 'unableExit', 'reply', 'exit-unreachable');
-    if (result.error) info(s, result.error, id, 'advisory');
+    if (result.error) events.refusal(s, id, intent, result);
     return result;
   }
   function execute(

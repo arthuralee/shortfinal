@@ -1,4 +1,4 @@
-import { exitTaxiSpeed } from '../crew.ts';
+import { exitTaxiSpeed, finishDepartureTaxi } from '../crew.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Shift } from '../types.ts';
 import type { createTowerEvents } from '../tower-events.ts';
@@ -56,7 +56,7 @@ export function createGroundManeuvers(
   ) {
     const next = (p.groundLeg ?? -1) + 1;
     if (!continueGroundTaxi(p, next)) {
-      p.phase = 'holding';
+      finishDepartureTaxi(s, p);
       delete p.trafficSequence;
       delete p.groundLeg;
       if (p.manualGround) {
@@ -64,7 +64,10 @@ export function createGroundManeuvers(
         p.groundRequest = 'tower';
       } else {
         p.controller = 'tower';
-        if (shouldReportHold(p, p.rwy)) radioCue(s, p, 'departureCheckIn');
+        const report = shouldReportHold(p, p.rwy);
+        if (p.readyAt !== undefined)
+          radioCue(s, p, 'needTime', 'request', 'finishing-checks');
+        else if (report) radioCue(s, p, 'departureCheckIn');
       }
     } else {
       const target = groundDepartures.get(p.id, p.taxiRoute)?.legs[next].runway;

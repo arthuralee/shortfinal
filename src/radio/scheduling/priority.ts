@@ -10,19 +10,23 @@ export function radioPriority(cue: RadioCue): RadioPriority {
     case 'unablePlan':
     case 'unableExit':
       return 'urgent';
-    case 'visual':
-    case 'departureCheckIn':
-    case 'departureCrossingCheckIn':
-    case 'readyAgain':
-    case 'requestDeparture':
-    case 'requestCrossing':
-    case 'crossingReminder':
-    case 'requestGround':
-    case 'groundTaxiRequest':
-    case 'groundCrossingRequest':
-    case 'groundTowerRequest':
-      return 'routine';
     default:
-      return 'normal';
+      return routine.has(cue.radio ?? cue.action ?? '') ? 'routine' : 'normal';
   }
 }
+
+const routine = new Set([
+  'visual',
+  'departureCheckIn',
+  'departureCrossingCheckIn',
+  'needTime',
+  'checksComplete',
+  'readyAgain',
+  'requestDeparture',
+  'requestCrossing',
+  'crossingReminder',
+  'requestGround',
+  'groundTaxiRequest',
+  'groundCrossingRequest',
+  'groundTowerRequest',
+]);

@@ -99,6 +99,7 @@ export interface Aircraft
   pushbackHeld?: boolean;
   airframe?: string;
   departureEntry?: string;
+  readyAt?: number;
   lineupAt?: number;
   thrustAt?: number;
   departureSlot?: number;

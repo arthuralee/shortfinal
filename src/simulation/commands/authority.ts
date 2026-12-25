@@ -22,6 +22,14 @@ export function towerCanAddress(
   );
 }
 
+export function awaitingChecks(p: Aircraft | undefined, action: string) {
+  return (
+    p?.readyAt !== undefined &&
+    p.controller === 'tower' &&
+    (action === 'lineup' || action === 'takeoff')
+  );
+}
+
 export function commandAuthorityError(p: Aircraft, action: string) {
   if (action === 'handoffGround' && p.arrival && p.crossingRequest)
     return (
@@ -29,6 +37,8 @@ export function commandAuthorityError(p: Aircraft, action: string) {
       p.crossingRequest +
       '. Issue the crossing before switching to Ground.'
     );
+  if (awaitingChecks(p, action))
+    return 'Unable, still completing checks. We will call ready.';
   if (p.controller === 'ramp') return 'Aircraft is with Ramp.';
   if (p.controller !== 'ground') return;
   if (p.manualGround) return 'Aircraft is still with Ground.';

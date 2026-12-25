@@ -19,7 +19,13 @@ export function authorizedDepartureEntry(
 }
 
 export const includesDepartureEntry = (key: string) =>
-  ['departureCheckIn', 'lineup', 'takeoff'].includes(key);
+  [
+    'needTime',
+    'checksComplete',
+    'departureCheckIn',
+    'lineup',
+    'takeoff',
+  ].includes(key);
 
 export function departureEntryQualifier(entry?: string) {
   return entry ? ' at ' + spokenTaxiway(entry) : '';

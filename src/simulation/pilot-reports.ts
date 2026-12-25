@@ -82,6 +82,13 @@ export function createPilotReports(
           p.phase === 'holdingCross' &&
           p.crossingRequest === event.rwy
         );
+      case 'needTime':
+      case 'checksComplete':
+        return (
+          p.phase === 'holding' &&
+          p.controller === 'tower' &&
+          (p.readyAt !== undefined) === (event.radio === 'needTime')
+        );
       case 'departureCheckIn':
         return !p.arrival && p.controller === 'tower' && p.phase === 'holding';
       case 'departureCrossingCheckIn':
@@ -133,6 +140,17 @@ export function createPilotReports(
     before: AircraftSnapshot,
     traffic: readonly AircraftSnapshot[],
   ) {
+    if (p.readyAt !== undefined) {
+      if (s.t < p.readyAt) return;
+      delete p.readyAt;
+      if (
+        s.recording.activated &&
+        p.controller === 'tower' &&
+        p.phase === 'holding'
+      )
+        radioCue(s, p, 'checksComplete', 'request', 'checks-complete');
+      return;
+    }
     if (!s.recording.activated || p.controller !== 'tower') return;
     if (p.phase === 'final' && p.clear === 'land' && !p.trafficReported) {
       const remaining = p.motion.x - geometry.lane(p.rwy).threshold;

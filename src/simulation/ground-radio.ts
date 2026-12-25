@@ -432,37 +432,38 @@ export function groundReadback(
     );
 }
 
+function towerReport(p: Aircraft) {
+  if (p.arrival && p.holdShortRunway)
+    return ['requestCrossing', 'ground-return'];
+  if (p.arrival) return;
+  if (p.phase === 'holdingCross' && p.holdShortRunway)
+    return ['departureCrossingCheckIn', 'departure-crossing'];
+  if (p.phase === 'holding')
+    return p.readyAt !== undefined
+      ? ['needTime', 'finishing-checks']
+      : ['departureCheckIn'];
+}
+
 export function groundCheckIn(
   p: Aircraft,
   mission: Mission,
 ): ShiftEvent | undefined {
   const target = p.holdShortRunway ?? p.nextCrossingRunway ?? p.rwy;
   if (p.controller === 'tower') {
-    const radio =
-      p.arrival && p.holdShortRunway
-        ? 'requestCrossing'
-        : !p.arrival && p.phase === 'holdingCross' && p.holdShortRunway
-          ? 'departureCrossingCheckIn'
-          : !p.arrival && p.phase === 'holding'
-            ? 'departureCheckIn'
-            : undefined;
-    const call =
-      radio &&
-      pilotMessage(
-        p.id,
-        radio,
-        radio === 'requestCrossing'
-          ? 'ground-return'
-          : radio === 'departureCrossingCheckIn'
-            ? 'departure-crossing'
-            : undefined,
-        target,
-        mission,
-        undefined,
-        undefined,
-        undefined,
-        activeDepartureEntry(p, mission, radio, target),
-      );
+    const report = towerReport(p);
+    if (!report) return;
+    const [radio, cause] = report;
+    const call = pilotMessage(
+      p.id,
+      radio,
+      cause,
+      target,
+      mission,
+      undefined,
+      undefined,
+      undefined,
+      activeDepartureEntry(p, mission, radio, target),
+    );
     return call ? { ...call, frequency: 'tower' } : undefined;
   }
   if (p.controller !== 'ground' || !p.groundRequest) return;

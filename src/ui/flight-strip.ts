@@ -39,8 +39,10 @@ const phases: Record<string, [string, string]> = {
   runwaystop: ['STOPPED ON RWY', 'STOP'],
 };
 
-function stripPhase(aircraft: FlightStrip, active: boolean): [string, string] {
-  if (!active) return ['Scheduled', 'SCH'];
+function stripPhase(aircraft: FlightStrip, live?: Aircraft): [string, string] {
+  if (!live) return ['Scheduled', 'SCH'];
+  if (live.controller === 'tower' && live.readyAt !== undefined)
+    return ['Not ready for departure', 'WAIT'];
   if (aircraft.phase === 'crossing') return phases.crossing;
   if (aircraft.holdShortRunway) return phases.holding;
   if (aircraft.phase === 'final' && aircraft.clear === 'land')
@@ -121,7 +123,7 @@ function stripDetails(
   aircraft: FlightStrip,
   { aircraft: live, mode, kind }: StripOptions,
 ) {
-  const [label, state] = stripPhase(aircraft, !!live);
+  const [label, state] = stripPhase(aircraft, live);
   const callsign = aircraft.callsign ?? aircraft.id;
   const type = aircraft.type ?? '';
   const route = kind === 'arrival' ? aircraft.from : aircraft.to;

@@ -1,3 +1,5 @@
+import { awaitingChecks } from './commands/authority.ts';
+import type { CommandResult } from './types.ts';
 import { surfacePilotMessage } from '../radio/phraseology/surface-radio.ts';
 import { choosePhrasing } from '../radio/phraseology/variations.ts';
 import type { Mission } from '../scenarios/scenario.ts';
@@ -49,6 +51,25 @@ export function createTowerEvents(mission: Mission) {
         s.lastPilotCallAt = s.t;
     }
     return m;
+  }
+  function refusal(
+    s: Shift,
+    id: string,
+    intent: CommandIntent,
+    result: CommandResult,
+  ) {
+    const p = s.planes[id];
+    if (
+      'action' in intent &&
+      awaitingChecks(p, intent.action) &&
+      intent.runway === p.rwy
+    ) {
+      radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
+      return;
+    }
+    if (result.exitRefusal)
+      radioCue(s, p, 'unableExit', 'reply', 'exit-unreachable');
+    if (result.error) info(s, result.error, id, 'advisory');
   }
   function surfaceReadback(s: Shift, p: Aircraft, actions: SurfaceAction[]) {
     const [first, next] = actions;
@@ -142,6 +163,7 @@ export function createTowerEvents(mission: Mission) {
     activate,
     startGoAround,
     surfaceReadback,
+    refusal,
     groundReadback,
     groundCheckIn,
   };

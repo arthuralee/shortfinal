@@ -6,6 +6,16 @@ export function crewSample(s: Shift, p: Aircraft, trait: string) {
   return flightSample((s.recording.seed ?? 0) + '/' + p.id, trait);
 }
 
+// Unseeded recordings predate discretionary pilot requests.
+export function crewRequests(
+  s: Shift,
+  p: Aircraft,
+  trait: string,
+  chance: number,
+) {
+  return s.recording.seed !== undefined && crewSample(s, p, trait) < chance;
+}
+
 export function beginTakeoffRoll(s: Shift, p: Aircraft) {
   p.phase = 'rolling';
   p.thrustAt = s.t + 1 + 3 * crewSample(s, p, 'thrust');
@@ -16,4 +26,11 @@ export function exitTaxiSpeed(s: Shift, p: Aircraft) {
   return p.phase === 'exiting'
     ? speed * (0.8 + 0.2 * crewSample(s, p, 'vacate'))
     : speed;
+}
+
+export function finishDepartureTaxi(s: Shift, p: Aircraft) {
+  p.phase = 'holding';
+  // Longer taxis already give the crew time to finish the before-takeoff checks.
+  if (s.t - p.due < 240 && crewRequests(s, p, 'checklist', 0.12))
+    p.readyAt = s.t + 30 + Math.round(30 * crewSample(s, p, 'checklist-time'));
 }

@@ -320,6 +320,8 @@ function authorizedRunway(
     : [
         'departureCheckIn',
         'departureCrossingCheckIn',
+        'needTime',
+        'checksComplete',
         'readyAgain',
         'stillLined',
         'requestDeparture',
@@ -460,6 +462,8 @@ export function pilotDelivery(
     visual: 'checkIn',
     departureCheckIn: 'checkIn',
     confirmLand: 'clarification',
+    needTime: 'checkIn',
+    checksComplete: 'checkIn',
     readyAgain: 'checkIn',
     stillLined: 'clarification',
     requestDeparture: 'clarification',

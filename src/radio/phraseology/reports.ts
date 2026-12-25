@@ -19,6 +19,20 @@ function report(cause: string, template: Report['template']): Report {
   return { template, category: 'unusual', causes: [cause] };
 }
 export const reports = {
+  needTime: report(
+    'finishing-checks',
+    (c, r, station) =>
+      station +
+      ', ' +
+      c +
+      ', holding short of runway ' +
+      r +
+      ', need another minute for checks.',
+  ),
+  checksComplete: report(
+    'checks-complete',
+    (c, r) => 'Tower, ' + c + ', now ready at runway ' + r + '.',
+  ),
   readyAgain: report(
     'unanswered',
     (c, r) => 'Tower, ' + c + ', ready at runway ' + r + '.',
