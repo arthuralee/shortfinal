@@ -206,12 +206,16 @@ const groundVerbs: [RegExp, string][] = [
   ],
 ];
 
-function contactTower(instruction: string, frequency: string) {
-  const contact = instruction.match(
-    /^(?:contact|switch to|over to) tower(?: (?:on )?(.+))?$/,
-  );
-  if (!contact) return false;
-  if (!contact[1]) return true;
+function towerTransfer(instruction: string, frequency: string) {
+  const match =
+    /^(contact|switch to|over to|monitor) tower(?: (?:on )?(.+))?$/.exec(
+      instruction,
+    );
+  if (!match || (match[2] && !matchesFrequency(match[2], frequency))) return;
+  return match[1] === 'monitor' ? 'monitorTower' : 'contactTower';
+}
+
+function matchesFrequency(spoken: string, frequency: string) {
   const [, whole, fraction] = /^(\d{3})\.(\d{1,3})$/.exec(frequency) ?? [];
   if (!whole || !fraction) return false;
   const significant = fraction.replace(/0+$/, '') || '0';
@@ -229,7 +233,7 @@ function contactTower(instruction: string, frequency: string) {
       ') )?(?:point|decimal) (?:' +
       suffix +
       ')$',
-  ).test(contact[1]);
+  ).test(spoken);
 }
 
 export function groundAddress(
@@ -332,6 +336,7 @@ export function groundInstruction(
 ): ParsedClearance {
   let intent: ParsedClearance = {};
   const options = choices.filter((c) => 'action' in c);
+  const transfer = towerTransfer(rest, mission.airport.frequency);
   const traffic = trafficVerb.exec(rest);
   const hold = /^hold short (?:of )?(?:taxiway )?(.+)$/.exec(rest);
   const turn = /^(?:turn )?(left|right) (?:on|onto|at) (?:taxiway )?(.+)$/.exec(
@@ -381,8 +386,8 @@ export function groundInstruction(
       .match(runway);
     if (!target) return { id: p.id, error: 'Say again the crossing runway.' };
     intent = { action: 'crossInactive', runway: runwayId(target) };
-  } else if (contactTower(rest, mission.airport.frequency)) {
-    intent = { action: 'contactTower' };
+  } else if (transfer) {
+    intent = { action: transfer };
   } else {
     const verb = groundVerbs.find(([pattern]) => pattern.test(rest));
     if (verb) intent = { action: verb[1] };

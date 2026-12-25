@@ -590,6 +590,10 @@ test('Ground fallback preserves the local Tower station and explicit frequency',
   const { host, ground } = shift;
   const transcript = 'United seventy-seven, Lake Ground, please contact tower';
   refusal(shift, transcript.replace('Lake', 'San Francisco'), 'contact tower');
+  const monitor = transcript.replace('contact', 'monitor');
+  refusal(shift, monitor, 'contact tower', true);
+  refusal(shift, transcript, 'monitor tower', true);
+  refusal(shift, monitor + ' on 120.300', 'monitor tower', true);
   refusal(shift, transcript, 'contact tower 120.300', true);
   refusal(shift, transcript + ' on 120.300', 'contact tower', true);
   refusal(shift, transcript + ' on 120.300', 'contact tower 120.350', true);
@@ -632,4 +636,57 @@ test('Ground hold and resume interpretations use the aircraft surface context', 
   assert.equal(host.view.planes[id].taxiHeld, true);
   assert.equal(offer(ground, resume)('resume taxi').sequence, 3);
   assert.ok(!host.view.planes[id].taxiHeld);
+});
+
+test('monitor Tower waits for the Ground readback, then listens silently until addressed', () => {
+  const host = createShiftHost(sfo, 'combined', () => true);
+  const ground = host.connect('ground', 'local');
+  const tower = host.connect('tower', 'tower');
+  host.start();
+  host.advance(119);
+  const p = host.view.planes[id];
+  const transcript = 'Delta nine seventy-seven monitor tower';
+  assert.ok(ground.send({ transcript }).error);
+  assert.equal(ground.send({ transcript: 'Delta 977 ' + taxi }).sequence, 1);
+  host.finishReadback(host.view.events.at(-1)!);
+  while (host.view.t < 360 && p.groundRequest !== 'tower') host.advance(1);
+  assert.equal(p.groundRequest, 'tower');
+  assert.equal(host.voiceSeat(transcript), 'ground');
+  const start = host.view.events.length;
+  assert.equal(ground.send({ transcript }).sequence, 2);
+  const event = host.view.events.at(-1)!;
+  assert.equal(event.radio, 'groundMonitorTower');
+  assert.equal(event.frequency, 'ground');
+  assert.match(event.text, /Monitoring Tower, Delta/i);
+  assert.equal(
+    authorizeCue(readbackCue(host.view.mode, event))?.text,
+    event.text.replace(',', ''),
+  );
+  host.advance(3);
+  assert.equal(p.controller, 'ground');
+  host.finishReadback(event);
+  host.advance(115);
+  assert.equal(p.controller, 'tower');
+  assert.equal(p.phase, 'holding');
+  assert.deepEqual(
+    host.view.events
+      .slice(start)
+      .filter((e) => e.id === id && e.radio)
+      .map((e) => e.radio),
+    ['groundMonitorTower'],
+  );
+  assert.equal(
+    tower.send({
+      transcript:
+        'Delta nine seventy seven runway zero one right line up and wait',
+    }).sequence,
+    3,
+  );
+  host.finishReadback(host.view.events.at(-1)!);
+  host.advance(1);
+  assert.equal(p.phase, 'turning');
+  assert.deepEqual(
+    replayShift(sfo, host.view.recording).planes,
+    host.view.planes,
+  );
 });

@@ -16,6 +16,7 @@ export const groundActions = [
   'giveWay',
   'follow',
   'contactTower',
+  'monitorTower',
   'crossInactive',
 ] as const;
 

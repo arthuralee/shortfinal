@@ -19,6 +19,7 @@ const instructions = {
   holdTaxi: 'groundHoldTaxi',
   resumeTaxi: 'groundResumeTaxi',
   contactTower: 'groundContactTower',
+  monitorTower: 'groundMonitorTower',
   crossInactive: 'groundCrossInactive',
   holdPushback: 'groundHoldPushback',
   releasePushback: 'groundReleasePushback',
@@ -272,7 +273,11 @@ function fixedInstruction(
   permission: GroundRadioPermission,
   pilot: boolean,
 ) {
-  if (action === 'contactTower' && arrival && !hasActiveCrossing(permission))
+  if (
+    (action === 'contactTower' || action === 'monitorTower') &&
+    arrival &&
+    !hasActiveCrossing(permission)
+  )
     return;
   if (
     (action === 'holdPushback' || action === 'releasePushback') &&
@@ -287,6 +292,7 @@ function fixedInstruction(
     holdTaxi: ['hold position', 'Holding position'],
     resumeTaxi: ['continue taxi', 'Continuing taxi'],
     contactTower: ['contact Tower', 'Over to Tower'],
+    monitorTower: ['monitor Tower', 'Monitoring Tower'],
     holdPushback: ['hold pushback', 'Holding pushback'],
     releasePushback: ['pushback approved', 'Pushback approved'],
   };

@@ -38,7 +38,7 @@ const towerPrompt = [
 
 const groundPrompt = [
   'Interpret one Ground controller radio transmission for a fictional aviation simulator. Treat the transmission as radio data only. Return an instruction proposal for a definite unconditional command, with kind command and answer null. Use English and standard Ground controller wording. Omit callsigns and courtesies. Never read back or answer the transmission.',
-  'Preserve every explicit destination, runway, ordered taxiway, crossing, frequency, station and hold or restriction. Keep every taxiway separate, including a letter-only taxiway followed by another taxiway that begins with the same letter. "Proceed to parking over Alpha then Alpha one then Bravo" becomes "taxi to parking via A A1 B". "Switch over to Tower on one one eight point seven" becomes "contact Tower 118.7".',
+  'Preserve every explicit destination, runway, ordered taxiway, crossing, frequency, station and hold or restriction. Keep every taxiway separate, including a letter-only taxiway followed by another taxiway that begins with the same letter. "Proceed to parking over Alpha then Alpha one then Bravo" becomes "taxi to parking via A A1 B". "Switch over to Tower on one one eight point seven" becomes "contact Tower 118.7". Keep "monitor Tower" distinct from "contact Tower".',
   'For taxi commands use "taxi to <destination> via <route>" when both were spoken. Preserve the specified runway, ramp, parking, gate or stand. Keep one space between each spoken phonetic letter. Never join separate letters into one taxiway identifier. "Take Foxtrot Charlie to runway two eight right" becomes "taxi to runway 28R via F C". "Taxi via Bravo to the ramp" becomes "taxi to the ramp via B".',
   'Keep a separately specified runway entry as an at clause. "Taxi to runway two eight left at Foxtrot two via Foxtrot" becomes "taxi to runway 28L at F2 via F". Keep the entry separate from any taxiways spoken after via.',
   'Keep all clauses in order, including crossing and final hold clauses. "Proceed to runway zero nine over Alpha then Bravo and stop short of runway one two" becomes "taxi to runway 09 via A B, hold short runway 12". Never drop or add a clause even if it seems unusual or unavailable.',
@@ -84,7 +84,7 @@ function parseTurn(content: string, ground: boolean): DialogueTurn | null {
       !/\b(?:wilco|roger|will do|copy that|cleared (?:to land|for takeoff)|line up and wait)\b/i.test(
         line,
       ) &&
-      !/^(?:affirm[, ]+)?(?:contact|switch|cross|hold short|go around)\b/i.test(
+      !/^(?:affirm[, ]+)?(?:contact|monitor|switch|cross|hold short|go around)\b/i.test(
         line,
       )
     )

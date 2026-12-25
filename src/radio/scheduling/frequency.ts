@@ -1,6 +1,13 @@
 import type { RadioCue, RadioPriority } from '../types.ts';
 import { flightSample } from '../../flight-sample.ts';
 
+const towerTransfers = [
+  'contactTower',
+  'groundContactTower',
+  'monitorTower',
+  'groundMonitorTower',
+];
+
 const initiators = new Set([
   'visual',
   'departureCheckIn',
@@ -34,8 +41,12 @@ export function superseded(pending: RadioCue, next: RadioCue) {
     return 'superseded_by_go_around';
   const answers: Record<string, string[]> = {
     groundTaxiRequest: ['taxi', 'groundTaxi'],
-    groundCrossingRequest: ['crossInactive', 'groundCrossInactive'],
-    groundTowerRequest: ['contactTower', 'groundContactTower'],
+    groundCrossingRequest: [
+      'crossInactive',
+      'groundCrossInactive',
+      ...towerTransfers,
+    ],
+    groundTowerRequest: towerTransfers,
     visual: ['land', 'continue', 'confirmLand'],
     confirmLand: ['land'],
     confirmLineup: ['lineup', 'takeoff'],

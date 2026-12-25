@@ -9,6 +9,7 @@ import type {
   CommandResult,
   Shift,
 } from '../types.ts';
+import { explicitHold } from '../pilot-reports.ts';
 import { crossingTarget } from '../commands/surface-plans.ts';
 import { aircraftSnapshot } from '../movement/snapshot.ts';
 import { applyGroundDispatch } from './dispatch.ts';
@@ -16,6 +17,11 @@ import type { createTraffic } from './traffic.ts';
 import type { createGroundSpacing } from './spacing.ts';
 
 type GroundIntent = Extract<CommandIntent, { action: string }>;
+
+const towerTransfers = (): GroundIntent[] => [
+  { action: 'contactTower' },
+  { action: 'monitorTower' },
+];
 
 export function createGroundClearances(
   traffic: ReturnType<typeof createTraffic>,
@@ -99,14 +105,12 @@ export function createGroundClearances(
         routes.unshift({ action: p.taxiHeld ? 'resumeTaxi' : 'holdTaxi' });
       return routes;
     }
-    if (p.groundRequest === 'tower') return [{ action: 'contactTower' }];
+    if (p.groundRequest === 'tower') return towerTransfers();
     const runway = crossingTarget(p);
     if (p.groundRequest === 'crossing' && runway)
-      return [
-        activeRunway(runway)
-          ? { action: 'contactTower' }
-          : { action: 'crossInactive', runway },
-      ];
+      return activeRunway(runway)
+        ? towerTransfers()
+        : [{ action: 'crossInactive', runway }];
     if ((p.phase === 'taxiIn' || p.phase === 'taxi') && p.motion.route.length) {
       return movingOptions(p, s);
     }
@@ -269,6 +273,7 @@ export function createGroundClearances(
     p.controller = 'tower';
     delete p.groundHandoff;
     if (target) p.holdShortRunway = p.crossingRequest = target;
+    if (action === 'monitorTower') explicitHold(p, target ?? p.rwy);
     return { text: 'Tower has the aircraft.' };
   }
 

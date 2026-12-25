@@ -42,6 +42,7 @@ test('Ground parses only a complete available instruction addressed to one live 
     { action: 'holdTaxi' },
     { action: 'resumeTaxi' },
     { action: 'contactTower' },
+    { action: 'monitorTower' },
     { action: 'holdPushback' },
     { action: 'releasePushback' },
   ];
@@ -63,6 +64,9 @@ test('Ground parses only a complete available instruction addressed to one live 
     ['continue taxi', 'resumeTaxi'],
     ['contact tower one one eight point seven', 'contactTower'],
     ['contact tower on 118.700', 'contactTower'],
+    ['monitor tower', 'monitorTower'],
+    ['monitor tower on 118.700', 'monitorTower'],
+    ['monitor tower one one eight point seven', 'monitorTower'],
     ['hold pushback', 'holdPushback'],
     ['pushback approved', 'releasePushback'],
   ])
@@ -78,6 +82,8 @@ test('Ground parses only a complete available instruction addressed to one live 
     'United 234, taxi to runway 28L runway 28R via Y A Lima F F2',
     'United 234, taxi to via Y A Lima F F2',
     'United 234, contact Tower 121.8',
+    'United 234, monitor Tower 121.8',
+    'United 234, monitor Tower and cross 28L',
     'United 234, hold position?',
   ])
     assert.ok(parse(text).error, text);

@@ -56,6 +56,7 @@ const labels: Record<string, string> = {
   holdTaxi: 'Hold position',
   resumeTaxi: 'Resume taxi',
   contactTower: 'Contact tower',
+  monitorTower: 'Monitor tower',
   crossInactive: 'Cross runway',
   holdPushback: 'Hold pushback',
   releasePushback: 'Release pushback',

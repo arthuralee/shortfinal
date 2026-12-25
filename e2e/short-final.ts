@@ -527,7 +527,10 @@ async function groundPositions(browser: Browser, url: string) {
       await advanceShift(page, 125_000 / 8);
       await strip(page, 'UAL573').click();
       assert.equal(await namedButton(page, 'Cross runway 01L').count(), 0);
-      await namedButton(page, 'Contact tower').click();
+      await namedButton(
+        page,
+        role === 'combined' ? 'Monitor tower' : 'Contact tower',
+      ).click();
       if (role === 'combined') {
         await frequency.selectOption('both');
         await strip(page, 'UAL573').click();
@@ -539,6 +542,7 @@ async function groundPositions(browser: Browser, url: string) {
       await advanceShift(page, 42_000 / 8);
       await strip(page, 'UAL573').click();
       await namedButton(page, 'Contact tower').waitFor();
+      await namedButton(page, 'Monitor tower').waitFor();
       assert.deepEqual(errors, []);
       console.log(
         'PASS ' +

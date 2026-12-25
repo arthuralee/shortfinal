@@ -118,7 +118,10 @@ test('manual taxi holds, a reciprocal active crossing and handoffs replay in Com
   );
   waitFor(tower, shift, () => p.groundRequest === 'crossing');
   assert.equal(p.holdShortRunway, '36');
-  assert.deepEqual(tower.actionOptions(p), [{ action: 'contactTower' }]);
+  assert.deepEqual(tower.actionOptions(p), [
+    { action: 'contactTower' },
+    { action: 'monitorTower' },
+  ]);
   assert.ok(
     tower.execute(shift, p.id, { action: 'crossInactive', runway: '36' }).error,
   );
@@ -187,6 +190,7 @@ test('Ground handles inactive arrival crossings and waits for clearance to the r
       { action: 'crossInactive', runway },
     ]);
     assert.ok(tower.execute(shift, p.id, { action: 'contactTower' }).error);
+    assert.ok(tower.execute(shift, p.id, { action: 'monitorTower' }).error);
     assert.ok(
       tower.execute(shift, p.id, { action: 'crossInactive', runway }).text,
     );
@@ -214,7 +218,11 @@ test('a departure crosses before switching back to Ground on a compound clearanc
   waitFor(tower, shift, () => p.groundRequest === 'taxi');
   tower.execute(shift, p.id, { action: 'taxi', destination: 'A' });
   waitFor(tower, shift, () => p.groundRequest === 'crossing');
-  tower.execute(shift, p.id, { action: 'contactTower' });
+  assert.ok(tower.execute(shift, p.id, { action: 'monitorTower' }).text);
+  assert.equal(shift.events.at(-1)?.radio, 'groundMonitorTower');
+  assert.equal(p.controller, 'tower');
+  assert.equal(p.phase, 'holdingCross');
+  assert.equal(p.holdShortRunway, '36');
   const compound = tower
     .actionOptions(p)
     .find(
