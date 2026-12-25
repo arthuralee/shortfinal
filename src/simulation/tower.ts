@@ -1,3 +1,4 @@
+import { cancelPending } from './commands/amendments.ts';
 import { taxiTraffic } from './ground/recommendations.ts';
 import { createSimulatedTower } from './runway-operations/simulated-tower.ts';
 import { createPilotReports } from './pilot-reports.ts';
@@ -99,9 +100,11 @@ export function createTower(mission: Mission) {
     recordStep(s.recording, dt);
     s.t = Math.min(s.shiftDuration, s.t + dt);
     s.activeConflict = false;
-    for (const p of admitTraffic(s).sort(aircraftOrder))
+    for (const p of admitTraffic(s).sort(aircraftOrder)) {
+      if (p.returning) cancelPending(s, p.id);
       if (p.groundRequest) events.groundCheckIn(s, p);
       else radioCue(s, p, p.arrival ? 'visual' : 'departureCheckIn');
+    }
     const ps = Object.values(s.planes)
       .filter(hasLivePosition)
       .sort(aircraftOrder);
@@ -139,6 +142,7 @@ export function createTower(mission: Mission) {
     }
     if (tick.lastPilotCallAt !== undefined)
       s.lastPilotCallAt = tick.lastPilotCallAt;
+    s.queue = tick.queue;
     s.score = tick.score;
     s.moved = tick.moved;
     for (const e of tick.events) s.events.push(e);

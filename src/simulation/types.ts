@@ -121,6 +121,7 @@ export interface Aircraft
   crossingRunway?: string;
   acknowledgedHold?: string;
   missedApproach?: boolean;
+  returning?: boolean;
   surfacePlan?: SurfaceAction[];
 }
 

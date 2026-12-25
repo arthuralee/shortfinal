@@ -462,16 +462,15 @@ export function createClearances(
       }
     }
     if (a === 'handoff') {
-      const missed = p.phase === 'goaround';
-      p.phase = 'departed';
-      p.controller = 'departure';
-      p.missedApproach = missed;
-      if (missed) {
+      if (p.phase === 'goaround') {
+        traffic.transferMissed(s, p);
         const m = readBack
           ? radioCue(s, p, 'missedDeparture', 'clearance', 'missed-approach')
           : null;
         return { text: m?.text || 'Missed approach transferred to departure.' };
       }
+      p.phase = 'departed';
+      p.controller = 'departure';
       s.moved++;
       s.score += 100;
       cue = 'departure';

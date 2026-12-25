@@ -1,3 +1,4 @@
+import { createMissedApproachTransfer } from '../runway-operations/resequence.ts';
 import { departurePaths } from './departure-paths.ts';
 import { usesOpposingEdges } from '../../airports/ground-network.ts';
 import { createAdmissions } from './admission.ts';
@@ -223,6 +224,13 @@ export function createTraffic(
     let snapshot: AircraftSnapshot[] | undefined;
     s.queue = admitDue(s.queue, s.t, (seed) => {
       const [id, rwy] = seed;
+      if (fleet[id].arrival) {
+        const p = plane(...seed, -1, seed[2], manualGround);
+        if (s.planes[id]?.missedApproach) p.returning = true;
+        s.planes[id] = p;
+        checkIns.push(p);
+        return false;
+      }
       const aircraft = (beforeAdmissions ??= Object.values(s.planes));
       if (groundDepartures.has(id)) {
         // Admissions retry each tick. Rank once an aircraft can leave its stand.
@@ -261,21 +269,18 @@ export function createTraffic(
           o.departureEntry === entry &&
           ['holding', 'taxiIn', 'turning'].includes(o.phase),
       );
-      const slot =
-        departure && !fleet[id].arrival
-          ? Math.max(
-              movesToHold ? -1 : -2,
-              ...waiting.map((o) => o.departureSlot ?? -1),
-            ) + 1
-          : -1;
+      const slot = departure
+        ? Math.max(
+            movesToHold ? -1 : -2,
+            ...waiting.map((o) => o.departureSlot ?? -1),
+          ) + 1
+        : -1;
       if (departure && slot >= departure.queue.length) return true;
       // A single untraced hold has no queue geometry beyond its stop line.
-      if (!fleet[id].arrival && !departure && !movesToHold && waiting.length)
-        return true;
+      if (!departure && !movesToHold && waiting.length) return true;
       const p = plane(...seed, slot, seed[2], manualGround);
-      if (!p.arrival) prepareUntracedDeparture(p, r, waiting);
+      prepareUntracedDeparture(p, r, waiting);
       if (
-        !p.arrival &&
         Object.values(s.planes).some(
           (o) =>
             onGround(o) && Math.hypot(o.x - p.x, o.z - p.z) < MIN_SEPARATION,
@@ -368,6 +373,7 @@ export function createTraffic(
   return {
     fresh,
     admitTraffic,
+    transferMissed: createMissedApproachTransfer(mission, geometry),
     continueGroundTaxi,
     groundDepartures,
     activeRunway,

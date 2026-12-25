@@ -86,7 +86,13 @@ test('recorded traffic keeps its strip times and full taxi queues defer departur
   }
   until(s, s.shiftDuration);
   assert.equal(s.moved, 0);
-  assert.equal(s.events.filter((e) => e.radio === 'goAround').length, 41);
+  const missed = s.events.filter((e) => e.radio === 'goAround');
+  assert.equal(new Set(missed.map((e) => e.id)).size, 41);
+  const returns = Object.values(s.planes).filter((p) => p.returning);
+  assert(returns.length > 0);
+  assert.equal(missed.length, 41 + returns.length);
+  for (const p of returns)
+    assert.equal(missed.filter((e) => e.id === p.id).length, 2);
   assert.equal(Object.keys(s.planes).length + s.queue.length, 76);
   assert(
     s.queue.length > 0,

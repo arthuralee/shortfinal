@@ -104,9 +104,7 @@ export function createAircraftStep(
       case 'goaround':
         advance(goAroundControl(q));
         if (q.x < -450) {
-          p.phase = 'departed';
-          p.controller = 'departure';
-          p.missedApproach = true;
+          traffic.transferMissed(s, p);
           info(s, 'Missed approach transferred to departure.', p.id);
         }
         break;
