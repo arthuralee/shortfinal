@@ -169,7 +169,7 @@ function corroborateGround(
   return proposal;
 }
 
-function context(p: Aircraft) {
+export function radioContext(p: Aircraft) {
   return JSON.stringify([
     p.callsign,
     p.phase,
@@ -208,13 +208,13 @@ export function pendingInterpretation(
   seat: Frequency = 'tower',
 ) {
   const p = state.planes[id]!;
-  const initial = context(p);
+  const initial = radioContext(p);
   const sentAt = state.t;
   return (instruction: string): ParsedClearance | undefined => {
     if (
       state.t - sentAt > 12 ||
       state.planes[id] !== p ||
-      context(p) !== initial ||
+      radioContext(p) !== initial ||
       (seat === 'tower' &&
         tower.addressedPilot(transcript, state.planes) !== id) ||
       !tower.pilotSituation(p, seat)

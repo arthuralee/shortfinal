@@ -1723,6 +1723,68 @@ async function arrivalTaxiByVoice(browser: Browser, url: string) {
   }
 }
 
+async function confirmLineupByVoice(browser: Browser, url: string) {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 800 },
+  });
+  let transcript = '';
+  let proposals = 0;
+  try {
+    await page.clock.install();
+    await page.route('**/api/radio/status', (route) =>
+      route.fulfill({ json: { enabled: true } }),
+    );
+    await page.route('**/api/radio/transcribe', (route) =>
+      route.fulfill({ json: { text: transcript } }),
+    );
+    await page.route('**/api/radio/readback', (route) =>
+      route.fulfill({
+        contentType: 'audio/wav',
+        body: Buffer.from(wav([new Uint8Array(14400)], 14400)),
+      }),
+    );
+    await page.route('**/api/radio/reply', (route) => {
+      proposals++;
+      return route.fulfill({ status: 503 });
+    });
+    await page.goto(url);
+    await chooseWindow(page, '13:33', 1);
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await namedButton(page, 'Next call').click();
+    const flight = strip(page, 'DAL977');
+    await flight.locator('[data-state="HOLD"]').waitFor();
+    await advanceShift(page, 61000);
+    await page.locator('#log-toggle').click();
+    const log = page.locator('#log');
+    const say = async (text: string) => {
+      transcript = 'Delta nine seventy seven, ' + text;
+      await page.keyboard.down('Space');
+      await page.getByText('Transmitting', { exact: true }).waitFor();
+      await delay(500);
+      await page.keyboard.up('Space');
+    };
+    await say('runway zero one right land and wait');
+    await log.getByText(/Confirm line up and wait/i).waitFor();
+    await delay(1200);
+    assert.equal(await flight.locator('[data-state="HOLD"]').count(), 1);
+    await say('affirmative');
+    await log
+      .locator('.clearance')
+      .filter({ hasText: /line up and wait/i })
+      .waitFor();
+    await delay(1000);
+    await advanceShift(page, 24000);
+    await flight.locator('[data-state="LUW"]').waitFor();
+    assert.equal(proposals, 0);
+    console.log(
+      'PASS an addressed confirmation after the pilot question lines up DAL977 without an AI proposal.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function pilotDialogue(browser, url) {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
@@ -1973,6 +2035,7 @@ async function main() {
       await groundPositions(browser, url);
       await unsafeLanding(browser, url);
       await pilotDialogue(browser, url);
+      await confirmLineupByVoice(browser, url);
       await groundDialogue(browser, url);
       await arrivalTaxiByVoice(browser, url);
       await exerciseMicPermission(browser, url);

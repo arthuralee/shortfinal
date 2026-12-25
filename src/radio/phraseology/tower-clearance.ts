@@ -318,7 +318,7 @@ export function pilotClarification(raw: string, planes: Planes) {
     /^(?:(?:are )?you )?ready(?: for (?:departure|take ?off))?$/.test(command)
   )
     return { id, radio: 'readiness' };
-  if (isConfirmation(command)) return { id, radio: 'again' };
+  if (isConfirmation(command)) return { id, radio: 'again', affirmative: true };
   const { body } = towerInstruction(command);
   if (!/^(?:land and wait|land when ready)$/.test(body)) return;
   const runways = [

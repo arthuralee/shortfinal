@@ -1,4 +1,5 @@
 import { advanceQuietTime, quietTimeOption } from './quiet-time.ts';
+import { createLineupConfirmation } from './lineup-confirmation.ts';
 import { createFrequencies } from './frequencies.ts';
 import type {
   CommandIntent,
@@ -46,6 +47,7 @@ export function createShiftHost(
 ) {
   const state = tower.fresh(mode, seed);
   const channels = createFrequencies(tower, state, mode ?? 'tower');
+  const confirmation = createLineupConfirmation(tower, state);
   const recording = state.recording;
   const history: Entry[] = [];
   const seats = new Map<Seat, { actor: string; lastId: number }>();
@@ -59,6 +61,16 @@ export function createShiftHost(
     automatic = 0;
   const playing = () => recording.activated && !paused && !state.finished;
 
+  function takeConfirmation(seat: Seat, input: Input) {
+    if (seat !== 'tower') return;
+    const answer =
+      channels.transmitOn !== 'ground' && 'transcript' in input
+        ? confirmation.answer(input.transcript)
+        : undefined;
+    confirmation.clear();
+    return answer;
+  }
+
   function apply(
     input: Input,
     actor: string,
@@ -69,6 +81,7 @@ export function createShiftHost(
   ): Outcome {
     const before = recording.commands.length;
     const wait = source !== 'automation' && waitForReadback?.();
+    const answer = takeConfirmation(seat, input);
     let result: Outcome;
     if ('transcript' in input) {
       if (seat === 'ground' && (!mode || mode === 'tower'))
@@ -83,10 +96,18 @@ export function createShiftHost(
         );
       const parsed =
         interpretation ??
+        answer ??
         (seat === 'ground' ? channels.ground(input.transcript) : undefined);
       if (seat === 'ground' && parsed?.error)
         return groundFailure(input.transcript, parsed, !!interpretation);
       result = tower.transmit(state, input.transcript, parsed, wait);
+      const event = state.events.at(-1);
+      if (
+        seat === 'tower' &&
+        !interpretation &&
+        event?.radio === 'confirmLineup'
+      )
+        confirmation.remember(event, input.transcript, !!wait);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
         return { error: 'This instruction belongs to the other controller.' };
@@ -152,6 +173,7 @@ export function createShiftHost(
     if (existing && existing.actor !== actor)
       throw new Error('Seat already occupied');
     const connection = { actor, lastId: lastIds[seat].get(actor) ?? 0 };
+    if (seat === 'tower') confirmation.clear();
     seats.set(seat, connection);
     const current = () => seats.get(seat) === connection;
     function submit(commandId: number, tick: number, input: Input): Outcome {
@@ -223,6 +245,7 @@ export function createShiftHost(
       disconnect() {
         if (!current()) return;
         seats.delete(seat);
+        if (seat === 'tower') confirmation.clear();
         if (seat !== 'ground' || state.finished) return;
         for (const id of Object.keys(state.planes).sort()) {
           if (state.planes[id]?.pushbackHeld)
@@ -240,7 +263,9 @@ export function createShiftHost(
 
   return {
     connect,
-    finishReadback(event: ShiftEvent) {
+    finishReadback(event: ShiftEvent, delivered = true) {
+      if (event.radio === 'confirmLineup')
+        return confirmation.finish(event, delivered);
       const pending = state.pendingReadbacks?.find(
         ({ reply }) => reply === event,
       );
@@ -268,18 +293,31 @@ export function createShiftHost(
     },
     setTransmitOn(next: TransmitOn) {
       channels.setTransmitOn(next);
+      confirmation.clear();
       pendingVoice.clear();
     },
-    currentReport: (event: ShiftEvent) =>
-      event.kind === 'clearance'
-        ? ['cancelTakeoff', 'disregard', 'groundDisregard'].includes(
-            event.radio ?? '',
-          ) || !!state.pendingReadbacks?.some(({ reply }) => reply === event)
-        : tower.currentReport(state, event),
+    currentReport(event: ShiftEvent) {
+      if (event.radio === 'confirmLineup') return confirmation.current(event);
+      if (event.kind !== 'clearance') return tower.currentReport(state, event);
+      return (
+        ['cancelTakeoff', 'disregard', 'groundDisregard'].includes(
+          event.radio ?? '',
+        ) || !!state.pendingReadbacks?.some(({ reply }) => reply === event)
+      );
+    },
     occupied: (runway: string) => tower.occupied(state, runway),
-    preview: (text: string) => (playing() ? channels.preview(text) : undefined),
+    preview(text: string) {
+      if (!playing()) return;
+      const answer = confirmation.answer(text);
+      return answer && channels.forVoice(text) === 'tower'
+        ? tower.previewReadback(state, text, answer)
+        : channels.preview(text);
+    },
     get tick() {
       return recording.ticks;
+    },
+    get playing() {
+      return playing();
     },
     get started() {
       return recording.activated;
@@ -307,7 +345,10 @@ export function createShiftHost(
       if (!recording.activated) tower.activate(state);
     },
     pause(value: boolean) {
-      if (value) pendingVoice.clear();
+      if (value) {
+        pendingVoice.clear();
+        confirmation.clear();
+      }
       if (recording.activated && !state.finished) paused = value;
     },
     get quietTime() {
@@ -316,6 +357,7 @@ export function createShiftHost(
     advanceQuietTime(option: 'next' | 'finish') {
       if (!playing() || quietTimeOption(tower, state) !== option) return false;
       pendingVoice.clear();
+      confirmation.clear();
       return advanceQuietTime(tower, state, stepSeconds, option);
     },
     advance(seconds: number) {

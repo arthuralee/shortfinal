@@ -58,13 +58,7 @@ export function bindRadio(
   }
   function canTransmit() {
     const shift = current();
-    return (
-      !!shift?.started &&
-      !shift.paused &&
-      !shift.view.finished &&
-      !textOnly() &&
-      radio.supported
-    );
+    return !!shift?.playing && !textOnly() && radio.supported;
   }
   function radioControls() {
     const status = $('radio-availability');
@@ -169,13 +163,7 @@ export function bindRadio(
     },
     onTranscript(tx) {
       const turn = stats.takeTurn(tx);
-      if (
-        !txAllowed ||
-        current()?.paused ||
-        !current()?.started ||
-        host().view.finished
-      )
-        return;
+      if (!txAllowed || !current()?.playing) return;
       txAllowed = false;
       stats.duringTurn(turn, () => transmit(tx));
     },
@@ -210,16 +198,17 @@ export function bindRadio(
     requiredElement('kbd', p).hidden = p.disabled || micMode === 'arming';
   }
   function previewVoiceCue(tx: string) {
-    if (
-      !audibleRadio() ||
-      !txAllowed ||
-      current()?.paused ||
-      !current()?.started ||
-      host().view.finished
-    )
-      return null;
+    if (!audibleRadio() || !txAllowed || !current()?.playing) return null;
     const e = host().preview(tx);
     return e ? readbackCue(host().view.mode, e) : null;
+  }
+  function deliveryGuard(shift: ShiftHost, cue: RadioCue, event: ShiftEvent) {
+    if (cue.dialogue) return () => current() === shift && shift.playing;
+    if (
+      event.radio === 'confirmLineup' ||
+      ['request', 'clearance'].includes(event.kind)
+    )
+      return () => shift.currentReport(event);
   }
   function playRadio(
     cue: RadioCue,
@@ -284,17 +273,10 @@ export function bindRadio(
         onRetry,
         priority: radioPriority(cue),
         onFrequency: () => shift.transmitsOn(e.frequency),
-        current: cue.dialogue
-          ? () =>
-              current() === shift &&
-              shift.started &&
-              !shift.paused &&
-              !shift.view.finished
-          : ['request', 'clearance'].includes(e.kind)
-            ? () => shift.currentReport(e)
-            : undefined,
+        current: deliveryGuard(shift, cue, e),
         onState(state, reason) {
-          if (state !== 'generating') shift.finishReadback(e);
+          if (state !== 'generating')
+            shift.finishReadback(e, state === 'completed');
           record.state = state;
           record.reason =
             reason ??
@@ -333,13 +315,7 @@ export function bindRadio(
     else radio.silence('muted');
   };
   document.addEventListener('visibilitychange', () => {
-    if (
-      !document.hidden &&
-      current()?.started &&
-      !current()?.paused &&
-      !host().view.finished &&
-      audibleRadio()
-    )
+    if (!document.hidden && current()?.playing && audibleRadio())
       radio.unlock();
   });
   function beginTransmission() {
