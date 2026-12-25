@@ -26,9 +26,12 @@ function fly(seed: number, inbound: boolean) {
   assert.ok(tower.transmit(shift, text).text);
   const roll = until('rolling');
   if (!inbound) {
-    assert.ok(p.thrustAt! >= roll + 1 && p.thrustAt! <= roll + 4);
-    tower.step(shift, 1);
-    assert.equal(p.motion.spd, 0);
+    assert.ok(p.thrustAt! >= roll + 0.5 && p.thrustAt! <= roll + 2);
+    assert.ok(p.motion.spd > 0 && p.motion.spd <= p.motion.perf.taxi);
+    const { x, spd } = p.motion;
+    tower.step(shift, 0.5);
+    assert.equal(p.motion.spd, spd);
+    assert.ok(Math.abs(p.motion.x - (x - spd * 0.5)) < 1e-6);
   }
   const end = until(inbound ? 'vacated' : 'airborne');
   assert.deepEqual(

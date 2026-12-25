@@ -395,15 +395,20 @@ test('the game accepts a 28R takeoff and landing and scores the actual timing', 
     assert.equal(shift.planes[departure.id].phase, 'holding');
     assert(tower.command(shift, arrival.id, 'land').text);
     const late = structuredClone(shift);
+    const tight = structuredClone(shift);
     assert(tower.command(shift, departure.id, 'takeoff').text);
     runUntil(tower, shift, touchdown + 60);
     assert.equal(shift.planes[arrival.id].phase, 'vacated');
-    assert.equal(shift.conflicts, expectedConflicts);
+    assert.equal(shift.conflicts, 0);
+    runUntil(tower, tight, touchdown - 51);
+    assert(tower.command(tight, departure.id, 'takeoff').text);
+    runUntil(tower, tight, touchdown + 60);
+    assert.equal(tight.conflicts, expectedConflicts);
     runUntil(tower, late, touchdown - 46);
     assert(tower.command(late, departure.id, 'takeoff').text);
     runUntil(tower, late, touchdown + 60);
     assert.equal(late.conflicts, 1);
-    if (!expectedConflicts) assert(late.score < shift.score);
+    assert(late.score < shift.score);
   }
 });
 

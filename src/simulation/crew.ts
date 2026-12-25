@@ -18,7 +18,8 @@ export function crewRequests(
 
 export function beginTakeoffRoll(s: Shift, p: Aircraft) {
   p.phase = 'rolling';
-  p.thrustAt = s.t + 1 + 3 * crewSample(s, p, 'thrust');
+  const delay = 1 + 3 * crewSample(s, p, 'thrust');
+  p.thrustAt = s.t + (p.motion.groundSpeed > 0 ? delay / 2 : delay);
 }
 
 export function exitTaxiSpeed(s: Shift, p: Aircraft) {

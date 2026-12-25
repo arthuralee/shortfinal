@@ -10,6 +10,7 @@ type GroundControls = {
   stopping?: boolean;
   push?: boolean;
   cornering?: boolean;
+  endSpeed?: number;
   trafficDistance?: number;
   stopDistance?: number;
 };
@@ -74,6 +75,7 @@ function followGround(
     stopping = false,
     push = false,
     cornering = false,
+    endSpeed = 0,
     trafficDistance = Infinity,
     stopDistance = Infinity,
   }: GroundControls = {},
@@ -95,13 +97,15 @@ function followGround(
         : v,
     limit = Math.min(
       v,
-      stoppingSpeed(p.perf.brake, Math.min(last ? d : Infinity, stopDistance)),
+      stoppingSpeed(p.perf.brake, stopDistance),
+      last ? stoppingSpeed(p.perf.brake, d, endSpeed) : Infinity,
       stoppingSpeed(p.perf.brake, d, turnSpeed),
     );
+  const targetSpeed = stopping || ahead ? 0 : limit;
   const next = approach(
     p.groundSpeed,
-    stopping || ahead ? 0 : limit,
-    (stopping || ahead || p.groundSpeed > limit ? p.perf.brake : 1.65) * dt,
+    targetSpeed,
+    (p.groundSpeed > targetSpeed ? p.perf.brake : 1.65) * dt,
   );
   const available = Math.min(
     stopDistance,
@@ -115,7 +119,7 @@ function followGround(
     p.x = x;
     p.z = z;
     p.route.shift();
-    if (last) p.groundSpeed = 0;
+    if (last && !endSpeed) p.groundSpeed = 0;
   } else if (d > 0.01) {
     p.x += (dx / d) * move;
     p.z += (dz / d) * move;

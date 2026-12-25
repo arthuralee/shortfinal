@@ -37,8 +37,16 @@ function stepDepartureRoll(s: Shift, p: Aircraft, dt: number) {
     return;
   }
   if (p.thrustAt !== undefined) {
+    const coast = Math.min(dt, p.thrustAt - (s.t - dt));
+    if (coast > 0) {
+      advanceAircraft(
+        q,
+        { mode: 'straight', speed: q.spd, acceleration: 0, climb: 0 },
+        coast,
+      );
+      dt -= coast;
+    }
     if (s.t <= p.thrustAt) return;
-    dt = Math.min(dt, s.t - p.thrustAt);
     delete p.thrustAt;
   }
   advanceAircraft(q, takeoffControl(q), dt);
@@ -112,6 +120,8 @@ export function createAircraftStep(
         const out = advance({
           mode: 'ground',
           speed: Math.min(8 + 2 * crewSample(s, p, 'lineup'), q.perf.taxi),
+          endSpeed:
+            p.clear === 'takeoff' ? 3 + 3 * crewSample(s, p, 'turn') : 0,
           cornering: true,
           trafficDistance: distance,
         });
@@ -119,7 +129,8 @@ export function createAircraftStep(
           if (p.clear === 'takeoff') beginTakeoffRoll(s, p);
           else p.phase = 'lined';
           q.heading = Math.PI;
-          q.spd = 0;
+          q.spd = q.groundSpeed;
+          q.groundSpeed = 0;
         }
         break;
       }
