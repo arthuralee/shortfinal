@@ -279,3 +279,51 @@ test('a handoff offered during takeoff cannot become valid while the model respo
   }
   assert.fail('expected liftoff');
 });
+
+test('a conversational clearance needs matching action, runway, and no unresolved qualifier', () => {
+  const { host, seat } = start(lake);
+  const call = 'United seventy seven, ';
+  const spoken = call + 'for runway zero nine, you are cleared for takeoff.';
+  const takeoff = 'runway 09 cleared for takeoff';
+  for (const [raw, proposal] of [
+    [spoken, 'runway 09 line up and wait'],
+    [spoken, 'runway 27 cleared for takeoff'],
+    [spoken, 'cleared for takeoff'],
+    [
+      call +
+        'you are cleared for takeoff from runway 09 once the traffic clears',
+      takeoff,
+    ],
+    [
+      call + 'you are cleared for takeoff from runway 09 hold for release',
+      takeoff,
+    ],
+    [call + 'for runway zero nine, are you cleared for takeoff?', takeoff],
+    [call + 'you are cleared for takeoff from runway 09 runway 27', takeoff],
+  ]) {
+    const result = seat.send({ transcript: raw });
+    assert.ok((result.resolveInstruction?.(proposal) ?? result).error, raw);
+    assert.equal(host.playerCommands, 0);
+  }
+  assert.equal(offer(seat, spoken)(takeoff).sequence, 1);
+  assert.equal(host.view.planes['UAL 77'].clear, 'takeoff');
+});
+
+test('a model must account for every limit in a conversational crossing sequence', () => {
+  const { host, seat } = start(session('sfoSchedule@810+30'));
+  host.advance(542);
+  const raw =
+    'United 901, we need you to proceed across runway zero one left, then go across runway zero one right and remain short of runway two eight left.';
+  const full = 'cross runway 01L cross runway 01R hold short runway 28L';
+  for (const proposal of [
+    'cross runway 01L cross runway 01R',
+    'cross runway 01R cross runway 01L hold short runway 28L',
+    full.replace('28L', '28R'),
+    full.replace('hold short', 'cross'),
+  ]) {
+    assert.ok(offer(seat, raw)(proposal).error);
+    assert.equal(host.playerCommands, 0);
+  }
+  assert.equal(offer(seat, raw)(full).sequence, 1);
+  assert.equal(host.view.events.at(-1)?.radio, 'crossSequence');
+});

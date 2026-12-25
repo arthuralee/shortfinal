@@ -714,3 +714,35 @@ test('Ground extracts a complete conversational taxi instruction and keeps the o
   assert.equal(arrival.ground.send({ transcript: ramp }).sequence, 3);
   assert.equal(arrival.p.taxiRoute, 'N E4 Q');
 });
+
+test('taxi evidence preserves the target, ordered route, and repeated taxiway letters in conversational speech', () => {
+  const shift = start();
+  const { host, ground } = shift;
+  const raw =
+    'Delta 977, for runway zero one right, taxi using Alpha, Alpha one for me.';
+  for (const proposal of [
+    'taxi via A A1',
+    'taxi runway 01L via A A1',
+    'taxi runway 01R via A1',
+    'taxi runway 01R via A1 A',
+    'taxi runway 01R via A A1 then cross runway 01L',
+  ]) {
+    refusal(shift, raw, proposal, true);
+  }
+  for (const suffix of [
+    ' if able',
+    ' after traffic',
+    ' hold short of Bravo',
+    ' or via Bravo',
+    ' except Alpha one',
+    ' and monitor tower',
+  ]) {
+    refusal(shift, raw.slice(0, -1) + suffix, taxi);
+  }
+  assert.equal(offer(ground, raw)(taxi).sequence, 1);
+  assert.equal(host.view.planes[id].taxiRoute, 'A A1');
+  assert.deepEqual(
+    replayShift(sfo, host.view.recording).planes,
+    host.view.planes,
+  );
+});

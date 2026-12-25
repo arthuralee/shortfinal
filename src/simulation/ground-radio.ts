@@ -99,13 +99,12 @@ export function taxiRouteMatch(
   return match;
 }
 
-function taxiIntent(
-  rest: string,
+export function resolveTaxi(
+  parts: ReturnType<typeof taxiParts>,
   p: Aircraft,
   choices: CommandOption[],
   mission: Mission,
-) {
-  const parts = taxiParts(rest);
+): ParsedClearance {
   if (!parts) return { error: 'Say again the full taxi instruction.' };
   const { target, via, entry } = parts;
   if (target) {
@@ -381,9 +380,9 @@ export function groundInstruction(
     const revised = revision[1].replace(/^via /, 'taxi via ');
     if (!options.some((c) => c.action === 'reviseTaxi'))
       return { id: p.id, error: 'Unable to revise taxi from our position.' };
-    intent = taxiIntent(revised, p, choices, mission);
+    intent = resolveTaxi(taxiParts(revised), p, choices, mission);
   } else if (/^taxi(?:$| )/.test(rest) || runwayFirstTaxi.test(rest)) {
-    intent = taxiIntent(rest, p, choices, mission);
+    intent = resolveTaxi(taxiParts(rest), p, choices, mission);
   } else if (rest.startsWith('cross ')) {
     const target = rest
       .slice(6)

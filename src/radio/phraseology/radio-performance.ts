@@ -257,7 +257,7 @@ function buildCallPattern(id: string) {
       .join('|') +
     '|alpha|juliet)\\b)';
   const numberContinuation =
-    '(?! +(?:[0-9]+|' +
+    '(?! +(?!(?:for +(?:runway|rwy))\\b)(?:[0-9]+|' +
     RADIO_DIGITS.map((_, i) => digitWord(String(i))).join('|') +
     '|' +
     RADIO_TEENS.join('|') +

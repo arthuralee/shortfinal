@@ -379,3 +379,26 @@ test('a controller pronoun does not disambiguate two flights that differ by an I
     /more than one callsign/i,
   );
 });
+
+test('for runway can start a clause but cannot select one of two matching numbers', () => {
+  const tower = createTower(defineScenario(sampleDefinition));
+  const { planes } = tower.fresh();
+  const text = 'United seven seven for runway zero nine cleared for takeoff';
+  assert.equal(tower.addressedPilot(text, planes), 'UAL 77');
+  assert.equal(
+    tower.addressedPilot(
+      'United seven seven four runway zero nine cleared for takeoff',
+      planes,
+    ),
+    undefined,
+  );
+  const traffic = {
+    ...planes,
+    other: { ...planes['UAL 77'], id: 'other', callsign: 'UAL 774' },
+  };
+  assert.equal(tower.addressedPilot(text, traffic), undefined);
+  assert.match(
+    tower.parse(text, traffic).error ?? '',
+    /more than one callsign/i,
+  );
+});

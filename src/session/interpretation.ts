@@ -2,6 +2,7 @@ import {
   groundAddress,
   groundInstruction,
   groundWords,
+  resolveTaxi,
   taxiParts,
   taxiRouteMatch,
 } from '../simulation/ground-radio.ts';
@@ -9,6 +10,11 @@ import {
   radioCallPattern,
   taxiwayId,
 } from '../radio/phraseology/radio-performance.ts';
+import {
+  requestBody,
+  supportsTowerProposal,
+  taxiEvidence,
+} from './command-evidence.ts';
 import { normalizeTowerAddress } from '../radio/phraseology/tower-clearance.ts';
 import type { createTower } from '../simulation/tower.ts';
 import type {
@@ -20,22 +26,14 @@ import type {
 
 type Tower = ReturnType<typeof createTower>;
 
-// Only these conversational forms can be corroborated independently. Keep the
-// entire remainder for the ordinary parser, including every restriction.
 function operationalWords(text: string) {
-  return text
-    .replace(/^[ ,.;:!]+|[ ,.;:!]+$/g, '')
-    .replace(
-      /^(?:please|go ahead and|i(?:'d| d| would) like you to|you may|you can|you have permission to)[ ,]+/,
-      '',
-    )
-    .replace(/[, ]+please$/, '')
-    .replace(/\b(?:you are|you're) (?=cleared )/, '')
+  return requestBody(groundWords(text))
+    .replace(/\b(?:you are|you re) (?=cleared )/, '')
     .replace(/^cleared to (?=cross )/, '')
     .replace(/\b(cleared (?:to land|for takeoff)) on (?=runway )/, '$1 ')
     .replace(/\b(?:but )?stop short of /, 'hold short of ')
     .replace(
-      /^(?:switch over to|make (?:the )?switch to|go over to|over to|get in touch with|give a call to|go talk to|talk to) /,
+      /^(?:switch over to|make (?:the )?switch to|go over to|over to|get in touch with|go talk to|talk to|give (?:a )?call to|switch frequencies to) /,
       'contact ',
     )
     .replace(/^continue (?:your|the) approach\b/, 'continue approach');
@@ -59,6 +57,12 @@ function corroborate(
   const address = radioCallPattern(p.callsign);
   const hits = [...source.matchAll(address)];
   if (hits.length !== 1 || address.test(instruction)) return;
+  const [hit] = hits;
+  if (
+    hit.index !== 0 &&
+    /[a-z0-9]/.test(source.slice(hit.index + hit[0].length))
+  )
+    return;
   const body = source.replace(address, '').trim();
   if (
     unsafe.test(body) ||
@@ -69,17 +73,25 @@ function corroborate(
     return;
   const parse = (words: string) =>
     tower.parse(p.callsign + ' ' + words, planes);
-  const heard = parse(operationalWords(body));
-  if (heard.error || heard.id !== p.id) return;
   const proposal = parse(instruction);
-  if (JSON.stringify(heard) === JSON.stringify(proposal)) return heard;
+  if (proposal.error || proposal.id !== p.id) return;
+  const words = requestBody(groundWords(body));
+  if (supportsTowerProposal(words, proposal)) return proposal;
+  // Preserve the airport-specific frequency, advisory and exit grammars.
+  const heard = parse(operationalWords(body));
+  if (!heard.error && heard.id === p.id && sameInstruction(heard, proposal))
+    return proposal;
 }
 
-function groundCommand(body: string) {
-  return operationalWords(body)
-    .replace(/^(?:start taxiing|taxi out|proceed) (?=to |via )/, 'taxi ')
-    .replace(/^take (.+?) to (.+)$/, 'taxi to $2 via $1')
-    .replace(/^(taxi to .+?) (?:by way of|over) /, '$1 via ');
+function sameInstruction(a: ParsedClearance, b: ParsedClearance) {
+  return (
+    a.id === b.id &&
+    a.action === b.action &&
+    a.runway === b.runway &&
+    a.departureEntry === b.departureEntry &&
+    a.destination === b.destination &&
+    JSON.stringify(a.actions) === JSON.stringify(b.actions)
+  );
 }
 
 // A successful parse proves a named runway or gate matches the assignment.
@@ -94,12 +106,18 @@ function groundEvidence(tower: Tower, state: Shift, p: Aircraft, text: string) {
   if (unsafe.test(text)) return;
   const address = groundAddress(text, state.planes, tower.mission);
   if ('error' in address || address.p !== p) return;
-  const body = groundCommand(address.rest);
+  const body = operationalWords(address.rest);
   if (!body || body === 'taxi') return;
   const choices = tower.actionOptions(p, state);
+  const parts = taxiEvidence(body);
+  if (parts && choices.some((c) => 'action' in c && c.action === 'taxi')) {
+    const route = resolveTaxi(parts, p, choices, tower.mission);
+    if (route.error || route.action !== 'taxi') return;
+    return { body, heard: { ...route, id: p.id }, choices, parts };
+  }
   const heard = groundInstruction(body, p, tower.mission, choices);
   if (heard.error || heard.id !== p.id) return;
-  return { body, heard, choices };
+  return { body, heard, choices, parts };
 }
 
 export function groundDialogue(
@@ -126,12 +144,11 @@ function corroborateGround(
   const { body, heard, choices } = evidence;
   const words = groundWords(instruction);
   const proposal = groundInstruction(words, p, tower.mission, choices);
-  if (proposal.error || JSON.stringify(heard) !== JSON.stringify(proposal))
-    return;
+  if (proposal.error || !sameInstruction(heard, proposal)) return;
   if (frequency.test(body) !== frequency.test(words)) return;
   if (heard.action === 'reviseTaxi' && body !== words) return;
   if (heard.action === 'taxi') {
-    const source = taxiParts(body);
+    const source = evidence.parts;
     const proposed = taxiParts(words);
     if (
       !source ||
@@ -149,7 +166,7 @@ function corroborateGround(
       if (evidenceFor(source.via) !== evidenceFor(proposed.via)) return;
     }
   }
-  return heard;
+  return proposal;
 }
 
 function context(p: Aircraft) {
