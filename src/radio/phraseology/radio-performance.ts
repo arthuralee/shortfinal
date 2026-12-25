@@ -248,8 +248,10 @@ function buildCallPattern(id: string) {
         })
         .join('')
     : '';
+  // A standalone I can also begin the controller's request. A live flight
+  // with the I suffix still matches separately, preserving ambiguity.
   const suffixContinuation =
-    '(?! +(?:[a-z]|' +
+    '(?! +(?!(?:i +(?:would|d) +like +you +to)\\b)(?:[a-z]|' +
     Object.values(phonetic)
       .map((word) => word.toLowerCase().replace('-', '[- ]?'))
       .join('|') +

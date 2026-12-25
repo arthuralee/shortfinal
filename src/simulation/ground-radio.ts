@@ -1,4 +1,5 @@
 import type { Mission } from '../scenarios/scenario.ts';
+import { operationalInstruction } from '../radio/phraseology/instruction.ts';
 import { embeddedInstruction } from '../radio/phraseology/embedded-instruction.ts';
 import {
   groundPilotMessage,
@@ -270,7 +271,9 @@ export function groundAddress(
     const [first, second] = hits.toSorted((a, b) => a.start - b.start);
     const body = transmission.slice(first.end).trimStart();
     const name = !station && stationPrefix(body);
-    const rest = name ? body.slice(name.length).trimStart() : body;
+    const rest = operationalInstruction(
+      name ? body.slice(name.length).trimStart() : body,
+    );
     if (
       first.start === 0 &&
       second.end === transmission.length &&
@@ -304,9 +307,11 @@ export function groundAddress(
     !station && hit.start === 0 ? stationPrefix(instruction) : undefined;
   return {
     p,
-    rest: followingStation
-      ? instruction.slice(followingStation.length).trimStart()
-      : instruction,
+    rest: operationalInstruction(
+      followingStation
+        ? instruction.slice(followingStation.length).trimStart()
+        : instruction,
+    ),
   };
 }
 

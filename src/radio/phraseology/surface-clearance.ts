@@ -10,6 +10,7 @@ import {
   taxiwayId,
   taxiwayPattern,
 } from './radio-performance.ts';
+import { operationalInstruction } from './instruction.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
 
 const runway = '(?:(?:runway|rwy) )?' + runwayLexeme;
@@ -81,7 +82,9 @@ export function parseSurface(
   const first = hits.find((h) => h.at === 0),
     last = hits.find((h) => h.end === s.length);
   if (!first && !last) return fail('Say again, with the full callsign.');
-  let rest = s.slice(first?.end ?? 0, last?.at ?? s.length).trim();
+  let rest = operationalInstruction(
+    s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
+  );
   const actions: SurfaceAction[] = [];
   // An optional frequency must match the local ground channel, including
   // the abbreviated decimal-only form used on the tower frequency.

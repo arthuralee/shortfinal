@@ -42,7 +42,8 @@ for (const [entry, spoken, other] of [
         assert.equal(p.phase, 'holding');
         assert.equal(p.departureEntry, entry);
       }
-      const request = 'United 234, please line up and wait runway 28L';
+      const request =
+        'United 234, i would like you to line up and wait runway 28L';
       const qualifier = ' at ' + spoken;
       function interpret(transcript: string, proposal: string) {
         const { resolveInstruction } = tower.send({ transcript });

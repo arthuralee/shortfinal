@@ -216,7 +216,7 @@ test('AI cannot omit a hold, swap crossings or add a clearance even when a short
     [line, both],
     [line, 'cross runway 01R then cross runway 01L hold short runway 28L'],
     [line, both + ' hold short runway 28R'],
-    ['United 901 please cross runway 01L', full],
+    ['United 901 i would like you to cross runway 01L', full],
     ['United 901 can you cross runway 01L', 'cross runway 01L'],
     [
       'United 901 please cross runway 01L after the arriving aircraft',
@@ -236,7 +236,7 @@ test('a callsign at the end can authorize an explicit hold', () => {
   assert.equal(
     offer(
       seat,
-      'Please hold short of runway zero nine, United 77',
+      'I would like you to hold short of runway zero nine, United 77',
     )('hold short runway 09').sequence,
     1,
   );

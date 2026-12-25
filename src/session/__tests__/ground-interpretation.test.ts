@@ -22,7 +22,8 @@ const id = 'SFO-46156409';
 const taxi = 'taxi to runway 01R via A A1';
 const spokenTaxi = 'taxi to runway zero one right via Alpha, Alpha one';
 const spoken =
-  'Delta nine seventy-seven, San Francisco Ground, please ' + spokenTaxi;
+  'Delta nine seventy-seven, San Francisco Ground, i would like you to ' +
+  spokenTaxi;
 
 function start(
   mode: 'ground' | 'combined' = 'combined',
@@ -157,19 +158,23 @@ test('Ground rejects a model that changes the action, adds restrictions or chang
 
   refusal(
     start(),
-    'Delta 977, go ahead and taxi via Alpha Alpha one',
+    'Delta 977, i would like you to taxi via Alpha Alpha one',
     taxi,
     true,
   );
-  refusal(start(), 'Delta 977, please taxi to runway zero one right', taxi);
+  refusal(
+    start(),
+    'Delta 977, i would like you to taxi to runway zero one right',
+    taxi,
+  );
 });
 
 test('Ground cannot repair an unsafe or ambiguous original transmission', () => {
   for (const transcript of [
-    'Delta 977, please taxi to runway 01L via Alpha Alpha one',
-    'Delta 977, please taxi to runway 01 via Alpha Alpha one',
-    'Delta 977, please taxi to runway 01R via Bravo Bravo one',
-    'Delta 977, please taxi to runway 01R via Alpha or Alpha one',
+    'Delta 977, i would like you to taxi to runway 01L via Alpha Alpha one',
+    'Delta 977, i would like you to taxi to runway 01 via Alpha Alpha one',
+    'Delta 977, i would like you to taxi to runway 01R via Bravo Bravo one',
+    'Delta 977, i would like you to taxi to runway 01R via Alpha or Alpha one',
     'Delta 977, please ' + spokenTaxi + '?',
     'Delta 977, can you ' + spokenTaxi,
     'Delta 977, please ' + spokenTaxi + ' after the landing traffic',
@@ -244,7 +249,7 @@ test('Ground sends United 2409 from F11 along either cleared route to 01L', () =
 test('Ground can infer the final queue lead but a model cannot add or remove it', () => {
   const shift = start('combined', evening, 71);
   const transcript =
-    'United 2409, San Francisco Ground, please taxi to runway zero one left via ';
+    'United 2409, San Francisco Ground, i would like you to taxi to runway zero one left via ';
   refusal(shift, transcript + 'Alpha', 'taxi runway 01L via A M', true);
   refusal(shift, transcript + 'Alpha Mike', 'taxi runway 01L via A', true);
   refusal(shift, transcript + 'Alpha', 'taxi runway 01L via B', true);
@@ -268,17 +273,17 @@ test('Ground preserves the choice between two available routes', () => {
   assert.ok(host.previewTaxi(departure, 'A F C'));
   assert.ok(host.previewTaxi(departure, 'A L F C'));
   const transcript =
-    'United five seventy-three, go ahead and taxi runway two eight right via Alpha Lima Foxtrot Charlie';
+    'United five seventy-three, i would like you to taxi runway two eight right via Alpha Lima Foxtrot Charlie';
   refusal(shift, transcript, 'taxi runway 28R via A F C', true);
   refusal(shift, transcript, 'taxi runway 28R', true);
   refusal(
     shift,
-    'United 573, please taxi runway 28R',
+    'United 573, i would like you to taxi runway 28R',
     'taxi runway 28R via A F C',
   );
   const ambiguous = refusal(
     shift,
-    'United 573, please taxi runway 28R via Alpha Foxtrot Charlie or Alpha Lima Foxtrot Charlie',
+    'United 573, i would like you to taxi runway 28R via Alpha Foxtrot Charlie or Alpha Lima Foxtrot Charlie',
     'taxi runway 28R via A L F C',
   );
   assert.equal(ambiguous.dialogue, undefined);
@@ -409,23 +414,24 @@ test('Lake Ground requires a unique arrival route and preserves spoken gate and 
   const east = 'taxi to gate E11 via N E4 Q';
   const west = 'taxi to gate E11 via N W R Q';
   for (const instruction of [
-    'please taxi to gate Echo one two via November Echo four Quebec',
-    'please taxi to gate Echo one one via November Quebec',
-    'please taxi to gate Echo one one via Echo four November Quebec',
-    'please taxi to gate Echo one one via November Echo four Quebec then cross runway 09',
+    'i would like you to taxi to gate Echo one two via November Echo four Quebec',
+    'i would like you to taxi to gate Echo one one via November Quebec',
+    'i would like you to taxi to gate Echo one one via Echo four November Quebec',
+    'i would like you to taxi to gate Echo one one via November Echo four Quebec then cross runway 09',
   ]) {
     const result = refusal(shift, call + instruction, east);
     assert.equal(result.resolveInstruction, undefined);
   }
   const shortened =
-    call + 'please taxi via November Whiskey Quebec to the gate Echo one one';
+    call +
+    'i would like you to taxi via November Whiskey Quebec to the gate Echo one one';
   for (const proposal of [
     west,
     'taxi to gate E11 via N R Q',
     'taxi to parking via N W Q',
   ])
     refusal(shift, shortened, proposal, true);
-  refusal(shift, call + 'please ' + west, east, true);
+  refusal(shift, call + 'i would like you to ' + west, east, true);
   assert.equal(
     offer(ground, shortened)('taxi to gate E11 via N W Q').error,
     undefined,
@@ -480,7 +486,7 @@ test('Ground keeps the spoken 28L entry and route through interpretation', () =>
   const departure = 'SFO-46155189';
   const shift = start('ground', tower, 80);
   const transcript =
-    'United 2380, please taxi runway 28L via Alpha Lima Foxtrot Foxtrot two';
+    'United 2380, i would like you to taxi runway 28L via Alpha Lima Foxtrot Foxtrot two';
   refusal(shift, transcript, 'taxi runway 28L via A L F', true);
   refusal(shift, transcript, 'taxi runway 28L via A L F C', true);
   refusal(shift, transcript, 'taxi runway 28L via A F F2', true);
@@ -494,7 +500,7 @@ test('Ground keeps the spoken 28L entry and route through interpretation', () =>
 
   const explicit = start('ground', tower, 80);
   const atEntry =
-    'United 2380, please taxi runway two eight left at Foxtrot two via Alpha Lima Foxtrot';
+    'United 2380, i would like you to taxi runway two eight left at Foxtrot two via Alpha Lima Foxtrot';
   refusal(explicit, atEntry, 'taxi runway 28L via A L F F2', true);
   refusal(explicit, atEntry, 'taxi runway 28L at C via A L F', true);
   refusal(explicit, atEntry, 'taxi runway 28L at F2 via A L F F2', true);
@@ -588,7 +594,8 @@ test('Ground fallback preserves the local Tower station and explicit frequency',
   const lake = createTower(defineScenario(sampleDefinition));
   const shift = start('combined', lake, 0);
   const { host, ground } = shift;
-  const transcript = 'United seventy-seven, Lake Ground, please contact tower';
+  const transcript =
+    'United seventy-seven, Lake Ground, i would like you to contact tower';
   refusal(shift, transcript.replace('Lake', 'San Francisco'), 'contact tower');
   const monitor = transcript.replace('contact', 'monitor');
   refusal(shift, monitor, 'contact tower', true);
@@ -620,7 +627,7 @@ test('Ground cannot select one of two live aircraft with the same callsign', () 
   assert.equal(Object.keys(shift.host.view.planes).length, 2);
   refusal(
     shift,
-    'United seventy-seven, Lake Ground, please contact tower',
+    'United seventy-seven, Lake Ground, i would like you to contact tower',
     'contact tower',
   );
 });
@@ -628,8 +635,8 @@ test('Ground cannot select one of two live aircraft with the same callsign', () 
 test('Ground hold and resume interpretations use the aircraft surface context', () => {
   const shift = start();
   const { host, ground } = shift;
-  const hold = 'Delta 977, please hold position';
-  const resume = 'Delta 977, go ahead and resume taxi';
+  const hold = 'Delta 977, i would like you to hold position';
+  const resume = 'Delta 977, i would like you to resume taxi';
   refusal(shift, hold, 'hold position');
   assert.equal(ground.send({ transcript: 'Delta 977 ' + taxi }).sequence, 1);
   assert.equal(offer(ground, hold)('hold position').sequence, 2);
@@ -689,4 +696,21 @@ test('monitor Tower waits for the Ground readback, then listens silently until a
     replayShift(sfo, host.view.recording).planes,
     host.view.planes,
   );
+});
+
+test('Ground extracts a complete conversational taxi instruction and keeps the original log', () => {
+  const { host, ground } = start();
+  const transcript =
+    "Delta 977, San Francisco Ground, that's correct, please go ahead and taxi via Alpha Alpha one.";
+  assert.equal(host.preview(transcript)?.destination, 'A A1');
+  const result = ground.send({ transcript });
+  assert.equal(result.sequence, 1);
+  assert.equal(result.dialogue, undefined);
+  assert.ok(host.view.events.some((e) => e.text === 'YOU · ' + transcript));
+  assert.equal(host.view.planes[id].taxiRoute, 'A A1');
+  const arrival = lakeArrival();
+  const ramp =
+    'United 1243, appreciate it, taxi to the ramp via November Echo four Quebec.';
+  assert.equal(arrival.ground.send({ transcript: ramp }).sequence, 3);
+  assert.equal(arrival.p.taxiRoute, 'N E4 Q');
 });

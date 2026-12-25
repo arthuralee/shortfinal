@@ -1,5 +1,6 @@
 import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
+import { isConfirmation, operationalInstruction } from './instruction.ts';
 import { normalizeRadioCourtesy } from './courtesy.ts';
 import {
   RADIO_DIGITS as N,
@@ -202,12 +203,10 @@ const wakeReport =
   'caution wake turbulence(?: ' + aircraftType + ' (?:is )?' + position + ')?';
 const advisory = '(?:' + trafficReport + '|' + wakeReport + ')';
 const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
-const acknowledgement = '(?:yes|affirm|affirmative)';
-const acknowledgementOnly = new RegExp('^' + acknowledgement + '$');
 // A runway mentioned after a trailing traffic report could belong to the
 // other aircraft. Never use it to complete the player's clearance.
 const qualifiedCommand = new RegExp(
-  `^(?:${acknowledgement} )?(?:(?:${qualifier}|${advisory}) )*(?<instruction>.+?)(?: ${qualifier})*(?: ${advisory})*$`,
+  `^(?:(?:${qualifier}|${advisory}) )*(?<instruction>.+?)(?: ${qualifier})*(?: ${advisory})*$`,
 );
 const runwayMention = new RegExp('\\b' + runwayQualifier, 'g');
 const towerCommands: [RegExp, string][] = [
@@ -225,6 +224,7 @@ const towerCommands: [RegExp, string][] = [
 ];
 
 function towerInstruction(command: string) {
+  command = operationalInstruction(command);
   const location = command.match(entryQualifier)?.groups;
   const entry = location && taxiwayId(location.entry);
   const qualified = location
@@ -318,7 +318,7 @@ export function pilotClarification(raw: string, planes: Planes) {
     /^(?:(?:are )?you )?ready(?: for (?:departure|take ?off))?$/.test(command)
   )
     return { id, radio: 'readiness' };
-  if (acknowledgementOnly.test(command)) return { id, radio: 'again' };
+  if (isConfirmation(command)) return { id, radio: 'again' };
   const { body } = towerInstruction(command);
   if (!/^(?:land and wait|land when ready)$/.test(body)) return;
   const runways = [

@@ -182,3 +182,48 @@ test('courtesy handling retains ambiguous wording, frequencies and full callsign
     }).error,
   );
 });
+
+test('the same conversational framing works on tower, crossing and frequency instructions', () => {
+  const { planes } = lakeTower.fresh();
+  for (const [spoken, ordinary] of [
+    [
+      "United 77, that's correct, go ahead and cross runway zero nine.",
+      'United 77 cross runway 09',
+    ],
+    [
+      'United 77 yeah you can contact departure now',
+      'United 77 contact departure',
+    ],
+    [
+      'United 77, affirmative, please line up and wait runway 09',
+      'United 77 runway 09 line up and wait',
+    ],
+    [
+      'Okay, you may cross runway 09 then contact ground, United 77',
+      'United 77 cross runway 09 then contact ground',
+    ],
+    [
+      'United 1243, appreciate it, runway zero nine cleared to land',
+      'United 1243 runway 09 cleared to land',
+    ],
+  ]) {
+    const expected = lakeTower.parse(ordinary, planes);
+    assert.ok(!expected.error, ordinary);
+    assert.deepEqual(lakeTower.parse(spoken, planes), expected, spoken);
+  }
+  for (const rest of [
+    'do not cross runway 09',
+    'cross 09 or hold short 09',
+    'cross 09 after the arrival',
+    'cross 09?',
+    'can you cross 09',
+    'cross 09 hold short',
+    'United 1243 cross 09',
+    'contact departure 126.4',
+  ]) {
+    assert.ok(
+      lakeTower.parse('United 77 yeah you can ' + rest, planes).error,
+      rest,
+    );
+  }
+});

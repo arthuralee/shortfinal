@@ -116,7 +116,7 @@ test('a passed turn, ambiguous continuation, wrong destination, or substituted A
     'taxi via Lima Foxtrot Charlie unless traffic',
   ])
     assert.ok(send(line).error, line);
-  const offer = send('please taxi via Lima Foxtrot Charlie');
+  const offer = send('i would like you to taxi via Lima Foxtrot Charlie');
   assert.ok(offer.resolveInstruction);
   assert.ok(offer.resolveInstruction('taxi via G L F C').error);
   assert.deepEqual(p, before);

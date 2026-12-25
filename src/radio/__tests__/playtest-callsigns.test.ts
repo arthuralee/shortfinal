@@ -359,3 +359,23 @@ test('interleaved previews can scan the same callsign independently', () => {
   assert.equal(first.lastIndex, cursor);
   assert.equal(first.exec(text), null);
 });
+
+test('a controller pronoun does not disambiguate two flights that differ by an I suffix', () => {
+  const tower = createTower(defineScenario(sampleDefinition));
+  const { planes } = tower.fresh();
+  const text = 'United 77 I would like you to line up and wait runway 09';
+  assert.equal(tower.addressedPilot(text, planes), 'UAL 77');
+  assert.equal(
+    tower.addressedPilot('United 77 I line up and wait runway 09', planes),
+    undefined,
+  );
+  const traffic = {
+    ...planes,
+    other: { ...planes['UAL 77'], id: 'other', callsign: 'UAL 77I' },
+  };
+  assert.equal(tower.addressedPilot(text, traffic), undefined);
+  assert.match(
+    tower.parse(text, traffic).error ?? '',
+    /more than one callsign/i,
+  );
+});
