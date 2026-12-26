@@ -203,22 +203,11 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
     assert.equal(p.phase, 'holding');
     assert(Math.hypot(p.x - start[0], p.z - start[1]) > 79);
     const initialCalls = s.events.filter((e) => e.id === id && e.radio);
-    assert.equal(initialCalls.length, 1);
-    const checkIn = initialCalls[0];
-    assert.equal(checkIn.radio, 'departureCheckIn');
+    assert.deepEqual(initialCalls, []);
+    assert.equal(p.controller, 'tower');
+    until(s, s.t + 115);
+    assert(!s.events.some((e) => e.id === id && e.radio));
     const runway = callsign === 'SAS 936' ? 'zero one right' : 'zero one left';
-    assert.equal(
-      checkIn.text,
-      `San Francisco Tower, ${sayCall(callsign)}, holding short of runway ${runway}.`,
-    );
-    const spoken = authorizeCue({
-      scenario: scope,
-      id,
-      radio: checkIn.radio,
-      rwy: checkIn.rwy,
-    });
-    assert.equal(spoken.style, 'checkIn');
-    assert.equal(spoken.text, checkIn.text.replaceAll(',', ''));
     assert.equal(
       sfoCommand(s, id, 'hold').text,
       `Holding short ${runway}, ${sayCall(callsign)}.`,
@@ -338,7 +327,7 @@ test('a departure for 28R checks in at Charlie and crosses only on a tower clear
           ),
       )
       .map((event) => event.rwy),
-    ['01L', '01R', '28L', '28R'],
+    ['01L', '01R', '28L'],
   );
   const crossingCalls = s.events.filter(
     (event) =>

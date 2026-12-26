@@ -1,3 +1,4 @@
+import { explicitHold } from './pilot-reports.ts';
 import type { createRouteRequest } from './ground/route-request.ts';
 import { awaitingChecks } from './commands/authority.ts';
 import type { CommandResult } from './types.ts';
@@ -133,6 +134,10 @@ export function createTowerEvents(
     if (event) s.events.push({ ...event, kind: 'clearance', t: s.t });
     return event;
   }
+  function departureHandoff(s: Shift, p: Aircraft) {
+    if (mission.airport.departureHandoff === 'monitor') explicitHold(p, p.rwy);
+    else radioCue(s, p, 'departureCheckIn');
+  }
   function groundCheckIn(
     s: Shift,
     p: Aircraft,
@@ -176,6 +181,7 @@ export function createTowerEvents(
   return {
     info,
     radioCue,
+    departureHandoff,
     activate,
     startGoAround,
     surfaceReadback,

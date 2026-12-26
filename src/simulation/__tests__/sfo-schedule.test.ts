@@ -356,7 +356,7 @@ test('the recorded UAL573 departure waits for Tower at Charlie', () => {
     shift.events.filter(
       (e) => e.id === p.id && e.radio === 'departureCheckIn' && e.rwy === '28R',
     ).length,
-    1,
+    0,
   );
 });
 

@@ -33,7 +33,10 @@ export function createGroundManeuvers(
   >,
   exits: Pick<ReturnType<typeof createRunwayExits>, 'arrivalLeg'>,
   spacing: ReturnType<typeof createGroundSpacing>,
-  events: Pick<ReturnType<typeof createTowerEvents>, 'info' | 'radioCue'>,
+  events: Pick<
+    ReturnType<typeof createTowerEvents>,
+    'info' | 'radioCue' | 'departureHandoff'
+  >,
 ) {
   const { lane, localToWorld, onRunway, protectedArea } = geometry;
   const { continueGroundTaxi, groundDepartures } = traffic;
@@ -64,7 +67,7 @@ export function createGroundManeuvers(
         p.groundRequest = 'tower';
       } else {
         p.controller = 'tower';
-        if (shouldReportHold(p, p.rwy)) radioCue(s, p, 'departureCheckIn');
+        if (shouldReportHold(p, p.rwy)) events.departureHandoff(s, p);
       }
     } else {
       const target = groundDepartures.get(p.id, p.taxiRoute)?.legs[next].runway;

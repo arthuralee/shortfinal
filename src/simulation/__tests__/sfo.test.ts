@@ -651,7 +651,7 @@ assert.deepEqual(
   depSeq.events
     .filter((e) => e.radio === 'departureCheckIn' && e.rwy === '28L')
     .map((e) => e.id),
-  [front.id],
+  [],
 );
 assert.equal(back.controller, 'ground');
 assert(sfoCommand(depSeq, front.id, 'lineup').text);
@@ -664,7 +664,7 @@ assert.deepEqual(
   depSeq.events
     .filter((e) => e.radio === 'departureCheckIn' && e.rwy === '28L')
     .map((e) => e.id),
-  [front.id],
+  [],
 );
 stepToPhase(depSeq, front.id, 'airborne');
 assert(sfoCommand(depSeq, back.id, 'lineup').text);

@@ -6,6 +6,7 @@ import { SFO_GROUND } from './ground-routes.ts';
 // use the same physical pavement. Layout offsets are measured from its end.
 export const sfo: Airport = {
   code: 'SFO',
+  departureHandoff: 'monitor',
   menuImage: '/airports/sfo/menu.jpg',
   location: {
     latitude: 37.619,
