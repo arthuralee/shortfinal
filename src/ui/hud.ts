@@ -45,11 +45,12 @@ export function createHud() {
                 : '');
         $('shift-guide').textContent = [
           instructions,
+          'Use the full callsign with “say again”, “say position” or “stand by”.',
           'Disregard last transmission withdraws an instruction still awaiting readback.',
           mode !== 'ground' &&
-            'Cancel takeoff clearance stops a departure if there is room to brake.',
+            'If a pilot offers another exit, name it and say “approved”. “Expedite crossing” speeds up a crossing already in progress. “Cancel takeoff clearance” stops a departure if there is room to brake.',
           mode !== 'tower' &&
-            'During taxi, try “hold short of taxiway Bravo”, “continue taxi”, “turn right on Charlie” or “revised taxi instructions, taxi via Bravo Delta”. Use the other aircraft’s full callsign after “follow” or “give way to”.',
+            'During taxi, try “hold short of taxiway Bravo”, “continue taxi”, “turn right on Charlie” or “revised taxi instructions, taxi via Bravo Delta”. Use the other aircraft’s full callsign after “follow” or “give way to”. Reply “approved” to accept a pilot’s proposed taxi route.',
         ]
           .filter(Boolean)
           .join(' ');
