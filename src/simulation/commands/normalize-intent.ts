@@ -7,6 +7,11 @@ import type { Aircraft, CommandIntent, Shift } from '../types.ts';
 export const crossingTarget = (p: Aircraft) =>
   p.holdShortRunway ?? p.nextCrossingRunway;
 
+const independentPace = (action: string) =>
+  isPaceAction(action) ||
+  action === 'groundKeepSpeedUp' ||
+  action === 'groundExpediteCrossing';
+
 export function normalizeIntent(
   s: Shift,
   p: Aircraft,
@@ -16,12 +21,7 @@ export function normalizeIntent(
   const { action, pace, destination, runway } = intent;
   if (!validCommandPace(action, pace))
     return { error: 'Say again the full instruction.' };
-  if (
-    pendingFor(s, p.id) &&
-    (isPaceAction(action) ||
-      action === 'groundKeepSpeedUp' ||
-      action === 'groundExpediteCrossing')
-  )
+  if (independentPace(action) && pendingFor(s, p.id))
     return { error: 'Unable, still reading back the previous clearance.' };
   if (isGroundDispatch(intent)) return intent;
   if (runway && action !== 'expediteCrossing' && runway !== p.rwy)
@@ -33,7 +33,10 @@ export function normalizeIntent(
       actions: [{ action, runway: destination ?? crossingTarget(p) ?? p.rwy }],
     };
   if (action === 'handoffGround') return { actions: [{ action }] };
-  if (isPaceAction(action)) return intent;
+  if (isPaceAction(action))
+    return destination === undefined
+      ? intent
+      : { error: 'Say again the full instruction.' };
   return {
     action,
     runway: p.rwy,

@@ -1,3 +1,8 @@
+import {
+  isArrivalCrossing,
+  isDepartureCrossing,
+} from '../../scenarios/crossings.ts';
+import type { RadioMission } from '../../scenarios/radio.ts';
 import type { PilotPhrase } from './pilot-radio.ts';
 import type { CommandPace } from '../../simulation/types.ts';
 
@@ -14,8 +19,7 @@ export const paceReadbacks = {
   minimumRunwayDelay: 'Minimum delay on the runway',
 };
 
-const minimumDelay =
-  / (?:and )?minimum delay (?:on (?:the )?runway|on runway)$/;
+const minimumDelay = / (?:and )?minimum delay on (?:the )?runway$/;
 const keepSpeed = / (?:and )?keep (?:your )?speed up$/;
 
 export function towerPace(words: string): {
@@ -110,7 +114,19 @@ export const pacedReadbacks: Record<string, Omit<PilotPhrase, 'source'>> = {
   },
 };
 
-export function canUsePacedReadback(key: string, arrival: boolean) {
+export function canUsePacedReadback(
+  key: string,
+  mission: RadioMission,
+  id: string,
+  assigned: string,
+  runway: string,
+) {
+  const arrival = mission.fleet[id].arrival;
+  if (key === 'expediteCrossing')
+    return arrival
+      ? isArrivalCrossing(mission, assigned, runway)
+      : isDepartureCrossing(mission, id, runway);
+  if (assigned !== runway) return false;
   if (key === 'keepSpeedUp' || key === 'minimumRunwayDelay') return true;
   return arrival
     ? ['keepSpeedLand', 'keepSpeedContinue', 'expediteVacating'].includes(key)

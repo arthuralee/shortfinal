@@ -1,6 +1,5 @@
 import { paceReadbackKey } from '../../radio/phraseology/pace.ts';
-import { canKeepApproachSpeed } from '../movement/pace.ts';
-import { applyTowerPace, isPaceAction } from './pace.ts';
+import { applyClearancePace, applyTowerPace, isPaceAction } from './pace.ts';
 import { beginTakeoffRoll } from '../crew.ts';
 import { arrivalPaths } from '../ground/arrival-paths.ts';
 import type { AircraftSnapshot } from '../movement/snapshot.ts';
@@ -429,8 +428,6 @@ export function createClearances(
     }: Extract<CommandIntent, { action: string }>,
     readBack: boolean,
   ): CommandResult {
-    if (isPaceAction(a) && destination !== undefined)
-      return { error: 'Say again the full instruction.' };
     if (isPaceAction(a))
       return applyTowerPace(s, p, a, runway, readBack, radioCue);
     const error = commandError(p, a, destination);
@@ -438,11 +435,8 @@ export function createClearances(
     const r = lane(p.rwy),
       q = p.motion;
     let cue = null;
-    if (pace === 'keepSpeedUp') {
-      if (!canKeepApproachSpeed(p))
-        return { error: 'Unable to keep our speed up this close to landing.' };
-      p.keepApproachSpeed = true;
-    }
+    const paceError = applyClearancePace(p, a, pace);
+    if (paceError) return paceError;
     if (a === 'land') {
       p.clear = 'land';
       cue = 'land';
@@ -456,9 +450,6 @@ export function createClearances(
       if (a === 'lineup') p.lineupAt = s.t;
       else delete p.lineupAt;
       p.clear = a;
-      if (pace === 'immediate' || pace === 'minimumDelay')
-        p.departureUrgency = pace;
-      else if (a === 'lineup') delete p.departureUrgency;
       cue = a;
       if (p.phase === 'lined') {
         beginTakeoffRoll(s, p);

@@ -152,23 +152,28 @@ export function createGroundClearances(
     return result;
   }
 
+  function applyGroundPace(s: Shift, p: Aircraft, intent: GroundIntent) {
+    const { action, destination, runway } = intent;
+    const crossing = action === 'groundExpediteCrossing';
+    if (
+      !p.manualGround ||
+      p.controller !== 'ground' ||
+      destination !== undefined ||
+      (!crossing && runway !== undefined)
+    )
+      return { error: 'Unable to comply with that Ground instruction now.' };
+    return applyPace(
+      s,
+      p,
+      crossing ? 'expediteCrossing' : 'keepSpeedUp',
+      runway,
+    );
+  }
+
   function apply(s: Shift, p: Aircraft, intent: GroundIntent): CommandResult {
     const { action, runway, destination } = intent;
-    if (action === 'groundKeepSpeedUp' || action === 'groundExpediteCrossing') {
-      if (
-        !p.manualGround ||
-        p.controller !== 'ground' ||
-        destination !== undefined ||
-        (action === 'groundKeepSpeedUp' && runway !== undefined)
-      )
-        return { error: 'Unable to comply with that Ground instruction now.' };
-      return applyPace(
-        s,
-        p,
-        action === 'groundKeepSpeedUp' ? 'keepSpeedUp' : 'expediteCrossing',
-        runway,
-      );
-    }
+    if (action === 'groundKeepSpeedUp' || action === 'groundExpediteCrossing')
+      return applyGroundPace(s, p, intent);
     if (action === 'holdPushback' || action === 'releasePushback')
       return applyGroundDispatch(p, { action, runway, destination });
     const available = options(p, s).filter(

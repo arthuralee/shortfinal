@@ -45,7 +45,6 @@ export interface PilotPhrase {
   causes?: readonly string[];
 }
 export type PilotMessage = ShiftEvent & { id: string; radio: string };
-
 const files = {
   398516: 'ATC 3-FAA SFO Accident Report-Rel.pdf',
   40382822: 'ATC 3 - Attachment 1 - ATC Transcripts-Redacted.PDF',
@@ -261,10 +260,8 @@ function authorizedRunway(
   const assigned = mission.assignments.get(id);
   if (!assigned) return false;
   const arrival = !!mission.fleet[id].arrival;
-  if (key === 'expediteCrossing')
-    return arrival
-      ? isArrivalCrossing(mission, assigned, rwy)
-      : isDepartureCrossing(mission, id, rwy);
+  if (Object.hasOwn(pacedReadbacks, key))
+    return canUsePacedReadback(key, mission, id, assigned, rwy);
   if (arrival) {
     const crossing = [
       'cross',
@@ -299,8 +296,6 @@ function authorizedRunway(
     )
       return false;
   }
-  if (Object.hasOwn(pacedReadbacks, key))
-    return canUsePacedReadback(key, arrival);
   const allowed = arrival
     ? [
         'visual',

@@ -3,7 +3,7 @@ import {
   movingTaxi,
   shortenTakeoffDelay,
 } from '../movement/pace.ts';
-import type { Aircraft, CommandResult, Shift } from '../types.ts';
+import type { Aircraft, CommandPace, CommandResult, Shift } from '../types.ts';
 import type { createTowerEvents } from '../tower-events.ts';
 import type { paceInstructions } from '../../radio/phraseology/pace.ts';
 
@@ -88,4 +88,20 @@ export function applyTowerPace(
       )
     : null;
   return { text: reply?.text ?? result.text };
+}
+
+export function applyClearancePace(
+  p: Aircraft,
+  action: string,
+  pace?: CommandPace,
+) {
+  if (pace === 'keepSpeedUp') {
+    if (!canKeepApproachSpeed(p))
+      return { error: 'Unable to keep our speed up this close to landing.' };
+    p.keepApproachSpeed = true;
+  } else if (pace === 'immediate' || pace === 'minimumDelay') {
+    p.departureUrgency = pace;
+  } else if (action === 'lineup') {
+    delete p.departureUrgency;
+  }
 }

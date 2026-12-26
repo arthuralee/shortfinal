@@ -128,8 +128,8 @@ export function parseSurface(
     const prefix = rest.match(preposedRunway),
       qualified = prefix ? runwayId(prefix) : null;
     if (prefix) rest = rest.slice(prefix[0].length);
-    const urgency = rest.match(expeditePrefix);
-    if (urgency) rest = rest.slice(urgency[0].length);
+    const urgency = expeditePrefix.test(rest);
+    rest = rest.replace(expeditePrefix, '');
     let matched = false;
     for (const [, re, make] of clauses) {
       const m = rest.match(re);
@@ -139,7 +139,7 @@ export function parseSurface(
         return fail(
           'Say again which runway: ' + qualified + ' or ' + a.runway + '.',
         );
-      const paced = withPace(a, rest.slice(m[0].length).trim(), !!urgency);
+      const paced = withPace(a, rest.slice(m[0].length).trim(), urgency);
       actions.push(paced.step);
       rest = paced.rest;
       matched = true;
@@ -151,7 +151,7 @@ export function parseSurface(
         const paced = withPace(
           { action: m[1] === 'cross' ? 'cross' : 'hold', runway: qualified },
           rest.slice(m[0].length).trim(),
-          !!urgency,
+          urgency,
         );
         actions.push(paced.step);
         rest = paced.rest;

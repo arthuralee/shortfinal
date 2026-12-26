@@ -263,3 +263,38 @@ test('Ground keep speed up shortens taxi without moving through an active runway
   };
   assert.ok(run(true) < run(false));
 });
+
+test('a speed instruction accepted above 500 feet reports unable if its readback finishes below it', () => {
+  const tower = session('sfoPacific');
+  const host = createShiftHost(tower, 'tower', () => true);
+  const seat = host.connect('tower', 'tower');
+  host.start();
+  const s = host.view;
+  const p = s.planes['SINGAPORE 32'];
+  const advance = () => host.advance(0.05);
+  const land = seat.send({
+    transcript: 'Singapore 32 runway 28 right cleared to land',
+  });
+  assert.ok(land.text);
+  host.finishReadback(s.events.at(-1)!);
+  advance();
+  assert.equal(p.clear, 'land');
+  advanceUntil(advance, () => p.y > 152.4 && p.y < 156);
+  assert.ok(seat.send({ transcript: 'Singapore 32 keep your speed up' }).text);
+  const reply = authorizedReply(tower, s, s.events.at(-1));
+  assert.equal(reply.t, s.t);
+  advanceUntil(advance, () => p.y < 152);
+  assert.equal(p.keepApproachSpeed, undefined);
+  host.finishReadback(reply);
+  advance();
+  assert.equal(p.keepApproachSpeed, undefined);
+  assert.equal(p.clear, 'land');
+  assert.equal(
+    s.events.filter(({ radio }) => radio === 'keepSpeedUp').length,
+    1,
+  );
+  assert.equal(s.events.at(-1)?.radio, 'unablePlan');
+  const replay = replayShift(tower, s.recording);
+  assert.deepEqual(replay.planes, s.planes);
+  assert.ok(replay.events.some(({ radio }) => radio === 'unablePlan'));
+});
