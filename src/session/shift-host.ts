@@ -378,11 +378,12 @@ export function createShiftHost(
     },
     advance(seconds: number) {
       if (!playing() || !Number.isFinite(seconds) || seconds <= 0) return;
-      remaining += seconds;
-      while (remaining + 1e-10 >= stepSeconds && !state.finished) {
+      // Subtracting 50 ms per tick loses the midnight tick on a full-day advance.
+      const elapsed = remaining + seconds;
+      const steps = Math.floor((elapsed + 1e-10) / stepSeconds);
+      remaining = elapsed - steps * stepSeconds;
+      for (let i = 0; i < steps && !state.finished; i++)
         tower.step(state, stepSeconds);
-        remaining -= stepSeconds;
-      }
     },
   };
 }

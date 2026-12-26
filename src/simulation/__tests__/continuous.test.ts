@@ -134,3 +134,44 @@ test('SFO crosses midnight with the correct daily taxi routes and callsigns', ()
   assert.equal(p.callsign, live.mission.fleet[id].callsign);
   assert(host.view.schedule.length < 100);
 });
+
+test('a full day at 20 Hz retires a real departure, preserves its score and admits tomorrow’s callsign once', () => {
+  const source = defineScenario({
+    ...sampleDefinition,
+    recordedSchedule: {
+      presets: [],
+      timeZoneLabel: 'Local',
+      flights: [{ ...sampleDefinition.traffic[1], second: 20 }],
+    },
+  });
+  const daily = createSessions(register([source]))('lake@live0');
+  const host = createShiftHost(daily, 'ground');
+  const ground = host.connect('ground', 'local');
+  host.start();
+  const [old] = Object.values(host.view.planes);
+  assert.equal(
+    ground.send({ transcript: 'United seventy seven monitor tower' }).sequence,
+    1,
+  );
+  host.advance(86400);
+  const s = host.view;
+  assert.equal(host.tick, 1728000);
+  assert.equal(s.scheduleDate, '2026-01-02');
+  assert.equal(s.t, 86400);
+  assert.equal(s.recording.cadence.length, 1);
+  assert.equal(s.moved, 1);
+  assert.equal(s.score, 100);
+  assert.equal(s.total, 2);
+  assert.equal(s.schedule.length, 1);
+  assert.equal(Object.keys(s.planes).length, 1);
+  const [today] = Object.values(s.planes);
+  assert.notEqual(today.id, old.id);
+  assert.equal(today.callsign, old.callsign);
+  assert.equal(today.phase, 'holding');
+  assert(ground.send({ id: old.id, intent: { action: 'monitorTower' } }).error);
+  assert.equal(
+    ground.send({ transcript: 'United seventy seven monitor tower' }).sequence,
+    2,
+  );
+  assert.equal(s.moved, 2);
+});

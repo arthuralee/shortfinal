@@ -349,6 +349,8 @@ export function createFlightPanel(
     if (previousSignature?.shift !== shift) {
       marks.clear();
       upcoming.open = false;
+    } else if (shift.continuous) {
+      for (const id of marks) if (!shift.planes[id]) marks.delete(id);
     }
     previousSignature = { shift, value: signature };
 
