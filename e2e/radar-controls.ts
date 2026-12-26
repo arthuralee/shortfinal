@@ -32,9 +32,28 @@ export async function checkMobileRadars(page: Page) {
   }
   await page.locator('#pause').tap();
   try {
+    // Reproduce the post-drag touch sequence without a synthesized click.
+    const surface = tab('surface');
+    const bounds = await surface.boundingBox();
+    assert(bounds);
+    const touch = {
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: bounds.x + bounds.width / 2,
+      clientY: bounds.y + bounds.height / 2,
+    };
+    await surface.dispatchEvent('pointerdown', touch);
+    await surface.dispatchEvent('pointerup', { ...touch, clientX: -1 });
+    assert.equal(await tab('air').getAttribute('aria-pressed'), 'true');
+    await surface.dispatchEvent('pointerdown', touch);
+    await surface.dispatchEvent('pointerup', touch);
+    assert.equal(await surface.getAttribute('aria-pressed'), 'true');
+    await tab('air').press('Enter');
+    assert.equal(await tab('air').getAttribute('aria-pressed'), 'true');
     const views = [];
     for (const mode of ['air', 'surface']) {
       await tab(mode).tap();
+      assert.equal(await tab(mode).getAttribute('aria-pressed'), 'true');
       const panel = page.locator('#' + mode + '-panel');
       const canvas = panel.locator('canvas');
       await canvas.scrollIntoViewIfNeeded();
@@ -57,6 +76,7 @@ export async function checkMobileRadars(page: Page) {
     }
     for (const { mode, canvas, pan, start, panel } of views) {
       await tab(mode).tap();
+      assert.equal(await tab(mode).getAttribute('aria-pressed'), 'true');
       assert(
         (await picture(canvas)) === pan,
         mode + ' must retain its zoom and pan across tabs',

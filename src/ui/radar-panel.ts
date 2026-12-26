@@ -265,8 +265,23 @@ export function bindRadarPanel(controls: RadarControls) {
     for (const name of ['air', 'surface'])
       $(name + '-tab').setAttribute('aria-pressed', String(name === mode));
   }
-  $('surface-tab').onclick = () => show('surface');
-  $('air-tab').onclick = () => show('air');
+  for (const mode of ['surface', 'air'] as const) {
+    const tab = $(mode + '-tab');
+    const select = () => {
+      if (desk.dataset.scope !== mode) show(mode);
+    };
+    tab.onclick = select;
+    // Chromium can suppress the click immediately after a radar drag.
+    // Touch capture still delivers pointerup even if the finger slid off.
+    tab.onpointerup = (event) => {
+      if (
+        event.pointerType === 'touch' &&
+        event.isPrimary &&
+        tab.contains(document.elementFromPoint(event.clientX, event.clientY))
+      )
+        select();
+    };
+  }
   function setExpanded(value: boolean) {
     desk.classList.toggle('expanded', value);
     expand.setAttribute('aria-pressed', String(value));
