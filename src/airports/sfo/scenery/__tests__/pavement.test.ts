@@ -88,8 +88,89 @@ test('paint keeps its width and upward winding through a bend with repeated poin
   assert.equal(geometry.index.count, 12);
   const normal = geometry.getAttribute('normal');
   for (let i = 0; i < normal.count; i++) assert.equal(normal.getY(i), 1);
-  assert.ok(Math.abs(geometry.getAttribute('position').getZ(0) + 0.1) < 1e-6);
+  assert.ok(Math.abs(geometry.getAttribute('uv').getY(0) - 0.2) < 1e-6);
   assert.equal(reciprocal('28R'), '10L');
   assert.equal(reciprocal('01L'), '19R');
   assert.equal(reciprocal('18C'), '36C');
+});
+
+import {
+  taxiLayout,
+  roundedPath,
+  paintTaxiways,
+} from '../../../../render/taxi-markings.ts';
+import { sceneryLines } from '../terrain/sfo-paint.ts';
+import { valleyDepartureEntries } from '../../../../certification/fixtures/valley.ts';
+
+test('SFO entries and crossings share one hold bar facing each runway approach', () => {
+  const { holds, paths } = taxiLayout(sfo);
+  const g = createAirportGeometry(sfo);
+  for (const [runway, entry] of [
+    ['28L', 'F2'],
+    ['28L', 'C'],
+    ['01L', undefined],
+    ['01R', undefined],
+    ['28R', undefined],
+  ] as const) {
+    const hold = g.departureQueue(runway, entry).at(-1)!;
+    const matches = holds.filter(
+      (h) =>
+        h.runway === runway &&
+        Math.hypot(h.origin[0] - hold[0], h.origin[1] - hold[1]) < 1,
+    );
+    assert.equal(matches.length, 1, runway + ' ' + entry);
+    if (entry) assert.equal(matches[0].taxiway, entry);
+  }
+  for (const [name, runway] of [
+    ['G', '01R'],
+    ['F', '01L'],
+    ['C', '28L'],
+    ['D', '28L'],
+    ['T', '28L'],
+  ]) {
+    const pair = holds.filter((h) => h.taxiway === name && h.runway === runway);
+    assert.equal(pair.length, 2, name);
+    assert.equal(pair[0].legend, pair[1].legend.split('–').reverse().join('–'));
+    for (const mark of pair) {
+      const lane = g.lane(runway);
+      const across = (p: Point) => Math.abs(g.worldToLocal(lane, p)[1]);
+      assert.ok(across(mark.origin) > lane.halfWidth);
+      assert.ok(across(mark.point(3)) < across(mark.origin));
+    }
+  }
+  for (const mesh of paintTaxiways(paths, holds)) {
+    for (const a of Object.values(mesh.geometry.attributes))
+      assert.ok(a.array.every(Number.isFinite));
+  }
+});
+
+test('alternate entry paint projects through runway-local geometry at another airport', () => {
+  const { holds } = taxiLayout(valleyDepartureEntries());
+  assert.deepEqual(
+    holds.map((h) => [h.taxiway, h.origin]),
+    [
+      [undefined, [675, 255]],
+      ['Z', [1460, 100]],
+      ['N2', [1260, 100]],
+    ],
+  );
+});
+
+test('supplementary centerline paint stays clear of dry infields', () => {
+  for (const [name, trace] of Object.entries(sceneryLines)) {
+    const points = roundedPath(trace);
+    for (let i = 1; i < points.length; i++) {
+      const [x, z] = points[i - 1],
+        dx = points[i][0] - x,
+        dz = points[i][1] - z;
+      const n = Math.ceil(Math.hypot(dx, dz) / 3);
+      for (let j = 0; j <= n; j++) {
+        const point: Point = [x + (dx * j) / n, z + (dz * j) / n];
+        assert.ok(
+          !infields.some((ring) => inside(point, ring)),
+          name + ' ' + point,
+        );
+      }
+    }
+  }
 });

@@ -8,8 +8,9 @@ export class GroundPaint {
   private positions: number[] = [];
   private colors: number[] = [];
   private indices: number[] = [];
+  private stripeUV: number[] = [];
 
-  band(path: Point[], color: number, stops: Stop[]) {
+  band(path: Point[], color: number, stops: Stop[], width = 0) {
     const points = path.filter(
       ([x, z], i) => !i || x !== path[i - 1][0] || z !== path[i - 1][1],
     );
@@ -36,16 +37,26 @@ export class GroundPaint {
         const k = this.positions.length / 3;
         this.positions.push(x + nx * offset, 0, z + nz * offset);
         this.colors.push(tint.r, tint.g, tint.b, opacity);
+        this.stripeUV.push(
+          width ? offset - (stops[0][0] + stops[1][0]) / 2 : 0,
+          width,
+        );
         if (i && j) this.indices.push(k - n - 1, k - n, k - 1, k - 1, k - n, k);
       }
     }
   }
 
   stripe(path: Point[], color: number, width: number, opacity = 1, offset = 0) {
-    this.band(path, color, [
-      [offset - width / 2, opacity],
-      [offset + width / 2, opacity],
-    ]);
+    const half = width / 2 + Math.min(0.9, width * 1.8);
+    this.band(
+      path,
+      color,
+      [
+        [offset - half, opacity],
+        [offset + half, opacity],
+      ],
+      width,
+    );
   }
 
   mesh(name: string, height: number, order: number) {
@@ -58,6 +69,7 @@ export class GroundPaint {
       'color',
       new T.Float32BufferAttribute(this.colors, 4),
     );
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(this.stripeUV, 2));
     geometry.setIndex(this.indices);
     geometry.computeVertexNormals();
     const material = new T.MeshStandardMaterial({
@@ -69,6 +81,30 @@ export class GroundPaint {
       polygonOffsetFactor: -0.25,
       polygonOffsetUnits: -1,
     });
+    // A thin line can be much smaller than a pixel looking across the field.
+    // Filter coverage across the stripe so it fades instead of breaking into dots.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec2 paintUV;\n' +
+        shader.vertexShader.replace(
+          '#include <uv_vertex>',
+          '#include <uv_vertex>\npaintUV = uv;',
+        );
+      shader.fragmentShader =
+        'varying vec2 paintUV;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+        float footprint = max(fwidth(paintUV.x), 0.001);
+        if (paintUV.y > 0.0) {
+          float halfWidth = paintUV.y * 0.5;
+          float filterWidth = min(footprint, min(1.8, paintUV.y * 3.6));
+          float coverage = 1.0 - smoothstep(halfWidth - filterWidth * 0.5, halfWidth + filterWidth * 0.5, abs(paintUV.x));
+          diffuseColor.a *= coverage * min(1.0, 1.65 * paintUV.y / footprint);
+        }
+      `,
+        );
+    };
     const mesh = new T.Mesh(geometry, material);
     mesh.name = name;
     mesh.position.y = height;

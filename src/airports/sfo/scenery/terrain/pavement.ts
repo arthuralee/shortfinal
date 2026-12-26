@@ -1,3 +1,6 @@
+import { sceneryLines } from './sfo-paint.ts';
+import { fieldBorders, standMarkings } from './borders.ts';
+import { taxiLayout, paintTaxiways } from '../../../../render/taxi-markings.ts';
 import * as T from 'three';
 import type { Airport } from '../../../types.ts';
 import { elevationAt } from './sfo-terrain.ts';
@@ -69,4 +72,10 @@ export function buildPavement(
   );
   pave(scene, anisotropy, SFO_TAXI_PAVEMENT, 'asphalt');
   buildRunways(scene, anisotropy, airport);
+  const { paths, holds } = taxiLayout(airport, sceneryLines);
+  scene.add(
+    fieldBorders(airport),
+    standMarkings(),
+    ...paintTaxiways(paths, holds),
+  );
 }
