@@ -5,7 +5,7 @@
     "src/airports/sfo/scenery/field.ts": 33,
     "src/airports/sfo/scenery/terrain/sfo-terminals.ts": 1,
     "src/airports/sfo/scenery/terrain/sfo-terrain.ts": 7,
-    "src/airports/sfo/scenery/world.ts": 50,
+    "src/airports/sfo/scenery/world.ts": 47,
     "src/debug/airport-plan.ts": 5,
     "src/debug/radio-tests.ts": 12,
     "src/debug/scenarios.ts": 12,
@@ -58,7 +58,7 @@
     }
   },
   "lines": {
-    "src/airports/sfo/scenery/world.ts": 662,
+    "src/airports/sfo/scenery/world.ts": 527,
     "src/debug/workbench.ts": 742,
     "src/render/aircraft-art.ts": 595
   },

@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-type SurfaceKind = 'asphalt' | 'concrete' | 'runway';
+type SurfaceKind = 'asphalt' | 'concrete' | 'runway' | 'infield';
 
 const dimension = 256;
 const surfaceStates = new WeakMap<
@@ -80,9 +80,19 @@ const fragmentHeader = /* glsl */ `
 `;
 
 const surfaceDetail: Record<SurfaceKind, string> = {
+  infield: /* glsl */ `
+    vec2 wind = vec2(p.x + 0.52 * p.y, p.y - 0.52 * p.x);
+    float drought = texture2D(bumpMap, wind / vec2(625.0, 355.0)).b;
+    float grass = smoothstep(0.30, 0.73, drought * 0.65 + grain.b * 0.35);
+    vec3 soil = mix(vec3(0.135, 0.143, 0.058), vec3(0.325, 0.244, 0.119), grass);
+    float dust = smoothstep(0.60, 0.79, grain.g * 0.4 + grain.b * 0.6);
+    diffuseColor.rgb *= mix(soil, vec3(0.31, 0.273, 0.193), dust) * (0.82 + grain.g * 0.35);
+  `,
   asphalt: /* glsl */ `
-    float repairs = smoothstep(0.54, 0.69, grain.b);
-    diffuseColor.rgb *= 1.0 + 0.50 * (grain.g - 0.5) - 0.30 * repairs;
+    vec2 strips = vec2(0.884 * p.x + 0.468 * p.y, -0.468 * p.x + 0.884 * p.y);
+    float age = texture2D(bumpMap, (floor(strips / vec2(81.0, 19.0)) + 0.5) / 256.0, -8.0).r;
+    float repairs = smoothstep(0.55, 0.72, grain.b) * 0.48 + 0.76 * age;
+    diffuseColor.rgb *= 1.12 + 0.28 * (grain.g - 0.5) - 0.35 * repairs;
   `,
   concrete: /* glsl */ `
     vec2 slabs = vec2(dot(p, vec2(0.884, 0.468)), dot(p, vec2(-0.468, 0.884))) / vec2(6.0, 5.4);
@@ -90,13 +100,11 @@ const surfaceDetail: Record<SurfaceKind, string> = {
     float gridFade = 1.0 - smoothstep(0.20, 0.9, max(fwidth(slabs.x), fwidth(slabs.y)));
     float joints = max(joint(slabs.x, 0.019), joint(slabs.y, 0.021));
     float sealed = smoothstep(0.49, 0.64, grain.g);
-    diffuseColor.rgb *= 1.0 + (slab * 0.39 - joints * 0.66) * gridFade - sealed * 0.21;
+    diffuseColor.rgb *= 1.0 + (slab * 0.24 - joints * 0.46) * gridFade - sealed * 0.21;
   `,
   runway: /* glsl */ `
-    float edge = min(p.x, sfoRunwaySize.x - p.x);
     float crossTrack = p.y - sfoRunwaySize.y * 0.5;
     float side = abs(crossTrack);
-    diffuseColor.a *= smoothstep(0.0, 2.6, min(edge, sfoRunwaySize.y * 0.5 - side));
 
     float landingEnd = sfoRunwaySize.x - p.x;
     float touchdown = max(
@@ -108,7 +116,6 @@ const surfaceDetail: Record<SurfaceKind, string> = {
     float tire = (1.0 - smoothstep(1.1, 5.5, abs(side - trackCenter))) * (0.35 + streak * 0.95);
     float rolling = (1.0 - smoothstep(7.5, 14.0, side)) * (0.12 + 0.16 * streak);
     float rubber = clamp(touchdown * tire * 0.83 + rolling, 0.0, 0.86);
-    diffuseColor.a += 0.18 * touchdown * tire;
 
     float pavingRuns = 1.0 + 0.32 * (grain.b - 0.5) + 0.17 * (streak - 0.5);
     float repairs = joint((crossTrack + 2.1) / 7.5, 0.014) * smoothstep(0.32, 0.53, grain.b);
@@ -125,13 +132,16 @@ export function makeSfoSurfaceMaterial(
   const state = getSurfaceState(scene);
   const concrete = kind === 'concrete';
   const material = new T.MeshStandardMaterial({
-    color: concrete ? 0xa4a097 : 0x68696b,
+    color: {
+      concrete: 0xa8a399,
+      asphalt: 0x84807b,
+      runway: 0x55575a,
+      infield: 0xffffff,
+    }[kind],
     roughness: concrete ? 0.93 : 0.87,
     bumpMap: (state.texture ??= surfaceTexture(anisotropy)),
     bumpScale: concrete ? 0.11 : 0.19,
-    opacity: concrete ? 0.61 : 0.51,
-    transparent: true,
-    depthWrite: false,
+    depthWrite: true,
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.sfoWetness = state.wetness;
@@ -156,9 +166,9 @@ export function makeSfoSurfaceMaterial(
         diffuseColor.rgb *= 1.0 + 0.33 * (grain.r - 0.5);
         ${surfaceDetail[kind]}
         float water = sfoWetness * mix(0.46, 1.0, smoothstep(0.38, 0.64, grain.b));
-        roughnessFactor = mix(roughnessFactor, 0.24, water);
+        roughnessFactor = mix(roughnessFactor, ${kind === 'infield' ? '0.86' : '0.24'}, water);
         diffuseColor.rgb *= 1.0 - 0.37 * water;
-        diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + 0.28 * water));`,
+`,
       );
   };
   material.customProgramCacheKey = () => `sfo-pavement-${kind}`;

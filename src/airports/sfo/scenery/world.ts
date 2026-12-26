@@ -6,7 +6,6 @@ import { setAirfieldLightTerrain } from '../../../render/airfield-lights.ts';
 import { createRamp } from './ramp.ts';
 import {
   makeSfoRoofMaterial,
-  makeSfoSurfaceMaterial,
   setSurfaceWetness,
   sharpenSfoOrtho,
 } from './terrain/sfo-surface.ts';
@@ -15,11 +14,7 @@ export { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
 import { SFO_AIRFIELD_UPDATE } from './terrain/sfo-airfield-update.ts';
 import { SFO_DETAIL } from './terrain/sfo-detail.ts';
 import { SFO_ORTHO, elevationAt } from './terrain/sfo-terrain.ts';
-import {
-  SFO_APRON_PAVEMENT,
-  SFO_TAXI_PAVEMENT,
-} from './terrain/sfo-pavement.ts';
-import { SFO_SERVICE_APRON } from './terrain/sfo-service-apron.ts';
+import { buildPavement } from './terrain/pavement.ts';
 const random = (i) => {
   const p = Math.sin(i * 89.273 + 14.17) * 23861.71;
   return p - Math.floor(p);
@@ -221,133 +216,6 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
         0.7 * T.MathUtils.smoothstep(visibility, 10_000, 16_000);
     },
   };
-}
-function pave(
-  scene: T.Scene,
-  renderer: T.WebGLRenderer,
-  polygons: number[][][][],
-  type: 'asphalt' | 'concrete',
-  opacity?: number,
-) {
-  const position = [],
-    uv = [],
-    index = [];
-  for (const rings of polygons) {
-    const [outline, ...holes] = rings.map((ring) =>
-      ring.map(([x, z]) => new T.Vector2(x, -z)),
-    );
-    const offset = position.length / 3;
-    for (const [a, b, c] of T.ShapeUtils.triangulateShape(outline, holes)) {
-      index.push(offset + a, offset + b, offset + c);
-    }
-    for (const { x, y } of [outline, ...holes].flat()) {
-      position.push(x, Math.max(0.045, elevationAt(x, -y) - 0.245), -y);
-      uv.push(x, -y);
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  const pavement = new T.Mesh(
-    geometry,
-    makeSfoSurfaceMaterial(
-      scene,
-      type,
-      renderer.capabilities.getMaxAnisotropy(),
-    ),
-  );
-  if (opacity !== undefined) pavement.material.opacity = opacity;
-  pavement.renderOrder = type === 'concrete' ? 0 : 1;
-  scene.add(pavement);
-}
-function runwayDetail(
-  scene: T.Scene,
-  renderer: T.WebGLRenderer,
-  runways: Airport['pavements'],
-) {
-  const mark = new T.MeshBasicMaterial({
-    color: 0xe5e1d3,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-  });
-  const paint = new T.InstancedMesh(
-    new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-    new T.MeshStandardMaterial({
-      color: 0xdbd8c9,
-      roughness: 0.98,
-      transparent: true,
-      opacity: 0.64,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    }),
-    600,
-  );
-  paint.count = 0;
-  const pose = new T.Object3D();
-  const stripe = (
-    d: ReturnType<typeof lineData>,
-    along: number,
-    side: number,
-    len: number,
-    width: number,
-  ) => {
-    const [x, z] = d.point(along, side);
-    pose.position.set(x, 0.21, z);
-    pose.rotation.y = -d.angle;
-    pose.scale.set(len, 1, width);
-    pose.updateMatrix();
-    paint.setMatrixAt(paint.count++, pose.matrix);
-  };
-
-  for (const [label, { start, end, width = 61 }] of Object.entries(runways)) {
-    const d = lineData(start, end);
-    const [cx, cz] = d.point(d.length / 2);
-    const asphalt = makeSfoSurfaceMaterial(
-      scene,
-      'runway',
-      renderer.capabilities.getMaxAnisotropy(),
-      new T.Vector2(d.length, width),
-    );
-    const road = flat(d.length, width, 0.045, asphalt, cx, cz);
-    road.rotation.set(-Math.PI / 2, 0, -d.angle);
-    road.renderOrder = 1.5;
-    scene.add(road);
-    // Crisp simulated paint sits above the aerial photo. As with the airport
-    // geometry, these are visual cues rather than a survey of every marking.
-    for (let q = 122; q < d.length - 165; q += 62) stripe(d, q, 0, 36, 0.88);
-    for (const side of [-28.5, 28.5])
-      stripe(d, d.length / 2, side, d.length - 145, 0.8);
-    if (label.startsWith('28')) {
-      const threshold = d.length - 340;
-      for (const side of [-19, -15, -11, -7, 7, 11, 15, 19])
-        stripe(d, threshold - 23, side, 27, 1.65);
-      for (const side of [-12, 12]) stripe(d, threshold - 322, side, 40, 4.0);
-    }
-    const stamp = canvasTexture(256, 96, (g, w, h) => {
-      g.font = 'bold 62px Arial';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillStyle = '#f6f1df';
-      g.fillText(label.replace(/^0/, ''), w / 2, h / 2);
-    });
-    const signMat = mark.clone();
-    signMat.map = stamp;
-    signMat.opacity = 0.55;
-    const [nr, nz] = d.point(d.length - 124);
-    const symbol = flat(16, 18, 0.15, signMat, nr, nz);
-    symbol.rotation.set(-Math.PI / 2, 0, -d.angle - Math.PI / 2);
-    symbol.renderOrder = 3;
-    scene.add(symbol);
-  }
-  paint.computeBoundingSphere();
-  paint.renderOrder = 3;
-  scene.add(paint);
 }
 export function roofUv(x: number, z: number): Point {
   const { xMin, xMax, zMin, zMax } = SFO_ROOF;
@@ -643,10 +511,7 @@ export async function buildSfoWorld(
 ): Promise<World | null> {
   setAirfieldLightTerrain(scene, elevationAt);
   const terrain = ground(scene, renderer);
-  pave(scene, renderer, SFO_APRON_PAVEMENT, 'concrete');
-  pave(scene, renderer, SFO_SERVICE_APRON, 'concrete', 0.87);
-  pave(scene, renderer, SFO_TAXI_PAVEMENT, 'asphalt');
-  runwayDetail(scene, renderer, airport.pavements);
+  buildPavement(scene, renderer.capabilities.getMaxAnisotropy(), airport);
   buildings(scene, renderer);
   if (!(await terrain.ready)) return null;
   const ramp = createRamp(scene, airport);
