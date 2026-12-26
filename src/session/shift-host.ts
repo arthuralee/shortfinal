@@ -101,7 +101,7 @@ export function createShiftHost(
         (seat === 'ground' ? channels.ground(input.transcript) : undefined);
       if (seat === 'ground' && parsed?.error)
         return groundFailure(input.transcript, parsed, !!interpretation);
-      result = tower.transmit(state, input.transcript, parsed, wait);
+      result = tower.transmit(state, input.transcript, parsed, wait, seat);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
         return { error: 'This instruction belongs to the other controller.' };
@@ -298,6 +298,7 @@ export function createShiftHost(
       pendingVoice.clear();
     },
     currentReport(event: ShiftEvent) {
+      if (event.repeated) return true;
       if (event.radio === 'confirmLineup' || event.exitRefusal?.alternative)
         return confirmation.current(event);
       if (event.kind !== 'clearance') return tower.currentReport(state, event);

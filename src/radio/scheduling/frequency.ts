@@ -26,10 +26,15 @@ const initiators = new Set([
   'groundTowerRequest',
 ]);
 export const initiatesCall = (cue: RadioCue) =>
-  !!cue.radio && initiators.has(cue.radio);
+  !cue.repeated && !!cue.radio && initiators.has(cue.radio);
 
 export function superseded(pending: RadioCue, next: RadioCue) {
-  if (pending.id !== next.id || pending.scenario !== next.scenario) return;
+  if (
+    next.repeated ||
+    pending.id !== next.id ||
+    pending.scenario !== next.scenario
+  )
+    return;
   const instruction = next.actions?.[0]?.action ?? next.radio ?? next.action;
   const old = pending.radio ?? pending.action;
   if (!old || !instruction) return;

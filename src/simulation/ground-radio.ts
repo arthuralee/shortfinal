@@ -1,4 +1,5 @@
 import type { Mission } from '../scenarios/scenario.ts';
+import { pilotQuery } from '../radio/phraseology/pilot-conversation.ts';
 import { operationalInstruction } from '../radio/phraseology/instruction.ts';
 import { embeddedInstruction } from '../radio/phraseology/embedded-instruction.ts';
 import {
@@ -19,6 +20,7 @@ import type {
   Aircraft,
   CommandIntent,
   CommandOption,
+  Frequency,
   ParsedClearance,
   Shift,
   ShiftEvent,
@@ -239,15 +241,16 @@ function matchesFrequency(spoken: string, frequency: string) {
 export function groundAddress(
   text: string,
   planes: Shift['planes'],
-  mission: Mission,
+  mission: Pick<Mission, 'airport' | 'assignments'>,
+  frequency: Frequency = 'ground',
 ): { p: Aircraft; rest: string } | { error: string } {
   if (text.length > 600 || /[?？\/／]/.test(text))
     return { error: 'Say again with one Ground instruction.' };
   const s = groundWords(text);
   const stations = [
-    'ground',
-    words(mission.airport.city + ' Ground'),
-    words(mission.airport.code + ' Ground'),
+    frequency,
+    words(mission.airport.city + ' ' + frequency),
+    words(mission.airport.code + ' ' + frequency),
   ];
   const stationPrefix = (value: string) =>
     stations.find((name) => value === name || value.startsWith(name + ' '));
@@ -314,12 +317,39 @@ export function groundAddress(
   };
 }
 
+export function parsePilotQuery(
+  text: string,
+  planes: Shift['planes'],
+  mission: Mission,
+  station: Frequency,
+): ParsedClearance | undefined {
+  if (
+    !/\b(?:say (?:again|(?:your )?position)|stand ?by|ready for immediate)\b/i.test(
+      text,
+    )
+  )
+    return;
+  const address = groundAddress(
+    text.replace(/[?？]+\s*$/, ''),
+    planes,
+    mission,
+    station,
+  );
+  if ('error' in address) return address;
+  const query = pilotQuery(address.rest);
+  return query
+    ? { id: address.p.id, pilotQuery: query }
+    : { error: 'Say again with one complete request.' };
+}
+
 export function parseGround(
   text: string,
   planes: Shift['planes'],
   mission: Mission,
   options: (p: Aircraft) => CommandIntent[],
 ): ParsedClearance {
+  const conversation = parsePilotQuery(text, planes, mission, 'ground');
+  if (conversation) return conversation;
   function parseWhole(line: string) {
     const address = groundAddress(line, planes, mission);
     if ('error' in address) return address;

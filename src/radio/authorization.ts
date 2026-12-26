@@ -1,4 +1,8 @@
 import { describeExitRefusal } from './phraseology/exit-refusal.ts';
+import {
+  conversationCue,
+  conversationMessage,
+} from './phraseology/pilot-conversation.ts';
 import { surfacePilotMessage } from './phraseology/surface-radio.ts';
 import {
   groundPilotMessage,
@@ -44,8 +48,17 @@ export function pilotCue(payload: unknown, registry = missions) {
       : destination !== undefined
   )
     return null;
-  const base =
-    radio === 'surface'
+  const conversational = conversationCue(radio);
+  if (
+    conversational &&
+    [cause, holdRunway, crossingRunways, phrasing, departureEntry].some(
+      (v) => v !== undefined,
+    )
+  )
+    return null;
+  const base = conversational
+    ? conversationMessage(mission, cue.id, radio, cue.rwy, cue.position)
+    : radio === 'surface'
       ? surfacePilotMessage(mission, cue.id, cue.rwy, cue.actions)
       : ground
         ? groundPilotMessage(cue, mission)

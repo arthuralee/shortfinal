@@ -32,6 +32,7 @@ export function readbackKey(q: RadioCue) {
     q.crossingRunways ?? [],
     q.cause ?? '',
     q.phrasing ?? '',
+    q.position ?? '',
   ]);
 }
 

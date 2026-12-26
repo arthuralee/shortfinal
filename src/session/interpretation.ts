@@ -74,7 +74,7 @@ function corroborate(
   const parse = (words: string) =>
     tower.parse(p.callsign + ' ' + words, planes);
   const proposal = parse(instruction);
-  if (proposal.error || proposal.id !== p.id) return;
+  if (proposal.error || proposal.pilotQuery || proposal.id !== p.id) return;
   const words = requestBody(groundWords(body));
   if (supportsTowerProposal(words, proposal)) return proposal;
   // Preserve the airport-specific frequency, advisory and exit grammars.

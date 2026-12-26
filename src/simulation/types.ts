@@ -129,6 +129,8 @@ export interface Aircraft
 
 export interface ShiftEvent {
   exitRefusal?: ExitRefusal;
+  repeated?: true;
+  position?: import('../radio/phraseology/pilot-conversation.ts').PilotPosition;
   frequency?: Frequency;
   destination?: string;
   departureEntry?: string;
@@ -190,6 +192,7 @@ export type CommandOption = CommandIntent & {
 };
 
 export interface ParsedClearance {
+  pilotQuery?: import('../radio/phraseology/pilot-conversation.ts').PilotQuery;
   departureEntry?: string;
   id?: string;
   action?: string;

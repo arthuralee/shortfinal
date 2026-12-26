@@ -1,0 +1,156 @@
+import {
+  isArrivalCrossing,
+  isDepartureCrossing,
+} from '../../scenarios/crossings.ts';
+import type { PilotMessage } from './pilot-radio.ts';
+import type { RadioMission } from '../../scenarios/radio.ts';
+import {
+  radioDigitWords,
+  sayCall,
+  spokenTaxiway,
+} from './radio-performance.ts';
+import { spokenRunway } from './runways.ts';
+
+export type PilotQuery =
+  'sayAgain' | 'standby' | 'sayPosition' | 'readyImmediate';
+
+export function pilotQuery(words: string): PilotQuery | undefined {
+  if (/^say again$/.test(words)) return 'sayAgain';
+  if (/^stand ?by$/.test(words)) return 'standby';
+  if (/^say (?:your )?position$/.test(words)) return 'sayPosition';
+  if (
+    /^(?:are you )?ready for immediate(?: (?:departure|take ?off))?$/.test(
+      words,
+    )
+  )
+    return 'readyImmediate';
+}
+
+export type PilotPosition =
+  | { final: number }
+  | { taxiway: string }
+  | { runway: string }
+  | { holdingShort: string }
+  | 'airborne'
+  | 'gate'
+  | 'ramp'
+  | 'ground';
+
+export function positionTaxiways(
+  mission: RadioMission,
+  id: string,
+  runway: string,
+) {
+  const permission = mission.groundRadio?.get(id);
+  return new Set([
+    ...Object.keys(mission.airport.directions[runway]?.routes?.exits ?? {}),
+    ...(permission?.routes.flatMap((route) => route.split(' ')) ?? []),
+    ...(permission?.defaultEntry ? [permission.defaultEntry] : []),
+  ]);
+}
+
+function positionReport(
+  mission: RadioMission,
+  id: string,
+  runway: string,
+  position: unknown,
+) {
+  if (position === 'airborne') return 'Airborne';
+  if (position === 'gate' && !mission.fleet[id].arrival) return 'At the gate';
+  if (position === 'ramp') return 'On the ramp';
+  if (position === 'ground') return 'On the ground';
+  if (
+    !position ||
+    typeof position !== 'object' ||
+    Object.keys(position).length !== 1
+  )
+    return;
+  if ('final' in position) {
+    const { final } = position;
+    if (
+      !mission.fleet[id].arrival ||
+      typeof final !== 'number' ||
+      final < 0 ||
+      final > 100 ||
+      !Number.isInteger(final * 10)
+    )
+      return;
+    const [whole, fraction] = final.toFixed(1).split('.');
+    const distance =
+      radioDigitWords(whole) +
+      (fraction === '0' ? '' : ' point ' + radioDigitWords(fraction));
+    return (
+      distance +
+      (final === 1 ? ' mile' : ' miles') +
+      ' final, runway ' +
+      spokenRunway(runway)
+    );
+  }
+  if ('taxiway' in position) {
+    if (
+      typeof position.taxiway === 'string' &&
+      /^[A-Z][A-Z0-9]{0,2}$/.test(position.taxiway) &&
+      positionTaxiways(mission, id, runway).has(position.taxiway)
+    )
+      return 'On taxiway ' + spokenTaxiway(position.taxiway);
+    return;
+  }
+  const target =
+    'runway' in position
+      ? position.runway
+      : 'holdingShort' in position
+        ? position.holdingShort
+        : undefined;
+  if (
+    typeof target !== 'string' ||
+    (target !== runway &&
+      !(mission.fleet[id].arrival
+        ? isArrivalCrossing(mission, runway, target)
+        : isDepartureCrossing(mission, id, target)))
+  )
+    return;
+  return (
+    ('runway' in position ? 'On runway ' : 'Holding short of runway ') +
+    spokenRunway(target)
+  );
+}
+
+export const conversationCue = (key: string) =>
+  ['standingBy', 'sayPosition', 'readyImmediate', 'unableImmediate'].includes(
+    key,
+  );
+
+export function conversationMessage(
+  mission: RadioMission,
+  id: string,
+  radio: string,
+  rwy: string | undefined,
+  position?: unknown,
+): PilotMessage | null {
+  if (
+    !rwy ||
+    mission.assignments.get(id) !== rwy ||
+    (radio !== 'sayPosition' && position !== undefined)
+  )
+    return null;
+  let body: string | undefined;
+  if (radio === 'standingBy') body = 'Standing by';
+  if (radio === 'sayPosition')
+    body = positionReport(mission, id, rwy, position);
+  if (!mission.fleet[id].arrival) {
+    if (radio === 'readyImmediate') body = 'Ready for immediate departure';
+    if (radio === 'unableImmediate') body = 'Unable immediate departure';
+  }
+  return body
+    ? {
+        kind: 'reply',
+        id,
+        radio,
+        rwy,
+        ...(position !== undefined
+          ? { position: position as PilotPosition }
+          : {}),
+        text: body + ', ' + sayCall(mission.fleet[id].callsign ?? id) + '.',
+      }
+    : null;
+}

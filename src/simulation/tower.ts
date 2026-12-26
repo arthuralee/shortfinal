@@ -59,7 +59,7 @@ export function createTower(mission: Mission) {
   let simulatedTower: ReturnType<typeof createSimulatedTower> | undefined;
   const { issue, resumeSurfacePlan } = clearances;
   const transmissions = createTowerTransmissions(
-    airport,
+    mission,
     geometry.lane,
     exits.feasibleExits,
     reservation,

@@ -9,7 +9,9 @@ import type {
   ParsedClearance,
   Shift,
 } from '../types.ts';
-import type { Airport } from '../../airports/types.ts';
+import type { Mission } from '../../scenarios/scenario.ts';
+import { parsePilotQuery } from '../ground-radio.ts';
+import { createPilotConversation } from './pilot-conversation.ts';
 import type { PilotDialogue, PilotSituation } from '../../radio/types.ts';
 import type { createTowerEvents } from '../tower-events.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
@@ -28,22 +30,16 @@ import {
 } from '../../radio/phraseology/tower-clearance.ts';
 
 export function createTowerTransmissions(
-  airport: Pick<
-    Airport,
-    | 'city'
-    | 'code'
-    | 'departure'
-    | 'departureAliases'
-    | 'groundFrequency'
-    | 'departureFrequency'
-  >,
+  mission: Mission,
   lane: ReturnType<typeof createAirportGeometry>['lane'],
   feasibleExits: ReturnType<typeof createRunwayExits>['feasibleExits'],
   reservation: ReturnType<typeof createRunwayOccupancy>['reservation'],
   issue: ReturnType<typeof createClearances>['issue'],
   events: Pick<ReturnType<typeof createTowerEvents>, 'info' | 'radioCue'>,
 ) {
+  const { airport } = mission;
   const { info, radioCue } = events;
+  const respond = createPilotConversation(mission, lane);
   function canRespond(p: Aircraft, station: Frequency) {
     if (station === 'ground')
       return (
@@ -108,6 +104,8 @@ export function createTowerTransmissions(
   const addressedPilot = (text: string, planes: Record<string, Aircraft>) =>
     directAddress(text, planes) ?? recover(text, planes)?.id;
   function parse(text: string, planes: Record<string, Aircraft>) {
+    const conversation = parsePilotQuery(text, planes, mission, 'tower');
+    if (conversation) return conversation;
     const result = parseWhole(text, planes);
     return result.error ? (recover(text, planes) ?? result) : result;
   }
@@ -150,7 +148,7 @@ export function createTowerTransmissions(
     parsed = parse(text, s.planes),
   ) {
     const { id } = parsed;
-    if (parsed.error || !id || !s.planes[id]) return;
+    if (parsed.error || parsed.pilotQuery || !id || !s.planes[id]) return;
     // Surface clearances can depend on opposing traffic or another flight.
     const aircraft = structuredClone(s.planes[id]);
     const checkTraffic =
@@ -248,11 +246,21 @@ export function createTowerTransmissions(
     text: string,
     parsed = parse(text, s.planes),
     waitForReadback = false,
+    station: Frequency = 'tower',
   ): CommandResult & {
     parsed: ParsedClearance;
     id?: string;
     dialogue?: PilotDialogue;
   } {
+    if (parsed.pilotQuery && parsed.id) {
+      const p = s.planes[parsed.id];
+      const result =
+        p && canRespond(p, station)
+          ? respond(s, p, station, parsed.pilotQuery)
+          : { error: 'The pilot is on another frequency.' };
+      if (result.error) info(s, result.error, parsed.id, 'advisory');
+      return { parsed, id: parsed.id, ...result };
+    }
     if (parsed.error) {
       const id = parsed.dialogue
         ? directAddress(text, s.planes)

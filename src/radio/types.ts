@@ -21,6 +21,8 @@ export interface PilotDialogue {
 
 export interface RadioCue {
   exitRefusal?: import('../simulation/types.ts').ExitRefusal;
+  repeated?: true;
+  position?: import('./phraseology/pilot-conversation.ts').PilotPosition;
   scenario: string;
   id: string;
   station?: string;

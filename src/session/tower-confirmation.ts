@@ -83,6 +83,7 @@ export function createTowerConfirmation(
     remember(start: number, text: string, wait: boolean) {
       if (start === state.events.length) return;
       const event = state.events.at(-1)!;
+      if (event.repeated) return;
       if (
         event.exitRefusal?.alternative ||
         (text && event.radio === 'confirmLineup')

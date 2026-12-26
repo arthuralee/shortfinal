@@ -17,6 +17,8 @@ export function readbackCue(scenario: string, e: ShiftEvent): RadioCue {
     id: e.id ?? '',
     radio: e.radio,
     ...(e.exitRefusal ? { exitRefusal: e.exitRefusal } : {}),
+    ...(e.repeated ? { repeated: true } : {}),
+    ...(e.position ? { position: e.position } : {}),
     ...(e.actions ? { actions: e.actions } : {}),
     ...(e.phrasing ? { phrasing: e.phrasing } : {}),
     ...(e.destination ? { destination: e.destination } : {}),

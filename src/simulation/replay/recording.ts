@@ -1,5 +1,11 @@
+import { applyPilotExchange } from '../commands/pilot-conversation.ts';
 import type { createTower } from '../tower.ts';
-import type { CommandIntent, ControlMode, Shift } from '../types.ts';
+import type {
+  CommandIntent,
+  ControlMode,
+  Shift,
+  ShiftEvent,
+} from '../types.ts';
 
 export interface Recording {
   seed?: number;
@@ -10,6 +16,12 @@ export interface Recording {
   cadence: { tick: number; dt: number }[];
   // A pilot can promise a later call without accepting a clearance.
   readyPromises?: { tick: number; id: string }[];
+  pilotExchanges?: {
+    tick: number;
+    afterCommands: number;
+    afterReadyPromises: number;
+    event: ShiftEvent;
+  }[];
   commands: {
     tick: number;
     id: string;
@@ -29,8 +41,7 @@ export function recordStep(log: Recording, dt: number) {
   log.ticks++;
 }
 
-// Reconstruct physical state and simulation events with the same mission and
-// rules. Only a promised callback outlives a rejected transmission.
+// Reconstruct physical state and simulation events with the same mission and rules.
 export function replayShift(
   tower: Pick<
     ReturnType<typeof createTower>,
@@ -50,8 +61,29 @@ export function replayShift(
   if (log.activated) tower.activate(s);
   let command = 0;
   let promise = 0;
+  let exchange = 0;
   let cadence = 0;
   for (let tick = 0; tick <= throughTick; tick++) {
+    function readinessPromises(until: number) {
+      while (promise < until && log.readyPromises?.[promise]?.tick === tick) {
+        const { id } = log.readyPromises[promise++];
+        const p = s.planes[id];
+        if (p?.readyAt === undefined || p.willCallReady)
+          throw new Error('Unexpected readiness call for ' + id);
+        tower.radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
+      }
+    }
+    function exchanges() {
+      while (
+        log.pilotExchanges?.[exchange]?.tick === tick &&
+        log.pilotExchanges[exchange].afterCommands === command
+      ) {
+        const { event, afterReadyPromises } = log.pilotExchanges[exchange++];
+        readinessPromises(afterReadyPromises);
+        applyPilotExchange(s, structuredClone(event));
+      }
+    }
+    exchanges();
     while (log.commands[command]?.tick === tick) {
       const { id, intent, readbackTick } = log.commands[command++];
       const result = tower.execute(s, id, intent, readbackTick);
@@ -59,14 +91,9 @@ export function replayShift(
         throw new Error(
           `Replay diverged at tick ${tick} for ${id}: ${result.error}`,
         );
+      exchanges();
     }
-    while (log.readyPromises?.[promise]?.tick === tick) {
-      const { id } = log.readyPromises[promise++];
-      const p = s.planes[id];
-      if (p?.readyAt === undefined || p.willCallReady)
-        throw new Error('Unexpected readiness call for ' + id);
-      tower.radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
-    }
+    readinessPromises(Infinity);
     if (tick === throughTick) break;
     if (log.cadence[cadence + 1]?.tick === tick) cadence++;
     const interval = log.cadence[cadence];
@@ -82,5 +109,10 @@ export function replayShift(
   }
   if (throughTick === log.ticks && command !== log.commands.length)
     throw new Error('Unconsumed replay commands');
+  if (
+    throughTick === log.ticks &&
+    exchange !== (log.pilotExchanges?.length ?? 0)
+  )
+    throw new Error('Unconsumed replay pilot exchanges');
   return s;
 }

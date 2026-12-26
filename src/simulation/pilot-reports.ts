@@ -34,6 +34,19 @@ function waitingFor(p: Aircraft) {
   }
 }
 
+export function deferPilotReminder(s: Shift, p: Aircraft) {
+  if (p.controller !== 'tower') return;
+  const call = waitingFor(p);
+  if (!call) return;
+  if (p.pilotWait?.call !== call) {
+    p.pilotWait = {
+      call,
+      at: s.t + reminders[call].seconds + flightSample(p.id, call) * 12,
+    };
+  }
+  if (p.pilotWait.at !== undefined) p.pilotWait.at += 45;
+}
+
 export function createPilotReports(
   geometry: ReturnType<typeof createAirportGeometry>,
   occupies: ReturnType<typeof createRunwayOccupancy>['physicallyOccupies'],

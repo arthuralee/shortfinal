@@ -1,6 +1,8 @@
 interface PilotCue {
   exitRefusal?: unknown;
   id: string;
+  position?: unknown;
+  repeated?: true;
   radio: string;
   cause?: string;
   phrasing?: import('./variations.ts').Phrasing;
@@ -25,6 +27,8 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
           'exitRefusal',
           'phrasing',
           'radio',
+          'position',
+          'repeated',
           'cause',
           'rwy',
           'holdRunway',
@@ -42,6 +46,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
     typeof cue.id !== 'string' ||
     typeof cue.scenario !== 'string' ||
     typeof cue.radio !== 'string' ||
+    (cue.repeated !== undefined && cue.repeated !== true) ||
     (cue.crossingRunways !== undefined &&
       (!Array.isArray(cue.crossingRunways) ||
         !Array.from(cue.crossingRunways).every(
@@ -59,6 +64,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
   )
     return null;
   if (cue.exitRefusal !== undefined && cue.radio !== 'unableExit') return null;
+  if (cue.position !== undefined && cue.radio !== 'sayPosition') return null;
   if (cue.radio === 'surface') {
     if (
       !Array.isArray(cue.actions) ||
