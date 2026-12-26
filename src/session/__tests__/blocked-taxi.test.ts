@@ -9,10 +9,23 @@ import { authorizeCue } from '../../server/radio-cue.ts';
 import { compileReadbackValidation } from '../../server/readback-validation.ts';
 import { replayShift } from '../../simulation/replay/recording.ts';
 import { createTower } from '../../simulation/tower.ts';
+import { session } from '../registry.ts';
 import { createShiftHost } from '../shift-host.ts';
 
-function valley(alternate = true) {
+function valley(alternate = true, queue = false) {
   const airport = valleyDepartureEntries();
+  // The reciprocal departure waits beside the route to Z, before the final hold.
+  airport.directions['09'].routes = {
+    entry: {
+      queue: [[185, -100]],
+      feed: [[150, -100]],
+      line: [
+        [140, -50],
+        [120, 0],
+      ],
+    },
+    exits: {},
+  };
   const network = airport.ground!;
   network.segments.inner[1] = [1270, 100];
   network.segments.end[0] = [1270, 100];
@@ -50,7 +63,7 @@ function valley(alternate = true) {
     {
       id: 'blocking',
       callsign: 'UAL 56',
-      rwy: '27',
+      rwy: queue ? '27' : '09',
       due: 0,
       type: 'AT72',
       color: '#fff',
@@ -177,6 +190,26 @@ test('a lost or expired taxi proposal cannot grant a clearance, even after a rep
   }
 });
 
+test('a normal departure queue at the assigned runway entry is silent even when a different entry is reachable', () => {
+  const tower = createTower(valley(true, true));
+  const shift = tower.fresh('combined');
+  const p = shift.planes.departing;
+  tower.activate(shift);
+  while (!shift.finished && p.groundRequest !== 'taxi') tower.step(shift, 0.25);
+  assert.ok(
+    tower.execute(shift, p.id, { action: 'taxi', destination: 'B Z' }).text,
+  );
+  while (shift.t < 150) tower.step(shift, 0.25);
+  assert.equal(p.phase, 'taxiIn');
+  assert.equal(p.groundSpeed, 0);
+  assert.equal(p.departureEntry, shift.planes.blocking.departureEntry);
+  assert.equal(
+    shift.events.some((e) => e.radio === 'groundBlockedTaxi'),
+    false,
+  );
+  assert.equal(shift.conflicts, 0);
+});
+
 test('a blocked aircraft without a reachable alternate holds clear and requests a route', () => {
   const tower = createTower(valley(false));
   const shift = tower.fresh('combined');
@@ -199,4 +232,34 @@ test('a blocked aircraft without a reachable alternate holds clear and requests 
       79,
   );
   assert.deepEqual(replayShift(tower, shift.recording), shift);
+});
+
+test('routine arrivals requesting Ground while another flight passes do not generate blocked route calls', () => {
+  const tower = session('sfoSchedule@1020+30');
+  const shift = tower.fresh('ground', 777);
+  tower.activate(shift);
+  let waiting = false;
+  while (shift.t < 550 && !shift.finished) {
+    for (const p of Object.values(shift.planes)) {
+      if (p.arrival && p.taxiObstruction) waiting = true;
+      if (!p.groundRequest) continue;
+      const option = tower
+        .actionOptions(p, shift)
+        .find(
+          (o) =>
+            'action' in o &&
+            ['taxi', 'monitorTower', 'crossInactive', 'contactTower'].includes(
+              o.action,
+            ),
+        );
+      if (option) tower.execute(shift, p.id, option);
+    }
+    tower.step(shift, 0.25);
+  }
+  assert.ok(waiting);
+  assert.equal(
+    shift.events.some((e) => e.radio === 'groundBlockedTaxi'),
+    false,
+  );
+  assert.equal(shift.conflicts, 0);
 });

@@ -90,6 +90,7 @@ export interface Aircraft
   // Accepted route that has not started, including a hold during its readback.
   pendingTaxi?: { runway?: string; destination?: string };
   taxiRoute?: string;
+  taxiObstruction?: { traffic: string; since: number };
   blockedTaxi?: {
     traffic: string;
     reportedAt: number;

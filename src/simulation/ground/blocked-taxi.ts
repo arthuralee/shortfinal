@@ -19,13 +19,44 @@ function stoppedTraffic(p: AircraftSnapshot) {
   return (
     onGround(p) &&
     p.motion.groundSpeed < 0.1 &&
-    (!p.motion.route.length ||
-      p.taxiHeld ||
+    (p.taxiHeld ||
       taxiwayHoldDistance(p) < 0.1 ||
       p.groundRequest === 'taxi' ||
       p.phase === 'holdingCross' ||
       p.phase === 'holding')
   );
+}
+
+function sameQueue(p: AircraftSnapshot, traffic: AircraftSnapshot) {
+  return (
+    !p.arrival &&
+    !traffic.arrival &&
+    p.rwy === traffic.rwy &&
+    p.departureEntry === traffic.departureEntry &&
+    (traffic.phase === 'holding' ||
+      (traffic.phase === 'taxiIn' &&
+        traffic.groundRequest === 'taxi' &&
+        pathNearPoints(
+          [p.motion.route.at(-1)!],
+          [[traffic.motion.x, traffic.motion.z]],
+        )))
+  );
+}
+
+// Give a crew that just called Ground time to get moving. Explicit stops
+// still warrant an early request while there is room to change routes.
+function waitingForClearance(
+  p: Aircraft,
+  blocker: AircraftSnapshot,
+  now: number,
+) {
+  if (blocker.groundRequest !== 'taxi') {
+    delete p.taxiObstruction;
+    return false;
+  }
+  if (p.taxiObstruction?.traffic !== blocker.id)
+    p.taxiObstruction = { traffic: blocker.id, since: now };
+  return now - p.taxiObstruction.since < 8;
 }
 
 export function createBlockedTaxiReports(
@@ -42,7 +73,8 @@ export function createBlockedTaxiReports(
   );
 
   let lastSnapshot: readonly AircraftSnapshot[] | undefined;
-  let stationary: { id: string; point: Point }[] = [];
+  let stationary: { id: string; point: Point; traffic: AircraftSnapshot }[] =
+    [];
 
   return function reportBlockedTaxi(
     s: Shift,
@@ -57,6 +89,7 @@ export function createBlockedTaxiReports(
       !before.motion.route.length ||
       !['taxiIn', 'taxi'].includes(before.phase)
     ) {
+      delete p.taxiObstruction;
       delete p.blockedTaxi;
       return;
     }
@@ -66,14 +99,18 @@ export function createBlockedTaxiReports(
     const ahead = pathPrefix(start, route, 3 * SURFACE_SPACING);
     if (planes !== lastSnapshot) {
       lastSnapshot = planes;
-      stationary = planes.filter(stoppedTraffic).map(({ id, x, z }) => ({
-        id,
-        point: [x, z],
+      stationary = planes.filter(stoppedTraffic).map((traffic) => ({
+        traffic,
+        id: traffic.id,
+        point: [traffic.x, traffic.z],
       }));
     }
     const stopped = stationary.filter(({ id }) => id !== p.id);
     const blocker = stopped
-      .filter(({ point }) => pathNearPoints(ahead, [point]))
+      .filter(
+        ({ point, traffic }) =>
+          !sameQueue(before, traffic) && pathNearPoints(ahead, [point]),
+      )
       .sort(
         (a, b) =>
           Math.hypot(a.point[0] - start[0], a.point[1] - start[1]) -
@@ -81,9 +118,13 @@ export function createBlockedTaxiReports(
           aircraftOrder(a, b),
       )[0];
     if (!blocker) {
+      delete p.taxiObstruction;
       delete p.blockedTaxi;
       return;
     }
+    if (p.blockedTaxi && p.blockedTaxi.traffic !== blocker.id)
+      delete p.blockedTaxi;
+    if (waitingForClearance(p, blocker.traffic, s.t)) return;
     if (
       p.blockedTaxi?.traffic === blocker.id ||
       !s.recording.activated ||
