@@ -11,6 +11,21 @@ import {
 } from '../terrain/sfo-surface.ts';
 import type { Point } from '../../../../simulation/types.ts';
 
+import {
+  taxiLayout,
+  roundedPath,
+  paintTaxiways,
+} from '../../../../render/taxi-markings.ts';
+import { sceneryLines } from '../terrain/sfo-paint.ts';
+import { valleyDepartureEntries } from '../../../../certification/fixtures/valley.ts';
+import { signLayout } from '../../../../render/taxi-signs.ts';
+import { signSite } from '../terrain/borders.ts';
+import {
+  SFO_TAXI_PAVEMENT,
+  SFO_APRON_PAVEMENT,
+} from '../terrain/sfo-pavement.ts';
+import { SFO_SERVICE_APRON } from '../terrain/sfo-service-apron.ts';
+
 test('solid pavement, runway and infield share wetness and one detail texture per scene', () => {
   const scene = new Scene();
   const surfaces = (['concrete', 'asphalt', 'runway', 'infield'] as const).map(
@@ -48,8 +63,8 @@ test('infields fill the center of the runway grid and stay off each taxi trace',
     start.map((x, i) => (x + end[i]) / 2),
   );
   for (const [x, z] of midpoints) {
-    between[0] += x / 4;
-    between[1] += z / 4;
+    between[0] += x / midpoints.length;
+    between[1] += z / midpoints.length;
   }
   assert.ok(
     infields.some((ring) => inside(between, ring)),
@@ -93,14 +108,6 @@ test('paint keeps its width and upward winding through a bend with repeated poin
   assert.equal(reciprocal('01L'), '19R');
   assert.equal(reciprocal('18C'), '36C');
 });
-
-import {
-  taxiLayout,
-  roundedPath,
-  paintTaxiways,
-} from '../../../../render/taxi-markings.ts';
-import { sceneryLines } from '../terrain/sfo-paint.ts';
-import { valleyDepartureEntries } from '../../../../certification/fixtures/valley.ts';
 
 test('SFO entries and crossings share one hold bar facing each runway approach', () => {
   const { holds, paths } = taxiLayout(sfo);
@@ -173,4 +180,53 @@ test('supplementary centerline paint stays clear of dry infields', () => {
       }
     }
   }
+});
+
+test('signs are placed clear of the strips, taxiways, stands and each other', () => {
+  const { holds } = taxiLayout(sfo, sceneryLines);
+  const boards = signLayout(sfo, holds, signSite(sfo));
+  assert.ok(
+    boards.some(
+      (b) => b.mandatory && b.location === 'F2' && b.label.includes('28L'),
+    ),
+  );
+  assert.ok(boards.some((b) => !b.mandatory && /[←→]/.test(b.label)));
+  const pavement = [
+    ...SFO_TAXI_PAVEMENT,
+    ...SFO_APRON_PAVEMENT,
+    ...SFO_SERVICE_APRON,
+  ];
+  const g = createAirportGeometry(sfo);
+  for (const [
+    i,
+    {
+      position: [x, z],
+      axis: { dx, dz },
+      label,
+    },
+  ] of boards.entries()) {
+    for (const b of boards.slice(0, i))
+      assert.ok(Math.hypot(b.position[0] - x, b.position[1] - z) >= 10, label);
+    for (const offset of [-2.5, 0, 2.5]) {
+      const p: Point = [x - dz * offset, z + dx * offset];
+      for (const polygon of pavement) {
+        assert.ok(
+          !polygon.reduce(
+            (hit, ring) => hit !== inside(p, ring as Point[]),
+            false,
+          ),
+          label + ' ' + p,
+        );
+      }
+      for (const runway of ['01L', '01R', '28L', '28R']) {
+        const lane = g.lane(runway);
+        const [along, across] = g.worldToLocal(lane, p);
+        assert.ok(
+          along < 0 || along > lane.len || Math.abs(across) > lane.halfWidth,
+          label,
+        );
+      }
+    }
+  }
+  assert.equal(signLayout(sfo, holds, () => false).length, 0);
 });

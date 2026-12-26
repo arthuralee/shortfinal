@@ -1,5 +1,6 @@
+import { buildSigns, signLayout } from '../../../../render/taxi-signs.ts';
 import { sceneryLines } from './sfo-paint.ts';
-import { fieldBorders, standMarkings } from './borders.ts';
+import { fieldBorders, standMarkings, signSite } from './borders.ts';
 import { taxiLayout, paintTaxiways } from '../../../../render/taxi-markings.ts';
 import * as T from 'three';
 import type { Airport } from '../../../types.ts';
@@ -77,5 +78,10 @@ export function buildPavement(
     fieldBorders(airport),
     standMarkings(),
     ...paintTaxiways(paths, holds),
+  );
+  return buildSigns(
+    scene,
+    signLayout(airport, holds, signSite(airport)),
+    holds,
   );
 }

@@ -8,6 +8,7 @@ import {
   makeSfoRoofMaterial,
   setSurfaceWetness,
   sharpenSfoOrtho,
+  fadeOrthoEdges,
 } from './terrain/sfo-surface.ts';
 import { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
 export { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
@@ -18,12 +19,6 @@ import { buildPavement } from './terrain/pavement.ts';
 const random = (i) => {
   const p = Math.sin(i * 89.273 + 14.17) * 23861.71;
   return p - Math.floor(p);
-};
-const flat = (w, h, y, mat, x, z) => {
-  const o = new T.Mesh(new T.PlaneGeometry(w, h), mat);
-  o.rotation.x = -Math.PI / 2;
-  o.position.set(x, y, z);
-  return o;
 };
 const canvasTexture = (w, h, draw) => {
   const c = document.createElement('canvas');
@@ -49,33 +44,16 @@ const lineData = (start: Point, end: Point) => {
     ],
   };
 };
-function fadeOrthoEdges(mat) {
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying vec3 worldGround;\n' +
-      shader.vertexShader.replace(
-        '#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\nworldGround=(modelMatrix * vec4(transformed,1.0)).xyz;',
-      );
-    const fade = `
-   float bd=min(min(worldGround.x+3700.,2300.-worldGround.x),min(worldGround.z+2400.,1800.-worldGround.z));
-   diffuseColor.rgb=mix(vec3(.10,.184,.219),diffuseColor.rgb,smoothstep(0.,440.,bd));`;
-    shader.fragmentShader =
-      'varying vec3 worldGround;\n' +
-      shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        '#include <map_fragment>\n' + fade,
-      );
-  };
-  mat.customProgramCacheKey = () => 'sfo-ortho-edge-fade';
-}
 function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
   const floorMat = new T.MeshStandardMaterial({
     color: 0x557781,
     roughness: 0.82,
     metalness: 0.01,
   });
-  scene.add(flat(34000, 34000, -1.7, floorMat, 0, 0));
+  const bay = new T.Mesh(new T.PlaneGeometry(34000, 34000), floorMat);
+  bay.rotation.x = -Math.PI / 2;
+  bay.position.y = -1.7;
+  scene.add(bay);
   const tiles = new T.TextureLoader(),
     loading = [];
   for (const t of SFO_ORTHO) {
@@ -511,16 +489,27 @@ export async function buildSfoWorld(
 ): Promise<World | null> {
   setAirfieldLightTerrain(scene, elevationAt);
   const terrain = ground(scene, renderer);
-  buildPavement(scene, renderer.capabilities.getMaxAnisotropy(), airport);
+  const signs = buildPavement(
+    scene,
+    renderer.capabilities.getMaxAnisotropy(),
+    airport,
+  );
   buildings(scene, renderer);
-  if (!(await terrain.ready)) return null;
+  if (!(await terrain.ready)) {
+    signs.dispose();
+    return null;
+  }
   const ramp = createRamp(scene, airport);
   return {
     update(state, conditions, view) {
+      signs.update(conditions.daylight);
       setSurfaceWetness(scene, conditions.rain);
       terrain.updateVisibility(conditions.visibility);
       ramp.update(state, conditions.daylight, view);
     },
-    dispose: () => ramp.dispose(),
+    dispose: () => {
+      signs.dispose();
+      ramp.dispose();
+    },
   };
 }

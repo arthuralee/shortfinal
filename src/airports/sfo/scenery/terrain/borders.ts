@@ -7,51 +7,64 @@ import { parking } from '../ramp-layout.ts';
 import { SFO_TAXI_PAVEMENT, SFO_APRON_PAVEMENT } from './sfo-pavement.ts';
 import { SFO_SERVICE_APRON } from './sfo-service-apron.ts';
 
-function inside([x, z]: Point, ring: number[][]) {
-  let hit = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, az] = ring[i],
-      [bx, bz] = ring[j];
-    if (az > z !== bz > z && x < ax + ((bx - ax) * (z - az)) / (bz - az))
-      hit = !hit;
-  }
-  return hit;
+// Only edges spanning the site's north/south coordinate can change parity.
+function contains(pavement: number[][][][]) {
+  const rows = new Map<number, number[][]>();
+  const band = (z: number) => Math.floor(z / 40);
+  for (const polygon of pavement)
+    for (const ring of polygon) {
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, az] = ring[i],
+          [bx, bz] = ring[(i + 1) % ring.length];
+        const edge = [ax, az, bx, bz];
+        for (
+          let row = band(Math.min(az, bz));
+          row <= band(Math.max(az, bz));
+          row++
+        ) {
+          const list = rows.get(row) ?? [];
+          list.push(edge);
+          rows.set(row, list);
+        }
+      }
+    }
+  return ([x, z]: Point) => {
+    let hit = false;
+    for (const edge of rows.get(band(z)) ?? []) {
+      if (
+        edge[1] > z !== edge[3] > z &&
+        x <
+          edge[0] + ((edge[2] - edge[0]) * (z - edge[1])) / (edge[3] - edge[1])
+      )
+        hit = !hit;
+    }
+    return hit;
+  };
 }
 
-export function exposedEdges(airport: Airport) {
-  const aprons = [...SFO_APRON_PAVEMENT, ...SFO_SERVICE_APRON].map(
-    ([ring, ...holes]) => {
-      const xs = ring.map((p) => p[0]),
-        zs = ring.map((p) => p[1]);
-      const x0 = Math.min(...xs),
-        x1 = Math.max(...xs),
-        z0 = Math.min(...zs),
-        z1 = Math.max(...zs);
-      return (p: Point) =>
-        p[0] >= x0 &&
-        p[0] <= x1 &&
-        p[1] >= z0 &&
-        p[1] <= z1 &&
-        inside(p, ring) &&
-        !holes.some((hole) => inside(p, hole));
-    },
-  );
-  const runways = Object.values(airport.pavements).map(
+function runwayBuffer(airport: Airport, margin: number) {
+  const strips = Object.values(airport.pavements).map(
     ({ start, end, width = 45 }) => {
-      const { dx, dz } = axes(start, end);
-      const length = distance(start, end);
+      const { dx, dz } = axes(start, end),
+        length = distance(start, end);
       return ([x, z]: Point) => {
         const u = x - start[0],
-          v = z - start[1];
-        const along = u * dx + v * dz;
+          v = z - start[1],
+          along = u * dx + v * dz;
         return (
-          along >= -2 &&
-          along <= length + 2 &&
-          Math.abs(v * dx - u * dz) < width / 2 + 2
+          along >= -margin &&
+          along <= length + margin &&
+          Math.abs(v * dx - u * dz) < width / 2 + margin
         );
       };
     },
   );
+  return (site: Point) => strips.some((onStrip) => onStrip(site));
+}
+
+export function exposedEdges(airport: Airport) {
+  const onApron = contains([...SFO_APRON_PAVEMENT, ...SFO_SERVICE_APRON]);
+  const onRunway = runwayBuffer(airport, 2);
   const edges: Point[][] = [];
   for (const polygon of SFO_TAXI_PAVEMENT) {
     for (const ring of polygon) {
@@ -64,10 +77,7 @@ export function exposedEdges(airport: Airport) {
         const length = distance(a, b);
         if (!length) continue;
         const mid = axes(a, b).point(length / 2, 1);
-        if (
-          runways.some((onStrip) => onStrip(mid)) ||
-          aprons.some((onApron) => onApron(mid))
-        ) {
+        if (onRunway(mid) || onApron(mid)) {
           path = [];
           continue;
         }
@@ -157,4 +167,11 @@ export function standMarkings() {
     }
   }
   return marks.mesh('Stand lead-ins and equipment limits', 0.069, 1.3);
+}
+
+export function signSite(airport: Airport) {
+  const taxi = contains(SFO_TAXI_PAVEMENT);
+  const apron = contains([...SFO_APRON_PAVEMENT, ...SFO_SERVICE_APRON]);
+  const runway = runwayBuffer(airport, 5);
+  return (site: Point) => !runway(site) && !apron(site) && !taxi(site);
 }

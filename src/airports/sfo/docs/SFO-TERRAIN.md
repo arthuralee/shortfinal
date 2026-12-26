@@ -17,3 +17,9 @@ To refresh FAA pavement boundaries, run `node scripts/build-sfo-pavement.mjs`. T
 See the [detail overlay notes](SFO-DETAIL.md) for source imagery and alignment verification.
 
 The checked-in airfield overlay was built from seven user-supplied PNGs with visible taxiway changes. The imagery provider, capture date and redistribution terms are unverified. The images were registered to the existing SFO orthophoto through shared features, checked against all four runway axes and the FAA pavement outlines, and blended over the earlier imagery at 1.1 m per texel. The alpha fades back into the existing imagery around the airfield and along the capture edges.
+
+## Tower view markings
+
+The renderer uses the airport's taxi paths, entry points and crossing geometry to draw centerlines and runway holds. Extra traces in `scenery/terrain/sfo-paint.ts` fill gaps outside the simulated route network. These traces are visual only. Edit the airport's ground network separately to change routing.
+
+Runway legends, sign locations, shoulders, stand markings and wear are approximations for the tower view. Sign positions are checked against the paved areas and runway margins. The scenery does not define clearance limits or add new routes.

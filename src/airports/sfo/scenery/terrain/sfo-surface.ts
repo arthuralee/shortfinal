@@ -254,3 +254,24 @@ export function sharpenSfoOrtho(
   };
   material.customProgramCacheKey = () => `${previousKey}-sfo-ortho-sharpen`;
 }
+
+export function fadeOrthoEdges(mat: T.MeshStandardMaterial) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 worldGround;\n' +
+      shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nworldGround=(modelMatrix * vec4(transformed,1.0)).xyz;',
+      );
+    const fade = `
+   float bd=min(min(worldGround.x+3700.,2300.-worldGround.x),min(worldGround.z+2400.,1800.-worldGround.z));
+   diffuseColor.rgb=mix(vec3(.10,.184,.219),diffuseColor.rgb,smoothstep(0.,440.,bd));`;
+    shader.fragmentShader =
+      'varying vec3 worldGround;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\n' + fade,
+      );
+  };
+  mat.customProgramCacheKey = () => 'sfo-ortho-edge-fade';
+}
