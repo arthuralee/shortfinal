@@ -214,6 +214,7 @@ export function groundReadbackContext(
   if (radio === instructions.holdShortTaxiway) return { taxiway: destination };
   if (
     radio === 'groundTaxiRequest' ||
+    radio === 'groundBlockedTaxi' ||
     radio === instructions.taxi ||
     radio === instructions.reviseTaxi
   )
@@ -366,6 +367,65 @@ function taxiRequest(
   );
 }
 
+function groundRequest(
+  { id, radio, rwy, destination }: GroundCue & { radio: string },
+  mission: RadioMission,
+  permission: GroundRadioPermission,
+  assigned: string,
+  callsign: string,
+) {
+  if (!rwy) return;
+  let text;
+  if (radio === 'groundTaxiRequest' && rwy === assigned) {
+    text = taxiRequest(mission, id, assigned, callsign, destination);
+  } else if (radio === 'groundBlockedTaxi' && rwy === assigned) {
+    const route =
+      destination === undefined
+        ? undefined
+        : movingInstruction(
+            'reviseTaxi',
+            id,
+            destination,
+            mission,
+            permission,
+            false,
+          );
+    if (destination === undefined || route)
+      text =
+        mission.airport.city +
+        ' Ground, ' +
+        callsign +
+        ', taxi route blocked' +
+        (destination === undefined
+          ? ', request alternate routing.'
+          : ', request taxi via ' + spokenGroundRoute(destination) + '.');
+  } else if (destination === undefined) {
+    const station = mission.airport.city + ' Ground';
+    if (radio === 'groundCrossingRequest' && permission.inactive.includes(rwy))
+      text =
+        station +
+        ', ' +
+        callsign +
+        ', holding short of runway ' +
+        spokenRunway(rwy) +
+        ', request crossing.';
+    else if (
+      radio === 'groundTowerRequest' &&
+      ((rwy === assigned && !mission.fleet[id].arrival) ||
+        (!permission.inactive.includes(rwy) &&
+          permission.crossings.some((route) => route.includes(rwy))))
+    )
+      text =
+        station +
+        ', ' +
+        callsign +
+        ', holding short of runway ' +
+        spokenRunway(rwy) +
+        ', ready for Tower.';
+  }
+  return text;
+}
+
 export function groundPilotMessage(
   cue: GroundCue & { radio: string },
   mission: RadioMission,
@@ -391,32 +451,7 @@ export function groundPilotMessage(
       true,
     );
     if (line) text = line + ', ' + callsign + '.';
-  } else if (radio === 'groundTaxiRequest' && rwy === assigned) {
-    text = taxiRequest(mission, id, assigned, callsign, destination);
-  } else if (destination === undefined) {
-    const station = mission.airport.city + ' Ground';
-    if (radio === 'groundCrossingRequest' && permission.inactive.includes(rwy))
-      text =
-        station +
-        ', ' +
-        callsign +
-        ', holding short of runway ' +
-        spokenRunway(rwy) +
-        ', request crossing.';
-    else if (
-      radio === 'groundTowerRequest' &&
-      ((rwy === assigned && !mission.fleet[id].arrival) ||
-        (!permission.inactive.includes(rwy) &&
-          permission.crossings.some((route) => route.includes(rwy))))
-    )
-      text =
-        station +
-        ', ' +
-        callsign +
-        ', holding short of runway ' +
-        spokenRunway(rwy) +
-        ', ready for Tower.';
-  }
+  } else text = groundRequest(cue, mission, permission, assigned, callsign);
   return text
     ? {
         kind: 'request',

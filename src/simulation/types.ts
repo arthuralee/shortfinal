@@ -90,11 +90,18 @@ export interface Aircraft
   // Accepted route that has not started, including a hold during its readback.
   pendingTaxi?: { runway?: string; destination?: string };
   taxiRoute?: string;
+  blockedTaxi?: {
+    traffic: string;
+    reportedAt: number;
+    alternative?: string;
+    via?: string;
+  };
   groundLeg?: number;
   // Remaining waypoint counts at the end of the exit and at the Ramp boundary.
   arrivalTaxi?: Readonly<{ afterExit: number; parking: number }>;
 
   towerReturnAt?: number;
+  coordinatedCrossing?: string;
   pushbackAt?: number;
   pushbackHeld?: boolean;
   airframe?: string;
@@ -104,6 +111,7 @@ export interface Aircraft
   lineupAt?: number;
   thrustAt?: number;
   departureSlot?: number;
+  departureHoldAt?: number;
   requestedExit?: string;
   exitName?: string;
   runwayExit?: number;

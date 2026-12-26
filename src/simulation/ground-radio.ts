@@ -7,6 +7,7 @@ import {
   groundReadbackKey,
   matchGroundRoute,
 } from '../radio/phraseology/ground-radio.ts';
+import { approveBlockedTaxi } from './ground/blocked-taxi-approval.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import { activeDepartureEntry } from '../radio/phraseology/departure-entry.ts';
 import {
@@ -380,6 +381,8 @@ export function groundInstruction(
     /^(?:revised taxi instructions?|amend(?:ed)? taxi (?:instructions?|route)) (.+)$/.exec(
       rest,
     );
+  const approval = approveBlockedTaxi(rest, p, options);
+  if (approval) return approval;
   if (traffic) {
     const action = traffic[1] === 'follow' ? 'follow' : 'giveWay';
     const targets = options.filter((option) => {

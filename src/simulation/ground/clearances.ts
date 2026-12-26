@@ -144,7 +144,10 @@ export function createGroundClearances(
           'Unable, opposing taxi traffic. Hold position or choose another route.',
       };
     const result = revisions.apply(p, destination);
-    if (!result.error) delete p.trafficSequence;
+    if (!result.error) {
+      delete p.trafficSequence;
+      delete p.blockedTaxi;
+    }
     return result;
   }
 

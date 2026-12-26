@@ -184,6 +184,7 @@ export function radioContext(p: Aircraft) {
     p.trafficSequence,
     p.pendingTaxi,
     p.taxiRoute,
+    p.blockedTaxi,
     p.departureEntry,
     p.pushbackHeld,
     p.readyAt,

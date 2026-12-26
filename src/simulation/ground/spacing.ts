@@ -17,6 +17,7 @@ import type { createRunwayExits } from '../runway-operations/exits.ts';
 import {
   createTrafficSequencing,
   FOLLOW_SPACING,
+  intersectionOrder,
   sequencePriority,
 } from './sequencing.ts';
 import { taxiwayHoldDistance } from './taxi-amendments.ts';
@@ -314,9 +315,7 @@ export function createGroundSpacing(
             corridorClearance(b.path.start, a.path)
           : Number(bInside) - Number(aInside) ||
             (order ? order.get(a.p.id)! - order.get(b.p.id)! : 0) ||
-            Number(b.p.phase === 'crossing') -
-              Number(a.p.phase === 'crossing') ||
-            a.firstEntry - b.firstEntry;
+            intersectionOrder(a, b);
       const aFirst =
         Math.abs(priority) < 1e-6 ? aircraftOrder(a.p, b.p) < 0 : priority < 0;
       const loser = aFirst ? b : a;

@@ -82,6 +82,16 @@ export function createPilotReports(
   function currentGroundRequest(p: Aircraft, event: ShiftEvent) {
     if (p.controller !== 'ground') return false;
     if (event.radio === 'groundTaxiRequest') return p.groundRequest === 'taxi';
+    if (event.radio === 'groundBlockedTaxi')
+      return (
+        !p.taxiHeld &&
+        !p.taxiwayHold &&
+        !p.groundRequest &&
+        !!p.blockedTaxi &&
+        event.t === p.blockedTaxi.reportedAt &&
+        event.rwy === p.rwy &&
+        event.destination === p.blockedTaxi.via
+      );
     return (
       (p.groundRequest === 'tower' || p.groundRequest === 'crossing') &&
       (p.holdShortRunway ?? p.nextCrossingRunway ?? p.rwy) === event.rwy

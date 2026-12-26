@@ -139,6 +139,7 @@ export function createTraffic(
       clear: null,
       departureEntry: departure?.entry,
       departureSlot: departure?.slot,
+      ...(f.arrival || ground ? {} : { departureHoldAt: spawnedAt }),
       motion: {
         x,
         z,

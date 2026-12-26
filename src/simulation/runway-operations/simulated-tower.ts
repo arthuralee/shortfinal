@@ -98,7 +98,10 @@ export function createSimulatedTower(
       if (p.controller !== 'tower') continue;
       const intent = routine(p, planes);
       if (intent) execute(s, p.id, intent);
-      else if (p.phase === 'holdingCross' || p.phase === 'holding')
+      else if (
+        p.phase === 'holdingCross' ||
+        (p.phase === 'holding' && p.readyAt === undefined)
+      )
         requests.push(p);
     }
     if (!requests.length) return;
@@ -107,7 +110,7 @@ export function createSimulatedTower(
     requests.sort(
       (a, b) =>
         Number(!!b.arrival) - Number(!!a.arrival) ||
-        a.due - b.due ||
+        (a.departureHoldAt ?? a.due) - (b.departureHoldAt ?? b.due) ||
         aircraftOrder(a, b),
     );
     for (const p of requests) {

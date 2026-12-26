@@ -123,17 +123,21 @@ export function createTrafficSequencing(corridorFor: CorridorFor) {
   return { trafficSequenceTargets, applyTrafficSequence, releasePassedTraffic };
 }
 
+export function intersectionOrder(
+  a: { p: AircraftSnapshot; firstEntry: number },
+  b: { p: AircraftSnapshot; firstEntry: number },
+) {
+  return (
+    Number(b.p.phase === 'crossing') - Number(a.p.phase === 'crossing') ||
+    a.firstEntry / a.p.motion.perf.taxi - b.firstEntry / b.p.motion.perf.taxi ||
+    aircraftOrder(a.p, b.p)
+  );
+}
+
 export function sequencePriority<
   T extends { p: AircraftSnapshot; firstEntry: number },
 >(routes: readonly T[], conflicts: ReadonlyMap<string, ReadonlySet<string>>) {
-  const waiting = new Set(
-    routes.toSorted(
-      (a, b) =>
-        Number(b.p.phase === 'crossing') - Number(a.p.phase === 'crossing') ||
-        a.firstEntry - b.firstEntry ||
-        aircraftOrder(a.p, b.p),
-    ),
-  );
+  const waiting = new Set(routes.toSorted(intersectionOrder));
   const priority = new Map<string, number>();
   while (waiting.size) {
     let first: T | undefined;

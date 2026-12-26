@@ -457,6 +457,7 @@ export function pilotDelivery(
 ) {
   const styles: Record<string, RadioStyle> = {
     groundTaxiRequest: 'checkIn',
+    groundBlockedTaxi: 'clarification',
     groundCrossingRequest: 'checkIn',
     groundTowerRequest: 'checkIn',
     visual: 'checkIn',

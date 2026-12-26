@@ -1,3 +1,5 @@
+import { createTowerCoordination } from './ground/tower-coordination.ts';
+import { createBlockedTaxiReports } from './ground/blocked-taxi.ts';
 import { createRouteRequest } from './ground/route-request.ts';
 import { cancelPending } from './commands/amendments.ts';
 import { taxiTraffic } from './ground/recommendations.ts';
@@ -67,6 +69,13 @@ export function createTower(mission: Mission) {
     events,
   );
   const { trafficAhead, surfaceMergeLimits } = spacing;
+  const reportBlockedTaxi = createBlockedTaxiReports(
+    mission,
+    geometry,
+    exits,
+    traffic,
+  );
+  const coordinateTower = createTowerCoordination(traffic);
   const stepPlane = createAircraftStep(
     geometry,
     traffic,
@@ -131,6 +140,8 @@ export function createTower(mission: Mission) {
     const tick: Shift = { ...s, events: [] };
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
+      reportBlockedTaxi(tick, p, snapshot[i], snapshot);
+      coordinateTower(tick, p);
       stepPlane(
         tick,
         p,
@@ -165,7 +176,18 @@ export function createTower(mission: Mission) {
     mission,
     fresh,
     radioCue,
-    currentReport: reports.current,
+    currentReport: (s: Shift, event: Shift['events'][number]) => {
+      if (!reports.current(s, event)) return false;
+      if (
+        event.radio !== 'groundBlockedTaxi' ||
+        !event.destination ||
+        !event.id
+      )
+        return true;
+      const p = s.planes[event.id];
+      const route = p.blockedTaxi?.alternative;
+      return !!route && !!clearances.previewAmendment(p, route);
+    },
     activate,
     ...transmissions,
     clearance,

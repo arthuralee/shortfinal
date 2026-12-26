@@ -31,7 +31,10 @@ export function createGroundManeuvers(
     ReturnType<typeof createTraffic>,
     'continueGroundTaxi' | 'groundDepartures'
   >,
-  exits: Pick<ReturnType<typeof createRunwayExits>, 'arrivalLeg'>,
+  exits: Pick<
+    ReturnType<typeof createRunwayExits>,
+    'arrivalLeg' | 'crossingBlocked'
+  >,
   spacing: ReturnType<typeof createGroundSpacing>,
   events: Pick<
     ReturnType<typeof createTowerEvents>,
@@ -50,6 +53,24 @@ export function createGroundManeuvers(
     delete p.towerReturnAt;
     delete p.pilotWait;
     radioCue(s, p, 'requestCrossing', 'request', 'ground-return', runway);
+  }
+
+  function waitAtArrivalCrossing(
+    s: Shift,
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+  ) {
+    if (
+      p.arrival &&
+      !p.manualGround &&
+      p.nextCrossingRunway &&
+      p.controller === 'ground' &&
+      p.towerReturnAt !== undefined &&
+      s.t >= p.towerReturnAt &&
+      clearOfApronTraffic(p, planes) &&
+      !exits.crossingBlocked(p, planes)
+    )
+      requestArrivalCrossing(s, p, p.nextCrossingRunway);
   }
 
   function finishTaxiLeg(
@@ -268,16 +289,7 @@ export function createGroundManeuvers(
         }
         break;
       case 'holdingCross':
-        if (
-          p.arrival &&
-          !p.manualGround &&
-          p.nextCrossingRunway &&
-          p.controller === 'ground' &&
-          p.towerReturnAt !== undefined &&
-          s.t >= p.towerReturnAt &&
-          clearOfApronTraffic(p, planes)
-        )
-          requestArrivalCrossing(s, p, p.nextCrossingRunway);
+        waitAtArrivalCrossing(s, p, planes);
         break;
       case 'crossing':
         if (taxi().routeDone) finishCrossing(s, p, resumeSurfacePlan);
