@@ -490,3 +490,10 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 #summary .rating{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:12px 0;padding-block:8px;border-block:1px solid #49635b;color:#dbe5d3;font:13px var(--mono)}
 .rating .stars{font-size:22px;letter-spacing:2px}
 @media(max-width:650px){.statusbar:has(#score-progress:not([hidden]))>span:first-child{display:none}}
+.paused-banner{grid-template-columns:auto auto;width:max-content;max-width:calc(100vw - 16px);align-items:center}
+.paused-banner :is(span,strong){grid-column:1/-1}
+@media (max-width:700px),(max-height:700px){
+ .paused-banner{top:86px;padding:9px 12px;gap:6px 9px}
+ .paused-banner strong{display:none}
+ .paused-banner button{font-size:13px;min-height:38px}
+}
