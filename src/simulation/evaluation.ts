@@ -1,6 +1,12 @@
 import type { Aircraft, Shift } from './types.ts';
 import { MIN_SEPARATION } from './movement/aircraft-dynamics.ts';
 
+export type Encounter = {
+  pair: string;
+  scored: boolean;
+  id: string;
+  names: string;
+};
 export function newEvaluation() {
   return {
     arrivals: 0,
@@ -8,7 +14,7 @@ export function newEvaluation() {
     nearMisses: 0,
     unscoredPasses: 0,
     unscoredConflicts: 0,
-    closePairs: [] as string[],
+    closePairs: [] as Encounter[],
   };
 }
 export function creditMovement(s: Shift, kind: 'arrivals' | 'departures') {
@@ -52,20 +58,37 @@ export function closePass(
   a: Aircraft,
   b: Aircraft,
   squared: number,
-  active: string[],
+  active: Encounter[],
 ) {
-  if (squared >= 90 ** 2 || squared < MIN_SEPARATION ** 2) return false;
+  if (squared >= 90 ** 2 || squared < MIN_SEPARATION ** 2) return;
   const pair = JSON.stringify([a.id, b.id].sort());
-  if (s.evaluation.closePairs.includes(pair)) {
-    active.push(pair);
-    return false;
+  const ongoing = s.evaluation.closePairs.find((e) => e.pair === pair);
+  if (ongoing) {
+    active.push(ongoing);
+    return;
   }
-  if (squared >= 65 ** 2 || Math.max(speed(a), speed(b)) < 15) return false;
-  active.push(pair);
-  s.evaluation.nearMisses++;
-  if (playerInvolved(s, a, b)) s.score -= 150;
-  else s.evaluation.unscoredPasses++;
-  return true;
+  if (squared >= 65 ** 2 || Math.max(speed(a), speed(b)) < 15) return;
+  active.push({
+    pair,
+    scored: playerInvolved(s, a, b),
+    id: a.id,
+    names: (a.callsign ?? a.id) + ' and ' + (b.callsign ?? b.id),
+  });
+}
+
+export function resolvePasses(
+  s: Shift,
+  active: Encounter[],
+  report: (e: Encounter) => void,
+) {
+  for (const previous of s.evaluation.closePairs) {
+    if (active.includes(previous)) continue;
+    s.evaluation.nearMisses++;
+    if (previous.scored) s.score -= 150;
+    else s.evaluation.unscoredPasses++;
+    report(previous);
+  }
+  s.evaluation.closePairs = active;
 }
 export type EvaluationState = Pick<
   Shift,

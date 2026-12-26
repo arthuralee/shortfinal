@@ -4,7 +4,13 @@ import { sampleDefinition } from '../../certification/fixtures/lake.ts';
 import { defineScenario } from '../../scenarios/scenario.ts';
 import { createTower } from '../tower.ts';
 import { createShiftHost } from '../../session/shift-host.ts';
-import { evaluate, closePass, runwayConflict } from '../evaluation.ts';
+import {
+  evaluate,
+  closePass,
+  runwayConflict,
+  resolvePasses,
+  type Encounter,
+} from '../evaluation.ts';
 import { replayShift } from '../replay/recording.ts';
 
 const lake = createTower(
@@ -85,15 +91,23 @@ test('simulated positions still generate safety reports without lowering the pla
     s.moved = 3;
     s.total = 4;
     s.finished = true;
+    function pass() {
+      const active: Encounter[] = [];
+      closePass(s, a, b, 60 ** 2, active);
+      resolvePasses(s, active, () => assert.fail('early'));
+      let reports = 0;
+      resolvePasses(s, [], () => reports++);
+      assert.equal(reports, 1);
+    }
     runwayConflict(s, a, b);
-    assert(closePass(s, a, b, 60 ** 2, []));
+    pass();
     assert.equal(s.conflicts, 1);
     assert.equal(s.evaluation.nearMisses, 1);
     assert.equal(s.score, mode === 'ground' ? 300 : 125);
     assert.equal(evaluate(s).stars, mode === 'ground' ? 3 : 2);
     b.controller = 'ground';
     const before = s.score;
-    assert(closePass(s, a, b, 60 ** 2, []));
+    pass();
     assert.equal(s.score, before - 150);
   }
 });

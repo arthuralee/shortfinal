@@ -240,21 +240,29 @@ test('a fast close pass is charged once per encounter while safe spacing and slo
     place(first, 1000, 200, 30);
     tower.step(s, dt);
     tower.step(s, dt);
-    assert.equal(s.evaluation.nearMisses, 1);
-    assert.equal(s.score, -150);
+    assert.equal(s.evaluation.nearMisses, 0);
+    assert.equal(s.score, 0);
     place(second, 1080, 200);
     tower.step(s, dt);
     place(second, 1055, 200);
     tower.step(s, dt);
-    assert.equal(s.evaluation.nearMisses, 1);
+    assert.equal(s.evaluation.nearMisses, 0);
     place(second, 1110, 200);
     tower.step(s, dt);
+    assert.equal(s.score, -150);
+    assert.equal(s.evaluation.nearMisses, 1);
     place(second, 1055, 200);
     tower.step(s, dt);
-    assert.equal(s.evaluation.nearMisses, 2);
+    assert.equal(s.evaluation.nearMisses, 1);
+    assert.equal(s.evaluation.closePairs.length, 1);
     place(second, first.motion.x + 35, 200);
     tower.step(s, dt);
     assert(s.separationFailure);
+    assert.equal(s.evaluation.nearMisses, 1);
+    assert.equal(
+      s.events.filter((e) => e.text.includes('passed within')).length,
+      1,
+    );
     assert.equal(s.score, 0);
   });
 });
