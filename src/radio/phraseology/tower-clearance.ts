@@ -341,7 +341,18 @@ function exitApproval(words: string, planes: Planes) {
   }
   if (choices.length === 1) return choices[0];
 }
-export function pilotClarification(raw: string, planes: Planes) {
+export function pilotClarification(
+  raw: string,
+  planes: Planes,
+):
+  | {
+      id: string;
+      radio: string;
+      approvedExit?: string;
+      affirmative?: boolean;
+      runway?: string;
+    }
+  | undefined {
   const words = cleanInstruction(raw)
     .replace(/[?？]+$/, '')
     .trim();

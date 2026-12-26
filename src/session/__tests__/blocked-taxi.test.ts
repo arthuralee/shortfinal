@@ -101,6 +101,13 @@ test('a pilot proposes a reachable route around stopped traffic and Ground can a
     null,
   );
 
+  assert.equal(host.preview('United fifty five approved'), undefined);
+  assert.ok(send('United fifty five approved').error);
+  host.finishReadback(request);
+  assert.equal(
+    host.preview('United fifty five approved')?.radio,
+    'groundReviseTaxi',
+  );
   assert.ok(send('United fifty six approved').error);
   assert.ok(send('United fifty five via Bravo approved').error);
   host.setTransmitOn('tower');
@@ -127,6 +134,47 @@ test('a pilot proposes a reachable route around stopped traffic and Ground can a
     replayShift(tower, host.view.recording).planes,
     host.view.planes,
   );
+});
+
+test('a lost or expired taxi proposal cannot grant a clearance, even after a repeat', () => {
+  for (const delivered of [false, true]) {
+    const host = createShiftHost(
+      createTower(valley()),
+      'combined',
+      () => true,
+      4,
+    );
+    const seat = host.connect('ground', 'local');
+    host.start();
+    const p = host.view.planes.departing;
+    const say = (transcript: string) =>
+      seat.send({ transcript: 'United 55 ' + transcript });
+    while (!host.view.finished && p.groundRequest !== 'taxi') host.advance(1);
+    assert.ok(say('taxi runway two seven via Bravo Zulu').sequence);
+    host.finishReadback(host.view.events.at(-1)!);
+    while (!host.view.finished && !p.blockedTaxi) host.advance(0.25);
+    const request = host.view.events.find(
+      (e) => e.radio === 'groundBlockedTaxi',
+    )!;
+    assert.ok(request.destination);
+    host.finishReadback(request, delivered);
+    if (delivered) host.advance(31);
+    assert.ok(say('say again').text);
+    const repeat = host.view.events.at(-1)!;
+    assert.ok(repeat.repeated);
+    host.finishReadback(repeat);
+    for (const command of [
+      'approved',
+      'via Hotel November two approved',
+      'proceed as requested',
+    ]) {
+      const result = say(command);
+      assert.ok(result.error);
+      assert.equal(result.dialogue, undefined);
+    }
+    assert.equal(host.playerCommands, 1);
+    assert.equal(p.taxiRoute, 'B Z');
+  }
 });
 
 test('a blocked aircraft without a reachable alternate holds clear and requests a route', () => {

@@ -1,3 +1,4 @@
+import { createTaxiApprovals } from './blocked-taxi-approval.ts';
 import { commandAuthorityError } from '../simulation/commands/authority.ts';
 import { normalizeTowerAddress } from '../radio/phraseology/tower-clearance.ts';
 import type { createTower } from '../simulation/tower.ts';
@@ -21,9 +22,12 @@ export function createFrequencies(
   tower: Tower,
   state: Shift,
   mode: ControlMode,
+  waitForReadback?: () => boolean,
 ) {
   let transmitOn: TransmitOn = mode === 'combined' ? 'both' : mode;
+  const approvals = createTaxiApprovals(tower, state, waitForReadback);
   const ground = (text: string) =>
+    approvals.answer(text) ??
     parseGround(text, state.planes, tower.mission, (p) =>
       tower.actionOptions(p, state),
     );
@@ -66,6 +70,7 @@ export function createFrequencies(
       Object.values(state.planes)
         .filter(onFrequency)
         .map((p) => p.id),
+    finishTaxiOffer: approvals.finish,
     ground,
     forVoice,
     actionOptions,

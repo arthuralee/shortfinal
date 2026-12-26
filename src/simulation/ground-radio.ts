@@ -7,13 +7,12 @@ import {
   groundReadbackKey,
   matchGroundRoute,
 } from '../radio/phraseology/ground-radio.ts';
-import { approveBlockedTaxi } from './ground/blocked-taxi-approval.ts';
+import { towerTransfer } from '../radio/phraseology/tower-transfer.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import { groundPaceOrder } from './ground/pace-radio.ts';
 import { activeDepartureEntry } from '../radio/phraseology/departure-entry.ts';
 import {
   radioCallPattern,
-  radioDigitWords,
   taxiwayId,
   unknownCallsign,
 } from '../radio/phraseology/radio-performance.ts';
@@ -210,36 +209,6 @@ const groundVerbs: [RegExp, string][] = [
   ],
 ];
 
-function towerTransfer(instruction: string, frequency: string) {
-  const match =
-    /^(contact|switch to|over to|monitor) tower(?: (?:on )?(.+))?$/.exec(
-      instruction,
-    );
-  if (!match || (match[2] && !matchesFrequency(match[2], frequency))) return;
-  return match[1] === 'monitor' ? 'monitorTower' : 'contactTower';
-}
-
-function matchesFrequency(spoken: string, frequency: string) {
-  const [, whole, fraction] = /^(\d{3})\.(\d{1,3})$/.exec(frequency) ?? [];
-  if (!whole || !fraction) return false;
-  const significant = fraction.replace(/0+$/, '') || '0';
-  const decimals = Array.from({ length: 4 - significant.length }, (_, i) =>
-    significant.padEnd(significant.length + i, '0'),
-  );
-  const suffix = decimals
-    .flatMap((digits) => [digits, radioDigitWords(digits)])
-    .join('|');
-  return new RegExp(
-    '^(?:(?:' +
-      whole +
-      '|' +
-      radioDigitWords(whole) +
-      ') )?(?:point|decimal) (?:' +
-      suffix +
-      ')$',
-  ).test(spoken);
-}
-
 export function groundAddress(
   text: string,
   planes: Shift['planes'],
@@ -357,8 +326,6 @@ export function groundInstruction(
     /^(?:revised taxi instructions?|amend(?:ed)? taxi (?:instructions?|route)) (.+)$/.exec(
       rest,
     );
-  const approval = approveBlockedTaxi(rest, p, options);
-  if (approval) return approval;
   const paceOrder = groundPaceOrder(rest, p);
   if (paceOrder) return paceOrder;
   if (traffic) {

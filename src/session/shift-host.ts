@@ -46,7 +46,12 @@ export function createShiftHost(
   seed?: number,
 ) {
   const state = tower.fresh(mode, seed);
-  const channels = createFrequencies(tower, state, mode ?? 'tower');
+  const channels = createFrequencies(
+    tower,
+    state,
+    mode ?? 'tower',
+    waitForReadback,
+  );
   const confirmation = createTowerConfirmation(tower, state);
   const recording = state.recording;
   const history: Entry[] = [];
@@ -264,6 +269,8 @@ export function createShiftHost(
   return {
     connect,
     finishReadback(event: ShiftEvent, delivered = true) {
+      if (event.radio === 'groundBlockedTaxi')
+        return channels.finishTaxiOffer(event, delivered);
       if (event.radio === 'confirmLineup' || event.exitRefusal?.alternative)
         return confirmation.finish(event, delivered);
       const pending = state.pendingReadbacks?.find(
