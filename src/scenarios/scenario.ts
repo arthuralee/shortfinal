@@ -1,3 +1,5 @@
+import { occurrenceMap, occurrenceFleet, occurrenceId } from './occurrences.ts';
+import { parseContinuous } from './window.ts';
 import { groundRadioPermissions } from './ground-radio.ts';
 import { flightIdentity } from '../aircraft/identity.ts';
 import { MIN_SEPARATION } from '../simulation/movement/aircraft-dynamics.ts';
@@ -50,6 +52,7 @@ export interface Scenario {
   scheduleNote?: string;
   start: number;
   duration: number;
+  firstDays?: number[];
   fullDuration?: boolean;
   parkingGrace?: number;
   /** Approach speed in m/s for types missing from the performance catalog. */
@@ -364,6 +367,54 @@ export function buildScheduleWindow(
   });
 }
 
+export function buildContinuous(
+  config: Omit<Scenario, 'traffic'>,
+  start: number,
+) {
+  const id = config.id + '@live' + start;
+  const schedule = config.recordedSchedule;
+  if (!schedule?.flights.length || !parseContinuous(id))
+    throw new Error('Invalid continuous schedule');
+  const flights = schedule.flights
+    .map((f) => {
+      const delta = f.due - start * 60;
+      const day = -Math.floor(delta / 86400);
+      return {
+        day,
+        flight: { ...f, due: delta + day * 86400, scheduledOrder: f.second },
+      };
+    })
+    .sort((a, b) => a.flight.due - b.flight.due);
+  const mission = defineScenario({
+    ...config,
+    id,
+    start: start * 60,
+    duration: Number.MAX_SAFE_INTEGER,
+    rollingBoard: true,
+    scheduleWindow: undefined,
+    firstDays: flights.map((f) => f.day),
+    summary:
+      'Continuous · ' + scheduleTime(start) + ' ' + schedule.timeZoneLabel,
+    brief: 'Continuous · ' + scheduleTime(start) + ' ' + schedule.timeZoneLabel,
+    guide:
+      'Work the repeating daily timetable. Pause to end your session and review traffic.',
+    traffic: flights.map((f) => f.flight),
+  });
+  return {
+    ...mission,
+    seeds: mission.seeds.map(([key, rwy, due]): TrafficSeed => [
+      occurrenceId(key),
+      rwy,
+      due,
+    ]),
+    assignments: occurrenceMap(mission.assignments),
+    groundRadio: occurrenceMap(mission.groundRadio),
+    groundRoutes: occurrenceMap(mission.groundRoutes),
+    airframes: occurrenceMap(mission.airframes),
+    fleet: occurrenceFleet(mission.fleet),
+  };
+}
+
 const lastWindows = new WeakMap<Mission, Mission>();
 export function resolveScenario(
   registry: ReadonlyMap<string, Mission>,
@@ -371,14 +422,17 @@ export function resolveScenario(
 ) {
   const existing = registry.get(id);
   if (existing || typeof id !== 'string') return existing;
-  const window = parseWindow(id);
+  const timed = parseWindow(id);
+  const window = timed ?? parseContinuous(id);
   if (!window) return;
-  const { base, start, minutes } = window;
+  const { base, start } = window;
   const mission = registry.get(base);
   if (!mission?.recordedSchedule) return;
   const cached = lastWindows.get(mission);
   if (cached?.id === id) return cached;
-  const selected = buildScheduleWindow(mission, start, minutes, id);
+  const selected = timed
+    ? buildScheduleWindow(mission, start, timed.minutes, id)
+    : buildContinuous(mission, start);
   lastWindows.set(mission, selected);
   return selected;
 }

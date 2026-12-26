@@ -1,5 +1,6 @@
 import { createTower } from '../simulation/tower.ts';
 import {
+  buildContinuous,
   buildScheduleWindow,
   defineScenario,
   scheduleWindowId,
@@ -8,15 +9,17 @@ import {
 
 export function loadShift(
   config: Scenario,
-  window?: Scenario['scheduleWindow'],
+  window?: { start: number; minutes?: number },
 ) {
-  const mission = window
-    ? buildScheduleWindow(
-        config,
-        window.start,
-        window.minutes,
-        scheduleWindowId(config.id, window.start, window.minutes),
-      )
-    : defineScenario(config);
+  const mission = !window
+    ? defineScenario(config)
+    : window.minutes === undefined
+      ? buildContinuous(config, window.start)
+      : buildScheduleWindow(
+          config,
+          window.start,
+          window.minutes,
+          scheduleWindowId(config.id, window.start, window.minutes),
+        );
   return createTower(mission);
 }

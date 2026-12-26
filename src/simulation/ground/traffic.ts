@@ -1,6 +1,8 @@
 import { createMissedApproachTransfer } from '../runway-operations/resequence.ts';
 import { departurePaths } from './departure-paths.ts';
 import { usesOpposingEdges } from '../../airports/ground-network.ts';
+import { occurrenceDay } from '../../scenarios/occurrences.ts';
+import { refreshTraffic } from './continuous-traffic.ts';
 import { createAdmissions } from './admission.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
@@ -71,6 +73,11 @@ export function createTraffic(
       id,
       rwy,
       due,
+      ...(mission.firstDays
+        ? {
+            scheduledOrder: (f.scheduledOrder ?? 0) + 86400 * occurrenceDay(id),
+          }
+        : {}),
       strip: [f.type, f.arrival ? f.from : f.to, rwy]
         .filter(Boolean)
         .join(' · '),
@@ -170,9 +177,9 @@ export function createTraffic(
       rollingBoard: mission.rollingBoard,
       scheduleDate: mission.date,
       clockStart: mission.start,
-      schedule: source.map((x) => strip(...x)),
+      schedule: mission.firstDays ? [] : source.map((x) => strip(...x)),
       planes: {},
-      queue: source,
+      queue: mission.firstDays ? [] : source,
       events: [],
       score: 0,
       moved: 0,
@@ -186,6 +193,8 @@ export function createTraffic(
       shift.controlMode = controlMode;
       shift.recording.controlMode = controlMode;
     }
+    if (mission.firstDays)
+      shift.continuous = { cursor: 0, refresh: 0, offset: 0, correction: 0 };
     admitTraffic(shift);
     return shift;
   }
@@ -217,6 +226,7 @@ export function createTraffic(
   }
 
   function admitTraffic(s: Shift) {
+    if (s.continuous) refreshTraffic(s, mission, strip);
     const checkIns: Aircraft[] = [];
     const manualGround =
       s.controlMode === 'ground' || s.controlMode === 'combined';

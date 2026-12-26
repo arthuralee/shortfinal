@@ -479,3 +479,8 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 .strip-state[data-pending="true"]{box-shadow:inset 0 -3px #985617;background:#eecf98;color:#442805}
 .strip-state .strip-elapsed{font-variant-numeric:tabular-nums;letter-spacing:0}
 .strip-runway,.strip-state{padding-inline:1px}
+
+#shift-window .airport-selector{margin:8px 0}
+.shift-window-fields:has(label[hidden]){grid-template-columns:1fr}
+#end-session{background:transparent;border:1px solid #72898d;color:#dae6e2;padding:8px 14px;border-radius:4px;cursor:pointer}
+#end-session:hover{background:#32474b}

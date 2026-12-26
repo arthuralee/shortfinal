@@ -1,6 +1,7 @@
 import type { GroundRadioPermission } from './ground-radio.ts';
 import type { Airport } from '../airports/types.ts';
-import { parseWindow } from './window.ts';
+import { occurrenceFleet, occurrenceMap } from './occurrences.ts';
+import { parseWindow, parseContinuous } from './window.ts';
 
 type Crossing = { runway: string };
 type Direction = {
@@ -40,6 +41,15 @@ export interface RadioManifest {
   schedule?: RadioFlight[];
 }
 
+function repeat(mission: RadioMission): RadioMission {
+  return {
+    ...mission,
+    assignments: occurrenceMap(mission.assignments),
+    groundRoutes: occurrenceMap(mission.groundRoutes),
+    groundRadio: occurrenceMap(mission.groundRadio!),
+    fleet: occurrenceFleet(mission.fleet),
+  };
+}
 // Decode one scenario at a time. A custom window must never authorize a
 // callsign or runway assignment from the rest of the recorded day.
 export function radioRegistry(records: [string, string][]): RadioRegistry {
@@ -51,12 +61,13 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
       if (!id || typeof id !== 'string') return;
       if (last?.id === id) return last.mission;
       const window = parseWindow(id);
-      const base = window?.base ?? id;
+      const continuous = parseContinuous(id);
+      const base = window?.base ?? continuous?.base ?? id;
       const source = sources.get(base);
       if (!source) return;
       if (decoded?.base !== base) decoded = { base, data: JSON.parse(source) };
       const { airport, arrivals, base: initial, schedule } = decoded.data;
-      if (window && !schedule) return;
+      if ((window || continuous) && !schedule) return;
       const assignments = new Map<string, string>();
       const groundRoutes = new Map<string, { crossings: Crossing[] }>();
       const groundRadio = new Map<string, GroundRadioPermission>();
@@ -70,7 +81,7 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
         crossings,
         second,
         ground,
-      ] of window ? schedule! : initial) {
+      ] of window || continuous ? schedule! : initial) {
         if (
           window &&
           (typeof second !== 'number' ||
@@ -94,8 +105,8 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
         fleet,
         arrivalCrossings: new Map(arrivals),
       };
-      last = { id, mission };
-      return mission;
+      last = { id, mission: continuous ? repeat(mission) : mission };
+      return last.mission;
     },
   };
 }

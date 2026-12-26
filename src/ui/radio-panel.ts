@@ -441,8 +441,10 @@ export function bindRadio(
     },
     update() {
       const s = host().view;
-      while (unseen < s.events.length) {
-        const e = s.events[unseen++];
+      const offset = s.continuous?.offset ?? 0;
+      unseen = Math.max(offset, unseen);
+      while (unseen < offset + s.events.length) {
+        const e = s.events[unseen++ - offset];
         if (e.radio) {
           if (s.controlMode === 'ground' && e.frequency !== 'ground') continue;
           playRadio(

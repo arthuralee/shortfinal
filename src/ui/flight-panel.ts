@@ -310,6 +310,8 @@ export function createFlightPanel(
       started,
       paused,
       shift.finished,
+      shift.scheduleDate,
+      shift.continuous?.cursor,
       options,
       planes.map((p) => [
         p.id,
@@ -350,7 +352,9 @@ export function createFlightPanel(
     }
     previousSignature = { shift, value: signature };
 
-    boardDate.textContent = tower.mission.boardDate;
+    boardDate.textContent = shift.continuous
+      ? shift.scheduleDate
+      : tower.mission.boardDate;
     renderGroups(shift, mode, selected, aircraft);
 
     if (commands.dataset.selected !== selected || shift.finished)

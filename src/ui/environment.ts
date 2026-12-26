@@ -21,6 +21,7 @@ export function bindEnvironment(radio: {
   const rain = rainGlass(byId<HTMLCanvasElement>('rain-glass'));
   let mix: ReturnType<typeof createSoundscape> | undefined;
   let forecast: ReturnType<typeof localConditions>;
+  let forecastDate = '';
   let last = -1;
   function unlock() {
     if (sound.checked) (mix ??= createSoundscape()).unlock();
@@ -37,6 +38,7 @@ export function bindEnvironment(radio: {
     unlock,
     prepare(mission: Mission) {
       last = -1;
+      forecastDate = mission.date;
       forecast = localConditions(
         mission.airport,
         mission.date,
@@ -45,7 +47,17 @@ export function bindEnvironment(radio: {
     },
     observe(host: ShiftHost) {
       const s = host.view;
-      const c = forecast(s.clockStart + s.t);
+      if (s.continuous && s.scheduleDate !== forecastDate) {
+        forecastDate = s.scheduleDate;
+        forecast = localConditions(
+          host.mission.airport,
+          forecastDate,
+          weather.value as Weather,
+        );
+      }
+      const seconds = s.clockStart + s.t;
+      const c = forecast(s.continuous ? seconds % 86400 : seconds);
+
       const second = Math.floor(c.seconds);
       if (last !== second) {
         last = second;

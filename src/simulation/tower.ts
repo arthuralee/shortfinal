@@ -86,6 +86,7 @@ export function createTower(mission: Mission) {
   );
 
   function shiftComplete(s: Shift, planes: Aircraft[]) {
+    if (s.continuous) return false;
     const deadline = s.t >= s.shiftDuration - 1e-8;
     if (!deadline && mission.fullDuration && s.t < mission.duration - 1e-8)
       return false;
@@ -111,7 +112,12 @@ export function createTower(mission: Mission) {
     if (s.finished) return;
     if (s.pendingReadbacks) clearances.releaseReadbacks(s);
     recordStep(s.recording, dt);
-    s.t = Math.min(s.shiftDuration, s.t + dt);
+    if (s.continuous) {
+      const delta = dt - s.continuous.correction;
+      const next = s.t + delta;
+      s.continuous.correction = next - s.t - delta;
+      s.t = next;
+    } else s.t = Math.min(s.shiftDuration, s.t + dt);
     s.activeConflict = false;
     for (const p of admitTraffic(s).sort(aircraftOrder)) {
       if (p.returning) cancelPending(s, p.id);

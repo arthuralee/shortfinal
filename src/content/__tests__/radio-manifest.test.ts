@@ -20,6 +20,7 @@ test('compact radio records preserve authorized operations, crossings and vocabu
     );
     const schedule = missions.get(base).recordedSchedule;
     const ids = [base];
+    if (schedule) ids.push(base + '@live1439');
     if (schedule)
       for (const { start, minutes } of [
         ...schedule.presets,

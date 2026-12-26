@@ -12,6 +12,7 @@ export interface Recording {
   controlMode?: ControlMode;
   mode: string;
   activated: boolean;
+  ended?: true;
   ticks: number;
   cadence: { tick: number; dt: number }[];
   // A pilot can promise a later call without accepting a clearance.
@@ -107,12 +108,14 @@ export function replayShift(
       throw new Error(`Invalid replay step at tick ${tick}`);
     tower.step(s, interval.dt);
   }
-  if (throughTick === log.ticks && command !== log.commands.length)
+  if (throughTick !== log.ticks) return s;
+  if (command !== log.commands.length)
     throw new Error('Unconsumed replay commands');
-  if (
-    throughTick === log.ticks &&
-    exchange !== (log.pilotExchanges?.length ?? 0)
-  )
+  if (exchange !== (log.pilotExchanges?.length ?? 0))
     throw new Error('Unconsumed replay pilot exchanges');
+  if (log.ended) {
+    s.finished = true;
+    s.recording.ended = true;
+  }
   return s;
 }

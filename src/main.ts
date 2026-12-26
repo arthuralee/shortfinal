@@ -176,6 +176,12 @@ $('choose-again').onclick = () => {
   shiftSetup.choose();
 };
 
+$('end-session').onclick = () => {
+  if (!host?.paused) return;
+  host.endSession();
+  $('paused-banner').hidden = true;
+  update();
+};
 function pause(v: boolean) {
   if (!host?.started || host.view.finished) return;
   host.pause(v);

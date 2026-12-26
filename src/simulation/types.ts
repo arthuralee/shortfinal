@@ -162,6 +162,12 @@ export interface ShiftEvent {
 }
 
 export interface Shift {
+  continuous?: {
+    cursor: number;
+    refresh: number;
+    offset: number;
+    correction: number;
+  };
   controlMode?: ControlMode;
   pendingReadbacks?: {
     command: number;

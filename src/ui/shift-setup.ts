@@ -51,7 +51,7 @@ function flightDuration(seconds: number) {
 export function bindShiftSetup(
   onStart: (
     entry: MenuEntry,
-    window: { start: number; minutes: number } | undefined,
+    window: { start: number; minutes?: number } | undefined,
     mode: ControlMode,
   ) => Promise<void>,
 ) {
@@ -64,6 +64,8 @@ export function bindShiftSetup(
   const nextTraffic = byId<HTMLButtonElement>('next-traffic');
   const panel = byId('shift-window');
   const startTime = byId<HTMLInputElement>('shift-start-time');
+  const session = byId<HTMLSelectElement>('session-type');
+  session.onchange = adjustWindow;
   const duration = byId<HTMLInputElement>('shift-duration');
   const presets = byId('traffic-presets');
   const histogram = byId('traffic-histogram');
@@ -190,15 +192,21 @@ export function bindShiftSetup(
     duration.max = String(
       Number.isFinite(from) ? MINUTES_PER_DAY - from : MINUTES_PER_DAY,
     );
-    const valid = isScheduleWindow(from, minutes);
+    const live = session.value === 'continuous';
+    duration.parentElement!.hidden = live;
+    const valid = isScheduleWindow(from, live ? 1 : minutes);
     [...presets.querySelectorAll('button')].forEach((button, index) => {
       const preset = activeSchedule.presets[index]!;
       button.setAttribute(
         'aria-pressed',
-        String(valid && preset.start === from && preset.minutes === minutes),
+        String(
+          valid &&
+            preset.start === from &&
+            (live || preset.minutes === minutes),
+        ),
       );
     });
-    const to = valid ? from + minutes : -1;
+    const to = valid ? from + (live ? 1 : minutes) : -1;
     trafficBars.forEach((bar, index) =>
       bar.setAttribute(
         'aria-pressed',
@@ -210,6 +218,16 @@ export function bindShiftSetup(
     );
     if (Number.isFinite(from) && !histogram.contains(document.activeElement))
       setTrafficTabStop(Math.floor(from / TRAFFIC_BIN_MINUTES));
+    if (live) {
+      if (!valid) return notice('Choose a valid start time.');
+      nextTraffic.hidden = true;
+      timing.textContent = 'Traffic repeats daily. Pause to end your session.';
+      show(
+        selected,
+        'Continuous · ' + scheduleTime(from) + ' ' + schedule.timeZoneLabel,
+      );
+      return;
+    }
     if (!valid) {
       notice('Choose a start time and a duration that ends by midnight.');
       return;
@@ -427,7 +445,13 @@ export function bindShiftSetup(
     for (const control of controls) control.disabled = true;
     brief.textContent = 'Loading ' + selected.airport.name + '…';
     try {
-      await onStart(selected, pickedWindows.get(selected.id), mode());
+      await onStart(
+        selected,
+        schedule && session.value === 'continuous'
+          ? { start: startTime.valueAsNumber / 60000 }
+          : pickedWindows.get(selected.id),
+        mode(),
+      );
     } catch (error) {
       console.error('Unable to start shift', error);
       brief.textContent =

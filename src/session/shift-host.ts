@@ -354,6 +354,12 @@ export function createShiftHost(
     start() {
       if (!recording.activated) tower.activate(state);
     },
+    endSession() {
+      if (!paused || state.finished || !recording.activated) return;
+      state.finished = true;
+      recording.ended = true;
+      paused = false;
+    },
     pause(value: boolean) {
       if (value) {
         pendingVoice.clear();

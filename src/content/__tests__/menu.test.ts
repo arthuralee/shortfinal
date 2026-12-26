@@ -22,6 +22,13 @@ test('menu timing, serialized shifts and eager certification agree for each scen
     );
     const config = JSON.parse(JSON.stringify(await entry.load()));
     const timing = await entry.timing?.();
+    if (timing) {
+      const live = loadShift(config, { start: 1439 }).mission;
+      const expected = resolveScenario(missions, entry.id + '@live1439');
+      assert.deepEqual(live.seeds, expected.seeds);
+      assert.deepEqual(live.firstDays, expected.firstDays);
+      assert.deepEqual(live.assignments, expected.assignments);
+    }
     const windows = timing
       ? [
           ...timing.presets,

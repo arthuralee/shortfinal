@@ -26,3 +26,10 @@ export function parseWindow(id: string) {
   )
     return { base: base!, start, minutes };
 }
+
+const liveId = new RegExp(`^(${scenarioIdPattern})@live(0|[1-9]\\d{0,3})$`);
+export function parseContinuous(id: string) {
+  const match = liveId.exec(id);
+  if (match && Number(match[2]) < MINUTES_PER_DAY)
+    return { base: match[1]!, start: Number(match[2]) };
+}

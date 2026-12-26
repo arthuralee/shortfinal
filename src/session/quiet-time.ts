@@ -13,7 +13,7 @@ export function quietTimeOption(tower: Tower, state: Shift) {
   if (!state.recording.activated || state.finished || state.activeConflict)
     return;
   const mode = state.controlMode ?? 'tower';
-  let pending = state.queue.length > 0;
+  let pending = !!state.continuous || state.queue.length > 0;
   for (const p of Object.values(state.planes)) {
     if (p.phase === 'departed' || p.phase === 'parked') continue;
     pending = true;
@@ -42,9 +42,13 @@ export function advanceQuietTime(
 ) {
   for (let i = 0; i < 200; i++) {
     if (quietTimeOption(tower, state) !== option) return false;
-    const start = state.events.length;
+    const start = state.events.length + (state.continuous?.offset ?? 0);
     tower.step(state, step);
-    for (let j = start; j < state.events.length; j++) {
+    for (
+      let j = Math.max(0, start - (state.continuous?.offset ?? 0));
+      j < state.events.length;
+      j++
+    ) {
       const event = state.events[j];
       if (
         event.kind === 'alert' ||
