@@ -82,6 +82,18 @@ export function evaluationSummary(root: HTMLElement, host: ShiftHost) {
       ' close passes',
   );
   if (!toggle().checked) return;
+  const { unscoredPasses, unscoredConflicts } = s.evaluation;
+  if (unscoredPasses || unscoredConflicts)
+    append(
+      root,
+      'p',
+      'movement-detail',
+      'Excluded from scoring outside your control · ' +
+        unscoredConflicts +
+        ' conflicts · ' +
+        unscoredPasses +
+        ' close passes',
+    );
   const { stars, points, target } = evaluate(s);
   const best =
     stars !== undefined && !s.separationFailure
@@ -106,7 +118,7 @@ export function evaluationSummary(root: HTMLElement, host: ShiftHost) {
       root,
       'p',
       '',
-      nearMisses
+      nearMisses > unscoredPasses
         ? 'Keep clear of close passes to earn all three stars.'
         : 'Complete ' +
             target +

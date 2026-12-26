@@ -4,7 +4,7 @@ import { sampleDefinition } from '../../certification/fixtures/lake.ts';
 import { defineScenario } from '../../scenarios/scenario.ts';
 import { createTower } from '../tower.ts';
 import { createShiftHost } from '../../session/shift-host.ts';
-import { evaluate } from '../evaluation.ts';
+import { evaluate, closePass, runwayConflict } from '../evaluation.ts';
 import { replayShift } from '../replay/recording.ts';
 
 const lake = createTower(
@@ -71,4 +71,29 @@ test('safe throughput earns a rating only on completed finite shifts, with safet
   assert.deepEqual(evaluate(s), { points: 0, stars: 0, target: 3 });
   s.continuous = { refresh: 0, offset: 0, cursor: 0, correction: 0 };
   assert.equal(evaluate(s).stars, undefined);
+});
+
+test('simulated positions still generate safety reports without lowering the player rating', () => {
+  for (const mode of ['tower', 'ground', 'combined'] as const) {
+    const s = lake.fresh(mode);
+    const a = Object.values(s.planes)[0];
+    a.controller = 'tower';
+    a.phase = 'airborne';
+    a.spd = 80;
+    const b = { ...a, id: 'other', phase: 'holdingCross' as const };
+    s.score = 300;
+    s.moved = 3;
+    s.total = 4;
+    s.finished = true;
+    runwayConflict(s, a, b);
+    assert(closePass(s, a, b, 60 ** 2, []));
+    assert.equal(s.conflicts, 1);
+    assert.equal(s.evaluation.nearMisses, 1);
+    assert.equal(s.score, mode === 'ground' ? 300 : 125);
+    assert.equal(evaluate(s).stars, mode === 'ground' ? 3 : 2);
+    b.controller = 'ground';
+    const before = s.score;
+    assert(closePass(s, a, b, 60 ** 2, []));
+    assert.equal(s.score, before - 150);
+  }
 });

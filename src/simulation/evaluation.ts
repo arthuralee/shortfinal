@@ -6,6 +6,8 @@ export function newEvaluation() {
     arrivals: 0,
     departures: 0,
     nearMisses: 0,
+    unscoredPasses: 0,
+    unscoredConflicts: 0,
     closePairs: [] as string[],
   };
 }
@@ -13,6 +15,20 @@ export function creditMovement(s: Shift, kind: 'arrivals' | 'departures') {
   s.evaluation[kind]++;
   s.moved++;
   s.score += 100;
+}
+
+function playerInvolved(s: Shift, a: Aircraft, b: Aircraft) {
+  const mode = s.controlMode ?? 'tower';
+  const controls = (p: Aircraft) =>
+    p.controller === 'tower'
+      ? mode !== 'ground'
+      : p.controller === 'ground' && mode !== 'tower';
+  return controls(a) || controls(b);
+}
+export function runwayConflict(s: Shift, a: Aircraft, b: Aircraft) {
+  s.conflicts++;
+  if (playerInvolved(s, a, b)) s.score -= 25;
+  else s.evaluation.unscoredConflicts++;
 }
 
 // Rollout speed stays on the aircraft after it turns off. Once on a
@@ -47,7 +63,8 @@ export function closePass(
   if (squared >= 65 ** 2 || Math.max(speed(a), speed(b)) < 15) return false;
   active.push(pair);
   s.evaluation.nearMisses++;
-  s.score -= 150;
+  if (playerInvolved(s, a, b)) s.score -= 150;
+  else s.evaluation.unscoredPasses++;
   return true;
 }
 export type EvaluationState = Pick<
@@ -67,10 +84,11 @@ export function evaluate(s: EvaluationState) {
   const points = failed ? 0 : Math.max(0, s.score);
   const rated = !!s.total && s.finished && !s.continuous && !s.recording.ended;
   const target = movementTarget(s.total);
+  const assessed = s.evaluation.nearMisses - s.evaluation.unscoredPasses;
   const stars =
     failed || !s.moved
       ? 0
-      : s.moved >= target && !s.evaluation.nearMisses
+      : s.moved >= target && !assessed
         ? 3
         : s.moved >= Math.ceil(0.5 * s.total)
           ? 2

@@ -8,7 +8,7 @@ A voice-first airport control game. Select San Francisco International, then pic
 - **Timed schedule** uses the presets or a custom window ending by midnight.
 - **Scenarios** are repeatable assignments based on that timetable. First light and Peak traffic use recorded movements. Ramp release simulates a six-minute outbound hold at the start of the afternoon bank.
 
-**Scoring** is optional. Each aircraft counts once, on parking or departure handoff. For Ground, the outbound movement ends at the final transfer to Tower. A movement earns 100 points, a runway conflict costs 25 and a close pass costs 150. Loss of separation ends the session with zero points. Finish a timed shift or scenario with one movement for one star, half the schedule for two, or at least 75% and no close passes for three. Personal bests are local to this browser, position and shift. Continuous and manually ended sessions have no star rating.
+**Scoring** is optional. Each aircraft counts once, on parking or departure handoff. For Ground, the outbound movement ends at the final transfer to Tower. A movement earns 100 points, a runway conflict costs 25 and a close pass costs 150. Warnings involving only aircraft outside your positions are excluded from scoring. Loss of separation ends the session with zero points. Finish a timed shift or scenario with one movement for one star, half the schedule for two, or at least 75% and no close passes for three. Personal bests are local to this browser, position and shift. Continuous and manually ended sessions have no star rating.
 
 ## Choose a position
 

@@ -1,4 +1,4 @@
-import { closePass } from '../evaluation.ts';
+import { closePass, runwayConflict } from '../evaluation.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Point, Shift } from '../types.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
@@ -75,8 +75,7 @@ export function createConflictDetection(
           if (!pathsConflict(paths[i], paths[j])) continue;
           const pair = pairKey(a, b);
           if (!previous.has(pair) && !current.has(pair)) {
-            s.conflicts++;
-            s.score -= 25;
+            runwayConflict(s, a, b);
             info(
               s,
               'Runway ' +
