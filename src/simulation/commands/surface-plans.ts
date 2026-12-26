@@ -13,9 +13,9 @@ import type { createTraffic } from '../ground/traffic.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
 import type { createTowerEvents } from '../tower-events.ts';
 import { isSurfaceAction } from './intents.ts';
+import { crossingTarget } from './normalize-intent.ts';
 
-export const crossingTarget = (p: Aircraft) =>
-  p.holdShortRunway ?? p.nextCrossingRunway;
+export { crossingTarget };
 
 export function createSurfacePlans(
   exits: Pick<
@@ -174,11 +174,14 @@ export function createSurfacePlans(
     delete p.surfacePlan;
     switch (step.action) {
       case 'exit':
+        if (step.expedite) p.expediteVacating = true;
+        else delete p.expediteVacating;
         if (step.exit === 'when able') delete p.requestedExit;
         else p.requestedExit = step.exit;
         break;
       case 'cross':
         startCrossing(p);
+        if (step.expedite) p.expediteCrossing = true;
         if (remaining[0]?.action === 'hold') {
           p.acknowledgedHold = remaining[0].runway;
           explicitHold(p, remaining[0].runway);
@@ -228,6 +231,20 @@ export function createSurfacePlans(
       !p.arrivalCrossingIndex &&
       ['exiting', 'vacated', 'holdingCross'].includes(p.phase) &&
       usedExit(p)?.name === first.exit;
+    if (
+      !committed &&
+      actions.length === 1 &&
+      first.action === 'exit' &&
+      first.expedite &&
+      p.arrival &&
+      p.controller === 'tower' &&
+      p.phase === 'exiting' &&
+      (first.exit === 'when able' || usedExit(p)?.name === first.exit)
+    ) {
+      p.expediteVacating = true;
+      const reply = readBack ? surfaceReadback(s, p, actions) : undefined;
+      return { text: reply?.text ?? 'Clearance accepted.' };
+    }
     const remaining = committed ? actions.slice(1) : actions;
     const waitForExit = committed && p.phase === 'exiting';
     const error = surfacePlanError(
@@ -244,6 +261,8 @@ export function createSurfacePlans(
     const readback = readBack
       ? surfaceReadback(s, p, structuredClone(actions))
       : undefined;
+    if (committed && first.expedite && p.phase === 'exiting')
+      p.expediteVacating = true;
     if (waitForExit) p.surfacePlan = structuredClone(remaining);
     else advanceSurfacePlan(s, p, remaining);
     return { text: readback?.text ?? 'Clearance accepted.' };

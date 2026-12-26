@@ -13,6 +13,7 @@ import {
 import type { ShiftEvent } from '../../simulation/types.ts';
 import { variantTemplate, type Phrasing } from './variations.ts';
 import { acknowledgements, reports } from './reports.ts';
+import { pacedReadbacks, canUsePacedReadback } from './pace.ts';
 import { spokenRunway } from './runways.ts';
 import {
   authorizedDepartureEntry,
@@ -232,6 +233,7 @@ const approved: Record<string, Omit<PilotPhrase, 'source'>> = {
   ...pilotPhrases,
   ...reports,
   ...acknowledgements,
+  ...pacedReadbacks,
   goAhead: { category: 'normal', template: (c) => 'Go ahead, ' + c + '.' },
   confirmLineup: {
     category: 'normal',
@@ -259,6 +261,10 @@ function authorizedRunway(
   const assigned = mission.assignments.get(id);
   if (!assigned) return false;
   const arrival = !!mission.fleet[id].arrival;
+  if (key === 'expediteCrossing')
+    return arrival
+      ? isArrivalCrossing(mission, assigned, rwy)
+      : isDepartureCrossing(mission, id, rwy);
   if (arrival) {
     const crossing = [
       'cross',
@@ -293,6 +299,8 @@ function authorizedRunway(
     )
       return false;
   }
+  if (Object.hasOwn(pacedReadbacks, key))
+    return canUsePacedReadback(key, arrival);
   const allowed = arrival
     ? [
         'visual',

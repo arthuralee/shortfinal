@@ -96,7 +96,11 @@ export function createTowerEvents(
   }
   function surfaceReadback(s: Shift, p: Aircraft, actions: SurfaceAction[]) {
     const [first, next] = actions;
-    if (first.action === 'exit' || (p.arrival && next?.action === 'cross')) {
+    if (
+      first.action === 'exit' ||
+      (p.arrival && next?.action === 'cross') ||
+      actions.some(({ expedite }) => expedite)
+    ) {
       const message = surfacePilotMessage(mission, p.id, p.rwy, actions);
       if (message) {
         s.events.push({ ...message, t: s.t });
@@ -178,6 +182,7 @@ export function createTowerEvents(
   ) {
     p.phase = 'goaround';
     p.clear = null;
+    delete p.keepApproachSpeed;
     if (!readBack) return;
     return radioCue(
       s,

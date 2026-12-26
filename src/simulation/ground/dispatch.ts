@@ -18,6 +18,8 @@ export const groundActions = [
   'contactTower',
   'monitorTower',
   'crossInactive',
+  'groundKeepSpeedUp',
+  'groundExpediteCrossing',
 ] as const;
 
 export function isGroundDispatch(

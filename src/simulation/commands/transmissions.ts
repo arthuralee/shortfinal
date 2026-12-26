@@ -131,7 +131,7 @@ export function createTowerTransmissions(
       return { error: 'Say again, with the full callsign.' };
     const p = planes[c.id];
     if (!p) return { error: 'Say again, with the full callsign.' };
-    if (c.runway && c.runway !== p.rwy) {
+    if (c.runway && c.action !== 'expediteCrossing' && c.runway !== p.rwy) {
       return { error: p.callsign + ' is assigned runway ' + p.rwy + '.' };
     }
     if (
@@ -291,6 +291,7 @@ export function createTowerTransmissions(
             action: parsed.action,
             destination: parsed.destination,
             runway: parsed.runway,
+            ...(parsed.pace ? { pace: parsed.pace } : {}),
           }
         : undefined;
     if (!intent)

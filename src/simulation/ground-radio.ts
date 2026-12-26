@@ -9,6 +9,7 @@ import {
 } from '../radio/phraseology/ground-radio.ts';
 import { approveBlockedTaxi } from './ground/blocked-taxi-approval.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
+import { groundPaceOrder } from './ground/pace-radio.ts';
 import { activeDepartureEntry } from '../radio/phraseology/departure-entry.ts';
 import {
   radioCallPattern,
@@ -383,6 +384,8 @@ export function groundInstruction(
     );
   const approval = approveBlockedTaxi(rest, p, options);
   if (approval) return approval;
+  const paceOrder = groundPaceOrder(rest, p);
+  if (paceOrder) return paceOrder;
   if (traffic) {
     const action = traffic[1] === 'follow' ? 'follow' : 'giveWay';
     const targets = options.filter((option) => {
@@ -416,13 +419,21 @@ export function groundInstruction(
     intent = resolveTaxi(taxiParts(revised), p, choices, mission);
   } else if (/^taxi(?:$| )/.test(rest) || runwayFirstTaxi.test(rest)) {
     intent = resolveTaxi(taxiParts(rest), p, choices, mission);
-  } else if (rest.startsWith('cross ')) {
-    const target = rest
-      .slice(6)
+  } else if (/^(?:expedite and )?cross /.test(rest)) {
+    const crossing = rest.replace(/^expedite and /, '').slice(6);
+    const suffix =
+      / (?:and )?(?:expedite(?: (?:the )?crossing)?|without delay)$/;
+    const expedite = suffix.test(crossing) || rest.startsWith('expedite and ');
+    const target = crossing
+      .replace(suffix, '')
       .replace(/^inactive /, '')
       .match(runway);
     if (!target) return { id: p.id, error: 'Say again the crossing runway.' };
-    intent = { action: 'crossInactive', runway: runwayId(target) };
+    intent = {
+      action: 'crossInactive',
+      runway: runwayId(target),
+      ...(expedite ? { pace: 'expedite' } : {}),
+    };
   } else if (transfer) {
     intent = { action: transfer };
   } else {
@@ -459,14 +470,18 @@ export function groundReadback(
   mission: Mission,
 ): ShiftEvent | undefined {
   if (!('action' in intent)) return;
-  const radio = groundReadbackKey(intent.action);
+  const radio = groundReadbackKey(intent.action, intent.pace);
   if (radio)
     return (
       groundPilotMessage(
         {
           id: p.id,
           radio,
-          rwy: intent.runway ?? p.rwy,
+          rwy:
+            intent.runway ??
+            (intent.action === 'groundExpediteCrossing'
+              ? p.crossingRunway
+              : p.rwy),
           destination: intent.destination,
         },
         mission,

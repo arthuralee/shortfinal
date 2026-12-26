@@ -19,7 +19,15 @@ export function crewRequests(
 export function beginTakeoffRoll(s: Shift, p: Aircraft) {
   p.phase = 'rolling';
   const delay = 1 + 3 * crewSample(s, p, 'thrust');
-  p.thrustAt = s.t + (p.motion.groundSpeed > 0 ? delay / 2 : delay);
+  p.thrustAt =
+    s.t +
+    (p.departureUrgency === 'immediate'
+      ? 0
+      : p.departureUrgency === 'minimumDelay'
+        ? 0.5
+        : p.motion.groundSpeed > 0
+          ? delay / 2
+          : delay);
 }
 
 export function exitTaxiSpeed(s: Shift, p: Aircraft) {
@@ -32,6 +40,7 @@ export function exitTaxiSpeed(s: Shift, p: Aircraft) {
 export function finishDepartureTaxi(s: Shift, p: Aircraft) {
   p.phase = 'holding';
   p.departureHoldAt = s.t;
+  delete p.keepTaxiSpeed;
   // Longer taxis already give the crew time to finish the before-takeoff checks.
   if (s.t - p.due < 240 && crewRequests(s, p, 'checklist', 0.025))
     p.readyAt = s.t + 30 + Math.round(30 * crewSample(s, p, 'checklist-time'));

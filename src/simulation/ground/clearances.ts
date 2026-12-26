@@ -12,6 +12,7 @@ import type {
 import { explicitHold } from '../pilot-reports.ts';
 import { crossingTarget } from '../commands/surface-plans.ts';
 import { aircraftSnapshot } from '../movement/snapshot.ts';
+import { applyPace } from '../commands/pace.ts';
 import { applyGroundDispatch } from './dispatch.ts';
 import type { createTraffic } from './traffic.ts';
 import type { createGroundSpacing } from './spacing.ts';
@@ -153,6 +154,21 @@ export function createGroundClearances(
 
   function apply(s: Shift, p: Aircraft, intent: GroundIntent): CommandResult {
     const { action, runway, destination } = intent;
+    if (action === 'groundKeepSpeedUp' || action === 'groundExpediteCrossing') {
+      if (
+        !p.manualGround ||
+        p.controller !== 'ground' ||
+        destination !== undefined ||
+        (action === 'groundKeepSpeedUp' && runway !== undefined)
+      )
+        return { error: 'Unable to comply with that Ground instruction now.' };
+      return applyPace(
+        s,
+        p,
+        action === 'groundKeepSpeedUp' ? 'keepSpeedUp' : 'expediteCrossing',
+        runway,
+      );
+    }
     if (action === 'holdPushback' || action === 'releasePushback')
       return applyGroundDispatch(p, { action, runway, destination });
     const available = options(p, s).filter(
@@ -183,8 +199,10 @@ export function createGroundClearances(
           { action: 'taxi', ...p.pendingTaxi },
           taxiOptions(p),
         );
-      if (action === 'holdTaxi') p.taxiHeld = true;
-      else {
+      if (action === 'holdTaxi') {
+        p.taxiHeld = true;
+        delete p.keepTaxiSpeed;
+      } else {
         // Resuming from an explicit hold preserves any sequencing order.
         if (!p.taxiHeld && !p.taxiwayHold) delete p.trafficSequence;
         delete p.taxiHeld;
@@ -252,7 +270,7 @@ export function createGroundClearances(
   function clearRunwayHold(
     s: Shift,
     p: Aircraft,
-    { action, runway }: GroundIntent,
+    { action, runway, pace }: GroundIntent,
   ): CommandResult {
     const target =
       p.groundRequest === 'crossing' ? crossingTarget(p) : undefined;
@@ -271,6 +289,7 @@ export function createGroundClearances(
     delete p.groundRequest;
     if (action === 'crossInactive') {
       startCrossing(p);
+      if (pace === 'expedite') p.expediteCrossing = true;
       return { text: 'Crossing clearance applied.' };
     }
     p.controller = 'tower';

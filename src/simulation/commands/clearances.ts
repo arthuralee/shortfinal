@@ -1,3 +1,6 @@
+import { paceReadbackKey } from '../../radio/phraseology/pace.ts';
+import { canKeepApproachSpeed } from '../movement/pace.ts';
+import { applyTowerPace, isPaceAction } from './pace.ts';
 import { beginTakeoffRoll } from '../crew.ts';
 import { arrivalPaths } from '../ground/arrival-paths.ts';
 import type { AircraftSnapshot } from '../movement/snapshot.ts';
@@ -26,11 +29,13 @@ import {
   applyCancellation,
   canCancelActiveTakeoff,
   cancelPending,
+  pendingFor,
   heldTaxiBeforeReadback,
   isCancellation,
   pendingCancellationOptions,
   restoreHeldTaxi,
 } from './amendments.ts';
+import { normalizeIntent } from './normalize-intent.ts';
 import { createSurfacePlans, crossingTarget } from './surface-plans.ts';
 
 // Allow time to change frequencies even when handed off at the hold line.
@@ -182,27 +187,11 @@ export function createClearances(
   ): CommandResult {
     const p = s.planes[id];
     if (!p || s.finished) return { error: 'Unable in our current position.' };
-    if (isCancellation(intent)) return applyCancellation(s, p, intent, events);
-    if ('action' in intent && !isGroundDispatch(intent)) {
-      if (intent.runway && intent.runway !== p.rwy)
-        return { error: p.id + ' is assigned runway ' + p.rwy + '.' };
-      const { action, destination } = intent;
-      if (action === 'exit')
-        intent = { actions: [{ action, exit: destination ?? 'when able' }] };
-      else if (action === 'hold' || action === 'cross')
-        intent = {
-          actions: [
-            { action, runway: destination ?? crossingTarget(p) ?? p.rwy },
-          ],
-        };
-      else if (action === 'handoffGround') intent = { actions: [{ action }] };
-      else
-        intent = {
-          action,
-          runway: p.rwy,
-          ...(destination !== undefined ? { destination } : {}),
-        };
-    }
+    if (isCancellation(intent) && !intent.pace)
+      return applyCancellation(s, p, intent, events);
+    const normalized = normalizeIntent(s, p, intent);
+    if ('error' in normalized) return normalized;
+    intent = normalized;
     const log = s.recording;
     const command = { tick: log.ticks, id, intent: structuredClone(intent) };
     if (readbackTick !== undefined) {
@@ -316,8 +305,7 @@ export function createClearances(
     readBack = true,
   ): CommandResult {
     if (isGroundDispatch(intent)) return ground.apply(s, p, intent);
-    if ('action' in intent)
-      return applyCommand(s, p, intent.action, intent.destination, readBack);
+    if ('action' in intent) return applyCommand(s, p, intent, readBack);
     const result = acceptSurfacePlan(s, p, intent.actions, readBack);
     if (result.error) {
       const first = intent.actions?.[0];
@@ -433,15 +421,28 @@ export function createClearances(
   function applyCommand(
     s: Shift,
     p: Aircraft,
-    a: string,
-    destination: string | undefined,
+    {
+      action: a,
+      destination,
+      runway,
+      pace,
+    }: Extract<CommandIntent, { action: string }>,
     readBack: boolean,
   ): CommandResult {
+    if (isPaceAction(a) && destination !== undefined)
+      return { error: 'Say again the full instruction.' };
+    if (isPaceAction(a))
+      return applyTowerPace(s, p, a, runway, readBack, radioCue);
     const error = commandError(p, a, destination);
     if (error) return { error };
     const r = lane(p.rwy),
       q = p.motion;
     let cue = null;
+    if (pace === 'keepSpeedUp') {
+      if (!canKeepApproachSpeed(p))
+        return { error: 'Unable to keep our speed up this close to landing.' };
+      p.keepApproachSpeed = true;
+    }
     if (a === 'land') {
       p.clear = 'land';
       cue = 'land';
@@ -455,6 +456,9 @@ export function createClearances(
       if (a === 'lineup') p.lineupAt = s.t;
       else delete p.lineupAt;
       p.clear = a;
+      if (pace === 'immediate' || pace === 'minimumDelay')
+        p.departureUrgency = pace;
+      else if (a === 'lineup') delete p.departureUrgency;
       cue = a;
       if (p.phase === 'lined') {
         beginTakeoffRoll(s, p);
@@ -478,7 +482,10 @@ export function createClearances(
       s.score += 100;
       cue = 'departure';
     }
-    const m = readBack && cue ? radioCue(s, p, cue, 'clearance') : null;
+    const m =
+      readBack && cue
+        ? radioCue(s, p, paceReadbackKey(cue, pace), 'clearance')
+        : null;
     return { text: m?.text || 'Command applied.' };
   }
 

@@ -12,6 +12,7 @@ import { RUNWAY_CLEAR_HEIGHT } from '../runway-operations/occupancy.ts';
 import { stepArrivalRollout } from '../runway-operations/rollout.ts';
 import { advanceAircraft, GLIDESLOPE } from './aircraft-dynamics.ts';
 import type { AircraftSnapshot } from './snapshot.ts';
+import { approachSpeed } from './pace.ts';
 import { beginTakeoffRoll, crewSample } from '../crew.ts';
 
 const SHORT_FINAL_CHECK = 330;
@@ -50,7 +51,10 @@ function stepDepartureRoll(s: Shift, p: Aircraft, dt: number) {
     delete p.thrustAt;
   }
   advanceAircraft(q, takeoffControl(q), dt);
-  if (q.y > RUNWAY_CLEAR_HEIGHT) p.phase = 'airborne';
+  if (q.y > RUNWAY_CLEAR_HEIGHT) {
+    p.phase = 'airborne';
+    delete p.departureUrgency;
+  }
 }
 
 export function createAircraftStep(
@@ -95,7 +99,7 @@ export function createAircraftStep(
           mode: 'glideslope',
           threshold: r.threshold,
           slope: GLIDESLOPE,
-          speed: q.perf.approach,
+          speed: approachSpeed(p),
           acceleration: 1.2,
         });
         if (!p.checked && !p.clear && q.x < r.threshold + 2350) {
@@ -106,6 +110,7 @@ export function createAircraftStep(
           startGoAround(s, p, 'no-landing-clearance');
         } else if (q.x <= r.threshold) {
           p.phase = 'rolling';
+          delete p.keepApproachSpeed;
           info(s, 'Touchdown runway ' + p.rwy + '.', p.id);
         }
         break;

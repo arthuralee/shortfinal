@@ -10,6 +10,7 @@ import {
   unknownCallsign,
 } from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
+import { towerPace, validCommandPace } from './pace.ts';
 export { sayCall } from './radio-performance.ts';
 export function mostlyNonLatin(text: string) {
   const letters = text.match(/\p{L}/gu) || [];
@@ -56,7 +57,7 @@ export function normalizeTowerAddress(
 // Resolve a spoken correction before interpreting the clearance.
 // A replacement is a fresh instruction, not a command appended to the old one.
 const towerCorrectionStart =
-  /^(?:cross|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard)\b/i;
+  /^(?:cross|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay)\b/i;
 
 export function resolveRadioCorrection(
   raw: string,
@@ -210,6 +211,10 @@ const qualifiedCommand = new RegExp(
 );
 const runwayMention = new RegExp('\\b' + runwayQualifier, 'g');
 const towerCommands: [RegExp, string][] = [
+  [/^expedite crossing(?: (?:the )?runway)?$/, 'expediteCrossing'],
+  [/^expedite vacating(?: (?:the )?runway)?$/, 'expediteVacating'],
+  [/^keep (?:your )?speed up$/, 'keepSpeedUp'],
+  [/^minimum delay(?: on(?: (?:the )?runway)?)?$/, 'minimumRunwayDelay'],
   [/^go around(?: go around)?$/, 'around'],
   [/^continue(?: approach)?$/, 'continue'],
   [/^clear(?:ed)?(?: for| to)? take ?off$/, 'takeoff'],
@@ -225,17 +230,26 @@ const towerCommands: [RegExp, string][] = [
 
 function towerInstruction(command: string) {
   command = operationalInstruction(command);
-  const location = command.match(entryQualifier)?.groups;
+  const { words, pace } = towerPace(command);
+  const location = words.match(entryQualifier)?.groups;
   const entry = location && taxiwayId(location.entry);
   const qualified = location
-    ? command.replace(entryQualifier, location.runway)
-    : command;
+    ? words.replace(entryQualifier, location.runway)
+    : words;
   const body = qualified.match(qualifiedCommand)?.groups?.instruction ?? '';
+  if (/^clear(?:ed)? for immediate take ?off$/.test(body) && !pace)
+    return { body, entry, action: 'takeoff', pace: 'immediate' as const };
   const action = towerCommands.find(([pattern]) => pattern.test(body))?.[1];
   return {
     entry,
     body,
-    action: action === 'disregard' && command !== body ? undefined : action,
+    pace,
+    action:
+      action &&
+      validCommandPace(action, pace) &&
+      (action !== 'disregard' || command === body)
+        ? action
+        : undefined,
   };
 }
 
@@ -265,7 +279,7 @@ export function parseTowerClearance(
       dialogue: true,
     };
   const command = commandNumbers(removeCallsigns(s, matches));
-  const { entry, body, action } = towerInstruction(command);
+  const { entry, body, action, pace } = towerInstruction(command);
   if (
     entry &&
     (entry !== planes[id].departureEntry ||
@@ -300,8 +314,13 @@ export function parseTowerClearance(
       id,
       error: 'Say again which runway: ' + runways.join(' or ') + '.',
     };
-  if (entry) return { id, action, runway: runways[0], departureEntry: entry };
-  return runways.length ? { id, action, runway: runways[0] } : { id, action };
+  return {
+    id,
+    action,
+    ...(runways.length ? { runway: runways[0] } : {}),
+    ...(entry ? { departureEntry: entry } : {}),
+    ...(pace ? { pace } : {}),
+  };
 }
 
 // A following phonetic letter normally extends an airline callsign. Isolate

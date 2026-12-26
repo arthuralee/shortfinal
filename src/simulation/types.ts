@@ -110,6 +110,11 @@ export interface Aircraft
   willCallReady?: boolean;
   lineupAt?: number;
   thrustAt?: number;
+  departureUrgency?: 'immediate' | 'minimumDelay';
+  expediteCrossing?: boolean;
+  expediteVacating?: boolean;
+  keepApproachSpeed?: boolean;
+  keepTaxiSpeed?: boolean;
   departureSlot?: number;
   departureHoldAt?: number;
   requestedExit?: string;
@@ -186,12 +191,21 @@ export interface Shift {
 }
 
 export type SurfaceAction =
-  | { action: 'exit'; exit: string; runway?: never }
-  | { action: 'cross' | 'hold'; runway: string; exit?: never }
-  | { action: 'handoffGround'; runway?: never; exit?: never };
+  | { action: 'exit'; exit: string; runway?: never; expedite?: true }
+  | { action: 'cross'; runway: string; exit?: never; expedite?: true }
+  | { action: 'hold'; runway: string; exit?: never; expedite?: never }
+  | { action: 'handoffGround'; runway?: never; exit?: never; expedite?: never };
+
+export type CommandPace =
+  'immediate' | 'minimumDelay' | 'keepSpeedUp' | 'expedite';
 
 export type CommandIntent =
-  | { action: string; destination?: string; runway?: string }
+  | {
+      action: string;
+      destination?: string;
+      runway?: string;
+      pace?: CommandPace;
+    }
   | { actions: SurfaceAction[] };
 
 export type CommandOption = CommandIntent & {
@@ -201,6 +215,7 @@ export type CommandOption = CommandIntent & {
 
 export interface ParsedClearance {
   pilotQuery?: import('../radio/phraseology/pilot-conversation.ts').PilotQuery;
+  pace?: CommandPace;
   departureEntry?: string;
   id?: string;
   action?: string;

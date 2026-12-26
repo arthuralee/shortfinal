@@ -109,7 +109,15 @@ export function surfaceInstruction(
     !validRoute(mission, id, assigned, actions)
   )
     return;
-  return actions.map((step) => surfaceClause(step, pilot)).join(', ');
+  return actions
+    .map((step) => {
+      const clause = surfaceClause(step, pilot);
+      if (!step.expedite) return clause;
+      const operation =
+        step.action === 'cross' ? 'the crossing' : 'vacating the runway';
+      return clause + (pilot ? ', expediting ' : ', expedite ') + operation;
+    })
+    .join(', ');
 }
 
 export function surfacePilotMessage(
@@ -118,17 +126,15 @@ export function surfacePilotMessage(
   rwy?: string,
   actions?: SurfaceAction[],
 ): PilotMessage | null {
-  if (
-    !rwy ||
-    mission.assignments.get(id) !== rwy ||
-    !mission.fleet[id].arrival ||
-    !actions
-  )
-    return null;
+  if (!rwy || mission.assignments.get(id) !== rwy || !actions) return null;
   const line = surfaceInstruction(mission, id, actions, true);
   if (
     !line ||
-    !(actions[0].action === 'exit' || actions[1]?.action === 'cross')
+    !(
+      actions.some(({ expedite }) => expedite) ||
+      (mission.fleet[id].arrival &&
+        (actions[0].action === 'exit' || actions[1]?.action === 'cross'))
+    )
   )
     return null;
   return {

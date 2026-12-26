@@ -1,3 +1,4 @@
+import { surfacePaceSpeed } from '../movement/pace.ts';
 import { exitTaxiSpeed, finishDepartureTaxi } from '../crew.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Shift } from '../types.ts';
@@ -78,6 +79,7 @@ export function createGroundManeuvers(
     p: Aircraft,
     resumeSurfacePlan: ResumeSurfacePlan,
   ) {
+    delete p.keepTaxiSpeed;
     const next = (p.groundLeg ?? -1) + 1;
     if (!continueGroundTaxi(p, next)) {
       finishDepartureTaxi(s, p);
@@ -118,6 +120,7 @@ export function createGroundManeuvers(
     p: Aircraft,
     resumeSurfacePlan: ResumeSurfacePlan,
   ) {
+    delete p.expediteCrossing;
     if (p.groundLeg !== undefined) {
       info(s, 'Runway ' + p.crossingRunway + ' crossed and clear.', p.id);
       delete p.crossingRunway;
@@ -152,11 +155,13 @@ export function createGroundManeuvers(
       p.controller === 'ground'
     ) {
       p.controller = 'ramp';
+      delete p.keepTaxiSpeed;
       delete p.trafficSequence;
       info(s, 'Ground transferred aircraft to Ramp for parking.', p.id);
     }
     if (remaining) return;
     p.phase = 'parked';
+    delete p.keepTaxiSpeed;
     delete p.trafficSequence;
     s.moved++;
     s.score += 100;
@@ -183,6 +188,7 @@ export function createGroundManeuvers(
       )
     ) {
       p.phase = 'vacated';
+      delete p.expediteVacating;
       info(
         s,
         'Runway ' +
@@ -200,6 +206,7 @@ export function createGroundManeuvers(
       routeDone
     ) {
       p.phase = 'holdingCross';
+      delete p.keepTaxiSpeed;
       delete p.trafficSequence;
       delete p.taxiHeld;
       if (p.manualGround && p.controller === 'ground')
@@ -255,7 +262,7 @@ export function createGroundManeuvers(
             ? PUSHBACK_SPEED
             : p.controller === 'ramp'
               ? Math.min(PARKING_SPEED, q.perf.taxi)
-              : exitTaxiSpeed(s, p),
+              : surfacePaceSpeed(p, exitTaxiSpeed(s, p)),
           push,
           stopping:
             p.taxiHeld || (p.manualGround && p.groundRequest === 'taxi'),

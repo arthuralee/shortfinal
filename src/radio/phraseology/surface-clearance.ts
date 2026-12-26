@@ -45,11 +45,27 @@ const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
 // A controller can front the runway before a surface verb. Keep the
 // qualifier attached to that clause; never discard a disagreeing repeat.
 const preposedRunway = new RegExp(
-  '^(?=runway |rwy )' + runway + ' +(?=hold short\\b|cross\\b)',
+  '^(?=runway |rwy )' +
+    runway +
+    ' +(?=hold short\\b|(?:expedite and )?cross\\b)',
 );
 const bareRunwayVerb =
-  /^(hold short|cross)(?=$| +(?:and|then|contact ground|switch to ground|go over to ground|over to ground)\b)/;
+  /^(hold short|cross)(?=$| +(?:and|then|expedite|without delay|contact ground|switch to ground|go over to ground|over to ground)\b)/;
 const join = /^(?:(?:and then|then|and) +)/;
+const expeditePrefix = /^expedite and (?=cross |exit |vacate |turn off )/;
+const expediteSuffix = {
+  cross: /^(?:and )?(?:expedite(?: (?:the )?crossing)?|without delay)(?= |$)/,
+  exit: /^(?:and )?(?:expedite(?: vacating (?:the )?runway)?|without delay)(?= |$)/,
+};
+
+function withPace(step: SurfaceAction, rest: string, prefix: boolean) {
+  if (step.action !== 'cross' && step.action !== 'exit') return { step, rest };
+  const suffix = rest.match(expediteSuffix[step.action]);
+  return {
+    step: prefix || suffix ? { ...step, expedite: true as const } : step,
+    rest: suffix ? rest.slice(suffix[0].length).trim() : rest,
+  };
+}
 
 export function parseSurface(
   raw: string,
@@ -112,6 +128,8 @@ export function parseSurface(
     const prefix = rest.match(preposedRunway),
       qualified = prefix ? runwayId(prefix) : null;
     if (prefix) rest = rest.slice(prefix[0].length);
+    const urgency = rest.match(expeditePrefix);
+    if (urgency) rest = rest.slice(urgency[0].length);
     let matched = false;
     for (const [, re, make] of clauses) {
       const m = rest.match(re);
@@ -121,19 +139,22 @@ export function parseSurface(
         return fail(
           'Say again which runway: ' + qualified + ' or ' + a.runway + '.',
         );
-      actions.push(a);
-      rest = rest.slice(m[0].length).trim();
+      const paced = withPace(a, rest.slice(m[0].length).trim(), !!urgency);
+      actions.push(paced.step);
+      rest = paced.rest;
       matched = true;
       break;
     }
     if (!matched && qualified) {
       const m = rest.match(bareRunwayVerb);
       if (m) {
-        actions.push({
-          action: m[1] === 'cross' ? 'cross' : 'hold',
-          runway: qualified,
-        });
-        rest = rest.slice(m[0].length).trim();
+        const paced = withPace(
+          { action: m[1] === 'cross' ? 'cross' : 'hold', runway: qualified },
+          rest.slice(m[0].length).trim(),
+          !!urgency,
+        );
+        actions.push(paced.step);
+        rest = paced.rest;
         matched = true;
       }
     }

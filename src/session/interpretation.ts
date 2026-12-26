@@ -87,6 +87,7 @@ function sameInstruction(a: ParsedClearance, b: ParsedClearance) {
   return (
     a.id === b.id &&
     a.action === b.action &&
+    a.pace === b.pace &&
     a.runway === b.runway &&
     a.departureEntry === b.departureEntry &&
     a.destination === b.destination &&
@@ -188,6 +189,11 @@ export function radioContext(p: Aircraft) {
     p.departureEntry,
     p.pushbackHeld,
     p.readyAt,
+    p.departureUrgency,
+    p.expediteCrossing,
+    p.expediteVacating,
+    p.keepApproachSpeed,
+    p.keepTaxiSpeed,
     p.arrivalGate?.gate,
     p.crossingRequest,
     p.holdShortRunway,

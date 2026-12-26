@@ -43,6 +43,7 @@ export function stepArrivalRollout(
     advance({ mode: 'rollout', speed: 0 });
     if (q.spd === 0) {
       p.phase = 'runwaystop';
+      delete p.expediteVacating;
       const reason =
         q.x < 0 ? 'Aircraft overran runway ' : 'Aircraft stopped on runway ';
       info(s, reason + p.rwy + '.', p.id, 'alert');

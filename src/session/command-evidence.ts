@@ -73,6 +73,8 @@ function matchesLimits(body: string, actions: SurfaceAction[]) {
 }
 
 export function supportsTowerProposal(body: string, proposal: ParsedClearance) {
+  if (proposal.pace || proposal.actions?.some(({ expedite }) => expedite))
+    return false;
   const verb = proposal.action && clearances[proposal.action];
   if (verb) return matchesClearance(body, proposal, verb);
   return !!proposal.actions && matchesLimits(body, proposal.actions);

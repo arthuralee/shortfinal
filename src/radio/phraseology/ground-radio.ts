@@ -1,3 +1,4 @@
+import type { CommandPace } from '../../simulation/types.ts';
 import type { groundActions } from '../../simulation/ground/dispatch.ts';
 import type { GroundRadioPermission } from '../../scenarios/ground-radio.ts';
 import type { RadioMission } from '../../scenarios/radio.ts';
@@ -21,6 +22,8 @@ const instructions = {
   contactTower: 'groundContactTower',
   monitorTower: 'groundMonitorTower',
   crossInactive: 'groundCrossInactive',
+  groundKeepSpeedUp: 'groundKeepSpeedUp',
+  groundExpediteCrossing: 'groundExpediteCrossing',
   holdPushback: 'groundHoldPushback',
   releasePushback: 'groundReleasePushback',
 } satisfies Record<(typeof groundActions)[number], string>;
@@ -231,6 +234,13 @@ function groundInstruction(
   const permission = mission.groundRadio?.get(id) ?? noGroundRoutes;
   const assigned = mission.assignments.get(id);
   if (!assigned || !rwy) return;
+  if (action === 'groundExpediteCrossing') {
+    if (destination !== undefined || !permission.inactive.includes(rwy)) return;
+    return (
+      (pilot ? 'Expediting crossing of runway ' : 'expedite crossing runway ') +
+      spokenRunway(rwy)
+    );
+  }
   if (action === 'crossInactive') {
     if (destination !== undefined || !permission.inactive.includes(rwy)) return;
     return (pilot ? 'Crossing runway ' : 'cross runway ') + spokenRunway(rwy);
@@ -264,6 +274,7 @@ function fixedInstruction(
   action: Exclude<
     GroundAction,
     | 'crossInactive'
+    | 'groundExpediteCrossing'
     | 'taxi'
     | 'reviseTaxi'
     | 'holdShortTaxiway'
@@ -291,6 +302,7 @@ function fixedInstruction(
       'Disregarding last transmission',
     ],
     holdTaxi: ['hold position', 'Holding position'],
+    groundKeepSpeedUp: ['keep your speed up', 'Keeping our speed up'],
     resumeTaxi: ['continue taxi', 'Continuing taxi'],
     contactTower: ['contact Tower', 'Over to Tower'],
     monitorTower: ['monitor Tower', 'Monitoring Tower'],
@@ -435,10 +447,13 @@ export function groundPilotMessage(
   const permission = mission.groundRadio?.get(id) ?? noGroundRoutes;
   if (!assigned || !rwy) return null;
   const callsign = sayCall(mission.fleet[id].callsign);
-  const action = Object.keys(instructions).find(
-    (candidate): candidate is GroundAction =>
-      isGroundAction(candidate) && instructions[candidate] === radio,
-  );
+  const expedite = radio === 'groundCrossInactiveExpedite';
+  const action = expedite
+    ? 'crossInactive'
+    : Object.keys(instructions).find(
+        (candidate): candidate is GroundAction =>
+          isGroundAction(candidate) && instructions[candidate] === radio,
+      );
   const destination = action
     ? groundRadioRoute(cue, action, mission)
     : cue.destination;
@@ -450,7 +465,8 @@ export function groundPilotMessage(
       mission,
       true,
     );
-    if (line) text = line + ', ' + callsign + '.';
+    if (line)
+      text = line + (expedite ? ', expediting' : '') + ', ' + callsign + '.';
   } else text = groundRequest(cue, mission, permission, assigned, callsign);
   return text
     ? {
@@ -465,6 +481,8 @@ export function groundPilotMessage(
     : null;
 }
 
-export function groundReadbackKey(action: string) {
+export function groundReadbackKey(action: string, pace?: CommandPace) {
+  if (action === 'crossInactive' && pace === 'expedite')
+    return 'groundCrossInactiveExpedite';
   return isGroundAction(action) ? instructions[action] : undefined;
 }

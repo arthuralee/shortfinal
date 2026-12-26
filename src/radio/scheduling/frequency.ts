@@ -36,7 +36,16 @@ export function superseded(pending: RadioCue, next: RadioCue) {
     pending.scenario !== next.scenario
   )
     return;
-  const instruction = next.actions?.[0]?.action ?? next.radio ?? next.action;
+  const key = next.actions?.[0]?.action ?? next.radio ?? next.action;
+  const paced: Record<string, string> = {
+    immediateTakeoff: 'takeoff',
+    minimumDelayTakeoff: 'takeoff',
+    minimumDelayLineup: 'lineup',
+    keepSpeedLand: 'land',
+    keepSpeedContinue: 'continue',
+    groundCrossInactiveExpedite: 'groundCrossInactive',
+  };
+  const instruction = key ? (paced[key] ?? key) : undefined;
   const old = pending.radio ?? pending.action;
   if (!old || !instruction) return;
   if (

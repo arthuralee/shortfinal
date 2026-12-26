@@ -4,7 +4,7 @@ import { containsRadioNumber, radioCallPattern } from './radio-performance.ts';
 // Never discard another instruction, a restriction, or a question. A number
 // can belong to a flight that isn't on this frequency or in the roster.
 const operational =
-  /\b(?:runway|rwy|clear|cleared|clearance|land|landing|takeoff|take off|line|lineup|hold|stop|wait|cross|taxi|exit|vacate|push|pushback|contact|monitor|switch|continue|resume|turn|follow|give way|yield|revise|go|approach|depart|departure|heading|climb|descend|maintain|behind|via|ground|traffic|wind|caution)\b/i;
+  /\b(?:runway|rwy|clear|cleared|clearance|land|landing|takeoff|take off|line|lineup|hold|stop|wait|cross|taxi|exit|vacate|push|pushback|contact|monitor|switch|continue|resume|turn|follow|give way|yield|revise|go|approach|depart|departure|heading|climb|descend|maintain|behind|via|ground|traffic|wind|caution|expedite|immediate|keep|minimum delay)\b/i;
 const qualification =
   /\b(?:not|no|never|negative|cancel|disregard|ignore|unable|unless|except|after|before|until|if|when|once|then|or|instead|only|expect|confirm|verify|repeat|say again|can|could|would|should|did|is|are|what|which|why|how|who)\b/i;
 
