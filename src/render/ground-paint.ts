@@ -47,7 +47,7 @@ export class GroundPaint {
   }
 
   stripe(path: Point[], color: number, width: number, opacity = 1, offset = 0) {
-    const half = width / 2 + Math.min(0.9, width * 1.8);
+    const half = width / 2 + Math.min(2.5, width * 4);
     this.band(
       path,
       color,
@@ -98,9 +98,9 @@ export class GroundPaint {
         float footprint = max(fwidth(paintUV.x), 0.001);
         if (paintUV.y > 0.0) {
           float halfWidth = paintUV.y * 0.5;
-          float filterWidth = min(footprint, min(1.8, paintUV.y * 3.6));
+          float filterWidth = min(footprint, min(5.0, paintUV.y * 8.0));
           float coverage = 1.0 - smoothstep(halfWidth - filterWidth * 0.5, halfWidth + filterWidth * 0.5, abs(paintUV.x));
-          diffuseColor.a *= coverage * min(1.0, 1.65 * paintUV.y / footprint);
+          diffuseColor.a *= coverage * sqrt(min(1.0, 2.0 * paintUV.y / footprint));
         }
       `,
         );
