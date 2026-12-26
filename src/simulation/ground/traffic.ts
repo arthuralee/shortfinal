@@ -188,6 +188,7 @@ export function createTraffic(
       finished: false,
       total: source.length,
     };
+    seed = mission.assignment?.seed ?? seed;
     if (seed !== undefined) shift.recording.seed = seed;
     if (controlMode !== undefined) {
       shift.controlMode = controlMode;

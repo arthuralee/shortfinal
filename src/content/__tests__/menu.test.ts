@@ -29,6 +29,16 @@ test('menu timing, serialized shifts and eager certification agree for each scen
       assert.deepEqual(live.firstDays, expected.firstDays);
       assert.deepEqual(live.assignments, expected.assignments);
     }
+    for (const assignment of timing?.assignments ?? []) {
+      const loaded = loadShift(config, { assignment: assignment.id });
+      const expected = resolveScenario(
+        missions,
+        entry.id + '@shift-' + assignment.id,
+      );
+      assert.deepEqual(loaded.mission.seeds, expected.seeds);
+      assert.deepEqual(loaded.mission.assignment, assignment);
+      assert.equal(loaded.fresh('ground', 42).recording.seed, assignment.seed);
+    }
     const windows = timing
       ? [
           ...timing.presets,

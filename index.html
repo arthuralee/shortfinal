@@ -89,13 +89,15 @@
    <span class="setup-label" id="scenario-label">Scenario</span>
    <div id="shift-scenarios" role="group" aria-labelledby="scenario-label"></div>
    <div id="shift-window" hidden>
-    <label class="airport-selector">Session <select id="session-type"><option value="timed">Timed schedule</option><option value="continuous">Continuous</option></select></label>
+    <label class="airport-selector">Session <select id="session-type"><option value="timed">Timed schedule</option><option value="continuous">Continuous</option><optgroup id="assignments" label="Scenarios"></optgroup></select></label>
+    <div id="schedule-controls">
     <div id="traffic-presets" role="group" aria-label="Traffic presets"></div>
     <div id="traffic-histogram" role="group" aria-label="Recorded traffic by half hour"></div>
     <div class="traffic-scale" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
     <div class="shift-window-fields">
      <label>Start time <span id="shift-zone"></span><input id="shift-start-time" type="time" step="60"></label>
      <label>Duration (minutes)<input id="shift-duration" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
+    </div>
     </div>
    </div>
    <label class="airport-selector">Radio <select id="radio-mode">

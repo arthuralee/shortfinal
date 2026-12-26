@@ -1,3 +1,4 @@
+import { sessionPicker } from './session-picker.ts';
 import entries from '#content/menu';
 import {
   windowPreview,
@@ -51,7 +52,8 @@ function flightDuration(seconds: number) {
 export function bindShiftSetup(
   onStart: (
     entry: MenuEntry,
-    window: { start: number; minutes?: number } | undefined,
+    window:
+      { start: number; minutes?: number } | { assignment: string } | undefined,
     mode: ControlMode,
   ) => Promise<void>,
 ) {
@@ -64,7 +66,8 @@ export function bindShiftSetup(
   const nextTraffic = byId<HTMLButtonElement>('next-traffic');
   const panel = byId('shift-window');
   const startTime = byId<HTMLInputElement>('shift-start-time');
-  const session = byId<HTMLSelectElement>('session-type');
+  const picker = sessionPicker();
+  const session = picker.select;
   session.onchange = adjustWindow;
   const duration = byId<HTMLInputElement>('shift-duration');
   const presets = byId('traffic-presets');
@@ -185,6 +188,16 @@ export function bindShiftSetup(
 
   function adjustWindow() {
     if (!schedule || !canChoose()) return;
+    const assignment = picker.assignment(schedule);
+    if (assignment) {
+      nextTraffic.hidden = true;
+      timing.textContent = assignment.brief;
+      show(
+        selected,
+        windowPreview(schedule, assignment.start, assignment.minutes).brief,
+      );
+      return;
+    }
     const activeSchedule = schedule;
     const [hour, minute] = startTime.value.split(':').map(Number);
     const from = hour * 60 + minute;
@@ -272,6 +285,7 @@ export function bindShiftSetup(
     drag = undefined;
     panel.hidden = !schedule;
     if (!schedule) return;
+    picker.populate(schedule);
     byId('shift-zone').textContent = schedule.timeZoneLabel;
     const counts = Array.from(
       { length: MINUTES_PER_DAY / TRAFFIC_BIN_MINUTES },
@@ -445,11 +459,14 @@ export function bindShiftSetup(
     for (const control of controls) control.disabled = true;
     brief.textContent = 'Loading ' + selected.airport.name + '…';
     try {
+      const assignment = schedule && picker.assignment(schedule);
       await onStart(
         selected,
-        schedule && session.value === 'continuous'
-          ? { start: startTime.valueAsNumber / 60000 }
-          : pickedWindows.get(selected.id),
+        assignment
+          ? { assignment: assignment.id }
+          : schedule && session.value === 'continuous'
+            ? { start: startTime.valueAsNumber / 60000 }
+            : pickedWindows.get(selected.id),
         mode(),
       );
     } catch (error) {

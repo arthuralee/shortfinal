@@ -1,5 +1,6 @@
 import { occurrenceMap, occurrenceFleet, occurrenceId } from './occurrences.ts';
-import { parseContinuous } from './window.ts';
+import { type Assignment, validateAssignments } from './assignments.ts';
+
 import { groundRadioPermissions } from './ground-radio.ts';
 import { flightIdentity } from '../aircraft/identity.ts';
 import { MIN_SEPARATION } from '../simulation/movement/aircraft-dynamics.ts';
@@ -23,16 +24,11 @@ export type ScenarioFlight = FlightStrip & {
   departureStand?: string;
 };
 
-export interface SchedulePreset {
-  label: string;
-  start: number;
-  minutes: number;
-}
-
 export interface RecordedSchedule {
   // Recorded movement and spawn times in seconds from midnight, local time.
   flights: (ScenarioFlight & { second: number })[];
-  presets: SchedulePreset[];
+  presets: { label: string; start: number; minutes: number }[];
+  assignments?: Assignment[];
   timeZoneLabel: string;
 }
 
@@ -52,6 +48,7 @@ export interface Scenario {
   scheduleNote?: string;
   start: number;
   duration: number;
+  assignment?: Assignment;
   firstDays?: number[];
   fullDuration?: boolean;
   parkingGrace?: number;
@@ -305,6 +302,8 @@ export { isArrivalCrossing, isDepartureCrossing } from './crossings.ts';
 
 import {
   scenarioId,
+  parseAssignment,
+  parseContinuous,
   WINDOW_PADDING,
   parseWindow,
   isScheduleWindow,
@@ -367,6 +366,37 @@ export function buildScheduleWindow(
   });
 }
 
+export function buildAssignment(
+  config: Omit<Scenario, 'traffic'>,
+  name: string,
+): Mission {
+  const a = config.recordedSchedule?.assignments?.find((a) => a.id === name);
+  if (!a) throw new Error('Unknown assignment ' + name);
+  const mission = buildScheduleWindow(
+    config,
+    a.start,
+    a.minutes,
+    config.id + '@shift-' + a.id,
+  );
+  const release = a.releaseAfter ?? 0;
+  const seeds = mission.seeds
+    .map(([id, rwy, due]): TrafficSeed => [
+      id,
+      rwy,
+      mission.fleet[id].arrival ? due : Math.max(due, release),
+    ])
+    .sort((a, b) => a[2] - b[2]);
+  return {
+    ...mission,
+    seeds,
+    title: a.title,
+    assignment: a,
+    brief: a.brief,
+    guide: a.brief + ' ' + config.guide,
+    summary: a.title + ' · ' + mission.summary,
+  };
+}
+
 export function buildContinuous(
   config: Omit<Scenario, 'traffic'>,
   start: number,
@@ -423,7 +453,18 @@ export function resolveScenario(
   const existing = registry.get(id);
   if (existing || typeof id !== 'string') return existing;
   const timed = parseWindow(id);
+  const assignment = parseAssignment(id);
   const window = timed ?? parseContinuous(id);
+  if (assignment) {
+    const source = registry.get(assignment.base);
+    if (
+      !source?.recordedSchedule?.assignments?.some(
+        (a) => a.id === assignment.name,
+      )
+    )
+      return;
+    return buildAssignment(source, assignment.name);
+  }
   if (!window) return;
   const { base, start } = window;
   const mission = registry.get(base);
@@ -441,6 +482,7 @@ export function register(missions: Mission[]) {
   const registry = new Map<string, Mission>();
   const airports = new Map<string, Airport>();
   for (const m of missions) {
+    if (m.recordedSchedule) validateAssignments(m.recordedSchedule);
     if (typeof m.id !== 'string' || !scenarioId.test(m.id))
       throw new Error(`Invalid scenario ID ${JSON.stringify(m.id)}`);
     if (registry.has(m.id)) throw new Error('Duplicate scenario ' + m.id);

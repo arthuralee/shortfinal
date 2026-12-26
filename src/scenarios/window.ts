@@ -33,3 +33,11 @@ export function parseContinuous(id: string) {
   if (match && Number(match[2]) < MINUTES_PER_DAY)
     return { base: match[1]!, start: Number(match[2]) };
 }
+
+const assignmentId = new RegExp(
+  `^(${scenarioIdPattern})@shift-(${scenarioIdPattern})$`,
+);
+export function parseAssignment(id: string) {
+  const match = assignmentId.exec(id);
+  if (match) return { base: match[1]!, name: match[2]! };
+}

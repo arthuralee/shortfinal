@@ -1,7 +1,7 @@
 import type { GroundRadioPermission } from './ground-radio.ts';
 import type { Airport } from '../airports/types.ts';
 import { occurrenceFleet, occurrenceMap } from './occurrences.ts';
-import { parseWindow, parseContinuous } from './window.ts';
+import { parseAssignment, parseWindow, parseContinuous } from './window.ts';
 
 type Crossing = { runway: string };
 type Direction = {
@@ -39,6 +39,7 @@ export interface RadioManifest {
   arrivals: [string, string[][]][];
   base: RadioFlight[];
   schedule?: RadioFlight[];
+  assignments?: { id: string; start: number; minutes: number }[];
 }
 
 function repeat(mission: RadioMission): RadioMission {
@@ -50,6 +51,28 @@ function repeat(mission: RadioMission): RadioMission {
     fleet: occurrenceFleet(mission.fleet),
   };
 }
+function scopeFor(id: string) {
+  const window = parseWindow(id);
+  const continuous = parseContinuous(id);
+  const assignment = parseAssignment(id);
+  return {
+    window,
+    continuous,
+    assignment,
+    base: assignment?.base ?? window?.base ?? continuous?.base ?? id,
+  };
+}
+function inWindow(
+  second: number | undefined | null,
+  window?: { start: number; minutes: number },
+) {
+  return (
+    !window ||
+    (typeof second === 'number' &&
+      second >= window.start * 60 &&
+      second < (window.start + window.minutes) * 60)
+  );
+}
 // Decode one scenario at a time. A custom window must never authorize a
 // callsign or runway assignment from the rest of the recorded day.
 export function radioRegistry(records: [string, string][]): RadioRegistry {
@@ -60,13 +83,15 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
     get(id) {
       if (!id || typeof id !== 'string') return;
       if (last?.id === id) return last.mission;
-      const window = parseWindow(id);
-      const continuous = parseContinuous(id);
-      const base = window?.base ?? continuous?.base ?? id;
+      const { window: timed, continuous, assignment, base } = scopeFor(id);
       const source = sources.get(base);
       if (!source) return;
       if (decoded?.base !== base) decoded = { base, data: JSON.parse(source) };
       const { airport, arrivals, base: initial, schedule } = decoded.data;
+      const window = assignment
+        ? decoded.data.assignments?.find((a) => a.id === assignment.name)
+        : timed;
+      if (assignment && !window) return;
       if ((window || continuous) && !schedule) return;
       const assignments = new Map<string, string>();
       const groundRoutes = new Map<string, { crossings: Crossing[] }>();
@@ -82,13 +107,7 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
         second,
         ground,
       ] of window || continuous ? schedule! : initial) {
-        if (
-          window &&
-          (typeof second !== 'number' ||
-            second < window.start * 60 ||
-            second >= (window.start + window.minutes) * 60)
-        )
-          continue;
+        if (!inWindow(second, window)) continue;
         if (ground) groundRadio.set(flight, ground);
         assignments.set(flight, rwy);
         fleet[flight] = { callsign, voiceIndex, arrival };

@@ -7,7 +7,10 @@ import type {
 import { WINDOW_PADDING, scheduleTime } from '../scenarios/window.ts';
 
 export type Minute = [minute: number, count: number, arrivalDue: number | null];
-export type Timetable = Pick<RecordedSchedule, 'timeZoneLabel' | 'presets'> & {
+export type Timetable = Pick<
+  RecordedSchedule,
+  'timeZoneLabel' | 'presets' | 'assignments'
+> & {
   minutes: Minute[];
   openings: number[];
 };

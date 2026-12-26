@@ -68,6 +68,9 @@ export function radioManifests(
       const times = new Map(
         m.recordedSchedule.flights.map((f) => [f.id, f.second]),
       );
+      manifest.assignments = m.recordedSchedule.assignments?.map(
+        ({ id, start, minutes }) => ({ id, start, minutes }),
+      );
       manifest.schedule = rows(buildScheduleWindow(m, 0, MINUTES_PER_DAY));
       for (const row of manifest.schedule) row[6] = times.get(row[0]);
     }

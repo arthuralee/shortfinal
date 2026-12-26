@@ -46,6 +46,7 @@ export function timetable(m: Mission): Timetable {
   return {
     timeZoneLabel,
     presets,
+    assignments: m.recordedSchedule?.assignments,
     minutes: [...bins.values()].sort((a, b) => a[0] - b[0]),
     openings: presets.map(
       (p) => buildScheduleWindow(m, p.start, p.minutes).start,

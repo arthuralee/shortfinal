@@ -48,6 +48,36 @@ function departureLeadTime(stand: string, runway: string, taxiSpeed: number) {
 
 const schedule: RecordedSchedule = {
   timeZoneLabel: 'PDT',
+  assignments: [
+    {
+      id: 'first-light',
+      title: 'First light',
+      start: 390,
+      minutes: 30,
+      seed: 6417,
+      brief:
+        'Start with light traffic. Sequence morning arrivals with a handful of departures.',
+    },
+    {
+      id: 'ramp-release',
+      title: 'Ramp release',
+      start: 810,
+      minutes: 30,
+      seed: 7832,
+      releaseAfter: 360,
+      brief:
+        'What if Ramp holds departures for the first six minutes? Feed the resulting queue to the runways while keeping room for arrivals.',
+    },
+    {
+      id: 'peak',
+      title: 'Peak traffic',
+      start: 630,
+      minutes: 30,
+      seed: 2981,
+      brief:
+        'Work a busy bank on the parallel runways. Find gaps for crossings between arrivals.',
+    },
+  ],
   presets: [
     { label: 'Easy', start: 6 * 60 + 30, minutes: 30 },
     { label: 'Medium', start: 13 * 60 + 30, minutes: 30 },
@@ -118,8 +148,7 @@ export default buildScheduleWindow(
     airport: sfo,
     title: 'SFO · Full Day',
     brief: '',
-    objective:
-      'Manage recorded arrivals and departures in a window you choose.',
+    objective: 'Choose a scheduled shift or work the timetable continuously.',
     guide:
       'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. If only automated parking remains, the simulation can run up to four more minutes. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures request runway crossings, then monitor Tower silently at their departure runway. Watch for HOLD on the strip. You can ask “ready for immediate?” before issuing a clearance. Arrivals handed off early return to Tower for a crossing clearance. Transfer them back to Ground after crossing.',
     intro: 'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s.',
