@@ -654,7 +654,7 @@ async function departureCrossing(browser, url) {
     await namedButton(page, 'Clear for takeoff').waitFor();
     assert.deepEqual(errors, []);
     console.log(
-      'PASS UAL573 pushes from the gate, crosses three runways on Tower clearance, and calls ready at 28R.',
+      'PASS UAL573 pushes from the gate, crosses three runways on Tower clearance, and holds at 28R for takeoff.',
     );
   } finally {
     await page.close();
@@ -1764,6 +1764,26 @@ async function confirmLineupByVoice(browser: Browser, url: string) {
       await delay(500);
       await page.keyboard.up('Space');
     };
+    await say('say position');
+    await log
+      .getByText(/holding short of runway zero one right, Delta/i)
+      .waitFor();
+    await delay(1250);
+    await say('ready for immediate?');
+    await log.getByText(/Ready for immediate departure, Delta/i).waitFor();
+    await delay(1250);
+    await say('say again');
+    await log
+      .getByText(/Ready for immediate departure, Delta/i)
+      .nth(1)
+      .waitFor();
+    await delay(1250);
+    await say('stand by');
+    await log.getByText(/Standing by, Delta/i).waitFor();
+    await delay(1250);
+    console.log(
+      'PASS DAL977 position, immediate readiness, repeat and standby via browser push-to-talk.',
+    );
     await say('runway zero one right land and wait');
     await log.getByText(/Confirm line up and wait/i).waitFor();
     await delay(1200);
