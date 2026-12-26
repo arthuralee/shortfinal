@@ -6,6 +6,12 @@ The world, pilot, and motion modules share one clock. Keep aircraft observations
 
 For the same mission and simulation revision, `replayShift(tower, shift.recording)` reconstructs a playable Tower shift from its opening state. An optional third argument stops after the commands at a specified tick. The recording holds the scenario or window ID, changes to the simulation step size and accepted commands in order. It omits microphone audio, transcripts and rejected calls. Tests that directly alter aircraft positions or remove queued traffic must reproduce those edits separately.
 
+## Continuous traffic
+
+Recorded movements use local schedule time. Check-in and taxi start times can precede the recorded day. Continuous operation repeats these spawn times on a linear 24-hour clock, including on daylight saving dates. The day in a flight ID refers to its scheduled movement. The simulation clock and replay ticks never reset at midnight.
+
+Only the next hour of new traffic, unresolved flights and returning missed approaches need live strip state. The simulator trims recent events separately from the full transcript and replay inputs retained for download. The timetable and radio permissions keep a single day of templates. A scheduled assignment can delay departure admission without changing the recorded movement time or introducing a second source of flight data.
+
 ## Aircraft performance
 
 Tower looks up the scheduled type in `src/aircraft/performance.ts`. Each type inherits representative dry-runway speeds and rates, with variant overrides and dimensions in metres. A missing type uses the mission's fallback approach speed and generic narrowbody handling. A substitute mesh or livery never supplies performance.
@@ -16,7 +22,7 @@ ICAO wake categories are descriptive only. They have no effect on spacing, clear
 
 ## Runway boundaries
 
-While two aircraft occupy the same protected runway area, the simulator checks their remaining paths under the current clearances. Lineup ends at the waiting point. Takeoff extends down the runway. An arrival follows its selected exit or brakes to a stop if none is reachable. Paths that come within the 80 m surface spacing buffer before leaving the runway area count as a potential conflict, even if one aircraft may clear first. Actual separation below 45 m in three dimensions ends the shift anywhere on the field.
+While two aircraft occupy the same protected runway area, the simulator checks their remaining paths under the current clearances. Lineup ends at the waiting point. Takeoff extends down the runway. An arrival follows its selected exit or brakes to a stop if none is reachable. Paths that come within the 80 m surface spacing buffer before leaving the runway area count as a potential conflict, even if one aircraft may clear first. A close pass for scoring requires less than 65 m of actual 3D separation and at least one aircraft moving at 15 m/s or faster. The pair must separate by 90 m before it can incur another close-pass penalty. Actual separation below 45 m in three dimensions ends the shift anywhere on the field.
 
 Runway occupancy and crossing authority use the active airport geometry and the aircraft’s current clearance. A departure may receive several consecutive crossings in one clearance. Each must follow the route in order, and any final hold must name the next runway. The pilot reads back the full instruction once. Each crossing becomes active when the aircraft reaches that hold point. An arrival handed to Ground before a required crossing returns to Tower at the hold line. The pilot waits for explicit crossing clearance and a new Ground handoff, which Tower can combine in one instruction.
 

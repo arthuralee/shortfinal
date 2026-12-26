@@ -228,13 +228,15 @@ test('a fast close pass is charged once per encounter while safe spacing and slo
     p.rwy = '28L';
   }
   place(c, 1600, 200);
-  place(a, 1000, 200);
+  place(a, 1000, 200, 30);
   place(b, 1055, 200);
   compareInsertionOrders(initial, (s) => {
     const first = s.planes[a.id],
       second = s.planes[b.id];
     tower.step(s, dt);
     assert.equal(s.evaluation.nearMisses, 0);
+    first.phase = 'rolling';
+    first.clear = 'takeoff';
     place(first, 1000, 200, 30);
     tower.step(s, dt);
     tower.step(s, dt);
@@ -250,7 +252,7 @@ test('a fast close pass is charged once per encounter while safe spacing and slo
     place(second, 1055, 200);
     tower.step(s, dt);
     assert.equal(s.evaluation.nearMisses, 2);
-    place(second, 1040, 200);
+    place(second, first.motion.x + 35, 200);
     tower.step(s, dt);
     assert(s.separationFailure);
     assert.equal(s.score, 0);

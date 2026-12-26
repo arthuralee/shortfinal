@@ -15,6 +15,20 @@ export function creditMovement(s: Shift, kind: 'arrivals' | 'departures') {
   s.score += 100;
 }
 
+// Rollout speed stays on the aircraft after it turns off. Once on a
+// taxi route only groundSpeed describes its motion.
+function speed(p: Aircraft) {
+  switch (p.phase) {
+    case 'final':
+    case 'airborne':
+    case 'goaround':
+    case 'departed':
+    case 'rolling':
+      return p.spd;
+    default:
+      return p.groundSpeed;
+  }
+}
 // A projected conflict is a warning. A close pass needs actual three-dimensional
 // proximity at speed. Hysteresis prevents repeated penalties near the boundary.
 export function closePass(
@@ -30,11 +44,7 @@ export function closePass(
     active.push(pair);
     return false;
   }
-  if (
-    squared >= 65 ** 2 ||
-    Math.max(a.spd, b.spd, a.groundSpeed, b.groundSpeed) < 15
-  )
-    return false;
+  if (squared >= 65 ** 2 || Math.max(speed(a), speed(b)) < 15) return false;
   active.push(pair);
   s.evaluation.nearMisses++;
   s.score -= 150;

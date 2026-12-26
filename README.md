@@ -1,6 +1,14 @@
 # Short Final
 
-A voice-first airport control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute traffic window, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Presets open at the first check-in. Custom shifts open four minutes before the selected period, and all shifts stay open four minutes after it. If only automated taxi to the stands remains, the simulation can run up to four more minutes to finish parking. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
+A voice-first airport control game. Select San Francisco International, then pick Easy (06:30), Medium (13:30), or Hard (10:30) for a 30-minute traffic window, or set your own local start time and duration. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. Presets open at the first check-in. Custom shifts open four minutes before the selected period, and timed windows stay open four minutes after it. If only automated taxi to the stands remains, the simulation can run up to four more minutes to finish parking. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
+
+## Choose a session
+
+- **Continuous** starts at the selected local time with the next check-in or pushback. The same recorded day repeats every 24 simulated hours. Aircraft already in progress remain under control at midnight. Use **Next call** during a lull and **Pause → End session** to debrief.
+- **Timed schedule** uses the presets or a custom window ending by midnight.
+- **Scenarios** are repeatable assignments based on that timetable. First light and Peak traffic use recorded movements. Ramp release simulates a six-minute outbound hold at the start of the afternoon bank.
+
+**Scoring** is optional. Each aircraft counts once, on parking or departure handoff. For Ground, the outbound movement ends at the final transfer to Tower. A movement earns 100 points, a runway conflict costs 25 and a close pass costs 150. Loss of separation ends the session with zero points. Finish a timed shift or scenario with one movement for one star, half the schedule for two, or at least 75% and no close passes for three. Personal bests are local to this browser, position and shift. Continuous and manually ended sessions have no star rating.
 
 ## Choose a position
 
