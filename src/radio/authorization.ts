@@ -14,7 +14,8 @@ import {
   controllerMessage,
 } from './phraseology/controller-radio.ts';
 import { pilotCuePayload } from './phraseology/pilot-cue.ts';
-import { pilotDelivery, pilotMessage } from './phraseology/pilot-radio.ts';
+import { pilotDelivery } from './phraseology/pilot-delivery.ts';
+import { pilotMessage } from './phraseology/pilot-radio.ts';
 
 export function radioMission(
   id: string,

@@ -1,8 +1,4 @@
-import {
-  formatRadioPerformance,
-  sayCall,
-  type RadioStyle,
-} from './radio-performance.ts';
+import { sayCall } from './radio-performance.ts';
 import type { RadioMission as Mission } from '../../scenarios/radio.ts';
 import {
   canReturnGround,
@@ -450,51 +446,5 @@ export function renderPilotPhrase(
     ...(holdRunway ? { holdRunway } : {}),
     ...(departureEntry ? { departureEntry } : {}),
     ...(cause === undefined ? {} : { cause }),
-  };
-}
-export function pilotDelivery(
-  event: PilotMessage,
-  callsign: string,
-  voiceIndex: number,
-  delivery?: RadioStyle,
-) {
-  const styles: Record<string, RadioStyle> = {
-    groundTaxiRequest: 'checkIn',
-    groundBlockedTaxi: 'clarification',
-    groundCrossingRequest: 'checkIn',
-    groundTowerRequest: 'checkIn',
-    visual: 'checkIn',
-    departureCheckIn: 'checkIn',
-    confirmLand: 'clarification',
-    needTime: 'unable',
-    checksComplete: 'checkIn',
-    readyAgain: 'checkIn',
-    stillLined: 'clarification',
-    requestDeparture: 'clarification',
-    requestGround: 'clarification',
-    requestCrossing: 'checkIn',
-    departureCrossingCheckIn: 'checkIn',
-    crossingReminder: 'clarification',
-    runwayTraffic: 'clarification',
-    missedExit: 'unable',
-    goAround: 'goAround',
-    again: 'clarification',
-    goAhead: 'clarification',
-    confirmLineup: 'clarification',
-    alreadyLined: 'clarification',
-    unableExit: 'unable',
-    unablePlan: 'unable',
-  };
-  return {
-    ...event,
-    ...formatRadioPerformance(
-      event.text,
-      delivery ?? styles[event.radio] ?? 'readback',
-    ),
-    readbackContext: {
-      callsign,
-      ...(event.departureEntry ? { departureEntry: event.departureEntry } : {}),
-    },
-    voiceIndex,
   };
 }

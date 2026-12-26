@@ -43,11 +43,11 @@ export function createTowerCoordination({
     appendShiftEvent(
       s,
       'info',
-      'Ground coordination: ' +
+      'Ground coordination · ' +
         sayCall(p.callsign) +
-        ' will request runway ' +
+        ' approaching runway ' +
         runway +
-        ' crossing from the hold line.',
+        ' crossing.',
       p.id,
       'tower',
     );
