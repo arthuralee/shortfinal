@@ -1,3 +1,4 @@
+import type { ParsedClearance } from '../../simulation/types.ts';
 import {
   isArrivalCrossing,
   isDepartureCrossing,
@@ -14,7 +15,7 @@ import { spokenRunway } from './runways.ts';
 export type PilotQuery =
   'sayAgain' | 'standby' | 'sayPosition' | 'readyImmediate';
 
-export function pilotQuery(words: string): PilotQuery | undefined {
+function pilotQuery(words: string): PilotQuery | undefined {
   if (/^say again$/.test(words)) return 'sayAgain';
   if (/^stand ?by$/.test(words)) return 'standby';
   if (/^say (?:your )?position$/.test(words)) return 'sayPosition';
@@ -24,6 +25,26 @@ export function pilotQuery(words: string): PilotQuery | undefined {
     )
   )
     return 'readyImmediate';
+}
+
+export function parsePilotQuery(
+  text: string,
+  resolveAddress: (
+    line: string,
+  ) => { p: { id: string }; rest: string } | { error: string },
+): ParsedClearance | undefined {
+  if (
+    !/\b(?:say +(?:again|(?:your +)?position)|stand[ -]?by|ready +for +immediate)\b/i.test(
+      text,
+    )
+  )
+    return;
+  const address = resolveAddress(text.replace(/[?？]+\s*$/, ''));
+  if ('error' in address) return address;
+  const query = pilotQuery(address.rest);
+  return query
+    ? { id: address.p.id, pilotQuery: query }
+    : { error: 'Say again with one complete request.' };
 }
 
 export type PilotPosition =
@@ -49,6 +70,27 @@ export function positionTaxiways(
   ]);
 }
 
+function finalReport(final: unknown, arrival: boolean, runway: string) {
+  if (
+    !arrival ||
+    typeof final !== 'number' ||
+    final < 0 ||
+    final > 100 ||
+    !Number.isInteger(final * 10)
+  )
+    return;
+  const [whole, fraction] = final.toFixed(1).split('.');
+  const distance =
+    radioDigitWords(whole) +
+    (fraction === '0' ? '' : ' point ' + radioDigitWords(fraction));
+  return (
+    distance +
+    (final === 1 ? ' mile' : ' miles') +
+    ' final, runway ' +
+    spokenRunway(runway)
+  );
+}
+
 function positionReport(
   mission: RadioMission,
   id: string,
@@ -65,27 +107,8 @@ function positionReport(
     Object.keys(position).length !== 1
   )
     return;
-  if ('final' in position) {
-    const { final } = position;
-    if (
-      !mission.fleet[id].arrival ||
-      typeof final !== 'number' ||
-      final < 0 ||
-      final > 100 ||
-      !Number.isInteger(final * 10)
-    )
-      return;
-    const [whole, fraction] = final.toFixed(1).split('.');
-    const distance =
-      radioDigitWords(whole) +
-      (fraction === '0' ? '' : ' point ' + radioDigitWords(fraction));
-    return (
-      distance +
-      (final === 1 ? ' mile' : ' miles') +
-      ' final, runway ' +
-      spokenRunway(runway)
-    );
-  }
+  if ('final' in position)
+    return finalReport(position.final, !!mission.fleet[id].arrival, runway);
   if ('taxiway' in position) {
     if (
       typeof position.taxiway === 'string' &&

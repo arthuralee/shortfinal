@@ -10,7 +10,8 @@ import type {
   Shift,
 } from '../types.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
-import { parsePilotQuery } from '../ground-radio.ts';
+import { parsePilotQuery } from '../../radio/phraseology/pilot-conversation.ts';
+import { groundAddress } from '../ground-radio.ts';
 import { createPilotConversation } from './pilot-conversation.ts';
 import type { PilotDialogue, PilotSituation } from '../../radio/types.ts';
 import type { createTowerEvents } from '../tower-events.ts';
@@ -104,7 +105,9 @@ export function createTowerTransmissions(
   const addressedPilot = (text: string, planes: Record<string, Aircraft>) =>
     directAddress(text, planes) ?? recover(text, planes)?.id;
   function parse(text: string, planes: Record<string, Aircraft>) {
-    const conversation = parsePilotQuery(text, planes, mission, 'tower');
+    const conversation = parsePilotQuery(text, (line) =>
+      groundAddress(line, planes, mission, 'tower'),
+    );
     if (conversation) return conversation;
     const result = parseWhole(text, planes);
     return result.error ? (recover(text, planes) ?? result) : result;
@@ -241,6 +244,28 @@ export function createTowerTransmissions(
     );
   }
 
+  function askPilotOrClarify(
+    s: Shift,
+    text: string,
+    parsed: ParsedClearance,
+    error: string,
+  ) {
+    const id = parsed.dialogue
+      ? directAddress(text, s.planes)
+      : (parsed.id ?? directAddress(text, s.planes));
+    const p = id ? s.planes[id] : undefined;
+    if (parsed.dialogue && p) {
+      const reply = localPilotReply(s, text, p);
+      if (reply) return { parsed, id, ...reply };
+    }
+    const situation = pilotSituation(p);
+    if (parsed.dialogue && situation)
+      return { parsed, id, dialogue: { transmission: text, situation } };
+    info(s, error, id, 'advisory');
+    if (parsed.id && situation) radioCue(s, s.planes[parsed.id], 'again');
+    return { parsed, id, error };
+  }
+
   function transmit(
     s: Shift,
     text: string,
@@ -261,22 +286,7 @@ export function createTowerTransmissions(
       if (result.error) info(s, result.error, parsed.id, 'advisory');
       return { parsed, id: parsed.id, ...result };
     }
-    if (parsed.error) {
-      const id = parsed.dialogue
-        ? directAddress(text, s.planes)
-        : (parsed.id ?? directAddress(text, s.planes));
-      const p = id ? s.planes[id] : undefined;
-      if (parsed.dialogue && p) {
-        const reply = localPilotReply(s, text, p);
-        if (reply) return { parsed, id, ...reply };
-      }
-      const situation = pilotSituation(p);
-      if (parsed.dialogue && situation)
-        return { parsed, id, dialogue: { transmission: text, situation } };
-      info(s, parsed.error, id, 'advisory');
-      if (parsed.id && situation) radioCue(s, s.planes[parsed.id], 'again');
-      return { parsed, id, error: parsed.error };
-    }
+    if (parsed.error) return askPilotOrClarify(s, text, parsed, parsed.error);
     const { id } = parsed;
     if (!id) return { parsed, error: 'Say again, with the full callsign.' };
     const p = s.planes[id];

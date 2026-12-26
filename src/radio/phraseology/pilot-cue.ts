@@ -15,6 +15,14 @@ interface PilotCue {
   scenario: string;
 }
 
+function validConversationFields(cue: PilotCue) {
+  return (
+    (cue.repeated === undefined || cue.repeated === true) &&
+    (cue.exitRefusal === undefined || cue.radio === 'unableExit') &&
+    (cue.position === undefined || cue.radio === 'sayPosition')
+  );
+}
+
 export function pilotCuePayload(payload: unknown): PilotCue | null {
   if (
     !payload ||
@@ -46,7 +54,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
     typeof cue.id !== 'string' ||
     typeof cue.scenario !== 'string' ||
     typeof cue.radio !== 'string' ||
-    (cue.repeated !== undefined && cue.repeated !== true) ||
+    !validConversationFields(cue) ||
     (cue.crossingRunways !== undefined &&
       (!Array.isArray(cue.crossingRunways) ||
         !Array.from(cue.crossingRunways).every(
@@ -63,8 +71,6 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
     ].some((value) => value !== undefined && typeof value !== 'string')
   )
     return null;
-  if (cue.exitRefusal !== undefined && cue.radio !== 'unableExit') return null;
-  if (cue.position !== undefined && cue.radio !== 'sayPosition') return null;
   if (cue.radio === 'surface') {
     if (
       !Array.isArray(cue.actions) ||
