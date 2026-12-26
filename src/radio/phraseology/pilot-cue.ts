@@ -1,4 +1,5 @@
 interface PilotCue {
+  exitRefusal?: unknown;
   id: string;
   radio: string;
   cause?: string;
@@ -21,6 +22,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
       (k) =>
         ![
           'id',
+          'exitRefusal',
           'phrasing',
           'radio',
           'cause',
@@ -56,6 +58,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
     ].some((value) => value !== undefined && typeof value !== 'string')
   )
     return null;
+  if (cue.exitRefusal !== undefined && cue.radio !== 'unableExit') return null;
   if (cue.radio === 'surface') {
     if (
       !Array.isArray(cue.actions) ||

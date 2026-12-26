@@ -20,6 +20,7 @@ export interface PilotDialogue {
 }
 
 export interface RadioCue {
+  exitRefusal?: import('../simulation/types.ts').ExitRefusal;
   scenario: string;
   id: string;
   station?: string;

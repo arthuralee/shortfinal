@@ -1,3 +1,4 @@
+import { describeExitRefusal } from '../radio/phraseology/exit-refusal.ts';
 import { explicitHold } from './pilot-reports.ts';
 import type { createRouteRequest } from './ground/route-request.ts';
 import { awaitingChecks } from './commands/authority.ts';
@@ -79,8 +80,17 @@ export function createTowerEvents(
       radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
       return { ...result, pilotRefusal: true };
     }
-    if (result.exitRefusal)
-      radioCue(s, p, 'unableExit', 'reply', 'exit-unreachable');
+    if (result.exitRefusal) {
+      const reply = describeExitRefusal(
+        mission,
+        pilotMessage(id, 'unableExit', 'exit-unreachable', p.rwy, mission),
+        result.exitRefusal,
+      );
+      if (reply) {
+        s.events.push({ ...reply, kind: 'reply', t: s.t });
+        return { ...result, pilotRefusal: true };
+      }
+    }
     if (result.error) info(s, result.error, id, 'advisory');
     return result;
   }

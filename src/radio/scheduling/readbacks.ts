@@ -24,6 +24,7 @@ export function readbackKey(q: RadioCue) {
     q.id,
     q.radio ?? q.action ?? '',
     q.actions ?? [],
+    q.exitRefusal ?? null,
     q.rwy ?? '',
     q.destination ?? '',
     q.departureEntry ?? '',

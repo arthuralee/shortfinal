@@ -206,6 +206,7 @@ export function bindRadio(
     if (cue.dialogue) return () => current() === shift && shift.playing;
     if (
       event.radio === 'confirmLineup' ||
+      event.exitRefusal?.alternative ||
       ['request', 'clearance'].includes(event.kind)
     )
       return () => shift.currentReport(event);

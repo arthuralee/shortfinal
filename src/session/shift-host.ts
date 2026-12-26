@@ -1,5 +1,5 @@
 import { advanceQuietTime, quietTimeOption } from './quiet-time.ts';
-import { createLineupConfirmation } from './lineup-confirmation.ts';
+import { createTowerConfirmation } from './tower-confirmation.ts';
 import { createFrequencies } from './frequencies.ts';
 import type {
   CommandIntent,
@@ -47,7 +47,7 @@ export function createShiftHost(
 ) {
   const state = tower.fresh(mode, seed);
   const channels = createFrequencies(tower, state, mode ?? 'tower');
-  const confirmation = createLineupConfirmation(tower, state);
+  const confirmation = createTowerConfirmation(tower, state);
   const recording = state.recording;
   const history: Entry[] = [];
   const seats = new Map<Seat, { actor: string; lastId: number }>();
@@ -82,6 +82,7 @@ export function createShiftHost(
     const before = recording.commands.length;
     const wait = source !== 'automation' && waitForReadback?.();
     const answer = takeConfirmation(seat, input);
+    const eventStart = state.events.length;
     let result: Outcome;
     if ('transcript' in input) {
       if (seat === 'ground' && (!mode || mode === 'tower'))
@@ -101,13 +102,6 @@ export function createShiftHost(
       if (seat === 'ground' && parsed?.error)
         return groundFailure(input.transcript, parsed, !!interpretation);
       result = tower.transmit(state, input.transcript, parsed, wait);
-      const event = state.events.at(-1);
-      if (
-        seat === 'tower' &&
-        !interpretation &&
-        event?.radio === 'confirmLineup'
-      )
-        confirmation.remember(event, input.transcript, !!wait);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
         return { error: 'This instruction belongs to the other controller.' };
@@ -118,6 +112,12 @@ export function createShiftHost(
         ...tower.issue(state, input.id, input.intent, wait),
       };
     }
+    if (seat === 'tower')
+      confirmation.remember(
+        eventStart,
+        !interpretation && 'transcript' in input ? input.transcript : '',
+        !!wait,
+      );
     if (recording.commands.length === before) return result;
     const command = recording.commands[before]!;
     const sequence = history.length + 1;
@@ -264,7 +264,7 @@ export function createShiftHost(
   return {
     connect,
     finishReadback(event: ShiftEvent, delivered = true) {
-      if (event.radio === 'confirmLineup')
+      if (event.radio === 'confirmLineup' || event.exitRefusal?.alternative)
         return confirmation.finish(event, delivered);
       const pending = state.pendingReadbacks?.find(
         ({ reply }) => reply === event,
@@ -284,7 +284,8 @@ export function createShiftHost(
       tower.taxiTraffic(id, Object.values(state.planes)),
     previewTaxi: (id: string, route?: string, hold = false) =>
       tower.previewTaxi(id, route, state.planes[id], hold),
-    voiceSeat: channels.forVoice,
+    voiceSeat: (text: string) =>
+      confirmation.answer(text) ? ('tower' as const) : channels.forVoice(text),
     activeFlightIds: channels.activeFlightIds,
     transmitsOn: (frequency: Frequency = 'tower') =>
       channels.transmitOn === 'both' || channels.transmitOn === frequency,
@@ -297,7 +298,8 @@ export function createShiftHost(
       pendingVoice.clear();
     },
     currentReport(event: ShiftEvent) {
-      if (event.radio === 'confirmLineup') return confirmation.current(event);
+      if (event.radio === 'confirmLineup' || event.exitRefusal?.alternative)
+        return confirmation.current(event);
       if (event.kind !== 'clearance') return tower.currentReport(state, event);
       return (
         ['cancelTakeoff', 'disregard', 'groundDisregard'].includes(
@@ -309,7 +311,7 @@ export function createShiftHost(
     preview(text: string) {
       if (!playing()) return;
       const answer = confirmation.answer(text);
-      return answer && channels.forVoice(text) === 'tower'
+      return answer && channels.transmitOn !== 'ground'
         ? tower.previewReadback(state, text, answer)
         : channels.preview(text);
     },

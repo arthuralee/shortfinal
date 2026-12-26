@@ -1,3 +1,4 @@
+import { describeExitRefusal } from './phraseology/exit-refusal.ts';
 import { surfacePilotMessage } from './phraseology/surface-radio.ts';
 import {
   groundPilotMessage,
@@ -43,7 +44,7 @@ export function pilotCue(payload: unknown, registry = missions) {
       : destination !== undefined
   )
     return null;
-  const event =
+  const base =
     radio === 'surface'
       ? surfacePilotMessage(mission, cue.id, cue.rwy, cue.actions)
       : ground
@@ -59,6 +60,10 @@ export function pilotCue(payload: unknown, registry = missions) {
             cue.crossingRunways,
             departureEntry,
           );
+  const event =
+    cue.exitRefusal === undefined
+      ? base
+      : describeExitRefusal(mission, base, cue.exitRefusal);
   if (!event) return null;
   const callsign = mission.fleet[event.id]?.callsign ?? event.id;
   const delivery = pilotDelivery(

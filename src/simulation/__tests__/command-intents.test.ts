@@ -136,11 +136,26 @@ test('an unreachable exit gets a scoped pilot refusal and a reachable alternativ
   const before = structuredClone(shift);
   const result = tower.transmit(shift, 'Lufthansa 458, exit at Tango');
   assert.deepEqual(result.exitRefusal, { exit: 'T', alternative: 'D' });
-  const [reply, advisory] = shift.events.slice(before.events.length);
+  const [reply] = shift.events.slice(before.events.length);
+  assert.equal(shift.events.length, before.events.length + 1);
   assert.equal(reply.radio, 'unableExit');
-  assert.match(advisory.text, /can make taxiway D/);
+  assert.match(reply.text, /Unable Tango, we can make Delta, Lufthansa/i);
   const cue = readbackCue(shift.mode, reply);
   assert.equal(authorizeCue(cue).style, 'unable');
+  assert.match(authorizeCue(cue).text, /unable tango we can make delta/i);
+  for (const exitRefusal of [
+    { exit: 'T', alternative: 'T' },
+    { exit: 'T', alternative: 'XYZ' },
+    { exit: 'T', text: 'inject' },
+    'D',
+    null,
+  ]) {
+    assert.equal(authorizeCue({ ...cue, exitRefusal }), null);
+  }
+  assert.equal(
+    authorizeCue({ ...cue, radio: 'again', cause: undefined }),
+    null,
+  );
   assert.equal(authorizeCue({ ...cue, cause: undefined }), null);
   assert.equal(authorizeCue({ ...cue, rwy: '28L' }), null);
   assert.equal(authorizeCue({ ...cue, scenario: 'sfoSchedule@120+1' }), null);

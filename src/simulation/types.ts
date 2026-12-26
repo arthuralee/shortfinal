@@ -128,6 +128,7 @@ export interface Aircraft
 }
 
 export interface ShiftEvent {
+  exitRefusal?: ExitRefusal;
   frequency?: Frequency;
   destination?: string;
   departureEntry?: string;

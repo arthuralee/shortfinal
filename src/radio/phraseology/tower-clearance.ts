@@ -304,11 +304,30 @@ export function parseTowerClearance(
   return runways.length ? { id, action, runway: runways[0] } : { id, action };
 }
 
+// A following phonetic letter normally extends an airline callsign. Isolate
+// the offered taxiway only when the entire remaining address matches.
+function exitApproval(words: string, planes: Planes) {
+  if (!words.endsWith(' approved')) return;
+  const choices = [];
+  const before = words.slice(0, -' approved'.length);
+  for (const split of before.matchAll(/ /g)) {
+    const address = before.slice(0, split.index);
+    const exit = taxiwayId(
+      commandNumbers(before.slice(split.index + 1).replace(/^taxiway /, '')),
+    );
+    if (!exit) continue;
+    const { matches } = matchRadioCallsigns(address, planes);
+    if (matches.length !== 1 || matches[0].hit[0] !== address) continue;
+    choices.push({ id: matches[0].id, radio: 'again', approvedExit: exit });
+  }
+  if (choices.length === 1) return choices[0];
+}
 export function pilotClarification(raw: string, planes: Planes) {
   const words = cleanInstruction(raw)
     .replace(/[?？]+$/, '')
     .trim();
   const { s, matches } = matchRadioCallsigns(words, planes);
+  if (!matches.length) return exitApproval(words, planes);
   if (matches.length !== 1) return;
   const [{ id, hit }] = matches;
   if (hit.index !== 0 && hit.index + hit[0].length !== s.length) return;
@@ -318,6 +337,11 @@ export function pilotClarification(raw: string, planes: Planes) {
     /^(?:(?:are )?you )?ready(?: for (?:departure|take ?off))?$/.test(command)
   )
     return { id, radio: 'readiness' };
+  const approval =
+    command.match(/^(?:taxiway )?(.+) approved$/) ??
+    command.match(/^approved (?:taxiway )?(.+)$/);
+  if (approval && taxiwayId(approval[1]))
+    return { id, radio: 'again', approvedExit: taxiwayId(approval[1]) };
   if (isConfirmation(command)) return { id, radio: 'again', affirmative: true };
   const { body } = towerInstruction(command);
   if (!/^(?:land and wait|land when ready)$/.test(body)) return;
