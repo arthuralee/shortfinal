@@ -1,6 +1,7 @@
 import { createMissedApproachTransfer } from '../runway-operations/resequence.ts';
 import { departurePaths } from './departure-paths.ts';
 import { usesOpposingEdges } from '../../airports/ground-network.ts';
+import { newEvaluation } from '../evaluation.ts';
 import { occurrenceDay } from '../../scenarios/occurrences.ts';
 import { refreshTraffic } from './continuous-traffic.ts';
 import { createAdmissions } from './admission.ts';
@@ -182,6 +183,7 @@ export function createTraffic(
       queue: mission.firstDays ? [] : source,
       events: [],
       score: 0,
+      evaluation: newEvaluation(),
       moved: 0,
       conflicts: 0,
       activeConflict: false,

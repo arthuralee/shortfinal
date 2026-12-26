@@ -1,3 +1,4 @@
+import { closePass } from '../evaluation.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Point, Shift } from '../types.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
@@ -75,7 +76,7 @@ export function createConflictDetection(
           const pair = pairKey(a, b);
           if (!previous.has(pair) && !current.has(pair)) {
             s.conflicts++;
-            s.score -= 100;
+            s.score -= 25;
             info(
               s,
               'Runway ' +
@@ -95,6 +96,7 @@ export function createConflictDetection(
     s.runwayConflicts = [...current];
   }
   function checkSeparation(s: Shift, planes: readonly Aircraft[]) {
+    const active: string[] = [];
     let closest: [Aircraft, Aircraft] | undefined;
     let minSquared = MIN_SEPARATION ** 2;
     for (let i = 0; i < planes.length; i++) {
@@ -102,12 +104,20 @@ export function createConflictDetection(
       for (let j = i + 1; j < planes.length; j++) {
         const b = planes[j];
         const squared = (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+        if (closePass(s, a, b, squared, active))
+          info(
+            s,
+            pairNames(a, b) + ' passed within 65 m at speed.',
+            a.id,
+            'alert',
+          );
         if (squared < minSquared) {
           closest = [a, b];
           minSquared = squared;
         }
       }
     }
+    s.evaluation.closePairs = active;
     if (!closest) return;
     const [a, b] = closest;
     const distance = Math.sqrt(minSquared);

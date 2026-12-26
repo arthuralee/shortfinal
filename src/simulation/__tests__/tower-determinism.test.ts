@@ -219,3 +219,40 @@ test('simultaneous conflicts score the same and report the closest encounter', (
     );
   });
 });
+
+test('a fast close pass is charged once per encounter while safe spacing and slow taxi are exempt', () => {
+  const initial = traffic();
+  const [a, b, c] = Object.values(initial.planes);
+  for (const p of [a, b, c]) {
+    p.phase = 'holding';
+    p.rwy = '28L';
+  }
+  place(c, 1600, 200);
+  place(a, 1000, 200);
+  place(b, 1055, 200);
+  compareInsertionOrders(initial, (s) => {
+    const first = s.planes[a.id],
+      second = s.planes[b.id];
+    tower.step(s, dt);
+    assert.equal(s.evaluation.nearMisses, 0);
+    place(first, 1000, 200, 30);
+    tower.step(s, dt);
+    tower.step(s, dt);
+    assert.equal(s.evaluation.nearMisses, 1);
+    assert.equal(s.score, -150);
+    place(second, 1080, 200);
+    tower.step(s, dt);
+    place(second, 1055, 200);
+    tower.step(s, dt);
+    assert.equal(s.evaluation.nearMisses, 1);
+    place(second, 1110, 200);
+    tower.step(s, dt);
+    place(second, 1055, 200);
+    tower.step(s, dt);
+    assert.equal(s.evaluation.nearMisses, 2);
+    place(second, 1040, 200);
+    tower.step(s, dt);
+    assert(s.separationFailure);
+    assert.equal(s.score, 0);
+  });
+});

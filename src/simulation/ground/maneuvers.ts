@@ -1,3 +1,4 @@
+import { creditMovement } from '../evaluation.ts';
 import { surfacePaceSpeed } from '../movement/pace.ts';
 import { exitTaxiSpeed, finishDepartureTaxi } from '../crew.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
@@ -163,8 +164,7 @@ export function createGroundManeuvers(
     p.phase = 'parked';
     delete p.keepTaxiSpeed;
     delete p.trafficSequence;
-    s.moved++;
-    s.score += 100;
+    creditMovement(s, 'arrivals');
     info(
       s,
       p.arrivalStand

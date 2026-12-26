@@ -162,6 +162,7 @@ export interface ShiftEvent {
 }
 
 export interface Shift {
+  evaluation: ReturnType<typeof import('./evaluation.ts').newEvaluation>;
   continuous?: {
     cursor: number;
     refresh: number;

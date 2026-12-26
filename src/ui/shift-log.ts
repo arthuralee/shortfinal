@@ -63,7 +63,7 @@ export function shiftLog(
       ' movements · ' +
       s.conflicts +
       ' conflicts · ' +
-      s.score +
+      Math.max(0, s.score) +
       ' points',
     '',
     'Revision ' + (build?.revision ?? 'unavailable'),

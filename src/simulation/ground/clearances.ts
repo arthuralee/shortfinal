@@ -1,3 +1,4 @@
+import { creditMovement } from '../evaluation.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import { createTaxiAmendments } from './taxi-amendments.ts';
 import type { arrivalPaths } from './arrival-paths.ts';
@@ -299,6 +300,8 @@ export function createGroundClearances(
     }
     p.controller = 'tower';
     delete p.groundHandoff;
+    if (!target && !p.arrival && s.controlMode === 'ground')
+      creditMovement(s, 'departures');
     if (target) p.holdShortRunway = p.crossingRequest = target;
     if (action === 'monitorTower') explicitHold(p, target ?? p.rwy);
     return { text: 'Tower has the aircraft.' };

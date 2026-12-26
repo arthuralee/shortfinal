@@ -1,3 +1,4 @@
+import { evaluationSummary, updateScore } from './evaluation.ts';
 import { append, byId as $, requiredElement } from './dom.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
 export const clock = (t = 0) =>
@@ -29,6 +30,7 @@ export function createHud() {
       activeConflict = s.activeConflict;
       const { active, guide } = tower.mission;
       if (previous !== tower) {
+        $('shiftlabel').textContent = tower.mission.title.toUpperCase();
         const mode = s.controlMode ?? 'tower';
         const station = {
           tower: 'TOWER',
@@ -81,6 +83,7 @@ export function createHud() {
         ':' +
         clock(secs % 3600) +
         ' LOCAL';
+      updateScore(tower);
       $('moves').textContent = String(s.moved).padStart(2, '0');
       $('alerts').textContent = String(s.conflicts).padStart(2, '0');
       $('alerts').classList.toggle('alert', s.conflicts > 0);
@@ -100,30 +103,15 @@ export function debrief(
     ? 'Shift failed: loss of separation'
     : 'Frequency closed';
   if (tower.mission.summary) append(root, 'p', '', tower.mission.summary);
-  append(
-    root,
-    'p',
-    '',
-    s.moved +
-      (s.moved === 1 ? ' movement completed · ' : ' movements completed · ') +
-      s.conflicts +
-      ' conflicts · ' +
-      Math.max(0, s.score) +
-      ' points',
-  );
+  evaluationSummary(root, tower);
   const alerts = s.events
     .filter((e) => e.kind === 'alert' || e.kind === 'advisory')
     .slice(-5);
   if (alerts.length) {
     const ul = append(root, 'ul');
     for (const e of alerts) append(ul, 'li', '', clock(e.t) + ' · ' + e.text);
-  } else
-    append(
-      root,
-      'p',
-      '',
-      'No separation alerts were recorded. Try a different sequence on the next shift.',
-    );
+  } else if (!s.conflicts && !s.evaluation.nearMisses)
+    append(root, 'p', '', 'No separation alerts were recorded.');
 
   addRadio(root);
   $<HTMLDialogElement>('debrief').showModal();

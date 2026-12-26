@@ -1,3 +1,4 @@
+import { creditMovement } from '../evaluation.ts';
 import { paceReadbackKey } from '../../radio/phraseology/pace.ts';
 import { applyClearancePace, applyTowerPace, isPaceAction } from './pace.ts';
 import { beginTakeoffRoll } from '../crew.ts';
@@ -218,6 +219,7 @@ export function createClearances(
     const draft = structuredClone(p);
     const preview: Shift = {
       ...s,
+      evaluation: { ...s.evaluation },
       planes: { ...s.planes, [id]: draft },
       events: [],
     };
@@ -469,8 +471,7 @@ export function createClearances(
       }
       p.phase = 'departed';
       p.controller = 'departure';
-      s.moved++;
-      s.score += 100;
+      if (s.controlMode !== 'ground') creditMovement(s, 'departures');
       cue = 'departure';
     }
     const m =

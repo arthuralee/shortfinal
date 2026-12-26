@@ -1,3 +1,4 @@
+import { scoringPreference } from './evaluation.ts';
 import { sessionPicker } from './session-picker.ts';
 import entries from '#content/menu';
 import {
@@ -66,6 +67,7 @@ export function bindShiftSetup(
   const nextTraffic = byId<HTMLButtonElement>('next-traffic');
   const panel = byId('shift-window');
   const startTime = byId<HTMLInputElement>('shift-start-time');
+  const goal = scoringPreference();
   const picker = sessionPicker();
   const session = picker.select;
   session.onchange = adjustWindow;
@@ -131,6 +133,7 @@ export function bindShiftSetup(
     start.disabled = false;
   }
   function notice(message: string, detail = '', next?: number) {
+    byId('scoring-guide').hidden = true;
     start.disabled = true;
     brief.textContent = message;
     timing.textContent = detail;
@@ -192,10 +195,13 @@ export function bindShiftSetup(
     if (assignment) {
       nextTraffic.hidden = true;
       timing.textContent = assignment.brief;
-      show(
-        selected,
-        windowPreview(schedule, assignment.start, assignment.minutes).brief,
+      const { brief, count } = windowPreview(
+        schedule,
+        assignment.start,
+        assignment.minutes,
       );
+      goal(count);
+      show(selected, brief);
       return;
     }
     const activeSchedule = schedule;
@@ -234,6 +240,7 @@ export function bindShiftSetup(
     if (live) {
       if (!valid) return notice('Choose a valid start time.');
       nextTraffic.hidden = true;
+      goal();
       timing.textContent = 'Traffic repeats daily. Pause to end your session.';
       show(
         selected,
@@ -275,6 +282,7 @@ export function bindShiftSetup(
           : 'First arrival checks in about ' +
             flightDuration(first) +
             ' after opening.';
+    goal(count);
     show(selected, description);
   }
   function showSchedule(schedule: Timetable | undefined) {
@@ -393,6 +401,7 @@ export function bindShiftSetup(
         };
       setWindow(window.start, window.minutes);
     } else {
+      goal(mission.flights);
       show(mission);
     }
   }

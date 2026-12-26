@@ -555,6 +555,59 @@ async function groundPositions(browser: Browser, url: string) {
   }
 }
 
+async function sessionChoices(browser: Browser, url: string) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 390, height: 844 }, hasTouch: true },
+    true,
+  );
+  try {
+    const select = page.locator('#session-type');
+    await select.selectOption('continuous');
+    assert(!(await page.locator('#shift-duration').isVisible()));
+    await page.locator('#shift-start-time').fill('23:59');
+    await page.locator('#radio-mode').selectOption('text');
+    await page.locator('#start').tap();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    assert(!(await page.locator('#score-progress').isVisible()));
+    await page.locator('[data-speed="8"]').tap();
+    await advanceShift(page, 8200);
+    assert.match(await page.locator('#viewclock').innerText(), /^00:00:/);
+    await page.locator('#pause').tap();
+    await page.locator('#end-session').tap();
+    await page.locator('#debrief[open]').waitFor();
+    assert.doesNotMatch(await page.locator('#summary').innerText(), /points|★/);
+    await page.locator('#choose-again').tap();
+    await select.selectOption('assignment-ramp-release');
+    assert.match(
+      await page.locator('#shift-timing').innerText(),
+      /six minutes/,
+    );
+    assert(!(await page.locator('#shift-start-time').isVisible()));
+    await page.locator('#scoring').check();
+    assert.match(
+      await page.locator('#scoring-guide').innerText(),
+      /17 safe movements/,
+    );
+    await page.locator('#start').tap();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await page.locator('#pause').tap();
+    await page.locator('#end-session').tap();
+    await page.locator('#debrief[open]').waitFor();
+    assert.match(
+      await page.locator('#summary').innerText(),
+      /Ramp release.*No rating recorded/s,
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Mobile continuous midnight, manual closure and scored scenario selection.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function quietTimeControls(browser: Browser, url: string) {
   const { page, errors } = await openGame(
     browser,
@@ -565,6 +618,7 @@ async function quietTimeControls(browser: Browser, url: string) {
   try {
     await chooseWindow(page, '13:33', 1);
     await page.locator('#radio-mode').selectOption('text');
+    await page.locator('#scoring').check();
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     const flight = strip(page, 'DAL977');
@@ -601,6 +655,10 @@ async function quietTimeControls(browser: Browser, url: string) {
       .locator('#debrief[open]')
       .getByText(/1 movement completed · 0 conflicts/)
       .waitFor();
+    assert.match(
+      await page.locator('#summary .rating').innerText(),
+      /★★★.*100 points.*New personal best/s,
+    );
     assert.deepEqual(errors, []);
     console.log(
       'PASS Next call stops at lineup and airborne handoff, then Finish shift completes the quiet tail.',
@@ -2048,6 +2106,7 @@ async function main() {
       await practiceRadioFallbacks(browser, url);
       await practiceCrossing(browser, url);
       await lateGoAround(browser, url);
+      await sessionChoices(browser, url);
       await quietTimeControls(browser, url);
       await departureCrossing(browser, url);
       await eveningTaxi(browser, url);

@@ -77,7 +77,7 @@
     </section>
    </div>
   </section>
- <div class="statusbar"><span>SHORT FINAL <em>·</em> <span id="shiftlabel"></span> <span id="work-position"><em>·</em> <span id="position-label"></span></span></span><span class="totals"><strong id="moves">00</strong> MOVED <em>·</em> <strong id="alerts">00</strong> CONFLICTS</span></div>
+ <div class="statusbar"><span>SHORT FINAL <em>·</em> <span id="shiftlabel"></span> <span id="work-position"><em>·</em> <span id="position-label"></span></span></span><span class="totals"><strong id="moves">00</strong> MOVED <span id="score-progress" hidden></span> <em>·</em> <strong id="alerts">00</strong> CONFLICTS</span></div>
  <div id="caption" class="caption" hidden aria-live="polite" aria-atomic="true"><span id="caption-source"></span><strong id="caption-line"></strong></div>
  <section id="startscreen" class="overlay">
   <div class="brief">
@@ -112,9 +112,11 @@
      <option value="rain">Rain</option>
     </select></label>
     <label class="ambient-switch"><input id="airport-sound" type="checkbox" checked>Airport sounds</label>
+    <label class="ambient-switch"><input id="scoring" type="checkbox" aria-describedby="scoring-guide">Scoring</label>
    </div>
    <p id="missionbrief" aria-live="polite">Loading shifts…</p>
    <p id="shift-timing" aria-live="polite"></p>
+   <p id="scoring-guide" hidden></p>
    <div class="shift-start-actions">
     <button type="button" class="primary" id="start" disabled><span id="start-position">Take the tower</span> <span aria-hidden="true">▸</span></button>
     <button type="button" id="next-traffic" hidden>Next traffic</button>

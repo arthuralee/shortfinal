@@ -484,3 +484,9 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 .shift-window-fields:has(label[hidden]){grid-template-columns:1fr}
 #end-session{background:transparent;border:1px solid #72898d;color:#dae6e2;padding:8px 14px;border-radius:4px;cursor:pointer}
 #end-session:hover{background:#32474b}
+.brief #scoring-guide{max-width:none;margin:6px 0 0;font-size:12px;line-height:1.4;color:#ecd99a}
+#score-progress,.rating .stars{color:#f8d574}
+#summary .movement-detail{font:12px/1.5 var(--mono);margin-top:0;color:#c1d4cf}
+#summary .rating{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:12px 0;padding-block:8px;border-block:1px solid #49635b;color:#dbe5d3;font:13px var(--mono)}
+.rating .stars{font-size:22px;letter-spacing:2px}
+@media(max-width:650px){.statusbar:has(#score-progress:not([hidden]))>span:first-child{display:none}}

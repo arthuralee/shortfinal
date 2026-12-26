@@ -171,6 +171,7 @@ export function createTowerTransmissions(
       t: s.t,
       moved: s.moved,
       score: s.score,
+      evaluation: { ...s.evaluation },
       conflicts: s.conflicts,
       activeConflict: s.activeConflict,
       finished: s.finished,
