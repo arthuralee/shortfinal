@@ -68,7 +68,8 @@ export async function sfo(browser: Browser, url: string) {
       'Later aircraft should not load with the first arrival',
     );
     assert.ok(
-      resources.includes('/terrain/sfo-detail-apron.webp') && !resources.includes('/terrain/sfo-airfield-update.webp'),
+      resources.includes('/terrain/sfo-detail-apron.webp') &&
+        !resources.includes('/terrain/sfo-airfield-update.webp'),
       'Use the public-domain apron imagery without the retired mosaic.',
     );
     assert.ok(

@@ -185,10 +185,9 @@
   --strip-edge: #91a2a9;
   --strip-div: #5266744d;
   display: grid;
-  grid-template-columns: minmax(0, 1.48fr) minmax(0, 0.81fr) minmax(
-      0,
-      0.8fr
-    ) minmax(0, 1.03fr);
+  grid-template-columns:
+    minmax(0, 1.48fr) minmax(0, 0.81fr) minmax(0, 0.8fr)
+    minmax(0, 1.03fr);
   grid-template-rows: auto;
   align-items: stretch;
   gap: 0;
