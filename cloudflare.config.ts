@@ -28,6 +28,10 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       CF_ACCESS_TEAM_DOMAIN: bindings.text(access.team),
       CF_ACCESS_AUD: bindings.text(access.audience),
+      LOGIN_RATE_LIMIT: bindings.rateLimit({
+        namespace: '1904616071',
+        simple: { limit: 8, period: 60 },
+      }),
       RADIO_BUDGET: bindings.durableObject({
         worker: workerName,
         exportName: 'RadioBudget',

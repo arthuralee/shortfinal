@@ -133,9 +133,10 @@ This is an unaffiliated simulation, not a training aid or navigation reference. 
 
 ## Cloudflare Worker hosting
 
-Configure a per-Worker Cloudflare Access application for all production traffic.
-Keep preview URLs disabled. Cloudflare's Static Assets router does not pass `ctx.access`
-to the Worker.
+Short Final uses Cloudflare Access by default. Keep preview URLs disabled and
+keep the Worker first in asset routing so authentication also covers direct
+requests for game files. Cloudflare's Static Assets router does not pass
+`ctx.access` to the Worker.
 
 Use Node 24 and `npm ci`. `cloudflare.config.ts` supplies the production team
 hostname and Access application audience. For a separate deployment, configure
@@ -151,3 +152,22 @@ secret** in **Settings → Variables and Secrets**, not as a build variable,
 repository file, or client setting. No key is necessary to sign in and play
 using on-screen controls. After setting the key, verify radio from an
 authenticated browser and repeat the signed-out checks.
+
+### Shared password
+
+To switch to shared-password sign-in, deploy the Worker with the login rate
+limiter while Cloudflare Access is still active. In the Worker's runtime secrets,
+set `SHORTFINAL_SESSION_SECRET` to a random value with at least 32 characters,
+then set `SHORTFINAL_PASSWORD` to a strong shared password of 16–256 characters.
+The password secret activates the sign-in form. The Worker blocks access if the
+session secret or rate limiter is missing.
+
+Test the form behind Access, then turn off Cloudflare Access protection for this
+Worker's hostname. In a signed-out browser, check the password prompt and
+confirm direct game assets, radio requests, and WebSocket upgrades require a
+session. Sign in and start a shift to check access. The browser session lasts
+eight hours. Changing the password ends existing sessions. Each login gets its
+own radio allowance, and the app-wide cap still applies.
+
+To return to email or Google sign-in, re-enable Cloudflare Access for the
+hostname before removing the `SHORTFINAL_PASSWORD` runtime secret.
