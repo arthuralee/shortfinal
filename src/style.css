@@ -92,16 +92,14 @@
  .game:has(.actions:popover-open) .caption{left:26%;max-width:43vw}
 }
 .desk-off .desk{transform:translateY(115%);opacity:0}.desk-off .caption{bottom:48px}
-.overlay{position:absolute;inset:0;z-index:5;display:flex;align-items:center;padding:58px 0 75px clamp(28px,9vw,150px);background:linear-gradient(90deg,#10191bec 0,#15201cdb 21%,#15201c20 70%),linear-gradient(0deg,#151815b0,transparent 43%)}.brief{max-width:min(440px,82vw);transform:translateY(-2vh)}.eyebrow{font:800 11px var(--mono);letter-spacing:.2em;color:#d9e9c8}
-.brief h1{font:950 clamp(67px,10.1vw,162px)/.76 var(--sans);color:#f5f0dc;letter-spacing:-.085em;margin:17px 0 14px;text-shadow:0 5px 24px #131b166a}.brief h1 span{color:#edb86f}.brief-rule{height:2px;width:43px;background:#edb86f;margin:17px 0 12px}.brief p{font-size:15px;line-height:1.45;margin:6px 0 17px;max-width:34ch;color:#d8d9ca;text-shadow:0 1px 6px #161b12}.primary{font-weight:820;background:#eec281;color:#201c12;border-color:#ffd598;box-shadow:0 3px 0 #503a23;padding:8px 13px;border-radius:3px}.primary:hover:not(:disabled){background:#f9d6a1;border-color:#fce6b5}.brief .primary{padding:10px 13px;font:800 12px var(--mono);text-transform:uppercase;letter-spacing:.08em}.brief .primary span{padding-left:6px}
-.preflight .desk{opacity:.79}.preflight .outside-controls,.preflight .hud .placard,.preflight #pause{visibility:hidden}.preflight .statusbar{color:#b9c5b3}
+.eyebrow{font:800 11px var(--mono);letter-spacing:.2em;color:#d9e9c8}
+.primary{font-weight:820;background:#eec281;color:#201c12;border-color:#ffd598;box-shadow:0 3px 0 #503a23;padding:8px 13px;border-radius:3px}.primary:hover:not(:disabled){background:#f9d6a1;border-color:#fce6b5}
 .paused-banner{position:absolute;z-index:5;inset:22% auto auto 50%;transform:translateX(-50%);display:grid;justify-items:center;min-width:230px;gap:9px;padding:16px;background:#17221ce8;border:1px solid #8e9b82;border-radius:5px;box-shadow:0 8px 25px #0007}.paused-banner span{font:800 10px var(--mono);letter-spacing:.14em;color:#c5d5ba}.paused-banner strong{font:800 25px var(--sans)}
 dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8px;max-width:min(92vw,550px);max-height:87dvh;box-shadow:0 18px 90px #0009}dialog::backdrop{background:#080f0bc6}.dialog-body{padding:13px 16px}.dialog-body h2{font-size:36px;line-height:1;margin:7px 0;letter-spacing:-.05em}.dialog-body p,.dialog-body li{color:#e0e0d2}.dialog-body ul{padding-left:18px}.dialog-body li{margin:7px 0}
 @media (max-width:1100px){.desk{padding-inline:3vw;gap:15px;grid-template-columns:minmax(235px,1fr) minmax(184px,.72fr) minmax(224px,.95fr)}}
-@media (max-width:760px){.game{--desk:clamp(220px,36vh,282px)}.desk{padding-inline:8px;gap:6px;grid-template-columns:minmax(0,.95fr) minmax(0,.78fr) minmax(0,1fr)}.scope-housing{padding-inline:4px}.radar-screen{height:clamp(104px,16vh,150px)}.scope-tools{gap:3px}.radio-metal{padding-inline:4px}.frequency-box strong{font-size:clamp(22px,5vw,37px)}.radio-buttons button{font-size:8px;padding-inline:3px}.brief h1{font-size:clamp(64px,14vw,116px)}.strip{padding-left:6px}.strip strong{font-size:10px}.strip .chip{font-size:7px}.strip small{font-size:8px}}
-@media (max-width:560px){.game{--desk:260px;min-height:570px}.hud{inset:15px 10px auto}.outside-controls{top:61px;inset-inline:8px}.compass{display:none}.desk{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'scope strips' 'radio strips';padding:0 8px 5px;align-items:end;gap:5px}.scope,.traffic,.radio{margin-bottom:0}.scope .hardware-title{min-height:21px}.radar-screen{height:56px}.scope-tools{display:none}.traffic{min-height:205px}.frequency-box .freq-meta{display:none}.talk #ptt kbd{display:none}.strips{min-height:80px}.brief{transform:translateY(-5vh)}.overlay{align-items:center}.brief h1{font-size:64px}.caption{max-width:94vw}}
+@media (max-width:760px){.game{--desk:clamp(220px,36vh,282px)}.desk{padding-inline:8px;gap:6px;grid-template-columns:minmax(0,.95fr) minmax(0,.78fr) minmax(0,1fr)}.scope-housing{padding-inline:4px}.radar-screen{height:clamp(104px,16vh,150px)}.scope-tools{gap:3px}.radio-metal{padding-inline:4px}.frequency-box strong{font-size:clamp(22px,5vw,37px)}.radio-buttons button{font-size:8px;padding-inline:3px}.strip{padding-left:6px}.strip strong{font-size:10px}.strip .chip{font-size:7px}.strip small{font-size:8px}}
+@media (max-width:560px){.game{--desk:260px;min-height:570px}.hud{inset:15px 10px auto}.outside-controls{top:61px;inset-inline:8px}.compass{display:none}.desk{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'scope strips' 'radio strips';padding:0 8px 5px;align-items:end;gap:5px}.scope,.traffic,.radio{margin-bottom:0}.scope .hardware-title{min-height:21px}.radar-screen{height:56px}.scope-tools{display:none}.traffic{min-height:205px}.frequency-box .freq-meta{display:none}.talk #ptt kbd{display:none}.strips{min-height:80px}.caption{max-width:94vw}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{transition-duration:0s!important;animation-duration:0s!important}}
-.airport-selector{display:flex;align-items:center;gap:7px;margin:0 0 7px;color:#dbe5d3;font:700 10px var(--mono);text-transform:uppercase}.airport-selector select{min-width:0;max-width:100%;background:#19251fe8;color:#dbe5d3;border:1px solid #68766a;border-radius:2px;font:inherit;padding:6px 7px;color-scheme:dark}
 
 /* On phones, the desk is part of the page, not a fixed-height overlay.
    Tiny/landscape viewports can scroll without losing any commands. */
@@ -167,17 +165,6 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
   margin:0 4px 5px;pointer-events:none;transform:none;max-width:calc(100% - 12px)
  }
  .caption strong{font-size:12px}
- .preflight .desk,.preflight .outside-controls,.preflight .statusbar,.preflight .hud .placard,.preflight #pause{display:none}
- .preflight .viewport{grid-area:1 / 1 / -1 / -1}
- .preflight .game{grid-template-rows:1fr}
- .preflight .overlay{
-  position:relative;inset:auto;grid-area:1 / 1;min-height:100dvh;
-  padding:55px 16px calc(18px + env(safe-area-inset-bottom));
- }
- .preflight .hud{grid-area:1 / 1;align-self:start;justify-self:end}
- .brief{width:100%;max-width:380px;transform:none}
- .brief h1{font-size:clamp(56px,16vw,86px)}
- .airport-selector select,.brief #start{min-height:42px;font-size:11px}
  .paused-banner{position:fixed;inset:20% auto auto 50%}
 }
 @media (max-width:365px){
@@ -288,65 +275,19 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 #log-toggle[aria-expanded="true"]{color:#dff4d6;border-color:#9caf91}
 #log-toggle[aria-expanded="true"]::after{transform:rotate(225deg)}
 
-#startscreen{overflow:auto;align-items:safe center}
-.brief h1{font-size:clamp(54px,10vw,112px)}
-.setup-label{display:block;margin:9px 0 4px;color:#dbe5d3;font:700 10px var(--mono);text-transform:uppercase}
-#shift-scenarios{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(146px,100%),1fr));gap:6px;margin-bottom:12px}
-#shift-scenarios button{display:grid;align-content:start;gap:3px;padding:7px 8px;text-align:left;border:1px solid #68766a;border-radius:2px;background:#19251fe8;color:#e8e8db}
-#shift-scenarios button:hover,#traffic-presets button:hover,#next-traffic:hover{border-color:#9ed4cc}
-#shift-scenarios button[aria-pressed="true"]{background:#294346;border-color:#9ed4cc;color:#e4fffa}
-#shift-scenarios strong{font:800 12px var(--mono)}
-#shift-scenarios small{color:#d3e3db;font:10px/1.25 var(--mono)}
-#shift-scenarios span{font-size:11px;line-height:1.25}
-#shift-window{color:#dbe5d3}
-#traffic-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-#traffic-presets button{display:grid;gap:3px;min-height:42px;padding:5px 7px;text-align:left;border:1px solid #68766a;border-radius:2px;background:#19251fe8;color:inherit;font-family:var(--mono)}
-#traffic-presets button[aria-pressed="true"]{background:#294346;border-color:#9ed4cc;color:#e4fffa}
-#traffic-presets small{font-size:9px}
-#traffic-histogram{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:34px;margin-top:10px;border-bottom:1px solid #68766a;touch-action:none;user-select:none}
-#traffic-histogram button,#traffic-histogram button:hover:not(:disabled){display:flex;align-items:flex-end;padding:0;border:0;border-radius:0;background:none;cursor:crosshair}
-#traffic-histogram button:disabled{cursor:default}
-#traffic-histogram button::after{content:"";width:100%;height:var(--traffic);margin-inline:1px;background:#69959288}
-#traffic-histogram button:hover:not(:disabled)::after{min-height:2px;background:#9ed4cc}
-#traffic-histogram button[aria-pressed="true"]::after{min-height:2px;background:#ecc183}
-#traffic-histogram button:focus-visible{outline-offset:-2px}
-.traffic-scale{display:flex;justify-content:space-between;margin-top:3px;font:9px var(--mono)}
-.shift-window-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;margin-top:10px}
-.shift-window-fields label{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:3px;font:10px var(--mono)}
-.shift-window-fields input{grid-column:1/-1;width:100%;min-width:0;min-height:34px;padding:3px 6px;background:#19251f;color:#f5f0dc;color-scheme:dark;border:1px solid #68766a;border-radius:2px;font:12px var(--mono)}
-#shift-zone{justify-self:end;color:#c1d4cf}
-.brief #missionbrief{max-width:none;margin:10px 0 0}
-.brief #shift-timing{max-width:none;margin:3px 0 0;font-size:12px;color:#c1d4cf}
-.brief #shift-timing:empty{margin:0}
-.shift-start-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-#next-traffic{min-height:42px;background:#19251f;font:700 11px var(--mono)}
-@media (max-height:700px){#startscreen{padding-block:64px 24px}.brief{transform:none}}
-@media (max-width:620px){.brief h1{font-size:clamp(54px,15vw,86px)}}
-
-.brief .airport-selector:has(#radio-mode){margin-top:10px}
 #summary details{margin:10px 0;color:#dbe5d3;font:12px/1.45 var(--mono)}
 #summary summary{color:#9ed4cc;cursor:pointer;padding-block:4px}
 #radio-stats dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px}
 #radio-stats dd{margin:0;text-align:right}
 #radio-history>div{max-height:30dvh;overflow:auto;overscroll-behavior:contain}
 
-.preflight .viewport{inset:0;background:#243748 var(--menu-image,linear-gradient(165deg,#415669,#8c9895 48%,#354440 49%,#151d19)) center/cover no-repeat}
-.preflight .viewport>*,.preflight .desk,.preflight .compass{visibility:hidden}
-#startscreen[aria-busy=true] .brief{cursor:progress}
-#startscreen[aria-busy=true] #start{cursor:progress}
-
-.conditions-row,.ambient-switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.conditions-row{column-gap:18px}
-.conditions-row .airport-selector{margin:0}
+.ambient-switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ambient-switch{cursor:pointer;color:#dbe5d3;font:700 10px var(--mono);text-transform:uppercase}
 .ambient-switch input{width:16px;height:16px;accent-color:#95cfc0;margin:0}
 .viewport #rain-glass{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
 
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.brief .primary #start-position{padding:0}
-.brief #role-brief{max-width:none;margin:-3px 0 8px;font-size:12px;color:#c1d4cf}
-#traffic-presets .preset-recommendation{display:none;color:var(--warm);font-weight:750}
-#traffic-presets[data-position="combined"] .preset-recommendation{display:block}
+
 #radio-frequency{min-height:24px;padding:2px 5px;border:1px solid #67776b;border-radius:3px;background:#19251f;color:#e5eddf;font:700 10px var(--mono)}
 #frequency-control{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:4px;color:#c0c7b8;font:700 9px var(--mono);letter-spacing:.07em;text-transform:uppercase}
 .game>.radio:has(#frequency-control:not([hidden])) .frequency-box strong{font-size:clamp(13px,2.2vw,18px);letter-spacing:-.035em}
@@ -354,12 +295,6 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 .preflight #work-position{display:none}
 @media(max-width:620px){
  #radio-frequency{min-height:32px}
-}
-.setup-position{display:flex;flex-wrap:wrap;column-gap:12px}
-@media (min-width:621px) and (max-height:870px){
- #startscreen{padding-block:38px 26px}
- #startscreen .brief{transform:none}
- #startscreen .brief h1{font-size:clamp(54px,11vh,94px)}
 }
 
 .taxi-crossings{display:block;margin-top:2px;color:#fed38a;font:600 9px/1.2 var(--mono)}
@@ -480,11 +415,8 @@ dialog{background:#1d271f;color:#f0efe2;border:1px solid #8a9881;border-radius:8
 .strip-state .strip-elapsed{font-variant-numeric:tabular-nums;letter-spacing:0}
 .strip-runway,.strip-state{padding-inline:1px}
 
-#shift-window .airport-selector{margin:8px 0}
-.shift-window-fields:has(label[hidden]){grid-template-columns:1fr}
 #end-session{background:transparent;border:1px solid #72898d;color:#dae6e2;padding:8px 14px;border-radius:4px;cursor:pointer}
 #end-session:hover{background:#32474b}
-.brief #scoring-guide{max-width:none;margin:6px 0 0;font-size:12px;line-height:1.4;color:#ecd99a}
 #score-progress,.rating .stars{color:#f8d574}
 #summary .movement-detail{font:12px/1.5 var(--mono);margin-top:0;color:#c1d4cf}
 #summary .rating{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:12px 0;padding-block:8px;border-block:1px solid #49635b;color:#dbe5d3;font:13px var(--mono)}

@@ -65,7 +65,17 @@ async function openGame(browser, url, options, testClock = false) {
   return { page, errors, resources };
 }
 
-async function chooseWindow(page, start: string, minutes: number) {
+async function openSetupDetails(
+  page: Page,
+  id: 'custom-window' | 'shift-settings',
+) {
+  const details = page.locator('#' + id);
+  if ((await details.getAttribute('open')) === null)
+    await details.locator('summary').click();
+}
+
+async function chooseWindow(page: Page, start: string, minutes: number) {
+  await openSetupDetails(page, 'custom-window');
   await page.locator('#shift-start-time').fill(start);
   await page.locator('#shift-duration').fill(String(minutes));
 }
@@ -198,7 +208,9 @@ async function practiceCrossing(browser, url) {
       await page.locator('#missionbrief').innerText(),
       /No recorded traffic/,
     );
+    await page.locator('#custom-window summary').click();
     await namedButton(page, 'Next traffic').click();
+    assert(await page.locator('#shift-start-time').isVisible());
     const next = await page.locator('#shift-start-time').inputValue();
     assert.notEqual(next, '02:00');
     await page.locator('#start:enabled').waitFor();
@@ -327,7 +339,8 @@ async function eveningTaxi(browser: Browser, url: string) {
   );
   try {
     await chooseWindow(page, '20:00', 1);
-    await page.locator('#shift-role').selectOption('ground');
+    await page.getByRole('radio', { name: 'Ground', exact: true }).check();
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -363,7 +376,10 @@ async function departureEntryChoice(browser: Browser, url: string) {
   );
   try {
     await namedButton(page, 'Practice').click();
-    await page.locator('#shift-role').selectOption('combined');
+    await page
+      .getByRole('radio', { name: 'Tower + Ground', exact: true })
+      .check();
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -448,7 +464,8 @@ async function groundPositions(browser: Browser, url: string) {
     );
     try {
       await chooseWindow(page, '10:30', 1);
-      await page.locator('#shift-role').selectOption(role);
+      await page.locator(`#shift-role [value="${role}"]`).check();
+      await openSetupDetails(page, 'shift-settings');
       await page.locator('#radio-mode').selectOption('text');
       await page.locator('#start').click();
       await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -565,8 +582,10 @@ async function sessionChoices(browser: Browser, url: string) {
   try {
     const select = page.locator('#session-type');
     await select.selectOption('continuous');
+    await openSetupDetails(page, 'custom-window');
     assert(!(await page.locator('#shift-duration').isVisible()));
     await page.locator('#shift-start-time').fill('23:59');
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#start').tap();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -617,6 +636,7 @@ async function quietTimeControls(browser: Browser, url: string) {
   );
   try {
     await chooseWindow(page, '13:33', 1);
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#scoring').check();
     await page.locator('#start').click();
@@ -958,8 +978,10 @@ async function practiceRadioFallbacks(browser: Browser, url: string) {
         });
       }
       await namedButton(page, 'Practice').click();
-      if (fixture === 'pilot' || fixture === 'text')
+      if (fixture === 'pilot' || fixture === 'text') {
+        await openSetupDetails(page, 'shift-settings');
         await page.locator('#radio-mode').selectOption(fixture);
+      }
       await page.locator('#start').click();
       await page.locator('#startscreen').waitFor({ state: 'hidden' });
       await page.locator('#log-toggle').click();
@@ -1107,10 +1129,9 @@ async function fullDay(
 ) {
   const { page, errors } = await openGame(browser, url, options, true);
   try {
-    const airport = page.getByRole('combobox', { name: 'Airport' });
-    assert.equal(await airport.inputValue(), 'SFO');
+    assert.equal(await page.locator('#setup-airport-code').innerText(), 'SFO');
     assert.equal(
-      await airport.locator('option:checked').textContent(),
+      await page.locator('#setup-airport-name').innerText(),
       'San Francisco International',
     );
     const presets = page.getByRole('group', { name: 'Traffic presets' });
@@ -1127,6 +1148,9 @@ async function fullDay(
       await namedButton(page, 'SFO · Full Day').getAttribute('aria-pressed'),
       'true',
     );
+    assert(await page.locator('#shift-start-time').isHidden());
+    assert(await page.locator('#radio-mode').isHidden());
+    await openSetupDetails(page, 'custom-window');
     const traffic = page.getByRole('group', {
       name: 'Recorded traffic by half hour',
     });
@@ -1174,6 +1198,7 @@ async function fullDay(
       /10:30–11:00 PDT · 47 recorded movements/,
     );
     if (checkPause) {
+      await openSetupDetails(page, 'shift-settings');
       await page.getByLabel('Weather').selectOption('rain');
       await page.locator('#airport-sound').uncheck();
     }
@@ -1294,6 +1319,7 @@ async function sfo(browser, url) {
   );
   try {
     await chooseWindow(page, '17:00', 60);
+    await openSetupDetails(page, 'shift-settings');
     await page.getByLabel('Weather').selectOption('fog');
     const tower = page.locator('#cab3d.ready');
     await page.locator('#start:enabled').waitFor();
@@ -1598,7 +1624,7 @@ async function groundDialogue(browser: Browser, url: string) {
     });
     await page.goto(url);
     await chooseWindow(page, '10:30', 1);
-    await page.locator('#shift-role').selectOption('ground');
+    await page.getByRole('radio', { name: 'Ground', exact: true }).check();
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
@@ -1699,7 +1725,7 @@ async function arrivalTaxiByVoice(browser: Browser, url: string) {
     });
     await page.goto(url);
     await namedButton(page, 'Practice').click();
-    await page.locator('#shift-role').selectOption('ground');
+    await page.getByRole('radio', { name: 'Ground', exact: true }).check();
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();

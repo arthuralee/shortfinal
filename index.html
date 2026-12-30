@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101a25"><meta name="description" content="Take the tower day or night. A voice-first air traffic control game."><title>Short Final · Tower Simulator</title><link rel="stylesheet" href="/src/style.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101a25"><meta name="description" content="Take the tower day or night. A voice-first air traffic control game."><title>Short Final · Tower Simulator</title><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/ui/shift-setup.css"></head>
 <body class="preflight">
 <main id="game" class="game" aria-label="Short Final tower simulator">
  <div class="viewport" id="viewport">
@@ -79,47 +79,81 @@
   </section>
  <div class="statusbar"><span>SHORT FINAL <em>·</em> <span id="shiftlabel"></span> <span id="work-position"><em>·</em> <span id="position-label"></span></span></span><span class="totals"><strong id="moves">00</strong> MOVED <span id="score-progress" hidden></span> <em>·</em> <strong id="alerts">00</strong> CONFLICTS</span></div>
  <div id="caption" class="caption" hidden aria-live="polite" aria-atomic="true"><span id="caption-source"></span><strong id="caption-line"></strong></div>
- <section id="startscreen" class="overlay">
-  <div class="brief">
-   <h1>SHORT<br>FINAL<span>.</span></h1><div class="brief-rule"></div>
-   <div class="setup-position">
-   <label class="airport-selector">Airport <select id="shift-airport"></select></label>
-   <label class="airport-selector">Position <select id="shift-role" aria-describedby="role-brief"><option value="tower">Tower</option><option value="ground">Ground</option><option value="combined">Tower + Ground</option></select></label>
-   </div><p id="role-brief" aria-live="polite"></p>
-   <span class="setup-label" id="scenario-label">Scenario</span>
-   <div id="shift-scenarios" role="group" aria-labelledby="scenario-label"></div>
-   <div id="shift-window" hidden>
-    <label class="airport-selector">Session <select id="session-type"><option value="timed">Timed schedule</option><option value="continuous">Continuous</option><optgroup id="assignments" label="Scenarios"></optgroup></select></label>
-    <div id="schedule-controls">
-    <div id="traffic-presets" role="group" aria-label="Traffic presets"></div>
-    <div id="traffic-histogram" role="group" aria-label="Recorded traffic by half hour"></div>
-    <div class="traffic-scale" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
-    <div class="shift-window-fields">
-     <label>Start time <span id="shift-zone"></span><input id="shift-start-time" type="time" step="60"></label>
-     <label>Duration (minutes)<input id="shift-duration" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
+ <section id="startscreen" aria-labelledby="setup-title">
+  <div class="setup-shell">
+   <div class="setup-panel">
+    <header class="setup-heading">
+     <div class="setup-location">
+      <span id="setup-airport-code"></span>
+      <span id="setup-airport-name"></span>
+      <label id="airport-picker" hidden><span class="sr-only">Airport</span><select id="shift-airport"></select></label>
+     </div>
+     <h1 id="setup-title">Short Final</h1>
+    </header>
+    <div class="setup-section">
+     <h2 id="scenario-label">Scenario</h2>
+     <div id="shift-scenarios" role="group" aria-labelledby="scenario-label"></div>
     </div>
+    <fieldset class="setup-section setup-position" id="shift-role" aria-describedby="role-brief">
+     <legend>Position</legend>
+     <div class="setup-positions">
+      <label><input type="radio" name="position" value="tower" checked><span>Tower</span></label>
+      <label><input type="radio" name="position" value="ground"><span>Ground</span></label>
+      <label><input type="radio" name="position" value="combined"><span>Tower + Ground</span></label>
+     </div>
+     <p id="role-brief" class="setup-note" aria-live="polite"></p>
+    </fieldset>
+    <section id="shift-window" class="setup-section" aria-labelledby="traffic-label" hidden>
+     <div class="setup-session">
+      <h2 id="traffic-label">Traffic</h2>
+      <label class="setup-field"><span class="sr-only">Session</span><select id="session-type"><option value="timed">Timed schedule</option><option value="continuous">Continuous</option><optgroup id="assignments" label="Scenarios"></optgroup></select></label>
+     </div>
+     <div id="schedule-controls">
+      <div id="traffic-presets" role="group" aria-label="Traffic presets"></div>
+      <details id="custom-window" class="setup-disclosure">
+       <summary>Customize schedule</summary>
+       <div class="setup-disclosure-body">
+        <p id="traffic-instructions" class="setup-note"></p>
+        <div id="traffic-histogram" role="group" aria-label="Recorded traffic by half hour" aria-describedby="traffic-instructions"></div>
+        <div class="traffic-scale" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+        <div class="shift-window-fields">
+         <label class="setup-field"><span>Start time <span id="shift-zone"></span></span><input id="shift-start-time" type="time" step="60"></label>
+         <label class="setup-field">Duration (minutes)<input id="shift-duration" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
+        </div>
+       </div>
+      </details>
+     </div>
+    </section>
+    <details id="shift-settings" class="setup-disclosure">
+     <summary>Shift settings <span>Radio, weather, sound &amp; scoring</span></summary>
+     <div class="setup-disclosure-body">
+      <div class="setup-settings-fields">
+       <label class="setup-field">Radio <select id="radio-mode">
+        <option value="full">Full · controllers and pilots</option>
+        <option value="pilot">Pilot voices only</option>
+        <option value="text">Text only · no mic</option>
+       </select></label>
+       <label class="setup-field">Weather <select id="weather">
+        <option value="fair">Fair</option>
+        <option value="fog">Fog</option>
+        <option value="rain">Rain</option>
+       </select></label>
+      </div>
+      <div class="setup-toggles">
+       <label><input id="airport-sound" type="checkbox" checked>Airport sounds</label>
+       <label><input id="scoring" type="checkbox" aria-describedby="scoring-guide">Scoring</label>
+      </div>
+      <p class="setup-note" id="scoring-guide" hidden></p>
+     </div>
+    </details>
+    <div class="setup-footer">
+     <div class="shift-preview">
+      <p id="missionbrief" aria-live="polite">Loading shifts…</p>
+      <p id="shift-timing" class="setup-note" aria-live="polite"></p>
+      <button type="button" id="next-traffic" hidden>Next traffic</button>
+     </div>
+     <button type="button" class="primary" id="start" disabled><span id="start-position">Take the tower</span><span aria-hidden="true">→</span></button>
     </div>
-   </div>
-   <label class="airport-selector">Radio <select id="radio-mode">
-    <option value="full">Full · controllers and pilots</option>
-    <option value="pilot">Pilot voices only</option>
-    <option value="text">Text only · no mic</option>
-   </select></label>
-   <div class="conditions-row">
-    <label class="airport-selector">Weather <select id="weather">
-     <option value="fair">Fair</option>
-     <option value="fog">Fog</option>
-     <option value="rain">Rain</option>
-    </select></label>
-    <label class="ambient-switch"><input id="airport-sound" type="checkbox" checked>Airport sounds</label>
-    <label class="ambient-switch"><input id="scoring" type="checkbox" aria-describedby="scoring-guide">Scoring</label>
-   </div>
-   <p id="missionbrief" aria-live="polite">Loading shifts…</p>
-   <p id="shift-timing" aria-live="polite"></p>
-   <p id="scoring-guide" hidden></p>
-   <div class="shift-start-actions">
-    <button type="button" class="primary" id="start" disabled><span id="start-position">Take the tower</span> <span aria-hidden="true">▸</span></button>
-    <button type="button" id="next-traffic" hidden>Next traffic</button>
    </div>
   </div>
  </section>

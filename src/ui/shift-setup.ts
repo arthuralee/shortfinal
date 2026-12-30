@@ -58,14 +58,17 @@ export function bindShiftSetup(
     mode: ControlMode,
   ) => Promise<void>,
 ) {
+  const screen = byId('startscreen');
+  const game = byId('game');
   const airportSelect = byId<HTMLSelectElement>('shift-airport');
-  const roleSelect = byId<HTMLSelectElement>('shift-role');
+  const roleChoices = byId<HTMLFieldSetElement>('shift-role');
   const scenarios = byId('shift-scenarios');
   const start = byId<HTMLButtonElement>('start');
   const brief = byId('missionbrief');
   const timing = byId('shift-timing');
   const nextTraffic = byId<HTMLButtonElement>('next-traffic');
   const panel = byId('shift-window');
+  const customWindow = byId<HTMLDetailsElement>('custom-window');
   const startTime = byId<HTMLInputElement>('shift-start-time');
   const goal = scoringPreference();
   const picker = sessionPicker();
@@ -74,6 +77,7 @@ export function bindShiftSetup(
   const duration = byId<HTMLInputElement>('shift-duration');
   const presets = byId('traffic-presets');
   const histogram = byId('traffic-histogram');
+  const trafficInstructions = byId('traffic-instructions');
   let trafficBars: HTMLButtonElement[] = [];
   let tabStop = 0;
   let drag: { pointerId: number; anchor: number; end: number } | undefined;
@@ -81,8 +85,9 @@ export function bindShiftSetup(
   let schedule: Timetable | undefined;
   let nextStart: number | undefined;
   let loading = false;
-  const canChoose = () => !loading && !byId('startscreen').hidden;
-  const mode = () => controlMode(roleSelect.value);
+  const canChoose = () => !loading && !screen.hidden;
+  const mode = () =>
+    controlMode(roleChoices.querySelector<HTMLInputElement>(':checked')!.value);
   const pickedWindows = new Map<
     string,
     NonNullable<MenuEntry['scheduleWindow']>
@@ -95,6 +100,8 @@ export function bindShiftSetup(
     if (choices) choices.push(mission);
     else airports.set(code, [mission]);
   }
+  byId('airport-picker').hidden = airports.size < 2;
+  byId('setup-airport-name').hidden = airports.size > 1;
   airportSelect.replaceChildren(
     ...[...airports.values()].map(
       ([{ airport }]) => new Option(airport.name, airport.code),
@@ -117,7 +124,7 @@ export function bindShiftSetup(
     presets.dataset.position = mode();
     if (schedule) adjustWindow();
   }
-  roleSelect.addEventListener('change', showPosition);
+  roleChoices.addEventListener('change', showPosition);
   showPosition();
 
   function show(mission: MenuEntry, description = mission.brief) {
@@ -213,6 +220,9 @@ export function bindShiftSetup(
     );
     const live = session.value === 'continuous';
     duration.parentElement!.hidden = live;
+    trafficInstructions.textContent = live
+      ? 'Select a bar to set the start time.'
+      : 'Select a bar or drag across several to choose a time window.';
     const valid = isScheduleWindow(from, live ? 1 : minutes);
     [...presets.querySelectorAll('button')].forEach((button, index) => {
       const preset = activeSchedule.presets[index]!;
@@ -402,17 +412,20 @@ export function bindShiftSetup(
       setWindow(window.start, window.minutes);
     } else {
       goal(mission.flights);
+      timing.textContent = mission.objective ?? mission.intro;
       show(mission);
     }
   }
 
   function choose() {
     if (!canChoose()) return;
-    const { code, menuImage } = selected.airport;
-    byId('viewport').style.setProperty(
+    const { code, name, menuImage } = selected.airport;
+    game.style.setProperty(
       '--menu-image',
       menuImage ? 'url(' + JSON.stringify(menuImage) + ')' : '',
     );
+    byId('setup-airport-code').textContent = code;
+    byId('setup-airport-name').textContent = name;
 
     airportSelect.value = code;
     scenarios.replaceChildren();
@@ -429,11 +442,16 @@ export function bindShiftSetup(
         'small',
         '',
         recordedSchedule
-          ? `${flightCount(mission.flights)} · Custom`
+          ? flightCount(mission.flights)
           : `${flightCount(mission.flights)} · Up to ${flightDuration(mission.duration)}`,
       );
       details.id = `scenario-traffic-${id}`;
-      const goal = append(button, 'span', '', objective ?? mission.intro);
+      const goal = append(
+        button,
+        'span',
+        'sr-only',
+        objective ?? mission.intro,
+      );
       goal.id = `scenario-objective-${id}`;
       button.setAttribute('aria-describedby', `${details.id} ${goal.id}`);
       button.onclick = () => {
@@ -453,6 +471,7 @@ export function bindShiftSetup(
       nextStart,
       Math.min(duration.valueAsNumber, MINUTES_PER_DAY - nextStart),
     );
+    customWindow.open = true;
     startTime.focus();
   });
   startTime.addEventListener('input', adjustWindow);
@@ -460,7 +479,6 @@ export function bindShiftSetup(
   start.onclick = async () => {
     if (!canChoose() || start.disabled) return;
     loading = true;
-    const screen = byId('startscreen');
     screen.setAttribute('aria-busy', 'true');
     const controls = screen.querySelectorAll<
       HTMLButtonElement | HTMLInputElement | HTMLSelectElement
