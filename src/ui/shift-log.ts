@@ -21,6 +21,29 @@ function dataVersion(data: unknown) {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
+export function missionVersions(mission: LogContext['mission']) {
+  return [
+    'Airport data ' +
+      mission.airport.code +
+      ' · ' +
+      dataVersion(mission.airport),
+    'Scenario data ' +
+      mission.id +
+      ' · ' +
+      dataVersion({
+        start: mission.start,
+        duration: mission.duration,
+        fullDuration: mission.fullDuration,
+        parkingGrace: mission.parkingGrace,
+        approach: mission.approach,
+        checkIn: mission.checkIn,
+        active: mission.active,
+        bounds: mission.bounds,
+        seeds: mission.seeds,
+        fleet: mission.fleet,
+      }),
+  ];
+}
 export function logMessage({ mission }: LogContext, e: ShiftEvent) {
   const keyed = e.kind === 'tx' && /^(YOU|TOWER|GROUND) · /.exec(e.text);
   if (keyed) {
@@ -68,25 +91,7 @@ export function shiftLog(
     '',
     'Revision ' + (build?.revision ?? 'unavailable'),
     'Source version ' + (build?.source ?? 'unavailable'),
-    'Airport data ' +
-      mission.airport.code +
-      ' · ' +
-      dataVersion(mission.airport),
-    'Scenario data ' +
-      mission.id +
-      ' · ' +
-      dataVersion({
-        start: mission.start,
-        duration: mission.duration,
-        fullDuration: mission.fullDuration,
-        parkingGrace: mission.parkingGrace,
-        approach: mission.approach,
-        checkIn: mission.checkIn,
-        active: mission.active,
-        bounds: mission.bounds,
-        seeds: mission.seeds,
-        fleet: mission.fleet,
-      }),
+    ...missionVersions(mission),
     '',
     'Shift transcript · ' + entries.length + ' entries',
   ];
