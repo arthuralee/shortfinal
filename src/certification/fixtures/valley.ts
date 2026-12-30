@@ -76,7 +76,11 @@ export function airport(): Airport {
   };
 }
 
-export function scenario(airport: Airport, traffic: Scenario['traffic'] = []) {
+export function scenario(
+  airport: Airport,
+  traffic: Scenario['traffic'] = [],
+  active = ['27', '09', '18'],
+) {
   return defineScenario({
     airport,
     id: 'valley',
@@ -86,7 +90,7 @@ export function scenario(airport: Airport, traffic: Scenario['traffic'] = []) {
     intro: 'Valley Tower',
     date: '2026-01-01',
     boardDate: 'JAN 1',
-    active: ['27', '09', '18'],
+    active,
     start: 0,
     duration: 300,
     approach: 45,
