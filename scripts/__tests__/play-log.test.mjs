@@ -29,6 +29,7 @@ test('local analysis retains evidence for rejected calls that are absent from re
     deliveryIssues: [{ at: 1, retries: 1, heard: true, state: 'completed' }],
   });
   const log = parseLog(text.replaceAll('\n', '\r\n'));
+  assert.match(log.header[0], /^Short Final · /);
   assert.equal(log.recording.commands.length, 1);
   assert(analyze(log).some((f) => f.issue === 'direct_rejected'));
   assert(analyze(log).some((f) => f.issue === 'Retried call'));
@@ -69,12 +70,13 @@ test('arbitrary cadence and elapsed minutes beyond midnight', () => {
 });
 test('transcript clues work without a recording and do not echo player text', () => {
   const log = parseLog(
-    '00:01 [ground] You · Test 42 hold\n00:02 Sim · Say again\n00:03 [tower] You · Test 42 hold\n00:04 [ground] You · Test 42 hold',
+    '00:01 [ground] You · Test 42 hold\n00:02 Sim · Say again\n00:03 [tower] You · Test 42 hold\n00:04 [ground] You (flight-id) · Test 42 hold',
   );
   assert.deepEqual(
     analyze(log).map((f) => f.at),
     [2, 4],
   );
+  assert.deepEqual(log.header, []);
   assert(!JSON.stringify(analyze(log)).includes('Test 42'));
   assert.throws(() => inspectReplay(log), /No simulation/);
 });

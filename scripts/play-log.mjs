@@ -43,14 +43,17 @@ export function parseLog(text) {
   }
   if (!recording && !rows.length)
     throw Error('No shift recording or timestamped transcript');
-  return { rows, recording, radio, header: lines.slice(0, 9) };
+  const header = lines[0]?.startsWith('Short Final · ')
+    ? lines.slice(0, 9)
+    : [];
+  return { rows, recording, radio, header };
 }
 
 export function analyze({ rows, radio }) {
   const findings = [];
   const recent = new Map();
   for (const { at, frequency, speaker, text } of rows) {
-    if (speaker === 'You') {
+    if (/^You(?: \([^)]+\))?$/.test(speaker)) {
       const key =
         (frequency ?? '') +
         ':' +

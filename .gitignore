@@ -6,6 +6,7 @@ node_modules/
 .DS_Store
 /raw/
 *.local
+short-final-*-*-*-[0-9]*s.txt
 *.pem
 *.key
 
