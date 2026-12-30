@@ -200,7 +200,7 @@ export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
     if (i % 4 === 0) dot(g, v, 0.75, '#f1b67bc2');
   }
   for (const r of runways) {
-    const { n, v, quad } = rwy(r);
+    const { n, quad } = rwy(r);
     G(quad(0, n, -39, 39, 0.25), '#586467');
     G(quad(0, n, -30.5, 30.5, 0.28), '#343d45');
   }

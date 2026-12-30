@@ -18,7 +18,7 @@
     "src/server/cloudflare.ts": 2,
     "src/server/radio-usage.ts": 3,
     "src/server/readback-validation.ts": 2,
-    "src/simulation/conflicts/detection.ts": 2,
+    "src/simulation/conflicts/detection.ts": 1,
     "src/simulation/runway-operations/exits.ts": 2
   },
   "decisions": {
@@ -42,16 +42,13 @@
       "drawAircraft": 25
     },
     "src/render/tower-3d.ts": {
-      "render": 26
+      "render": 24
     },
     "src/server/voice.ts": {
       "voiceAPI": 21
     },
     "src/simulation/ground/maneuvers.ts": {
-      "stepGround": 28
-    },
-    "src/ui/flight-panel.ts": {
-      "render": 21
+      "stepGround": 21
     },
     "src/ui/workstation.ts": {
       "<anonymous>": 30
@@ -61,6 +58,5 @@
     "src/airports/sfo/scenery/world.ts": 516,
     "src/debug/workbench.ts": 742,
     "src/render/aircraft-art.ts": 595
-  },
-  "airportLiterals": {}
+  }
 }

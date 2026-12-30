@@ -17,9 +17,7 @@ npm run test:smoke
 
 `npm test` checks architectural boundaries, type-checks the application, builds the Sites Worker, and runs the tests in `src/**/__tests__/` and `scripts/__tests__/`. Those tests use fixtures and mocked provider responses.
 
-`npm run test:smoke` starts a loopback build of the Sites Worker and runs SFO at one desktop size in Chromium. It uses the Canvas tower view and checks traffic presets, custom times, a click landing clearance, the radio log, pause/resume, and the quick reference. It also exercises live mic capture against simulated endpoints. Check that a speculative readback stays silent until the final transcript and starts before the PCM download ends. The smoke test runs without an API key.
-
-Use `npm run test:e2e` for changes that need coverage across desktop sizes, touch input, or the SFO WebGL tower, terrain and fleet loading, camera controls, and aircraft inspector. Use real pointer actions when checking for overlap or clipping.
+Use `npm run test:quick` during development. The smoke suite covers startup, an arrival clearance, radio presentation and mocked mic capture in Chromium. Run `npm run test:e2e` for gameplay, radio, desktop and touch coverage, WebGL, camera controls and the debug aircraft viewer. Use real pointer actions when checking for overlap or clipping. Check that speculative speech stays silent until the final transcript. These offline suites need no API key.
 
 Install the browser with `npx playwright install chromium` if needed. If the environment already supplies a compatible Chromium, set `CHROMIUM_PATH` to its executable. In Codex Cloud, use `CHROMIUM_PATH=/usr/bin/chromium` when that path exists. The full suite uses software WebGL in Chromium.
 

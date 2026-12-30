@@ -264,15 +264,12 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
       const literals = Object.create(null);
       for (const [value, occurrences] of airportLiterals(source, identities)) {
         literals[value] = occurrences.length;
-        const saved = limits.airportLiterals?.[file];
-        const allowed = saved && Object.hasOwn(saved, value) ? saved[value] : 0;
-        if (occurrences.length > allowed)
-          report(
-            'warning',
-            'airport-literal',
-            occurrences[allowed],
-            `Derive ${JSON.stringify(value)} from airport or scenario data.`,
-          );
+        report(
+          'error',
+          'airport-literal',
+          occurrences[0],
+          `Derive ${JSON.stringify(value)} from airport or scenario data.`,
+        );
       }
       if (Object.keys(literals).length)
         current.airportLiterals[file] = literals;
@@ -334,7 +331,12 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
   for (const source of production) {
     const file = path(source.fileName);
     if (isLegacy(file))
-      report('error', 'retired-code', source, 'Port regressions to current fixtures and remove the retired implementation.');
+      report(
+        'error',
+        'retired-code',
+        source,
+        'Port regressions to current fixtures and remove the retired implementation.',
+      );
     const diagnostics = program.getSemanticDiagnostics(source);
     if (diagnostics.length) current.strict[file] = diagnostics.length;
     const allowed = limits.strict?.[file] ?? 0;
@@ -351,6 +353,31 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
         column: character + 1,
         detail: `${diagnostics.length} TypeScript strict diagnostics (limit ${allowed}). ${ts.flattenDiagnosticMessageText(first.messageText, ' ')}`,
       });
+    }
+  }
+  for (const [category, values] of Object.entries(limits)) {
+    for (const [file, saved] of Object.entries(values)) {
+      const actual = current[category]?.[file];
+      const tighter =
+        typeof saved === 'number'
+          ? (actual ?? 0) < saved
+          : Object.entries(saved).some(
+              ([name, count]) => (actual?.[name] ?? 0) < count,
+            );
+      if (tighter)
+        messages.push({
+          severity: 'error',
+          rule: 'stale-baseline',
+          file,
+          line: 1,
+          column: 1,
+          detail:
+            'Reduce the ' +
+            category +
+            ' allowance to ' +
+            JSON.stringify(actual ?? null) +
+            ' or remove the entry.',
+        });
     }
   }
   messages.sort(

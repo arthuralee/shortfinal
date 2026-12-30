@@ -183,7 +183,7 @@ test('permits explicit input, type contracts, trusted adapters, and test fixture
   assert.deepEqual(checkArchitecture(root, {}).messages, []);
 });
 
-test('ratchets strict diagnostics by file and warns when airport literals or decisions grow', (t) => {
+test('ratchets strict diagnostics by file and rejects airport literals and warns on complexity', (t) => {
   const branches = Array.from(
     { length: 21 },
     (_, n) => `if (arg === ${n}) return ${n};`,
@@ -200,6 +200,12 @@ test('ratchets strict diagnostics by file and warns when airport literals or dec
   const { messages } = checkArchitecture(root, {
     strict: { 'src/ui/airports.ts': 1 },
   });
+  assert.equal(
+    messages.filter(
+      (m) => m.rule === 'airport-literal' && m.severity === 'error',
+    ).length,
+    2,
+  );
   assert.deepEqual(summarize(messages), [
     'airport-literal src/ui/airports.ts',
     'airport-literal src/ui/airports.ts',
@@ -207,4 +213,18 @@ test('ratchets strict diagnostics by file and warns when airport literals or dec
     'strict-types src/ui/new.ts',
     'strict-types src/ui/suppress.ts',
   ]);
+});
+
+test('a deleted or simplified module cannot leave slack in the baseline', (t) => {
+  const root = fixture(t, { 'src/ui/demo.ts': 'export const current = true;' });
+  const { messages } = checkArchitecture(root, {
+    decisions: { 'src/ui/demo.ts': { old: 22 } },
+    lines: { 'src/ui/gone.ts': 510 },
+  });
+  assert.equal(
+    messages.filter(
+      (m) => m.rule === 'stale-baseline' && m.severity === 'error',
+    ).length,
+    2,
+  );
 });

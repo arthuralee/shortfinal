@@ -29,7 +29,6 @@ import {
   applyCancellation,
   canCancelActiveTakeoff,
   cancelPending,
-  pendingFor,
   heldTaxiBeforeReadback,
   isCancellation,
   pendingCancellationOptions,

@@ -28,18 +28,6 @@ const dot = (
   g.arc(p[0], p[1], r, 0, 6.29);
   g.fill();
 };
-const rect = (
-  a: number,
-  b: number,
-  c: number,
-  d: number,
-  y = 0,
-): WorldPoint[] => [
-  [a, y, b],
-  [c, y, b],
-  [c, y, d],
-  [a, y, d],
-];
 export function cab(
   canvas: HTMLCanvasElement,
   shift: Shift,

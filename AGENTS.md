@@ -32,41 +32,13 @@ Keep the full content registry in build tools, certification and the debug workb
 
 Measure both menu and Start costs when moving work between them. Test an unavailable model and a later flight that should stay unloaded. For traffic optimizations, compare with the unoptimized decisions at boundaries and preserve ordering.
 
-## Tower atmosphere
+## Working conventions
 
-Set airport latitude, longitude and IANA time zone in `location` for local sun angles. Drive scenery, weather instruments and sound from the shared conditions and shift clock. Keep decorative ramp traffic outside operational routes, radio and scoring. Check the normal tower view in daylight and darkness, plus a reduced-visibility shift. Confirm aircraft are legible and the desktop and mobile controls remain clear.
+Reproduce bugs and identify the owning layer before editing. Turn play reports into minimal regressions with the playtest-analysis skill. Verify actual movement and state as well as parsing. Preserve the distinction between invalid commands and intentional player mistakes.
 
-## Airport geometry
+Use coherent incremental commits. When work is delegated, agree on interfaces, file ownership and a single integration owner. Keep unrelated work separate. Check the release-check skill before pushing. Distinguish local checks, pushed commits and observed deployments in reports. Identify simulated inputs and untested devices.
 
-Keep airport coordinates, taxiways and shared exit resources in the airport package. Set runway-end offsets in `directions[runway].layout` when the airport defaults do not fit. Offsets are measured from the approach end and clearance is measured sideways from centerline. Reciprocal directions share a pavement ID and the larger clearance protects the pavement in both directions.
-
-Use runway-local coordinates for traced entry and arrival routes, and world coordinates for ground network segments. Give each arrival exit its own ordered crossing connectors, using an explicit trace for transverse or complex geometry. An empty traced exit map marks a departure-only direction. Connect departure paths to modeled runway queues or hold points. For multiple entries, name the default and each alternate, associate queue joins with their entries, and carry the selected entry through lineup. Test the default and a spoken alternate through actual taxi and takeoff. For each assigned arrival stand, connect every usable exit to the stand through permitted turns. Keep runway crossings in the explicit exit sequence. The last segment belongs to Ramp and must end at the physical start of pushback. Mark each segment that crosses a runway. Exercise takeoff, signed exits, reciprocal occupancy and crossing holds with the Valley fixtures before generalizing from SFO.
-
-Name taxiways on directed segments. Declare exit starts, parking segments, staging starts and permitted queue entries. Search permitted turns for both arrivals and departures. Keep complete route lists out of airport data and callsign-specific shortcuts out of the search. Derive spoken routes, radar previews, crossing holds and radio permissions from the same paths. Keep all legal routes available by voice when shortening the click menu. For SFO, check route names and pavement against the FAA fixture and exercise actual movement through each hold. A waiting arrival still needs space to leave its runway exit before receiving taxi clearance.
-
-Declare allowed turns by incoming segment in `ground.turns`, including the transition from pushback. Give shared pavement one trace and reverse it for a permitted opposite direction. A geometric intersection can require spacing without allowing a turn. Check the assembled path through the queue for abrupt reversals and verify that unmarked paths stay clear of the full protected strip. Exercise competing arrivals and departures at the same junction, including reversed aircraft order, a delayed crossing, a blocked exit and opposing traffic at the same stand.
-
-## Scenarios and simulation
-
-Keep scenario IDs independent of airport codes. Reserve `@start+minutes` for recorded windows. Use the same admission rules at startup and on later ticks. Include a non-SFO fixture when changing airport-dependent parsing or traffic behavior.
-
-Read other aircraft from the tick snapshot when choosing movement or resolving contention. Use a stable tie-break for simultaneous requests. Verify changes against reversed aircraft order and replay. Route player actions through `tower.execute` once. Deferred actions and automated Ground movement must not add a second player command. A transfer changes responsibility without authorizing a crossing. With a player on Ground, use pavement activity to assign crossings to Tower or Ground. Keep both seats manual in combined shifts. Test the same crossing in Ground and combined modes, including the wait for taxi after transfer and any deferred handoff. Record the position and accepted player commands so replay can reproduce simulated decisions without recording them as player actions.
-
-## Radio
-
-Read back the complete accepted instruction once on the acceptance tick. Keep pending actions separate from that readback. Test a revised clearance before execution, a rejected revision, and a later inability to comply. A new frequency check-in belongs at the actual transfer.
-
-Reserve each call in the shift transcript before scheduling audio. Show a line once at speech onset or on fallback. A partial transcript may prepare audio but only the final transcript may change the live simulation. Send microphone samples only from the push-to-talk interval. Commit once on release and allow at most one speculative readback per transmission. Verify the complete generated transcript before releasing audio. Test a corrected final command and a late response after disarming. Keep generated audio in browser memory and exclude dialogue from reuse. Check both click-only Practice and playback timing when changing delivery.
-
-Treat AI output as a proposal. Corroborate the whole instruction against the original transmission, the current controller and the available actions. For Ground, preserve explicit destinations, ordered taxiways, frequencies and restrictions. Test a plausible substitution between two valid routes and a reply arriving after a seat change.
-
-Scope all radio requests to an explicit scenario or recorded window. Derive pronunciation variants from the authorized callsign and wording in the shared identity and phraseology modules. Apply the same flight eligibility rules to surface, tower and correction parsing. Include a wrong-number case and a second airport when changing verification. Reserve quota before each paid provider operation, including follow-up synthesis. Keep provider logs numeric and exclude transcripts, identifiers and recordings.
-
-## Aircraft
-
-Keep flight IDs opaque. Supply a callsign for IDs that cannot be spoken. Test a registration, a multiword operator and two concurrent flights with the same callsign. Derive strip labels from flight metadata and paint from the catalog.
-
-Add performance and dimensions by actual aircraft type in `src/aircraft/performance.ts`. Keep mesh and paint substitutions in the visual catalog. Use the same type profile for schedule timing, motion and reachable exits. Check the Practice replay, the SFO evening bank and the short-field fixture when changing these values. Wake categories are metadata only.
+Read the relevant instructions under src/airports, aircraft, simulation, radio, server, render, ui and e2e. For changes spanning directories, follow the relevant domain instructions together. Skills under .agents/skills describe content creation, instructions, visual review, playtesting and releases.
 
 ## Scripts
 
