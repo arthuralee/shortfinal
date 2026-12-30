@@ -215,7 +215,7 @@ test('Valley departures use the default entry unless cleared via the shorter int
   while (combined.planes[id]?.groundRequest !== 'taxi' && !combined.finished)
     tower.step(combined, 0.5);
   const aircraft = combined.planes[id];
-  assert.equal(aircraft.groundRequest, 'taxi');
+  assert.equal<string>(aircraft.groundRequest, 'taxi');
   assert.equal(tower.previewTaxi(id, 'B N2')!.entry, 'N2');
   assert(tower.command(combined, id, 'taxi', 'B N2').text);
   while (aircraft.groundRequest !== 'tower' && !combined.finished)

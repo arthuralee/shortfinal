@@ -23,7 +23,7 @@ const el = {
 const taps = [],
   drags = [],
   pinches = [];
-bindSurfaceGestures(el, {
+bindSurfaceGestures(el as unknown as HTMLCanvasElement, {
   tap: (p) => taps.push(p),
   pan: (...p) => drags.push(p),
   pinch: (scale, a, b) => pinches.push([scale, a, b]),
@@ -208,8 +208,8 @@ function draw(airport, coords, view, select = true) {
       planes: { [id]: { id, phase: 'final', heading: 0, ...coords } },
     };
   const hits = radar(
-    canvas,
-    s,
+    canvas as unknown as HTMLCanvasElement,
+    s as unknown as Parameters<typeof radar>[1],
     select ? id : null,
     view,
     airport === 'SFO' ? practice : lakeExpansion,

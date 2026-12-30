@@ -21,6 +21,12 @@ async function setup(
     api,
     upload,
     workletReady,
+  }: {
+    speculative?: boolean;
+    liveTranscription?: boolean;
+    api?: string;
+    upload?: () => Response | Promise<Response>;
+    workletReady?: Promise<unknown>;
   } = {},
 ) {
   let clock = 0;
@@ -45,6 +51,7 @@ async function setup(
   let worklet;
 
   class Recorder extends EventTarget {
+    state = 'inactive';
     static isTypeSupported() {
       return true;
     }
@@ -62,6 +69,7 @@ async function setup(
     }
   }
   class Socket extends EventTarget {
+    url: string;
     readyState = 0;
     bufferedAmount = 0;
     sent = [];
@@ -89,6 +97,8 @@ async function setup(
     }
   }
   class WorkletNode extends EventTarget {
+    port: unknown;
+    processor: unknown;
     constructor(context, name, options) {
       super();
       assert.equal(options.channelCount, 1);
@@ -99,6 +109,7 @@ async function setup(
         close() {},
       });
       const processorPort = {
+        onmessage: null as ((message: { data: unknown }) => void) | null,
         postMessage: (data) => queueMicrotask(() => port.onmessage?.({ data })),
       };
       runInNewContext(workletSource, {
@@ -133,6 +144,7 @@ async function setup(
     }
   }
   const track = Object.assign(new EventTarget(), {
+    stopped: false,
     stop() {
       this.stopped = true;
     },
@@ -141,7 +153,10 @@ async function setup(
     if (path.endsWith('/status'))
       return Response.json({ enabled: true, liveTranscription, speculative });
     if (path.endsWith('/readback')) {
-      readbacks.push({ cue: JSON.parse(options.body), signal: options.signal });
+      readbacks.push({
+        cue: JSON.parse(String(options.body)),
+        signal: options.signal,
+      });
       return new Promise((_, reject) =>
         options.signal.addEventListener(
           'abort',
@@ -158,13 +173,15 @@ async function setup(
     assert.equal(await options.body.text(), 'local recording');
     return upload?.() ?? Response.json({ text: 'Uploaded clearance' });
   });
-  globalThis.window = {
-    AudioContext: Context,
-    AudioWorkletNode: WorkletNode,
-    MediaRecorder: Recorder,
-    WebSocket: Socket,
-    location: new URL('https://shortfinal.test/'),
-  };
+  Object.assign(globalThis, {
+    window: {
+      AudioContext: Context,
+      AudioWorkletNode: WorkletNode,
+      MediaRecorder: Recorder,
+      WebSocket: Socket,
+      location: new URL('https://shortfinal.test/'),
+    },
+  });
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
     value: {

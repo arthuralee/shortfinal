@@ -80,7 +80,7 @@ test('a pilot proposes a reachable route around stopped traffic and Ground can a
   host.start();
   const p = host.view.planes.departing;
   while (!host.view.finished && p.groundRequest !== 'taxi') host.advance(1);
-  assert.equal(p.groundRequest, 'taxi');
+  assert.equal<string>(p.groundRequest, 'taxi');
 
   function send(transcript: string) {
     return seat.send({ transcript });

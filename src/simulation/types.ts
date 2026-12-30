@@ -66,6 +66,7 @@ export interface FlightStrip {
   scheduledLocal?: string;
   scheduledOrder?: number;
   arrivalStand?: string;
+  departureStand?: string;
   arrivalGate?: GateAssignment;
   departureGate?: GateAssignment;
 }

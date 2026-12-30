@@ -17,7 +17,7 @@
     "test:e2e": "node e2e/short-final.ts --gameplay --radio && npm run test:e2e:rendering",
     "test:e2e:radio": "node e2e/short-final.ts --live-radio",
     "test:e2e:dialogue": "node e2e/dialogue.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm run typecheck:tests",
     "format": "prettier --write \"**/*.{ts,tsx,mts,cts}\" \"src/**/*.css\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,mts,cts}\" \"src/**/*.css\"",
     "check:architecture": "node scripts/check-architecture.mjs",
@@ -30,7 +30,8 @@
     "test:e2e:rendering": "node e2e/short-final.ts",
     "visual": "node e2e/visual.ts",
     "analyze:log": "node scripts/play-log.mjs analyze",
-    "replay:log": "node scripts/play-log.mjs replay"
+    "replay:log": "node scripts/play-log.mjs replay",
+    "typecheck:tests": "tsc -p tsconfig.tests.json"
   },
   "dependencies": {
     "jose": "6.3.1",

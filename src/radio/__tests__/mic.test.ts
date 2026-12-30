@@ -3,6 +3,7 @@ import { createTowerRadio } from '../realtime.ts';
 let recorderStarts = 0,
   captureOpts;
 class Recorder extends EventTarget {
+  state = 'inactive';
   static isTypeSupported(x) {
     return x.startsWith('audio/webm');
   }
@@ -26,14 +27,16 @@ let track,
   states = [],
   turns = [],
   reply;
-globalThis.window = {
-  MediaRecorder: Recorder,
-  RTCPeerConnection: class {
-    constructor() {
-      throw Error('no WebRTC handshake');
-    }
+Object.assign(globalThis, {
+  window: {
+    MediaRecorder: Recorder,
+    RTCPeerConnection: class {
+      constructor() {
+        throw Error('no WebRTC handshake');
+      }
+    },
   },
-};
+});
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: {
@@ -51,21 +54,23 @@ Object.defineProperty(globalThis, 'navigator', {
     },
   },
 });
-globalThis.fetch = async (path, opts) => {
-  if (path.endsWith('/status')) return Response.json({ enabled: true });
-  assert.equal(path, './api/radio/transcribe');
-  assert.equal(
-    new Headers(opts.headers).get('X-Short-Final-Scenario'),
-    'sfoPacific',
-  );
-  requests.push(opts);
-  assert.equal(await opts.body.text(), 'test recording');
-  return new Promise(
-    (resolve) =>
-      (reply = (text = 'United 2083, runway 27, cleared for takeoff.') =>
-        resolve(Response.json({ text }))),
-  );
-};
+Object.assign(globalThis, {
+  fetch: async (path, opts) => {
+    if (path.endsWith('/status')) return Response.json({ enabled: true });
+    assert.equal(path, './api/radio/transcribe');
+    assert.equal(
+      new Headers(opts.headers).get('X-Short-Final-Scenario'),
+      'sfoPacific',
+    );
+    requests.push(opts);
+    assert.equal(await opts.body.text(), 'test recording');
+    return new Promise(
+      (resolve) =>
+        (reply = (text = 'United 2083, runway 27, cleared for takeoff.') =>
+          resolve(Response.json({ text }))),
+    );
+  },
+});
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let available;
 const ready = new Promise((resolve) => (available = resolve));
@@ -137,13 +142,16 @@ console.log(
 
 // The partial can begin generation while the final transcript is still in flight.
 // A changed final clearance discards the speculative cue, even if it was valid.
-window.AudioContext = class {
-  state = 'running';
-  decodeAudioData() {
-    this.decodes = (this.decodes ?? 0) + 1;
-    return new Promise(() => {});
-  }
-};
+Object.assign(window, {
+  AudioContext: class {
+    state = 'running';
+    decodes = 0;
+    decodeAudioData() {
+      this.decodes = (this.decodes ?? 0) + 1;
+      return new Promise(() => {});
+    }
+  },
+});
 const exact = {
   scenario: 'sfoPacific',
   id: 'SINGAPORE 32',
@@ -157,31 +165,33 @@ let streamController;
 const enc = new TextEncoder();
 const frame = (type, fields) =>
   enc.encode('data: ' + JSON.stringify({ type, ...fields }) + '\r\n\r\n');
-globalThis.fetch = async (path, opts) => {
-  if (path.endsWith('/status'))
-    return Response.json({ enabled: true, speculative: true });
-  if (path.endsWith('/transcribe')) {
-    assert.match(opts.headers.Accept, /text\/event-stream/);
-    return new Response(
-      new ReadableStream({
-        start(ctrl) {
-          streamController = ctrl;
-        },
-      }),
-      { headers: { 'content-type': 'text/event-stream' } },
-    );
-  }
-  assert(path.endsWith('/readback'));
-  const cue = JSON.parse(opts.body);
-  sent.push({ cue, signal: opts.signal });
-  if (sent.length === 2)
-    return new Promise((_, reject) =>
-      opts.signal.addEventListener('abort', () => reject(Error('Canceled')), {
-        once: true,
-      }),
-    );
-  return new Response(new Uint8Array(46));
-};
+Object.assign(globalThis, {
+  fetch: async (path, opts) => {
+    if (path.endsWith('/status'))
+      return Response.json({ enabled: true, speculative: true });
+    if (path.endsWith('/transcribe')) {
+      assert.match(opts.headers.Accept, /text\/event-stream/);
+      return new Response(
+        new ReadableStream({
+          start(ctrl) {
+            streamController = ctrl;
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
+    }
+    assert(path.endsWith('/readback'));
+    const cue = JSON.parse(opts.body);
+    sent.push({ cue, signal: opts.signal });
+    if (sent.length === 2)
+      return new Promise((_, reject) =>
+        opts.signal.addEventListener('abort', () => reject(Error('Canceled')), {
+          once: true,
+        }),
+      );
+    return new Response(new Uint8Array(46));
+  },
+});
 let speedReady;
 const speedReadyPromise = new Promise((resolve) => (speedReady = resolve));
 const fast = createTowerRadio({
@@ -197,7 +207,7 @@ await speedReadyPromise;
 fast.unlock();
 await fast.arm();
 async function beginFast() {
-  assert(fast.start());
+  assert(fast.start(false, 'sfoPacific'));
   await delay(166);
   assert(fast.stop());
   await delay(5);
@@ -238,7 +248,7 @@ const change = createTowerRadio({
 await changeReadyPromise;
 change.unlock();
 await change.arm();
-assert(change.start());
+assert(change.start(false, 'sfoPacific'));
 await delay(166);
 assert(change.stop());
 await delay(5);
@@ -270,20 +280,22 @@ function setupPrediction(speculative, respond) {
     predicts = 0;
   const ready = new Promise((resolve) => (available = resolve));
   const original = globalThis.fetch;
-  globalThis.fetch = async (path, opts) => {
-    if (path.endsWith('/status'))
-      return Response.json({ enabled: true, speculative });
-    if (path.endsWith('/readback')) return respond(opts);
-    return new Response(
-      new ReadableStream({ start: (ctrl) => (streamController = ctrl) }),
-      {
-        headers: {
-          'content-type': 'text/event-stream',
-          'X-Radio-Usage': '{"transcription":1,"unpricedAttempts":1}',
+  Object.assign(globalThis, {
+    fetch: async (path, opts) => {
+      if (path.endsWith('/status'))
+        return Response.json({ enabled: true, speculative });
+      if (path.endsWith('/readback')) return respond(opts);
+      return new Response(
+        new ReadableStream({ start: (ctrl) => (streamController = ctrl) }),
+        {
+          headers: {
+            'content-type': 'text/event-stream',
+            'X-Radio-Usage': '{"transcription":1,"unpricedAttempts":1}',
+          },
         },
-      },
-    );
-  };
+      );
+    },
+  });
   const radio = createTowerRadio({
     api: './api/radio',
     onAvailability: available,

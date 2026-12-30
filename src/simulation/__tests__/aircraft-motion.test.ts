@@ -168,7 +168,7 @@ test('takeoff roll and go-around climb use the assigned aircraft performance', (
 test('taxi movement brakes before a sharp traced turn while preserving the route', () => {
   const { plane } = flight('B738', false);
   const taxi = (next: [number, number]) => {
-    const p = {
+    const p: typeof plane.motion = {
       ...plane.motion,
       x: 0,
       z: 0,

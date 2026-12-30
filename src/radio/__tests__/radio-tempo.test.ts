@@ -45,13 +45,13 @@ for (const hz of [24000, 48000]) {
             getChannelData: (i) => channels[i],
           };
         },
-      },
+      } as unknown as AudioContext,
       {
         numberOfChannels: 2,
         length: mono.length,
         sampleRate: hz,
         getChannelData: (i) => inBuf[i],
-      },
+      } as AudioBuffer,
       tempo,
     );
     assert.equal(out.sampleRate, hz);
@@ -160,12 +160,12 @@ class Context {
     return this.make();
   }
 }
-globalThis.window = { AudioContext: Context };
+Object.assign(globalThis, { window: { AudioContext: Context } });
 const radio = createVhfRadio();
 assert.equal(await radio.unlock(), true);
 assert(radio.key('down'));
 assert(radio.key('up'));
-assert(!radio.key('invalid'));
+assert(!Reflect.apply(radio.key, radio, ['invalid']));
 assert.deepEqual(
   starts.map((x) => x.duration),
   [0.031, 0.081],

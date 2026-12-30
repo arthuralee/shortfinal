@@ -7,10 +7,9 @@ import type {
 
 export type StripGroup = 'arrival' | 'departure';
 type BoardFlight = FlightStrip & Partial<Pick<Aircraft, 'controller'>>;
-type BoardShift = Pick<
-  Shift,
-  'rollingBoard' | 'schedule' | 'planes' | 'controlMode'
->;
+type BoardShift = Pick<Shift, 'rollingBoard' | 'schedule' | 'controlMode'> & {
+  planes: Record<string, BoardFlight>;
+};
 const stripKinds = ['arrival', 'departure'] as const;
 
 export function hasFlightStrip(

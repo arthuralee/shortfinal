@@ -37,6 +37,7 @@ test('rollout buttons and voice apply the same ordered clearance', () => {
   );
   assert.equal(authorizeCue(radio.cue)?.text, radio.text);
   const bad = structuredClone(radio.cue);
+  assert('actions' in bad);
   bad.actions[1].runway = '28R';
   assert.equal(authorizeCue(bad), null);
   const previous = structuredClone(click);
@@ -52,7 +53,7 @@ test('rollout buttons and voice apply the same ordered clearance', () => {
   assert.deepEqual(readback.actions, intent.actions);
   assert.deepEqual(click, voice);
   assert.equal(aircraft.phase, 'rolling');
-  assert.equal(aircraft.controller, 'tower');
+  assert.equal<string>(aircraft.controller, 'tower');
   assert.deepEqual(aircraft.surfacePlan, intent.actions.slice(1));
   for (
     let i = 0;
@@ -141,7 +142,9 @@ test('an unreachable exit gets a scoped pilot refusal and a reachable alternativ
   assert.equal(reply.radio, 'unableExit');
   assert.match(reply.text, /Unable Tango, we can make Delta, Lufthansa/i);
   const cue = readbackCue(shift.mode, reply);
-  assert.equal(authorizeCue(cue).style, 'unable');
+  const authorized = authorizeCue(cue);
+  assert('style' in authorized);
+  assert.equal(authorized.style, 'unable');
   assert.match(authorizeCue(cue).text, /unable tango we can make delta/i);
   for (const exitRefusal of [
     { exit: 'T', alternative: 'T' },

@@ -20,7 +20,7 @@ class Audio {
   createBuffer(_, length) {
     return { getChannelData: () => new Float32Array(length) };
   }
-  decodeAudioData() {
+  decodeAudioData(_wav?: ArrayBuffer) {
     return Promise.resolve({ duration: 1 });
   }
   node(kind) {
@@ -66,20 +66,22 @@ class Audio {
     return this.node('shaper');
   }
 }
-globalThis.window = {
-  AudioContext: Audio,
-  RTCPeerConnection: class {},
-  speechSynthesis: {
-    speak() {
-      throw new Error('System voices are forbidden');
+Object.assign(globalThis, {
+  window: {
+    AudioContext: Audio,
+    RTCPeerConnection: class {},
+    speechSynthesis: {
+      speak() {
+        throw new Error('System voices are forbidden');
+      },
+    },
+    SpeechRecognition: class {
+      constructor() {
+        throw new Error('Browser ASR is forbidden');
+      }
     },
   },
-  SpeechRecognition: class {
-    constructor() {
-      throw new Error('Browser ASR is forbidden');
-    }
-  },
-};
+});
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: {
@@ -94,27 +96,32 @@ let enabled = false,
   fail = false,
   requests = [],
   source = [];
-globalThis.fetch = async (path) => {
-  requests.push(path);
-  if (path.endsWith('/status')) return Response.json({ enabled });
-  return fail
-    ? Response.json({ code: 'provider_key_rejected' }, { status: 502 })
-    : new Response(new Uint8Array([1, 2]));
-};
+Object.assign(globalThis, {
+  fetch: async (path) => {
+    requests.push(path);
+    if (path.endsWith('/status')) return Response.json({ enabled });
+    return fail
+      ? Response.json({ code: 'provider_key_rejected' }, { status: 502 })
+      : new Response(new Uint8Array([1, 2]));
+  },
+});
 function setup() {
   let ready;
   const mode = new Promise((resolve) => (ready = resolve));
   const radio = createTowerRadio({
+    onStatus() {},
+    onTranscript() {},
     onAvailability: ready,
     onVoiceSource: (...v) => source.push(v),
   });
   return { radio, mode };
 }
 const { radio: disabled, mode: disabledMode } = setup();
-const line = 'Runway two seven, cleared to land, JetBlue two one seven.';
+// An anonymous cue exercises the neutral receiver without random variation.
+const line = { scenario: 'sfoPacific', id: '', action: 'land', rwy: '27' };
 assert.equal(await disabledMode, false);
 assert.equal(disabled.say(line), false);
-assert.equal(disabled.start(), false);
+assert.equal(disabled.start(false, 'sfoPacific'), false);
 assert.deepEqual(requests, ['./api/radio/status']);
 assert.deepEqual(source.pop(), ['unavailable', 'missing_key']);
 enabled = true;
@@ -186,7 +193,8 @@ console.log(
 
 class PhoneAudio extends Audio {
   state = 'suspended';
-  listeners = {};
+  finishResume: () => void;
+  listeners: Record<string, () => void> = {};
   resumeCalls = 0;
   addEventListener(type, listener) {
     this.listeners[type] = listener;
@@ -197,7 +205,7 @@ class PhoneAudio extends Audio {
   }
   resume() {
     this.resumeCalls++;
-    return new Promise((resolve) => {
+    return new Promise<void>((resolve) => {
       this.finishResume = () => {
         this.change('running');
         resolve();
@@ -205,7 +213,7 @@ class PhoneAudio extends Audio {
     });
   }
 }
-window.AudioContext = PhoneAudio;
+Object.assign(window, { AudioContext: PhoneAudio });
 const post = () => requests.filter((x) => x.endsWith('/readback')).length;
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -230,15 +238,17 @@ phone.silence();
 // without paying/asking twice, then play through the same VHF chain on resume.
 let returnWav;
 const originalFetch = globalThis.fetch;
-globalThis.fetch = (path) => {
-  if (path.endsWith('/readback')) {
-    requests.push(path);
-    return new Promise((resolve) => {
-      returnWav = () => resolve(new Response(new Uint8Array([3, 4])));
-    });
-  }
-  return originalFetch(path);
-};
+Object.assign(globalThis, {
+  fetch: (path) => {
+    if (path.endsWith('/readback')) {
+      requests.push(path);
+      return new Promise((resolve) => {
+        returnWav = () => resolve(new Response(new Uint8Array([3, 4])));
+      });
+    }
+    return originalFetch(path);
+  },
+});
 const beforeInterrupt = post(),
   beforeGraph = starts.length;
 phone.say(line);
@@ -267,36 +277,51 @@ console.log(
 
 const queuedRequests = [];
 class OrderedAudio extends Audio {
-  decodeAudioData(wav) {
+  decodeAudioData(wav?: ArrayBuffer) {
     return Promise.resolve({ duration: 1, marker: new Uint8Array(wav)[0] });
   }
 }
-window.AudioContext = OrderedAudio;
-globalThis.fetch = (path, init) => {
-  if (path.endsWith('/status'))
-    return Promise.resolve(Response.json({ enabled: true }));
-  assert(path.endsWith('/readback'));
-  const cue = JSON.parse(init.body);
-  const n = cue.station === 'tower' ? 1 : Number(cue.radio);
-  return new Promise((resolve, reject) => {
-    queuedRequests.push({
-      n,
-      finish: () => resolve(new Response(Uint8Array.of(n))),
-      signal: init.signal,
+Object.assign(window, { AudioContext: OrderedAudio });
+Object.assign(globalThis, {
+  fetch: (path, init) => {
+    if (path.endsWith('/status'))
+      return Promise.resolve(Response.json({ enabled: true }));
+    assert(path.endsWith('/readback'));
+    const cue = JSON.parse(init.body);
+    const n = cue.station === 'tower' ? 1 : Number(cue.radio);
+    return new Promise((resolve, reject) => {
+      queuedRequests.push({
+        n,
+        finish: () => resolve(new Response(Uint8Array.of(n))),
+        signal: init.signal,
+      });
+      init.signal.addEventListener(
+        'abort',
+        () => reject(new Error('aborted')),
+        {
+          once: true,
+        },
+      );
     });
-    init.signal.addEventListener('abort', () => reject(new Error('aborted')), {
-      once: true,
-    });
-  });
-};
+  },
+});
 const { radio: fastQueue, mode: fastQueueMode } = setup();
 assert.equal(await fastQueueMode, true);
 fastQueue.unlock();
 await flush();
 const priorStarts = starts.length;
-fastQueue.say({ station: 'tower', action: 'land', id: 'JETBLUE 217' });
+fastQueue.say({
+  scenario: 'sfoPacific',
+  station: 'tower',
+  action: 'land',
+  id: 'JETBLUE 217',
+});
 for (let n = 2; n <= 4; n++)
-  fastQueue.say({ radio: String(n), id: 'JETBLUE 217' });
+  fastQueue.say({
+    scenario: 'sfoPacific',
+    radio: String(n),
+    id: 'JETBLUE 217',
+  });
 assert.deepEqual(
   queuedRequests.map((r) => r.n),
   [1, 2],
@@ -354,14 +379,15 @@ console.log(
 const { createVhfRadio } = await import('../playback/vhf.ts');
 const captions = createVhfRadio();
 await captions.unlock();
-const context = captions.context;
+const context = captions.context as unknown as Audio & {
+  getOutputTimestamp: () => { contextTime: number };
+};
 const visibility = [];
 let output = 0;
 context.getOutputTimestamp = () => ({ contextTime: output });
-const current = captions.play(
-  { duration: 1 },
-  { onSpeech: (audible) => visibility.push(audible) },
-);
+const current = captions.play({ duration: 1 } as AudioBuffer, {
+  onSpeech: (audible) => visibility.push(audible),
+});
 const speech = starts.at(-1).obj;
 context.currentTime = 7.2;
 await new Promise((resolve) => setTimeout(resolve, 93));
@@ -392,19 +418,18 @@ assert.deepEqual(visibility, [true, false, true, false]);
 
 context.currentTime = 7;
 output = 7;
-const cancelled = captions.play(
-  { duration: 1 },
-  { onSpeech: (audible) => visibility.push(audible) },
-);
+const cancelled = captions.play({ duration: 1 } as AudioBuffer, {
+  onSpeech: (audible) => visibility.push(audible),
+});
 cancelled.stop();
 output = 7.2;
 await new Promise((resolve) => setTimeout(resolve, 95));
 assert.deepEqual(visibility, [true, false, true, false]);
 
-const muted = captions.play(
-  { duration: 1 },
-  { filtered: false, onSpeech: (audible) => visibility.push(audible) },
-);
+const muted = captions.play({ duration: 1 } as AudioBuffer, {
+  filtered: false,
+  onSpeech: (audible) => visibility.push(audible),
+});
 await tick();
 muted.stop();
 assert.deepEqual(visibility, [true, false, true, false, true, false]);

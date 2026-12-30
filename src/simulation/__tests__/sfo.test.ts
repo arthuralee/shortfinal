@@ -8,20 +8,22 @@ import { authorizeCue } from '../../server/voice.ts';
 const sfoFresh = (id) => session(id).fresh();
 const sfoParse = session(practice.id).parse;
 const sfoStep = (s, dt) => session(s.mode).step(s, dt);
-const sfoCommand = (s, ...args) => session(s.mode).command(s, ...args);
+const sfoCommand: ReturnType<typeof session>['command'] = (s, ...args) =>
+  session(s.mode).command(s, ...args);
 const sfoOccupied = (s, rwy) => session(s.mode).occupied(s, rwy);
 const sfoActivate = (s) => session(s.mode).activate(s);
-const sfoClearance = (s, ...args) => session(s.mode).clearance(s, ...args);
+const sfoClearance: ReturnType<typeof session>['clearance'] = (s, ...args) =>
+  session(s.mode).clearance(s, ...args);
 function stepToPhase(game, id, phase) {
   while (!game.finished && game.planes[id]?.phase !== phase)
     sfoStep(game, 0.05);
   assert.equal(game.planes[id]?.phase, phase, id);
 }
 const s = sfoFresh('sfoPacific');
-const voice = (line, game = s) => {
+const voice = (line, game = s): import('../types.ts').CommandResult => {
   const k = sfoParse(line, game.planes);
   return k.error
-    ? k
+    ? { error: k.error }
     : k.actions
       ? sfoClearance(game, k.id, k.actions)
       : sfoCommand(game, k.id, k.action);
@@ -272,7 +274,7 @@ console.log(
   assert(!tower.available(follower).includes('cross'));
   assert.deepEqual([follower.x, follower.z], hold);
   while (!follower.crossingRequest && !game.finished) tower.step(game, 0.05);
-  assert.equal(lead.phase, 'taxi');
+  assert.equal<string>(lead.phase, 'taxi');
   assert.equal(follower.crossingRequest, '28L');
   assert(
     tower.transmit(game, 'United 876 cross runway 28L then contact ground')
@@ -301,7 +303,7 @@ function simulateSfoCrossing(utterance, then) {
   for (let i = 0; i < 3000 && game.planes[id].phase !== 'holdingCross'; i++)
     sfoStep(game, 0.05);
   const p = game.planes[id];
-  assert.equal(p.phase, 'holdingCross');
+  assert.equal<string>(p.phase, 'holdingCross');
   const click = controllerTransmission(p, 'cross', session(game.mode).mission);
   assert.equal(click.cue.rwy, '28L');
   assert.match(click.text, /cross runway two eight left/);
@@ -318,7 +320,7 @@ function simulateSfoCrossing(utterance, then) {
   );
   assert(tx('Singapore 32 cross runway 28L cleared for takeoff').error);
   assert(tx('Singapore 32 cross runway 28L then frequency change').error);
-  assert.equal(p.phase, 'holdingCross');
+  assert.equal<string>(p.phase, 'holdingCross');
   assert(!p.groundHandoff);
   assert(tx(utterance).text);
   const readback = game.events.at(-1);

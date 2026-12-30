@@ -13,7 +13,7 @@ const prefix = 'conversation.item.input_audio_transcription.';
 
 class Socket extends EventTarget {
   readyState = 1;
-  binaryType = 'blob';
+  binaryType: BinaryType = 'blob';
   readonly sent = [];
   readonly firstSend = Promise.withResolvers<void>();
   readonly closed = Promise.withResolvers<void>();

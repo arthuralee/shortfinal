@@ -49,7 +49,15 @@ test('the radar map is reused and invalidates on pan, zoom, backing resolution o
       },
       { dx, zoom },
     );
-    return radarBackground(canvas, g, 300, 160, projection, scene, mode);
+    return radarBackground(
+      canvas as unknown as HTMLCanvasElement,
+      g as unknown as CanvasRenderingContext2D,
+      300,
+      160,
+      projection,
+      scene,
+      mode,
+    );
   }
   const first = show(0, 1);
   assert.equal(show(0, 1), first);

@@ -4,11 +4,31 @@ import { createTowerRadio } from '../realtime.ts';
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const cue = (id: string, station = 'tower') => ({
+  scenario: 'sfoPacific',
   id,
   station,
   action: 'land',
 });
-const dialogue = { id: 'PILOT', dialogue: { textOnly: true } };
+const dialogue = {
+  scenario: 'sfoPacific',
+  id: 'PILOT',
+  dialogue: {
+    transmission: 'Say again',
+    situation: {
+      phase: 'final',
+      clearance: null,
+      altitudeAgl: 1000,
+      speedKnots: 130,
+      onRunway: null,
+      holdingShort: null,
+      nextExit: null,
+      exitTaxiway: null,
+      destination: null,
+      distanceFinalNm: 3,
+    },
+    textOnly: true,
+  },
+};
 const wav = (marker = 1, headers?: HeadersInit) =>
   new Response(new Uint8Array(46).fill(marker), { headers });
 const param = () => ({
@@ -77,13 +97,15 @@ function makeRadio(
   request: (path: string, options: RequestInit) => Promise<Response>,
   status = Promise.resolve(Response.json({ enabled: true })),
 ) {
-  globalThis.window = { AudioContext: Audio };
+  Object.assign(globalThis, { window: { AudioContext: Audio } });
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
     value: { mediaDevices: {} },
   });
-  globalThis.fetch = (path, options) =>
-    path.endsWith('/status') ? status : request(path, options);
+  Object.assign(globalThis, {
+    fetch: (path, options) =>
+      path.endsWith('/status') ? status : request(path, options),
+  });
   let available;
   const ready = new Promise<boolean>((resolve) => (available = resolve));
   const terminal = [],
@@ -169,7 +191,7 @@ test('keeps priority FIFO, pairs controller and pilot, and bounds a locked queue
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const requested = [];
   const { radio, ready, terminal, state } = makeRadio(async (_, options) => {
-    const { id, station } = JSON.parse(options.body);
+    const { id, station } = JSON.parse(String(options.body));
     requested.push(station === 'pilot' ? id + '-pilot' : id);
     return wav(requested.length);
   });
@@ -246,24 +268,32 @@ test('drops superseded landing clearances before a go-around is read', async (t)
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const requests = [];
   const { radio, ready, terminal, state } = makeRadio(async (_, options) => {
-    requests.push(JSON.parse(options.body));
+    requests.push(JSON.parse(String(options.body)));
     return wav();
   });
   await ready;
   radio.say(cue('same flight'), undefined, {
     onState: state('cleared to land'),
   });
-  radio.say({ id: 'same flight', radio: 'land' }, undefined, {
-    onState: state('landing readback'),
-  });
+  radio.say(
+    { scenario: 'sfoPacific', id: 'same flight', radio: 'land' },
+    undefined,
+    {
+      onState: state('landing readback'),
+    },
+  );
   radio.say({ ...cue('same flight'), action: 'around' }, undefined, {
     priority: 'urgent',
     onState: state('go around'),
   });
-  radio.say({ id: 'same flight', radio: 'goAround' }, undefined, {
-    priority: 'urgent',
-    onState: state('going around'),
-  });
+  radio.say(
+    { scenario: 'sfoPacific', id: 'same flight', radio: 'goAround' },
+    undefined,
+    {
+      priority: 'urgent',
+      onState: state('going around'),
+    },
+  );
   radio.unlock();
   await flush();
   assert.deepEqual(
@@ -521,7 +551,7 @@ test('dialogue proposals are delivered once without speech, reuse, or a spurious
   const proposals = [];
   for (const textOnly of [false, true]) {
     radio.say(
-      { ...dialogue, dialogue: { textOnly } },
+      { ...dialogue, dialogue: { ...dialogue.dialogue, textOnly } },
       () => assert.fail('unexpected speech'),
       {
         onState: state(String(textOnly)),

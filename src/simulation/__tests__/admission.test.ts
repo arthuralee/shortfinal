@@ -5,11 +5,11 @@ import { createAdmissions } from '../ground/admission.ts';
 test('admission retries only blocked traffic between due times, preserving source order after snapshot and replacement', () => {
   const admit = createAdmissions();
   const attempts = [];
-  const hold = ([id]) => {
+  const hold = ([id]: import('../types.ts').TrafficSeed) => {
     attempts.push(id);
     return id === 'blocked';
   };
-  let queue = [
+  let queue: import('../types.ts').TrafficSeed[] = [
     ['later', '09', 32],
     ['blocked', '09', 0],
     ['now', '09', 0],
@@ -20,7 +20,7 @@ test('admission retries only blocked traffic between due times, preserving sourc
   assert.equal(admit(queue, 0.05, hold), queue);
   assert.deepEqual(attempts, ['blocked', 'now', 'blocked']);
   const copy = structuredClone(queue);
-  const release = ([id]) => {
+  const release = ([id]: import('../types.ts').TrafficSeed) => {
     attempts.push(id);
     return false;
   };

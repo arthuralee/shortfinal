@@ -106,44 +106,46 @@ class Audio {
 }
 
 function setup(sizes: string[]) {
-  globalThis.window = { AudioContext: Audio };
+  Object.assign(globalThis, { window: { AudioContext: Audio } });
   const requests = [];
-  globalThis.fetch = async (path: string, options: RequestInit) => {
-    assert(path.endsWith('/readback'));
-    assert.equal(
-      new Headers(options.headers).get('Accept'),
-      'audio/pcm, audio/wav',
-    );
-    let stream: ReadableStreamDefaultController<Uint8Array>;
-    let canceled = false;
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        stream = controller;
-      },
-      cancel() {
-        canceled = true;
-      },
-    });
-    const request = {
-      id: JSON.parse(options.body).id,
-      signal: options.signal,
-      send: (bytes: Uint8Array) => stream.enqueue(bytes),
-      close: () => stream.close(),
-      error: () => stream.error(new Error('body connection failed')),
-      get canceled() {
-        return canceled;
-      },
-    };
-    const size = sizes[requests.length];
-    assert(size, 'Unexpected provider request');
-    requests.push(request);
-    return new Response(body, {
-      headers: {
-        'Content-Type': 'audio/pcm; rate=24000',
-        'X-PCM-Bytes': size,
-      },
-    });
-  };
+  Object.assign(globalThis, {
+    fetch: async (path: string, options: RequestInit) => {
+      assert(path.endsWith('/readback'));
+      assert.equal(
+        new Headers(options.headers).get('Accept'),
+        'audio/pcm, audio/wav',
+      );
+      let stream: ReadableStreamDefaultController<Uint8Array>;
+      let canceled = false;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          stream = controller;
+        },
+        cancel() {
+          canceled = true;
+        },
+      });
+      const request = {
+        id: JSON.parse(String(options.body)).id,
+        signal: options.signal,
+        send: (bytes: Uint8Array) => stream.enqueue(bytes),
+        close: () => stream.close(),
+        error: () => stream.error(new Error('body connection failed')),
+        get canceled() {
+          return canceled;
+        },
+      };
+      const size = sizes[requests.length];
+      assert(size, 'Unexpected provider request');
+      requests.push(request);
+      return new Response(body, {
+        headers: {
+          'Content-Type': 'audio/pcm; rate=24000',
+          'X-PCM-Bytes': size,
+        },
+      });
+    },
+  });
 
   const terminals = [];
   const captions = [];

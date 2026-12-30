@@ -21,7 +21,8 @@ const schedule = sfoFresh().schedule;
 const idFor = (callsign: string) =>
   schedule.find((row) => row.callsign === callsign).id;
 const sfoStep = (s, dt) => session(s.mode).step(s, dt);
-const sfoCommand = (s, ...args) => session(s.mode).command(s, ...args);
+const sfoCommand: ReturnType<typeof session>['command'] = (s, ...args) =>
+  session(s.mode).command(s, ...args);
 const sfoOccupied = (s, rwy) => session(s.mode).occupied(s, rwy);
 const approachTime = (type: string) =>
   tower.mission.checkIn / performanceFor(type, tower.mission.approach).approach;
@@ -123,7 +124,10 @@ test('all 76 controller and pilot slots, with distinct suffixes and assigned dir
   const planes = Object.fromEntries(
     s.schedule.map((f) => [
       f.id,
-      { ...f, phase: f.arrival ? 'final' : 'holding' },
+      {
+        ...f,
+        phase: f.arrival ? 'final' : 'holding',
+      } as import('../types.ts').Aircraft,
     ]),
   );
   for (const row of s.schedule) {
@@ -230,7 +234,7 @@ test('both 01 directions taxi to a stop, line up, roll, climb and transfer', () 
 
 test('all 76 assignments resolve to independently verified geometry and paint', () => {
   assert.equal(Object.keys(bankAssets).length, 76);
-  const files = new Set();
+  const files = new Set<string>();
   for (const strip of schedule) {
     const asset = bankAssets[strip.flight];
     assert.deepEqual(requireAppearance(strip.type, asset), strip.appearance);
@@ -465,7 +469,7 @@ test('shared exits keep arrivals separated with a named clearance or when both e
     }
     assert.equal(lead.exitName, 'T');
     assert.equal(trail.exitName, 'T');
-    assert.equal(trail.phase, 'vacated');
+    assert.equal<string>(trail.phase, 'vacated');
     assert(trail.groundSpeed < 0.01, 'follower waits behind the stopped lead');
     assert(sfoCommand(s, first, 'cross', '28L').text);
     for (let i = 0; i < 800 && trail.phase !== 'holdingCross'; i++) {

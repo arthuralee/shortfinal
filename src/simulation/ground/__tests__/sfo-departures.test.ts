@@ -139,7 +139,7 @@ for (const rwy of active) {
           const line = geometry.departureEntry(rwy, entry)!.line;
           assert.deepEqual(p.motion.route, line, name);
           while (p.phase !== 'lined' && !shift.finished) tower.step(shift, 0.5);
-          assert.equal(p.phase, 'lined', name);
+          assert.equal<string>(p.phase, 'lined', name);
           at(geometry.localToWorld(lane, line.at(-1)!));
           assert(tower.occupied(shift, rwy), name);
           assert(tower.command(shift, id, 'takeoff').text, name);

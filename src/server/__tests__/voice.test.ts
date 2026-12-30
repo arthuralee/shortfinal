@@ -7,7 +7,7 @@ import { session } from '../../session/registry.ts';
 import { authorizeCue, wav, voiceAPI } from '../voice.ts';
 const origin = 'https://test.shortfinal.example';
 const owner = { 'oai-authenticated-user-id': 'demo-private-user' };
-const req = (path, opts = {}) =>
+const req = (path, opts: RequestInit = {}) =>
   new Request(origin + path, {
     method: opts.body ? 'POST' : 'GET',
     headers: { ...owner, ...opts.headers },
@@ -23,15 +23,17 @@ const takeoffCue = {
   rwy: '28L',
 };
 const goCue = { ...landCue, radio: 'goAround', cause: 'ordered' };
+function cueStyle(cue: unknown) {
+  const authorized = authorizeCue(cue);
+  assert(authorized && 'style' in authorized);
+  return authorized.style;
+}
 const landVoice = authorizeCue(landCue).voice;
 assert.match(landVoice, /^(?:marin|cedar|coral|verse|echo)$/);
 assert.equal(authorizeCue(landCue).text, line);
-assert.equal(authorizeCue({ ...landCue, radio: 'visual' }).style, 'checkIn');
-assert.equal(
-  authorizeCue({ ...landCue, radio: 'confirmLand' }).style,
-  'clarification',
-);
-assert.equal(authorizeCue(goCue).style, 'goAround');
+assert.equal(cueStyle({ ...landCue, radio: 'visual' }), 'checkIn');
+assert.equal(cueStyle({ ...landCue, radio: 'confirmLand' }), 'clarification');
+assert.equal(cueStyle(goCue), 'goAround');
 for (const bad of [
   { text: line, voiceIndex: 1 },
   { ...landCue, text: 'made up' },
@@ -214,7 +216,7 @@ try {
         ],
       });
     };
-  const rb = (cue = landCue) =>
+  const rb = (cue: unknown = landCue) =>
     voiceAPI(
       req('/api/radio/readback', {
         body: JSON.stringify(cue),

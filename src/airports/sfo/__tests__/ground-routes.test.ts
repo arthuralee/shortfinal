@@ -125,7 +125,7 @@ test('each SFO exit connects to all concourse stands on paved routes with a Ramp
 });
 
 test(`SFO retains the 45 arrival paths from ${legacyArrivals.revision}`, () => {
-  const traces = legacyArrivals.segments as Record<string, Point[]>;
+  const traces = legacyArrivals.segments;
   let checked = 0;
   for (const [runway, exits] of Object.entries(legacyArrivals.exits)) {
     for (const [exit, { start, stands }] of Object.entries(exits)) {

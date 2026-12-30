@@ -7,6 +7,10 @@ function connection() {
   const calls: string[] = [];
   const socket = Object.assign(new EventTarget(), {
     readyState: 1,
+    binaryType: 'blob' as BinaryType,
+    send() {
+      assert.fail('unexpected send');
+    },
     close: () => calls.push('close'),
   });
   const abort = new AbortController();

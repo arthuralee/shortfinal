@@ -25,7 +25,7 @@ test('simulated Ground gives Tower advance notice of a crossing but stops at the
   assert.equal(coordination().length, 1);
   assert.match(coordination()[0].text, /runway 26 crossing/);
   assert.equal(coordination()[0].frequency, 'tower');
-  assert.equal(p.controller, 'ground');
+  assert.equal<string>(p.controller, 'ground');
   assert.equal(p.crossingRequest, undefined);
   assert.ok(tower.command(shift, p.id, 'cross', '26').error);
 

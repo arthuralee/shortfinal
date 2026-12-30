@@ -268,10 +268,11 @@ test('a delayed proposal is void after newer input, pause, expiry, reconnection 
 test('a handoff offered during takeoff cannot become valid while the model responds', () => {
   const { host, seat } = start(lake);
   seat.send({ transcript: 'United 77 runway 09 cleared for takeoff' });
-  while (host.view.planes['UAL 77'].phase !== 'airborne' && host.view.t < 65) {
+  const isAirborne = () => host.view.planes['UAL 77'].phase === 'airborne';
+  while (!isAirborne() && host.view.t < 65) {
     const resolve = offer(seat, 'United 77 switch over to departure');
     host.advance(5);
-    if (host.view.planes['UAL 77'].phase === 'airborne') {
+    if (isAirborne()) {
       assert.match(resolve('contact departure').error, /Stale/);
       assert.equal(host.playerCommands, 1);
       return;

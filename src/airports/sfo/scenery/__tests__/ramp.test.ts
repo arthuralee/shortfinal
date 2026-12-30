@@ -148,7 +148,7 @@ test('parked jets load once in view, sit on the apron and leave shared fleet res
   gear.position.set(1, -2.5, 0);
   asset.add(body, gear);
   let disposed = false;
-  for (const resource of [body.geometry, body.material])
+  for (const resource of [body.geometry, ...[body.material].flat()])
     resource.addEventListener('dispose', () => {
       disposed = true;
     });

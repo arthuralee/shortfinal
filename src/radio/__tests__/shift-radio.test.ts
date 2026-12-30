@@ -42,11 +42,26 @@ test('dialogue fallback preserves returned text and never invents a pilot reply'
 
 test('safety calls outrank operational audio and routine check-ins', () => {
   const id = 'plane';
-  assert.equal(radioPriority({ id, action: 'around' }), 'urgent');
-  assert.equal(radioPriority({ id, radio: 'unableExit' }), 'urgent');
-  assert.equal(radioPriority({ id, radio: 'goAround' }), 'urgent');
-  assert.equal(radioPriority({ id, radio: 'visual' }), 'routine');
-  assert.equal(radioPriority({ id, radio: 'requestCross' }), 'normal');
+  assert.equal(
+    radioPriority({ scenario: 'sfoPacific', id, action: 'around' }),
+    'urgent',
+  );
+  assert.equal(
+    radioPriority({ scenario: 'sfoPacific', id, radio: 'unableExit' }),
+    'urgent',
+  );
+  assert.equal(
+    radioPriority({ scenario: 'sfoPacific', id, radio: 'goAround' }),
+    'urgent',
+  );
+  assert.equal(
+    radioPriority({ scenario: 'sfoPacific', id, radio: 'visual' }),
+    'routine',
+  );
+  assert.equal(
+    radioPriority({ scenario: 'sfoPacific', id, radio: 'requestCross' }),
+    'normal',
+  );
 });
 
 test('debrief latency uses nearest ranks and cost uses only unpaused real time', () => {

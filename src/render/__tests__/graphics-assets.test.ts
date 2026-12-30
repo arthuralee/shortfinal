@@ -50,7 +50,7 @@ for (const [name, length] of [
   ['united-b787', 62.8],
   ['united-b737', 39.4],
   ['jetblue-a320', 37.6],
-]) {
+] as const) {
   const original = name === 'united-b787';
   const raw = await readFile('dist/client/models/equipment/' + name + '.glb');
   assert.equal(raw.toString('ascii', 0, 4), 'glTF');
@@ -77,7 +77,7 @@ for (const [name, length] of [
       a && Math.abs(a.max[0] - a.min[0] - 62.81) < 0.02,
       'Original 787-9 hull spans full published length',
     );
-    const pos = new Set(
+    const pos = new Set<number>(
       j.meshes.flatMap((m) => m.primitives.map((p) => p.attributes.POSITION)),
     );
     assert(

@@ -27,7 +27,7 @@ test('air history uses separate flight IDs, simulation time, and the current pro
     fillRect(x: number, y: number) {
       dots.push([x + 1.5, y + 1.5]);
     },
-  } as CanvasRenderingContext2D;
+  } as unknown as CanvasRenderingContext2D;
   for (const view of [{}, { zoom: 3, dx: 0.1, dy: -0.05 }]) {
     const projection = radarProjection(600, 450, practice.bounds, view);
     drawHistory(ctx, projection, scans, [a, b]);

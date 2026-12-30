@@ -67,7 +67,7 @@ const g = {
 };
 for (const heading of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
   drawAircraft(
-    g,
+    g as unknown as CanvasRenderingContext2D,
     {
       id: 'arrival-1',
       callsign: 'ACA 743',

@@ -93,7 +93,7 @@ test('simultaneous named turnoffs share one exit until the start of a later tick
     for (const { id } of arrivals)
       assert(tower.command(shift, id, 'exit', 'T').text);
     tower.step(shift, dt);
-    assert.equal(lead.phase, 'exiting');
+    assert.equal<string>(lead.phase, 'exiting');
     assert.equal(waiting.phase, 'rolling');
     assert.equal(waiting.motion.x, b.exit[0][0]);
     assert.equal(waiting.spd, 0);

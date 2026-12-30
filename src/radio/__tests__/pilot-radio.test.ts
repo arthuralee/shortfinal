@@ -164,7 +164,10 @@ test('Tower check-in and clearances name the Valley intersection selected on Gro
       if (key !== 'departureCheckIn') {
         const call = controllerIntentTransmission(p, { action: key }, valley);
         assert.ok(call);
-        assert.equal(call.cue.departureEntry, entry);
+        assert.equal(
+          'departureEntry' in call.cue ? call.cue.departureEntry : undefined,
+          entry,
+        );
         const controller = controllerCue(call.cue, registry);
         assert.ok(controller);
         assert.equal(controller.text, call.text);

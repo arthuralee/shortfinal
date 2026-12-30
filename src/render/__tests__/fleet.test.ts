@@ -21,7 +21,7 @@ test('paint instances reuse the real aircraft buffers without sharing mutable ma
     },
     async (id) => {
       textures.push(id);
-      const texture = new T.Texture();
+      const texture = new T.Texture<HTMLImageElement>();
       texture.name = id;
       return texture;
     },

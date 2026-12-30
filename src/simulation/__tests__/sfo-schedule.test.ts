@@ -487,8 +487,15 @@ test('repeated and alphanumeric callsigns resolve to the current operation', () 
   );
   assert(arrival.arrival && !departure.arrival);
   const aircraft = {
-    [arrival.id]: { ...arrival, phase: 'parked', groundHandoff: true },
-    [departure.id]: { ...departure, phase: 'holding' },
+    [arrival.id]: {
+      ...arrival,
+      phase: 'parked',
+      groundHandoff: true,
+    } as import('../types.ts').Aircraft,
+    [departure.id]: {
+      ...departure,
+      phase: 'holding',
+    } as import('../types.ts').Aircraft,
   };
   assert.notEqual(arrival.id, departure.id);
   assert.deepEqual(
@@ -522,7 +529,10 @@ test('repeated and alphanumeric callsigns resolve to the current operation', () 
   const spoken = flight.arrival ? 'cleared to land' : 'cleared for takeoff';
   assert.equal(
     tower.parse(`Condor six kilo juliett runway ${flight.rwy} ${spoken}`, {
-      [flight.id]: { ...flight, phase: flight.arrival ? 'final' : 'holding' },
+      [flight.id]: {
+        ...flight,
+        phase: flight.arrival ? 'final' : 'holding',
+      } as import('../types.ts').Aircraft,
     }).id,
     flight.id,
   );
@@ -632,7 +642,7 @@ test('a late crossing from Tango preserves the merge with an arrival from Echo i
     assert.deepEqual([a.phase, b.phase], ['parked', 'parked']);
     return shift;
   });
-  assert.deepEqual(...runs);
+  assert.deepEqual(runs[0], runs[1]);
 });
 
 test('an opposing pushback waits for the inbound aircraft to clear the shared Concourse A approach', () => {

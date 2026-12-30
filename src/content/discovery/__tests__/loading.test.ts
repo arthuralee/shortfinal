@@ -5,7 +5,11 @@ import { clientConfig } from '../../../../vite.client.ts';
 import { discoverContent } from '../../../../vite.content.ts';
 import { contentFiles } from '../files.ts';
 
-const options = { configFile: false, publicDir: false, logLevel: 'silent' };
+const options = {
+  configFile: false,
+  publicDir: false,
+  logLevel: 'silent',
+} as const;
 function chunksOf(result) {
   return [result]
     .flat()
@@ -23,7 +27,7 @@ test('the shipping menu has no static route to the simulator, 3D library, scenar
   );
   const menu = chunks.find((c) => c.isEntry && c.name === 'game');
   assert(menu);
-  const eager = new Set();
+  const eager = new Set<typeof menu>();
   function visit(chunk) {
     if (eager.has(chunk)) return;
     eager.add(chunk);

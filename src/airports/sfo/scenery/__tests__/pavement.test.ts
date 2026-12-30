@@ -37,11 +37,14 @@ test('solid pavement, runway and infield share wetness and one detail texture pe
     assert.equal(surface.depthWrite, true);
     assert.equal(surface.bumpMap, surfaces[0].bumpMap);
     const shader = {
-      uniforms: {},
+      uniforms: {} as Record<string, { value: number }>,
       vertexShader: '',
       fragmentShader: '#include <roughnessmap_fragment>',
     };
-    surface.onBeforeCompile(shader);
+    surface.onBeforeCompile(
+      shader as Parameters<typeof surface.onBeforeCompile>[0],
+      {} as import('three').WebGLRenderer,
+    );
     assert.equal(shader.uniforms.sfoWetness.value, 0.8);
   }
   assert.equal(new Set(surfaces.map((s) => s.color.getHex())).size, 4);

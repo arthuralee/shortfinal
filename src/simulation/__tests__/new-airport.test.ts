@@ -122,7 +122,7 @@ test('another airport can route departures from one stand without SFO data', () 
   const tower = createSessions(register([scenario]))(scenario.id);
   const shift = tower.fresh();
   const lead = shift.planes[departure.id];
-  assert.equal(lead.phase, 'gate');
+  assert.equal<string>(lead.phase, 'gate');
   assert.deepEqual([lead.x, lead.z], [300, -250]);
   assert.equal(shift.planes['UAL 88'], undefined);
   tower.activate(shift);
@@ -434,7 +434,7 @@ test('Ground transfer and crossing eligibility do not depend on how a callsign w
   const tower = createSessions(register([sample]))(sample.id);
   const id = 'UAL 1243';
   for (const callsign of [undefined, id]) {
-    const p = {
+    const p: import('../types.ts').Aircraft = {
       ...tower.fresh().planes[id],
       phase: 'taxi',
       controller: 'ground',

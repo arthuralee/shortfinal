@@ -207,7 +207,7 @@ test('arrival holds before each configured crossing and follows a compound plan 
       tower.step(groundShift, 0.05);
     assert.equal(taxiing.crossingRequest, runway);
     assert.equal(taxiing.controller, 'tower');
-    assert.equal(taxiing.phase, 'holdingCross');
+    assert.equal<string>(taxiing.phase, 'holdingCross');
     assert(!tower.occupied(groundShift, runway));
     const hold = [taxiing.x, taxiing.z];
     for (let i = 0; i < 80; i++) tower.step(groundShift, 0.05);

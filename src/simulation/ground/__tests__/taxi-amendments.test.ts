@@ -73,7 +73,11 @@ test('Valley departure stops short of a taxiway fork and takes the revised runwa
   assert.deepEqual(
     tower
       .actionOptions(p)
-      .find(({ destination }) => destination === revision.destination),
+      .find(
+        (option) =>
+          'destination' in option &&
+          option.destination === revision.destination,
+      ),
     { ...revision, via: 'H N2', turn: { direction: 'right', taxiway: 'H' } },
   );
   const preview = tower.previewTaxi(id, revision.destination, p);
@@ -148,7 +152,10 @@ test('SFO arrival can revise the remaining taxi from its hold but cannot recaptu
   assert.deepEqual(
     tower
       .actionOptions(p)
-      .find(({ destination }) => destination === alternative),
+      .find(
+        (option) =>
+          'destination' in option && option.destination === alternative,
+      ),
     {
       action: 'reviseTaxi',
       destination: alternative,
@@ -177,8 +184,10 @@ test('SFO arrival can revise the remaining taxi from its hold but cannot recaptu
       !tower
         .actionOptions(p)
         .some(
-          ({ action, destination }) =>
-            action === 'reviseTaxi' && destination === 'B K A',
+          (option) =>
+            'action' in option &&
+            option.action === 'reviseTaxi' &&
+            option.destination === 'B K A',
         ),
   );
   assert.ok(

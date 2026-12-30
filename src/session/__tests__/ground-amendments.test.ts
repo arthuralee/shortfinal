@@ -155,7 +155,8 @@ function lake(tower = lakeCrossingTaxi(false)) {
   for (const id of ['alpha', 'bravo'])
     assert.ok(ground.send({ id, intent: { action: 'taxi' } }).sequence);
   const send = (transcript: string) => ground.send({ transcript });
-  return { tower, host, send, ...host.view.planes };
+  const { alpha, bravo } = host.view.planes;
+  return { tower, host, send, alpha, bravo };
 }
 
 test('two callsigns have distinct roles only in an explicit, feasible sequencing instruction', () => {

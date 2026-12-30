@@ -4,7 +4,9 @@ import type { Mission } from '../scenarios/scenario.ts';
 // A time horizon follows simulation speed. Only the first use of a paint
 // matters, even when a full-day shift contains thousands of movements.
 export function createFleetPlan(
-  mission: Pick<Mission, 'seeds' | 'fleet'>,
+  mission: Pick<Mission, 'seeds'> & {
+    fleet: Record<string, { appearance?: Appearance }>;
+  },
   fetchModel: (appearance: Appearance) => Promise<unknown>,
 ) {
   const first = new Map<string, { due: number; asset: Appearance }>();

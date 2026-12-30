@@ -110,7 +110,10 @@ test('every offered rollout plan has a complete, authorized voice preview and an
     const tx = controllerIntentTransmission(aircraft, option, tower.mission);
     const preview = host.preview(tx.text);
     assert(preview, tx.text);
-    assert.deepEqual(preview.actions, option.actions);
+    assert.deepEqual(
+      preview.actions,
+      'actions' in option ? option.actions : undefined,
+    );
     assert(authorizeCue(readbackCue(host.view.mode, preview)));
     const state = host.snapshot().state;
     assert.equal(tower.execute(state, id, option).text, preview.text);

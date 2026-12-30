@@ -80,7 +80,7 @@ test('Lake arrival taxis to the Ramp boundary, parks once and replays both trans
   assert(tower.command(s, p.id, 'land').text);
   while (p.phase !== 'vacated' && !s.finished) tower.step(s, 0.05);
   assert(tower.command(s, p.id, 'handoffGround').text);
-  assert.equal(p.controller, 'ground');
+  assert.equal<string>(p.controller, 'ground');
   assert.equal(p.exitName, 'A');
   while (p.controller !== 'ramp' && !s.finished) tower.step(s, 0.05);
   assert.equal(p.controller, 'ramp');
