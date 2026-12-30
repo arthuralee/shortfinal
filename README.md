@@ -76,18 +76,37 @@ npx playwright install chromium
 npm run verify
 ```
 
-The same verification runs on pull requests and pushes to `main`. It runs the architecture checks, typecheck, Sites build, Node tests, smoke test, a temporary fictional airport in Chromium, desktop and touch WebGL checks, and the Cloudflare build. It requires no provider credentials. For a shorter cycle, `npm test` runs through the Node tests, including automatic certification of the discovered content.
+Pull requests and pushes to `main` run this offline suite and the benchmark. Use `CHROMIUM_PATH` to select an installed Chromium. The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio and release checks.
 
-The smoke test picks a custom SFO shift against a loopback build. Use
-`npm run test:e2e` for desktop and touch coverage, SFO WebGL, and the debug workbench
-aircraft viewer. To use an installed Chromium, set `CHROMIUM_PATH` to its executable.
-The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio
-verification and the checks required before pushing.
+| Command | Coverage |
+| --- | --- |
+| `npm run test:quick` | Architecture fixtures, logged commands, callsigns, readbacks and motion |
+| `npm test` | Architecture rules, strict application and browser types, unit fixture types, Sites build, all Node tests and content certification |
+| `npm run test:smoke` | Start a custom shift, issue a clearance and exercise simulated microphone input |
+| `npm run test:e2e` | Gameplay, offline radio and rendering. Run groups individually with `test:e2e:gameplay`, `test:e2e:mock-radio` and `test:e2e:rendering` |
+| `npm run verify` | Full offline suite, including the temporary airport browser check and Cloudflare build |
+
+Unit fixtures use a separate non-strict TypeScript pass to accommodate partial browser and simulator doubles. Production and browser test code must pass the strict project independently.
 
 With `OPENAI_API_KEY` set, `npm run test:e2e:dialogue` exercises seven synthetic transcripts through the local Worker and shift host. This optional check makes six paid dialogue requests without recording or synthesizing speech. The offline suite uses fixed model responses, including deliberately wrong commands.
 
 A standalone Sites Worker deployment requires static routes for `/models/equipment/`,
 `/models/liveries/`, and `/models/previews/` under the same access protection.
+
+### Reproducing a play report
+
+Keep the exported log outside Git. These commands run locally without a provider connection.
+
+```sh
+npm run analyze:log -- /path/to/shift.txt
+npm run replay:log -- /path/to/shift.txt --until 13:14 --context
+```
+
+Use elapsed minutes and seconds, even across midnight. Replay requires a simulation recording. It reconstructs accepted commands with local rules. Check revision and data warnings before interpreting a result. Rejected calls only appear in the transcript. The [playtest workflow](.agents/skills/playtest-analysis/SKILL.md) covers isolating a regression.
+
+### Reviewing a visual change
+
+Run `npm run visual -- --out /tmp/short-final-before` before editing, then `npm run visual -- --out /tmp/short-final-after --compare /tmp/short-final-before`. Open the second directory's `index.html` for paired views and difference masks. Use `--scene day` for the tower, taxiway and stand views. Keep browser and graphics settings identical. Pixel differences are advisory.
 
 ## Code ownership
 
@@ -100,7 +119,7 @@ A standalone Sites Worker deployment requires static routes for `/models/equipme
 | [Radio](src/radio/) and [server](src/server/) | Phraseology, capture, scheduling and playback on the client, cue authorization and metered provider calls on the server |
 | [UI](src/ui/) and [render](src/render/) | Interaction and presentation of the host view |
 
-[Shift ownership](SIMULATION.md#shift-ownership) describes reconnect and replay behavior. `npm run check:architecture` blocks forbidden imports, nondeterministic simulation APIs, unauthorized state writes, provider bypasses hardcoded airport and runway identifiers in shared code, and strict TypeScript errors. File growth and complex functions produce review warnings. The [baseline](scripts/architecture-baseline.json) must shrink when existing complexity drops.
+[Shift ownership](SIMULATION.md#shift-ownership) describes reconnect and replay behavior. `npm run check:architecture` blocks forbidden imports, nondeterministic simulation APIs, unauthorized state writes, provider bypasses, hardcoded airport and runway identifiers in shared code, and strict TypeScript errors. File growth and complex functions produce review warnings. The [baseline](scripts/architecture-baseline.json) must shrink when existing complexity drops.
 
 ### Measuring a change
 

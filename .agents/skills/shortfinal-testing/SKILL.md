@@ -15,7 +15,7 @@ npm run test:smoke
 
 `npm run verify` covers all offline checks here, including `npm run test:e2e:certification` with a disposable airport, missing aircraft assets, the broader WebGL suite and Cloudflare packaging. Run live radio separately when applicable.
 
-`npm test` checks architectural boundaries, type-checks the application, builds the Sites Worker, and runs the tests in `src/**/__tests__/` and `scripts/__tests__/`. Those tests use fixtures and mocked provider responses.
+`npm test` checks architectural boundaries, checks strict application and browser types plus unit fixture types, builds the Sites Worker, and runs the tests in `src/**/__tests__/` and `scripts/__tests__/`. Those tests use fixtures and mocked provider responses.
 
 Use `npm run test:quick` during development. The smoke suite covers startup, an arrival clearance, radio presentation and mocked mic capture in Chromium. Run `npm run test:e2e` for gameplay, radio, desktop and touch coverage, WebGL, camera controls and the debug aircraft viewer. Use real pointer actions when checking for overlap or clipping. Check that speculative speech stays silent until the final transcript. These offline suites need no API key.
 
