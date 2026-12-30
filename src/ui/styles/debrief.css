@@ -1,0 +1,94 @@
+#summary details {
+  margin: 10px 0;
+  color: #dbe5d3;
+  font: 12px/1.45 var(--mono);
+}
+#summary summary {
+  color: #9ed4cc;
+  cursor: pointer;
+  padding-block: 4px;
+}
+#radio-stats dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+}
+#radio-stats dd {
+  margin: 0;
+  text-align: right;
+}
+#radio-history > div {
+  max-height: 30dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#end-session {
+  background: transparent;
+  border: 1px solid #72898d;
+  color: #dae6e2;
+  padding: 8px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+#end-session:hover {
+  background: #32474b;
+}
+.brief #scoring-guide {
+  max-width: none;
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ecd99a;
+}
+#score-progress,
+.rating .stars {
+  color: #f8d574;
+}
+#summary .movement-detail {
+  font: 12px/1.5 var(--mono);
+  margin-top: 0;
+  color: #c1d4cf;
+}
+#summary .rating {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 12px 0;
+  padding-block: 8px;
+  border-block: 1px solid #49635b;
+  color: #dbe5d3;
+  font: 13px var(--mono);
+}
+.rating .stars {
+  font-size: 22px;
+  letter-spacing: 2px;
+}
+@media (max-width: 650px) {
+  .statusbar:has(#score-progress:not([hidden])) > span:first-child {
+    display: none;
+  }
+}
+.paused-banner {
+  grid-template-columns: auto auto;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  align-items: center;
+}
+.paused-banner :is(span, strong) {
+  grid-column: 1/-1;
+}
+@media (max-width: 700px), (max-height: 700px) {
+  .paused-banner {
+    top: 86px;
+    padding: 9px 12px;
+    gap: 6px 9px;
+  }
+  .paused-banner strong {
+    display: none;
+  }
+  .paused-banner button {
+    font-size: 13px;
+    min-height: 38px;
+  }
+}

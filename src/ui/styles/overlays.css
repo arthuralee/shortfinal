@@ -1,0 +1,227 @@
+.statusbar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px clamp(15px, 4vw, 70px);
+  font: 700 9px var(--mono);
+  letter-spacing: 0.1em;
+  color: #bdc4b2;
+  background: #111712;
+  border-top: 1px solid #444c3e;
+  min-height: 22px;
+}
+.statusbar em {
+  font-style: normal;
+  opacity: 0.65;
+  margin: 0 5px;
+}
+.statusbar strong {
+  color: #ebefdd;
+}
+.statusbar strong.alert {
+  color: #ff997c;
+}
+.caption {
+  position: absolute;
+  z-index: 4;
+  inset: auto auto calc(var(--desk) + 37px) 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(78vw, 610px);
+  padding: 7px 11px;
+  border-left: 2px solid #c2d9b2;
+  background: linear-gradient(90deg, #131c19ec, #16201ce0);
+  box-shadow: 0 3px 15px #0b100c5f;
+  border-radius: 0 3px 3px 0;
+  color: #f2f2e7;
+  line-height: 1.25;
+}
+.caption span {
+  display: block;
+  font: 800 9px var(--mono);
+  letter-spacing: 0.1em;
+  color: #d3e5c8;
+  margin-bottom: 2px;
+}
+.caption strong {
+  font-size: 13px;
+  font-weight: 620;
+}
+.caption.alert {
+  border-color: #ff9c7e;
+}
+.caption.alert span {
+  color: #ffaa91;
+}
+.logrow {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  gap: 7px;
+  border-bottom: 1px solid #394538;
+  padding: 3px 0;
+  font-size: 12px;
+}
+.logrow time {
+  font: 10px var(--mono);
+  color: #bac4b6;
+  padding-top: 2px;
+}
+.logrow.tx {
+  color: #f4d295;
+}
+.logrow.alert {
+  color: #ffad97;
+}
+.logrow.clearance {
+  color: #b8dcc5;
+}
+.logrow.advisory {
+  color: #ecd9b8;
+}
+@media (min-width: 621px) and (min-height: 541px) {
+  .game:has(.actions:popover-open) .caption {
+    left: 26%;
+    max-width: 43vw;
+  }
+}
+.desk-off .desk {
+  transform: translateY(115%);
+  opacity: 0;
+}
+.desk-off .caption {
+  bottom: 48px;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  padding: 58px 0 75px clamp(28px, 9vw, 150px);
+  background:
+    linear-gradient(90deg, #10191bec 0, #15201cdb 21%, #15201c20 70%),
+    linear-gradient(0deg, #151815b0, transparent 43%);
+}
+.brief {
+  max-width: min(440px, 82vw);
+  transform: translateY(-2vh);
+}
+.eyebrow {
+  font: 800 11px var(--mono);
+  letter-spacing: 0.2em;
+  color: #d9e9c8;
+}
+.brief h1 {
+  font: 950 clamp(67px, 10.1vw, 162px)/0.76 var(--sans);
+  color: #f5f0dc;
+  letter-spacing: -0.085em;
+  margin: 17px 0 14px;
+  text-shadow: 0 5px 24px #131b166a;
+}
+.brief h1 span {
+  color: #edb86f;
+}
+.brief-rule {
+  height: 2px;
+  width: 43px;
+  background: #edb86f;
+  margin: 17px 0 12px;
+}
+.brief p {
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 6px 0 17px;
+  max-width: 34ch;
+  color: #d8d9ca;
+  text-shadow: 0 1px 6px #161b12;
+}
+.primary {
+  font-weight: 820;
+  background: #eec281;
+  color: #201c12;
+  border-color: #ffd598;
+  box-shadow: 0 3px 0 #503a23;
+  padding: 8px 13px;
+  border-radius: 3px;
+}
+.primary:hover:not(:disabled) {
+  background: #f9d6a1;
+  border-color: #fce6b5;
+}
+.brief .primary {
+  padding: 10px 13px;
+  font: 800 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.brief .primary span {
+  padding-left: 6px;
+}
+.preflight .desk {
+  opacity: 0.79;
+}
+.preflight .outside-controls,
+.preflight .hud .placard,
+.preflight #pause {
+  visibility: hidden;
+}
+.preflight .statusbar {
+  color: #b9c5b3;
+}
+.paused-banner {
+  position: absolute;
+  z-index: 5;
+  inset: 22% auto auto 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  min-width: 230px;
+  gap: 9px;
+  padding: 16px;
+  background: #17221ce8;
+  border: 1px solid #8e9b82;
+  border-radius: 5px;
+  box-shadow: 0 8px 25px #0007;
+}
+.paused-banner span {
+  font: 800 10px var(--mono);
+  letter-spacing: 0.14em;
+  color: #c5d5ba;
+}
+.paused-banner strong {
+  font: 800 25px var(--sans);
+}
+dialog {
+  background: #1d271f;
+  color: #f0efe2;
+  border: 1px solid #8a9881;
+  border-radius: 8px;
+  max-width: min(92vw, 550px);
+  max-height: 87dvh;
+  box-shadow: 0 18px 90px #0009;
+}
+dialog::backdrop {
+  background: #080f0bc6;
+}
+.dialog-body {
+  padding: 13px 16px;
+}
+.dialog-body h2 {
+  font-size: 36px;
+  line-height: 1;
+  margin: 7px 0;
+  letter-spacing: -0.05em;
+}
+.dialog-body p,
+.dialog-body li {
+  color: #e0e0d2;
+}
+.dialog-body ul {
+  padding-left: 18px;
+}
+.dialog-body li {
+  margin: 7px 0;
+}
