@@ -244,7 +244,7 @@ export function createRadioTests() {
       status.textContent = sound.failure
         ? 'Radio service error (' + sound.failure + ').'
         : '';
-      if (!sound.failure && sound.wav?.byteLength > 44) {
+      if (!sound.failure && sound.wav && sound.wav.byteLength > 44) {
         const audio = element('audio');
         audio.controls = true;
         audio.preload = 'none';
@@ -270,60 +270,70 @@ export function createRadioTests() {
     clearPreview();
     pending = new AbortController();
     const signal = pending.signal;
-    const next = structuredClone({ ...state, events: [] });
+    const next: Shift = structuredClone({ ...state, events: [] });
     const outcome = tower.transmit(next, text);
-    const before = state.planes[outcome.id];
-    const after = next.planes[outcome.id];
+    const before = outcome.id ? state.planes[outcome.id] : undefined;
+    const after = outcome.id ? next.planes[outcome.id] : undefined;
     const speaker = before ? callsign(before) : 'Pilot';
     const accepted = !outcome.error && !outcome.dialogue;
     const readbacks = next.events.filter((e) => e.radio);
-    const instruction = outcome.parsed.actions
-      ? outcome.parsed.actions
-          .map(({ action, runway, exit }) =>
-            [showPhase(action), runway && 'runway ' + runway, exit]
-              .filter(Boolean)
-              .join(' '),
-          )
-          .join(' → ')
-      : before && outcome.parsed.action
-        ? towerInstruction(before, outcome.parsed.action, tower.mission.airport)
-        : undefined;
-    result.hidden = false;
-    verdict.dataset.result = outcome.dialogue
-      ? 'dialogue'
-      : accepted
-        ? 'accepted'
-        : 'rejected';
-    verdict.textContent = outcome.dialogue
-      ? 'Pilot conversation'
-      : accepted
-        ? 'Clearance accepted'
-        : 'Clearance rejected';
-    detail.textContent =
-      outcome.error ??
-      (readbacks.length ? undefined : outcome.text) ??
-      (outcome.dialogue
-        ? 'No aircraft movement. The pilot can answer on this frequency.'
-        : '');
-    setFacts(
-      'radio-test-facts',
-      before
-        ? [
-            ['Addressed aircraft', speaker],
-            ['Current state', phase(before)],
-            ...(instruction ? [['Matched instruction', instruction]] : []),
-            ...(accepted && after && phase(after) !== phase(before)
-              ? [['After applying', phase(after)]]
-              : []),
-          ]
-        : [],
-    );
+    const instruction = matchedInstruction();
+    function matchedInstruction() {
+      return outcome.parsed.actions
+        ? outcome.parsed.actions
+            .map(({ action, runway, exit }) =>
+              [showPhase(action), runway && 'runway ' + runway, exit]
+                .filter(Boolean)
+                .join(' '),
+            )
+            .join(' → ')
+        : before && outcome.parsed.action
+          ? towerInstruction(
+              before,
+              outcome.parsed.action,
+              tower.mission.airport,
+            )
+          : undefined;
+    }
+    showVerdict();
+    function showVerdict() {
+      result.hidden = false;
+      verdict.dataset.result = outcome.dialogue
+        ? 'dialogue'
+        : accepted
+          ? 'accepted'
+          : 'rejected';
+      verdict.textContent = outcome.dialogue
+        ? 'Pilot conversation'
+        : accepted
+          ? 'Clearance accepted'
+          : 'Clearance rejected';
+      detail.textContent =
+        outcome.error ??
+        (readbacks.length ? undefined : outcome.text) ??
+        (outcome.dialogue
+          ? 'No aircraft movement. The pilot can answer on this frequency.'
+          : '');
+      setFacts(
+        'radio-test-facts',
+        before
+          ? [
+              ['Addressed aircraft', speaker],
+              ['Current state', phase(before)],
+              ...(instruction ? [['Matched instruction', instruction]] : []),
+              ...(accepted && after && phase(after) !== phase(before)
+                ? [['After applying', phase(after)]]
+                : []),
+            ]
+          : [],
+      );
+    }
     for (const cue of readbacks) {
       const row = addReply(cue.text, speaker);
       if (includeAudio.checked)
         void loadReply(readbackCue(state.mode, cue), row, signal);
     }
-    if (outcome.dialogue) {
+    if (outcome.dialogue && outcome.id) {
       const row = addReply('', speaker);
       if (voiceEnabled)
         void loadReply(
@@ -358,6 +368,7 @@ export function createRadioTests() {
     refresh();
   });
   record.addEventListener('click', async () => {
+    if (!radio) return;
     if (micState === 'listening') {
       radio.stop();
       return;

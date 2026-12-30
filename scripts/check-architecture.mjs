@@ -161,7 +161,7 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
   const graph = new Map();
   const sourceFiles = new Map();
   const effects = new Map();
-  const current = { strict: {}, decisions: {}, lines: {}, airportLiterals: {} };
+  const current = { decisions: {}, lines: {} };
 
   for (const source of sources) {
     const file = path(source.fileName);
@@ -261,9 +261,7 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
         file,
       )
     ) {
-      const literals = Object.create(null);
       for (const [value, occurrences] of airportLiterals(source, identities)) {
-        literals[value] = occurrences.length;
         report(
           'error',
           'airport-literal',
@@ -271,8 +269,6 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
           `Derive ${JSON.stringify(value)} from airport or scenario data.`,
         );
       }
-      if (Object.keys(literals).length)
-        current.airportLiterals[file] = literals;
     }
   }
 
@@ -338,9 +334,7 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
         'Port regressions to current fixtures and remove the retired implementation.',
       );
     const diagnostics = program.getSemanticDiagnostics(source);
-    if (diagnostics.length) current.strict[file] = diagnostics.length;
-    const allowed = limits.strict?.[file] ?? 0;
-    if (diagnostics.length > allowed) {
+    if (diagnostics.length) {
       const first = diagnostics[0];
       const { line, character } = source.getLineAndCharacterOfPosition(
         first.start ?? 0,
@@ -351,7 +345,7 @@ export function checkArchitecture(root = rootDirectory, limits = baseline) {
         file,
         line: line + 1,
         column: character + 1,
-        detail: `${diagnostics.length} TypeScript strict diagnostics (limit ${allowed}). ${ts.flattenDiagnosticMessageText(first.messageText, ' ')}`,
+        detail: `${diagnostics.length} TypeScript strict diagnostics. ${ts.flattenDiagnosticMessageText(first.messageText, ' ')}`,
       });
     }
   }

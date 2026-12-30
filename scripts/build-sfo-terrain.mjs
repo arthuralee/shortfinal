@@ -176,8 +176,8 @@ async function build(offline) {
       `export const SFO_ORTHO=${JSON.stringify(images, null, 2)};\n` +
       `export const SFO_DEM=${JSON.stringify(info, null, 2)};\n` +
       `const heights="${payload.toString('base64')}";\n` +
-      `let decoded;
-export function elevationAt(x,z){
+      `let decoded: DataView | undefined;
+export function elevationAt(x:number,z:number){
  const m=SFO_DEM;
  if(x<m.xMin||x>m.xMax||z<m.zMin||z>m.zMax)return 0;
  if(!decoded){
@@ -187,7 +187,8 @@ export function elevationAt(x,z){
  const u=(x-m.xMin)/(m.xMax-m.xMin)*(m.columns-1);
  const v=(z-m.zMin)/(m.zMax-m.zMin)*(m.rows-1);
  const i=Math.min(m.columns-2,Math.floor(u)),j=Math.min(m.rows-2,Math.floor(v));
- const h=(a,b)=>decoded.getUint16((b*m.columns+a)*2,true)*m.scale;
+ const data=decoded;
+ const h=(a:number,b:number)=>data.getUint16((b*m.columns+a)*2,true)*m.scale;
  return (1-(v-j))*((1-(u-i))*h(i,j)+(u-i)*h(i+1,j))+(v-j)*((1-(u-i))*h(i,j+1)+(u-i)*h(i+1,j+1));
 }
 `,

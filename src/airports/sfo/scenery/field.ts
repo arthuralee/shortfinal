@@ -1,7 +1,9 @@
 import { sfo } from '../airport.ts';
 import { createAirRunwayChart } from '../../../render/air-runway-chart.ts';
 import { runwayDiagram } from '../../../render/runway-diagram.ts';
-import type { RadarView } from '../../../render/scenery.ts';
+import type { WorldPoint } from '../../../render/types.ts';
+import type { Point } from '../../../simulation/types.ts';
+import type { FieldView, RadarView } from '../../../render/scenery.ts';
 import {
   SFO_APRON_PAVEMENT,
   SFO_TAXI_PAVEMENT,
@@ -63,21 +65,22 @@ const buildings = [
   [-1005, 786, 35, 157, 14],
   [-1494, 256, 210, 96, 18],
 ];
-const rnd = (i) => (((Math.sin(i * 722.23) * 5732.194) % 1) + 1) % 1;
-const to3 = (pts, y = 0) => pts.map(([x, z]) => [x, y, z]);
-function rwy(r) {
+const rnd = (i: number) => (((Math.sin(i * 722.23) * 5732.194) % 1) + 1) % 1;
+const to3 = (pts: number[][], y = 0): WorldPoint[] =>
+  pts.map(([x, z]) => [x, y, z]);
+function rwy(r: (typeof runways)[number]) {
   const [x, z] = r.a,
     dx = r.b[0] - x,
     dz = r.b[1] - z,
     n = Math.hypot(dx, dz),
     ux = dx / n,
     uz = dz / n;
-  const v = (along, side, y = 0) => [
+  const v = (along: number, side: number, y = 0): WorldPoint => [
     x + along * ux - side * uz,
     y,
     z + along * uz + side * ux,
   ];
-  const quad = (a, b, c, d, y = 0) => [
+  const quad = (a: number, b: number, c: number, d: number, y = 0) => [
     v(a, c, y),
     v(b, c, y),
     v(b, d, y),
@@ -85,7 +88,13 @@ function rwy(r) {
   ];
   return { n, v, quad };
 }
-function pavement(g, polygons, project, fill, edge?: string) {
+function pavement(
+  g: CanvasRenderingContext2D,
+  polygons: number[][][][],
+  project: (ring: number[][]) => Point[],
+  fill: string,
+  edge?: string,
+) {
   g.fillStyle = fill;
   if (edge) {
     g.strokeStyle = edge;
@@ -105,7 +114,7 @@ function pavement(g, polygons, project, fill, edge?: string) {
   }
   if (edge) g.lineWidth = 1;
 }
-export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
+export function drawSfoField({ g, shape, dot, p, horizon, w, h }: FieldView) {
   const bay = g.createLinearGradient(0, horizon, 0, h);
   bay.addColorStop(0, '#62717d');
   bay.addColorStop(0.25, '#364e64');
@@ -159,7 +168,7 @@ export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
     [-1120, 1450],
     [-1430, 1870],
   ];
-  const cameraNear = (pts) => {
+  const cameraNear = (pts: WorldPoint[]) => {
     // The reference tower is southwest of the bay; far bank/horizon remains background.
     const a = pts.map((q) => p(...q));
     if (a.every(Boolean)) return pts;
@@ -172,7 +181,7 @@ export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
         let inside = a[i] ? q : r,
           outside = a[i] ? r : q;
         for (let k = 0; k < 13; k++) {
-          const m = inside.map((x, n) => (x + outside[n]) / 2);
+          const m = inside.map((x, n) => (x + outside[n]) / 2) as WorldPoint;
           if (p(...m)) inside = m;
           else outside = m;
         }
@@ -181,13 +190,15 @@ export function drawSfoField({ g, shape, dot, p, horizon, w, h }) {
       return out;
     });
   };
-  const G = (pts, c, edge?: string) => {
+  const G = (pts: WorldPoint[], c: string, edge?: string) => {
     const a = cameraNear(pts);
     if (a.length >= 3) shape(a, c, edge);
   };
   G(to3(terrain), landColor);
-  const projectPavement = (ring) =>
-    cameraNear(to3(ring, 0.12)).map((point) => p(...point));
+  const projectPavement = (ring: number[][]) =>
+    cameraNear(to3(ring, 0.12))
+      .map((point) => p(...point))
+      .filter((point) => point !== null);
   pavement(g, SFO_APRON_PAVEMENT, projectPavement, '#657071');
   pavement(g, SFO_TAXI_PAVEMENT, projectPavement, '#555e62');
   for (let i = 0; i < 82; i++) {

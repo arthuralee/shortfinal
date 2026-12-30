@@ -109,7 +109,11 @@ function digitRun(words: string[], start: number) {
   return { value, end };
 }
 
-const runwaySides = { left: 'l', right: 'r', center: 'c' };
+const runwaySides: Record<string, string> = {
+  left: 'l',
+  right: 'r',
+  center: 'c',
+};
 const runwayIntroductions = [
   'runway',
   'visual for',

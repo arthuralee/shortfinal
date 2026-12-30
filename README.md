@@ -100,7 +100,7 @@ A standalone Sites Worker deployment requires static routes for `/models/equipme
 | [Radio](src/radio/) and [server](src/server/) | Phraseology, capture, scheduling and playback on the client, cue authorization and metered provider calls on the server |
 | [UI](src/ui/) and [render](src/render/) | Interaction and presentation of the host view |
 
-[Shift ownership](SIMULATION.md#shift-ownership) describes reconnect and replay behavior. `npm run check:architecture` blocks forbidden imports, nondeterministic simulation APIs, unauthorized state writes, provider bypasses and increases in strict TypeScript diagnostics. File growth, complex functions and suspect airport literals produce review warnings. The [baseline](scripts/architecture-baseline.json) records existing exceptions.
+[Shift ownership](SIMULATION.md#shift-ownership) describes reconnect and replay behavior. `npm run check:architecture` blocks forbidden imports, nondeterministic simulation APIs, unauthorized state writes, provider bypasses hardcoded airport and runway identifiers in shared code, and strict TypeScript errors. File growth and complex functions produce review warnings. The [baseline](scripts/architecture-baseline.json) must shrink when existing complexity drops.
 
 ### Measuring a change
 

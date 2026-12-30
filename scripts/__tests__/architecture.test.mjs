@@ -183,7 +183,7 @@ test('permits explicit input, type contracts, trusted adapters, and test fixture
   assert.deepEqual(checkArchitecture(root, {}).messages, []);
 });
 
-test('ratchets strict diagnostics by file and rejects airport literals and warns on complexity', (t) => {
+test('requires strict production code and rejects airport literals and warns on complexity', (t) => {
   const branches = Array.from(
     { length: 21 },
     (_, n) => `if (arg === ${n}) return ${n};`,
@@ -197,9 +197,7 @@ test('ratchets strict diagnostics by file and rejects airport literals and warns
     'src/ui/new.ts': `export const implicit = (arg) => arg;`,
     'src/ui/suppress.ts': `// @ts-ignore\nexport const suppressed = () => misspelled;`,
   });
-  const { messages } = checkArchitecture(root, {
-    strict: { 'src/ui/airports.ts': 1 },
-  });
+  const { messages } = checkArchitecture(root, {});
   assert.equal(
     messages.filter(
       (m) => m.rule === 'airport-literal' && m.severity === 'error',
@@ -210,6 +208,7 @@ test('ratchets strict diagnostics by file and rejects airport literals and warns
     'airport-literal src/ui/airports.ts',
     'airport-literal src/ui/airports.ts',
     'complexity src/ui/airports.ts',
+    'strict-types src/ui/airports.ts',
     'strict-types src/ui/new.ts',
     'strict-types src/ui/suppress.ts',
   ]);

@@ -209,37 +209,3 @@ const traced: [name: string, height: number, outline: Point[]][] = [
 export const SFO_TERMINALS: TerminalFootprint[] = traced.map(
   ([name, height, poly]) => ({ name, height, footprint: poly.map(world) }),
 );
-export function makeSfoTerminals(THREE) {
-  const group = new THREE.Group();
-  group.name = 'SFO terminal massing';
-  const glass = new THREE.MeshStandardMaterial({
-    color: 0x596b72,
-    metalness: 0.25,
-    roughness: 0.6,
-    emissive: 0x383022,
-    emissiveIntensity: 0.23,
-  });
-  const roofs = new THREE.MeshStandardMaterial({
-    color: 0x989e9c,
-    roughness: 0.88,
-  });
-  for (const { name, height, footprint } of SFO_TERMINALS) {
-    const path = new THREE.Shape();
-    footprint.forEach(([x, z], i) =>
-      i ? path.lineTo(x, -z) : path.moveTo(x, -z),
-    );
-    path.closePath();
-    const shell = new THREE.ExtrudeGeometry(path, {
-      depth: height,
-      steps: 1,
-      bevelEnabled: false,
-    });
-    shell.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(shell, [roofs, glass]);
-    mesh.name = name;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  return group;
-}

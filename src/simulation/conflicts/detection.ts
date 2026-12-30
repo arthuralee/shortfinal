@@ -125,7 +125,7 @@ export function createConflictDetection(
     const [a, b] = closest;
     const distance = Math.sqrt(minSquared);
     s.separationFailure = { airplanes: [a.id, b.id], distance };
-    if (!s.runwayConflicts.includes(pairKey(a, b))) s.conflicts++;
+    if (!s.runwayConflicts?.includes(pairKey(a, b))) s.conflicts++;
     s.score = 0;
     s.activeConflict = true;
     s.finished = true;

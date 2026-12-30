@@ -12,14 +12,14 @@ interface ProviderUsage {
   completion_tokens_details?: { audio_tokens?: number };
 }
 
-interface Quantities {
+type Quantities = {
   inputTokens?: number;
   outputTokens?: number;
   audioInputTokens?: number;
   audioOutputTokens?: number;
   micSeconds?: number;
   speechSeconds?: number;
-}
+};
 
 type RateUnit =
   | 'inputMillion'
@@ -65,7 +65,10 @@ function modalityCount(
     return total - textCount;
 }
 
-function add<T extends object>(total: T, values: T) {
+function add(
+  total: Record<string, number | undefined>,
+  values: Record<string, number | undefined>,
+) {
   for (const [key, value] of Object.entries(values)) {
     if (typeof value === 'number') total[key] = (total[key] ?? 0) + value;
   }
@@ -203,7 +206,7 @@ export class RadioUsage {
       } = {};
     for (const [operation, totals] of Object.entries(this.#summaries())) {
       const { attempts, ...counts } = totals;
-      result[operation] = attempts;
+      result[operation as RadioKind] = attempts;
       add(result, streaming ? { unpricedAttempts: attempts } : counts);
     }
     return this.#attempts.length

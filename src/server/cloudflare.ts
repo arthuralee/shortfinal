@@ -28,7 +28,7 @@ export function makeWorker(resolveIdentity = accessIdentity) {
       env: CloudflareEnv,
       ctx?: { waitUntil(promise: Promise<void>): void },
     ) {
-      const reject = (body, status) =>
+      const reject = (body: string, status: number) =>
         new Response(body, {
           status,
           headers: { 'Cache-Control': 'no-store' },

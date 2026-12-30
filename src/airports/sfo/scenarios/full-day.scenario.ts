@@ -39,6 +39,8 @@ function departureLeadTime(stand: string, runway: string, taxiSpeed: number) {
   const cached = departureLeadTimes.get(key);
   if (cached !== undefined) return cached;
   const route = groundDeparture(stand, runway);
+  if (!route)
+    throw new Error('No departure route from ' + stand + ' to ' + runway);
   const travelTime =
     route.pushbackLength / PUSHBACK_SPEED + route.length / taxiSpeed;
   const lead = GATE_WAIT + Math.ceil(travelTime) + DEPARTURE_BUFFER;

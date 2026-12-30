@@ -47,7 +47,7 @@ export function createRunwayExits(
   const usedExit = (p: Pick<Aircraft, 'rwy' | 'exitName' | 'runwayExit'>) =>
     exits
       .get(p.rwy)
-      .find((route) =>
+      ?.find((route) =>
         p.exitName
           ? route.name === p.exitName
           : route.exit[0][0] === p.runwayExit,
@@ -61,7 +61,7 @@ export function createRunwayExits(
   const namedExit = (p: Aircraft, name: string) =>
     tracedExits[p.rwy].find((route) => route.name === name);
   const feasibleExits = (runway: string, motion: ExitMotion) =>
-    exits.get(runway).filter((route) => canMakeExit(motion, route));
+    (exits.get(runway) ?? []).filter((route) => canMakeExit(motion, route));
 
   const exitResource = (route: RunwayExit) => route.resource ?? route;
   function allocateExits(planes: readonly AircraftSnapshot[]) {

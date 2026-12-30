@@ -8,7 +8,7 @@ import { runwayDiagram } from './runway-diagram.ts';
 import type { WorldPoint, TerminalFootprint } from './types.ts';
 import type { radarProjection } from './view-math.ts';
 
-interface FieldView {
+export interface FieldView {
   g: CanvasRenderingContext2D;
   shape(points: WorldPoint[], fill?: string, stroke?: string): void;
   L(points: WorldPoint[], color: string, width?: number): void;

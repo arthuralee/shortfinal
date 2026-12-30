@@ -6,19 +6,19 @@ import { practice } from './scenarios/practice.scenario.ts';
 
 const tower = session(practice.id);
 const run = byId<HTMLButtonElement>('run'),
-  status = document.getElementById('status'),
+  status = byId('status'),
   rows = byId<HTMLTableSectionElement>('results');
 let fixture: Blob,
   enabled = false,
   playing = false,
   number = 0;
-const fmt = (ms) => (ms / 1000).toFixed(2) + ' s';
-function finish(text) {
+const fmt = (ms: number) => (ms / 1000).toFixed(2) + ' s';
+function finish(text: string) {
   status.textContent = text;
   playing = false;
   run.disabled = !enabled || !fixture;
 }
-function cue(text) {
+function cue(text: string) {
   const state = tower.fresh(),
     c = tower.parse(text, state.planes);
   if (
@@ -39,7 +39,7 @@ const radio = createTowerRadio({
     );
   },
   onStatus(state, text) {
-    if (state === 'error') finish(text);
+    if (state === 'error') finish(text ?? 'Radio error');
   },
   predictReadback: cue,
   onTranscript(text) {
@@ -51,7 +51,7 @@ const radio = createTowerRadio({
       );
     status.textContent =
       'Recognized Singapore 32 and runway 28R. Waiting for pilot audio…';
-    radio.say(c, null, { measure: true });
+    radio.say(c, undefined, { measure: true });
   },
   onVoiceSource(source, reason) {
     if (playing && source === 'unavailable')

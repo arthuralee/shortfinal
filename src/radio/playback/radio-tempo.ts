@@ -66,8 +66,8 @@ export function tightenRadioPauses(
   let audible = false,
     quietAt = -1,
     removed = 0;
-  const cuts = [];
-  function cut(from, to) {
+  const cuts: [number, number][] = [];
+  function cut(from: number, to: number) {
     if (to > from) {
       cuts.push([from, to]);
       removed += to - from;
@@ -135,7 +135,7 @@ export function compressSpeech(
     let best = nominal;
     if (refEnergy > 1e-7) {
       let score = -Infinity;
-      function probe(offset) {
+      function probe(offset: number) {
         let dot = 0,
           energy = 0;
         for (let j = 0; j < overlap; j += stride) {

@@ -106,8 +106,8 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
       moving,
       shadow,
       nav,
-      mesh: null,
-      bounds: null,
+      mesh: null as T.Group | null,
+      bounds: null as T.Box3 | null,
       appearance: p.appearance,
     };
     objects.set(p.id, item);
@@ -129,7 +129,8 @@ export function createTower3D(canvas: HTMLCanvasElement, airport: Airport) {
     });
     return item;
   }
-  let paneCamera = null;
+  let paneCamera:
+    Parameters<typeof import('./view-math.ts').cabMullions>[0] | null = null;
   return {
     ready: true as const,
     dispose() {

@@ -9,8 +9,10 @@ type RadarBounds = {
   zMax: number;
   rotation?: number;
 };
-export const clampViewZoom = (zoom, range) =>
-  Math.max(range.min, Math.min(range.max, zoom));
+export const clampViewZoom = (
+  zoom: number,
+  range: { min: number; max: number },
+) => Math.max(range.min, Math.min(range.max, zoom));
 
 export function radarAxes(rotation: number) {
   const cos = Math.cos(rotation),
@@ -65,6 +67,14 @@ export function cabMullions({
   focal,
   cx = w / 2,
   cy = h / 2,
+}: {
+  w: number;
+  h: number;
+  heading: number;
+  tilt?: number;
+  focal: number;
+  cx?: number;
+  cy?: number;
 }) {
   const cos = Math.cos(tilt),
     sin = Math.sin(tilt),
@@ -76,7 +86,10 @@ export function cabMullions({
   for (let i = 0; i < 10; i++) {
     const a = 0.035 + (i * Math.PI) / 5 - heading;
     if (Math.cos(a) < 0.16) continue;
-    const project = (angle, { y, r }): ScreenPoint | null => {
+    const project = (
+      angle: number,
+      { y, r }: (typeof levels)[number],
+    ): ScreenPoint | null => {
       const x = r * Math.sin(angle),
         z = r * Math.cos(angle);
       const depth = z * cos + y * sin;
@@ -86,7 +99,7 @@ export function cabMullions({
         cy - (focal * (y * cos - z * sin)) / depth,
       ];
     };
-    let points = [
+    const projected = [
       project(a - 0.009, levels[0]),
       project(a + 0.009, levels[0]),
       project(a + 0.009, levels[1]),
@@ -94,8 +107,12 @@ export function cabMullions({
     ];
     // Clip a post if one end falls behind the pitched camera's near plane.
     // Extending that end outside the screen preserves a continuous silhouette.
-    if (points.some((p) => !p)) {
-      const edge = (angle, level): ScreenPoint => {
+    let points = projected.filter((p) => p !== null);
+    if (points.length !== projected.length) {
+      const edge = (
+        angle: number,
+        level: (typeof levels)[number],
+      ): ScreenPoint => {
         const p = project(angle, level);
         if (p) return p;
         const z = level.r * Math.cos(angle),

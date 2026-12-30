@@ -22,7 +22,7 @@ Before changing a rule, identify who owns the data and which layer can change it
 
 Keep the browser entry point responsible for wiring. UI, rendering and radio submit inputs through a seat on the shift host. Only the host advances live time. Never mutate live aircraft from a view, preview, async callback or provider. Keep airport and scenario registries outside the simulation. Inject a resolved mission, use simulation time, and keep art out of motion decisions. When retiring a feature, port its reusable regressions to current scenarios or certification fixtures. Delete the old engine, obsolete shared fields, compatibility flags and unused branches together. Keep historical evidence in test fixtures and keep production imports independent of it.
 
-New production modules must pass strict TypeScript. Fix new violations at their source. Lower existing counts in `scripts/architecture-baseline.json` as diagnostics disappear. Do not raise a limit, disable a rule or change a benchmark to silence a regression. Include a failing fixture when changing a guard.
+Production code must pass strict TypeScript. Lower complexity allowances in `scripts/architecture-baseline.json` as branches disappear. Do not raise a limit, disable a rule or change a benchmark to silence a regression. Include a failing fixture when changing a guard.
 
 Run `npm run verify` for structural or cross-layer changes. Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
 

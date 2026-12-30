@@ -1,0 +1,466 @@
+import { drawingProfileFor } from '../aircraft/catalog.ts';
+import { schemePalette } from './aircraft-paint.ts';
+import type { WorldPoint } from './types.ts';
+const profiles: Record<string, number[]> = {
+  regional: [30, 25, 1.5],
+  narrow: [39, 35.8, 1.93],
+  stretch: [44.5, 35.8, 1.97],
+  widebody: [64, 62, 2.86],
+  heavy: [73, 65, 3.1],
+};
+const marks: Record<string, string> = {
+  UNITED: 'narrow',
+  JETBLUE: 'narrow',
+  DELTA: 'regional',
+  AMERICAN: 'stretch',
+  ALASKA: 'stretch',
+  SINGAPORE: 'widebody',
+  SOUTHWEST: 'narrow',
+  SPEEDBIRD: 'heavy',
+  LUFTHANSA: 'widebody',
+  CATHAY: 'heavy',
+};
+type Face = { pts: WorldPoint[]; color: string; layer: number };
+type Label = {
+  side: number;
+  word: string;
+  color: string;
+  from: WorldPoint;
+  to: WorldPoint;
+};
+const cache = new Map<string, ReturnType<typeof buildMesh>>();
+const shade = (hex: string, light: number) => {
+  const n = parseInt(hex.slice(1), 16),
+    c = (i: number) => Math.min(255, Math.round(((n >> i) & 255) * light));
+  return 'rgb(' + c(16) + ',' + c(8) + ',' + c(0) + ')';
+};
+function lighting([a, b, c]: WorldPoint[]) {
+  const v = b.map((x, i) => x - a[i]),
+    w = c.map((x, i) => x - a[i]);
+  const n = [
+    v[1] * w[2] - v[2] * w[1],
+    v[2] * w[0] - v[0] * w[2],
+    v[0] * w[1] - v[1] * w[0],
+  ];
+  const m = Math.hypot(...n) || 1;
+  return (
+    0.79 + 0.21 * Math.max(-0.4, (-0.27 * n[0] - 0.39 * n[1] + 0.88 * n[2]) / m)
+  );
+}
+export function aircraftMesh(
+  carrier: string,
+  type = marks[carrier] ?? 'narrow',
+) {
+  type = drawingProfileFor(type) ?? type;
+  const key = carrier + '|' + type;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const mesh = buildMesh(carrier, type);
+  cache.set(key, mesh);
+  return mesh;
+}
+function buildMesh(carrier: string, type: string) {
+  const l = schemePalette(carrier),
+    [length, span, radius] = profiles[type] ?? profiles.narrow;
+  const f = length / 39,
+    r = span / 35.8,
+    u = radius / 1.93,
+    R = radius;
+  const faces: Face[] = [],
+    labels: Label[] = [],
+    shadow: WorldPoint[] = [];
+  const face = (pts: WorldPoint[], color: string, layer = 0, lit = false) =>
+    faces.push({
+      pts,
+      color: lit ? shade(color, lighting(pts)) : color,
+      layer,
+    });
+  const Q = (x: number, z: number, y: number): WorldPoint => [
+    x * f,
+    z * r,
+    y * u,
+  ];
+  const F = (pts: WorldPoint[], c: string, layer = 0, lit = false) =>
+    face(
+      pts.map((v) => Q(...v)),
+      c,
+      layer,
+      lit,
+    );
+  function tube(
+    stations: number[][],
+    divisions: number,
+    colors: (i: number, j: number) => string,
+    offset = [0, 0],
+    base = 0,
+  ) {
+    const ring = ([x, rr, yy]: number[], i: number) =>
+      Q(
+        x,
+        offset[0] + Math.sin((i / divisions) * Math.PI * 2) * rr,
+        offset[1] + yy + Math.cos((i / divisions) * Math.PI * 2) * rr,
+      );
+    for (let j = 1; j < stations.length; j++)
+      for (let i = 0; i < divisions; i++) {
+        const a = stations[j - 1],
+          b = stations[j];
+        face(
+          [ring(a, i), ring(b, i), ring(b, i + 1), ring(a, i + 1)],
+          colors(i, j),
+          base,
+          true,
+        );
+      }
+  }
+  const y = 2.92;
+  const body = [
+    [19.5, 0.06, y - 0.27],
+    [18.75, 0.8, y - 0.08],
+    [16.5, 1.49, y],
+    [13.8, 1.93, y],
+    [-12.5, 1.93, y],
+    [-16, 1.35, y + 0.26],
+    [-19.5, 0.06, y + 0.67],
+  ];
+  tube(body, 16, (i) => (i >= 5 && i <= 10 ? l.belly : l.body));
+  // Thin swept wing volumes with separate flaps, leading edge and winglets.
+  for (const s of [-1, 1]) {
+    const pt = (x: number, z: number, y: number): WorldPoint => [x, s * z, y];
+    const wing = [
+      pt(5.5, 1.4, 2.75),
+      pt(-4.1, 13.5, 3.28),
+      pt(-7.35, 17.8, 3.73),
+      pt(-8.75, 17.8, 3.61),
+      pt(-7.25, 12.25, 3.16),
+      pt(-7.2, 1.42, 2.52),
+    ];
+    F(wing, '#aab7c5');
+    F(
+      [
+        pt(5.5, 1.4, 2.75),
+        pt(-4.1, 13.5, 3.28),
+        pt(-7.35, 17.8, 3.73),
+        pt(-6.65, 13.25, 3.46),
+        pt(3.8, 2.2, 2.98),
+      ],
+      '#c6d0d8',
+      1,
+    );
+    F(
+      [
+        pt(-6.3, 2.15, 2.57),
+        pt(-6.38, 11.4, 3.15),
+        pt(-7.24, 12.08, 3.17),
+        pt(-7.15, 2.18, 2.55),
+      ],
+      '#8294a7',
+      2,
+    );
+    F(
+      [
+        pt(-7.6, 17.52, 3.7),
+        pt(-8.48, 18.04, 5.38),
+        pt(-9.11, 18.09, 5.31),
+        pt(-8.73, 17.8, 3.62),
+      ],
+      l.fin,
+      1,
+    );
+    F(
+      [
+        pt(-12.75, 0.48, 4.05),
+        pt(-16.9, 6.8, 4.47),
+        pt(-18.3, 6.7, 4.4),
+        pt(-18.05, 0.58, 4.02),
+      ],
+      '#adbac5',
+    );
+    // Twin turbofans with intake rings, shaded interiors and dark exhausts.
+    const ez = s * 5.15;
+    tube(
+      [
+        [3.85, 0.99, 1.85],
+        [3.3, 1.31, 1.85],
+        [1.1, 1.32, 1.84],
+        [-1.6, 0.99, 1.84],
+      ],
+      12,
+      (i, j) => (j === 1 ? '#aab7c1' : l.engine),
+      [ez, 0],
+    );
+    tube(
+      [
+        [3.86, 0.78, 1.85],
+        [3.72, 0, 1.85],
+      ],
+      12,
+      (i) => (i % 2 ? '#263747' : '#34475a'),
+      [ez, 0],
+      1,
+    );
+    tube(
+      [
+        [-1.61, 0.76, 1.84],
+        [-1.65, 0, 1.84],
+      ],
+      12,
+      () => '#303940',
+      [ez, 0],
+      1,
+    );
+
+    // Cabin glazing, door outlines and side-mounted titles.
+    for (let x = -11.8; x < 12.1; x += 0.79)
+      if (!(x > 9.2 && x < 10.7)) {
+        F(
+          [
+            [x, s * 1.895, 3.43],
+            [x + 0.31, s * 1.895, 3.43],
+            [x + 0.31, s * 1.869, 3.61],
+            [x, s * 1.869, 3.61],
+          ],
+          '#485a69',
+          2,
+        );
+      }
+    F(
+      [
+        [17.35, s * 1.16, 3.72],
+        [16.38, s * 1.43, 4.15],
+        [14.12, s * 1.42, 4.23],
+        [14.52, s * 1.69, 3.8],
+      ],
+      '#263949',
+      2,
+    );
+    F(
+      [
+        [17.22, s * 1.18, 3.76],
+        [16.37, s * 1.46, 4.12],
+        [15.64, s * 1.49, 4.16],
+        [15.78, s * 1.56, 3.78],
+      ],
+      '#4a647c',
+      3,
+    );
+    if (l.motif === 'bird') {
+      F(
+        [
+          [14, s * 1.93, 2.88],
+          [-12.45, s * 1.93, 2.88],
+          [-12.45, s * 1.91, 3.27],
+          [14, s * 1.91, 3.27],
+        ],
+        '#1b365d',
+        2,
+      );
+      F(
+        [
+          [14, s * 1.93, 2.88],
+          [-12.45, s * 1.93, 2.88],
+          [-12.45, s * 1.93, 2.99],
+          [14, s * 1.93, 2.99],
+        ],
+        '#cf9a41',
+        3,
+      );
+    }
+    const titleHeight = l.motif === 'bird' ? 3.95 : 3.2;
+    labels.push({
+      word: l.word,
+      color: l.ink,
+      from: Q(-0.7, s * 1.945, titleHeight),
+      to: Q(12.85, s * 1.945, titleHeight),
+      side: s,
+    });
+    paintTail(s);
+  }
+  function paintTail(s: number) {
+    const a = s * 0.19;
+    const fin: WorldPoint[] = [
+      [-10.15, a, 4.6],
+      [-15.45, a, 9.08],
+      [-17.91, a, 9.0],
+      [-19.12, a, 4.13],
+    ];
+    F(fin, l.fin, 1);
+    if (l.motif === 'globe') {
+      F(
+        [
+          [-11.54, a, 4.84],
+          [-15.52, a, 8.78],
+          [-17.96, a, 8.7],
+          [-18.78, a, 4.3],
+        ],
+        '#3983c3',
+        2,
+      );
+      for (let i = 0; i < 4; i++) {
+        const h = 4.8 + 0.92 * i,
+          lead = -11.9 - 1.02 * i,
+          tail = -18.64 + 0.23 * i;
+        F(
+          [
+            [lead, a, h],
+            [tail, a, h - 0.15],
+            [tail, a, h - 0.31],
+            [lead + 0.24, a, h - 0.15],
+          ],
+          '#83bddf',
+          3,
+        );
+      }
+      for (let i = 0; i < 3; i++) {
+        const x = -13.2 - 1.75 * i;
+        F(
+          [
+            [x, a, 4.67],
+            [x - 2.43 + 0.66 * i, a, 8.47],
+            [x - 2.68 + 0.66 * i, a, 8.43],
+            [x - 0.24, a, 4.62],
+          ],
+          '#83bddf',
+          3,
+        );
+      }
+    } else if (l.motif === 'tiles') {
+      for (let i = 0; i < 6; i++) {
+        const x = -18.42 + i * 0.48,
+          y = 4.6 + i * 0.46;
+        F(
+          [
+            [x, a, y],
+            [x - 0.31, a, y + 1.76],
+            [x + 0.02, a, y + 2.06],
+            [x + 0.51, a, y + 0.34],
+          ],
+          ['#4faed0', '#859ad3', '#4f77b2'][i % 3],
+          2,
+        );
+      }
+    } else if (l.motif === 'delta') {
+      F(
+        [
+          [-14.88, a, 6.95],
+          [-17.91, a, 8.87],
+          [-18.81, a, 4.69],
+        ],
+        '#b81936',
+        2,
+      );
+      F(
+        [
+          [-14.88, a, 6.95],
+          [-18.66, a, 4.69],
+          [-17.77, a, 6.16],
+        ],
+        '#e53d4b',
+        3,
+      );
+    } else if (l.motif === 'flag' || l.motif === 'sunset') {
+      for (let i = 0; i < 7; i++) {
+        const h = 4.6 + i * 0.59,
+          left = -11.62 - i * 0.67,
+          right = -18.8 + i * 0.14;
+        F(
+          [
+            [left, a, h],
+            [right, a, h - 0.11],
+            [right + 0.07, a, h + 0.19],
+            [left - 0.34, a, h + 0.31],
+          ],
+          (l.motif === 'sunset'
+            ? ['#e44336', '#ffb746']
+            : ['#2078b6', '#c63248'])[i % 2],
+          2,
+        );
+      }
+    } else if (l.motif === 'alaska' || l.motif === 'brush') {
+      F(
+        [
+          [-12.9, a, 5.43],
+          [-17.3, a, 8.6],
+          [-18.05, a, 7.8],
+          [-17.51, a, 6.95],
+          [-18.31, a, 5.48],
+          [-15.96, a, 6.2],
+        ],
+        l.motif === 'alaska' ? '#86cc4c' : '#f2f8f6',
+        2,
+      );
+    } else if (l.motif === 'bird') {
+      F(
+        [
+          [-17.85, a, 6.12],
+          [-17.38, a, 5.65],
+          [-13.8, a, 6.4],
+          [-15.6, a, 6.94],
+          [-15.18, a, 7.71],
+          [-15.74, a, 8.24],
+          [-16.31, a, 7.02],
+        ],
+        '#e3b45e',
+        2,
+      );
+      F(
+        [
+          [-17.63, a, 6.28],
+          [-17.78, a, 6.64],
+          [-16.37, a, 7.46],
+          [-16.07, a, 7.34],
+          [-16.36, a, 6.85],
+        ],
+        '#edbd69',
+        3,
+      );
+    } else if (l.motif === 'stripe') {
+      F(
+        [
+          [-13.7, a, 5.1],
+          [-17.42, a, 8.25],
+          [-18.16, a, 8.25],
+          [-15.55, a, 5.1],
+        ],
+        l.stripe,
+        2,
+      );
+    } else if (l.motif === 'gold') {
+      F(
+        [
+          [-16.0, a, 7.62],
+          [-16.3, a, 8.15],
+          [-17.17, a, 8.05],
+          [-17.44, a, 7.5],
+          [-17.04, a, 6.95],
+          [-16.36, a, 7.05],
+        ],
+        '#e7ba43',
+        2,
+      );
+    }
+  }
+  shadow.push(
+    Q(19.5, 0, 0),
+    Q(5, 2.5, 0),
+    Q(-7.8, 18, 0),
+    Q(-8.75, 18, 0),
+    Q(-8, 2, 0),
+    Q(-19.5, 0, 0),
+    Q(-8, -2, 0),
+    Q(-8.75, -18, 0),
+    Q(-7.8, -18, 0),
+    Q(5, -2.5, 0),
+  );
+  const mesh = {
+    faces,
+    labels,
+    shadow,
+    tip: Q(-8.65, 17.84, 4),
+    nose: Q(17.7, 0, 2.1),
+    beacon: Q(1.5, 0, 5.03),
+    length,
+    span,
+    radius: R,
+  };
+  return mesh;
+}

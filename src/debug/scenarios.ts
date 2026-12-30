@@ -9,7 +9,7 @@ const directions = [
   ['arrival', 'Arrival'],
   ['departure', 'Departure'],
 ];
-const pad = (value) => String(value).padStart(2, '0');
+const pad = (value: number) => String(value).padStart(2, '0');
 function elapsed(seconds: number) {
   const tenths = Math.round(seconds * 10);
   return `${pad(Math.floor(tenths / 600))}:${pad(Math.floor(tenths / 10) % 60)}${tenths % 10 ? '.' + (tenths % 10) : ''}`;
@@ -56,7 +56,7 @@ export function createScenarioInspector(onChange: () => void) {
       ),
       state.shiftDuration,
     ];
-    const position = (due) => `${(100 * due) / state.shiftDuration}%`;
+    const position = (due: number) => `${(100 * due) / state.shiftDuration}%`;
     const axis = element('div', null, 'timeline-row');
     const scale = element('div', null, 'timeline-scale');
     for (const tick of ticks) {
@@ -81,10 +81,10 @@ export function createScenarioInspector(onChange: () => void) {
           track.append(guide);
         }
         for (const flight of flights) {
-          const info = `${flight.callsign ?? flight.id} · ${label} · ${flight.rwy} · +${elapsed(flight.due)} · ${flight.local}`;
+          const info = `${flight.callsign ?? flight.id} · ${label} · ${flight.rwy} · +${elapsed(flight.due ?? 0)} · ${flight.local}`;
           const marker = element('button', null, `timeline-marker ${kind}`);
           marker.type = 'button';
-          marker.style.left = position(flight.due);
+          marker.style.left = position(flight.due ?? 0);
           marker.title = info;
           marker.setAttribute('aria-label', info);
           marker.setAttribute('aria-pressed', 'false');
@@ -117,7 +117,8 @@ export function createScenarioInspector(onChange: () => void) {
     const mission = missions.get(scenario.value) ?? defaultMission;
     const state = session(mission.id).fresh();
     const previous = new Map();
-    const flights = [...state.schedule]
+    const flights = state.schedule
+      .map((flight) => ({ ...flight, due: flight.due ?? 0 }))
       .sort((a, b) => a.due - b.due)
       .map((flight, index) => {
         const seconds = state.clockStart + flight.due;
@@ -132,7 +133,7 @@ export function createScenarioInspector(onChange: () => void) {
       });
     const runways = [...previous.keys()].sort();
     const runway = requestedRunway ?? runwayFilter.value;
-    requestedRunway = undefined;
+    requestedRunway = null;
     runwayFilter.replaceChildren(
       new Option('All runways', 'all'),
       ...runways.map((name) => new Option(name, name)),
@@ -213,8 +214,8 @@ export function createScenarioInspector(onChange: () => void) {
     render,
     readParams(params: URLSearchParams) {
       const mode = params.get('scenario');
-      scenario.value = missions.has(mode) ? mode : defaultMission.id;
-      const kind = params.get('movement');
+      scenario.value = mode && missions.has(mode) ? mode : defaultMission.id;
+      const kind = params.get('movement') ?? 'all';
       directionFilter.value = directions.some(([value]) => value === kind)
         ? kind
         : 'all';

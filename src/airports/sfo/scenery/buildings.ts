@@ -1,0 +1,359 @@
+import { elevationAt } from './terrain/sfo-terrain.ts';
+import * as T from 'three';
+import type { Point } from '../../../simulation/types.ts';
+import { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
+import { makeSfoRoofMaterial } from './terrain/sfo-surface.ts';
+const random = (i: number) => {
+  const p = Math.sin(i * 89.273 + 14.17) * 23861.71;
+  return p - Math.floor(p);
+};
+const canvasTexture = (
+  w: number,
+  h: number,
+  draw: (g: CanvasRenderingContext2D, w: number, h: number) => void,
+) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!, w, h);
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+};
+const lineData = (start: Point, end: Point) => {
+  const dx = end[0] - start[0],
+    dz = end[1] - start[1],
+    length = Math.hypot(dx, dz),
+    ux = dx / length,
+    uz = dz / length;
+  return {
+    length,
+    angle: Math.atan2(dz, dx),
+    point: (d: number, side = 0): Point => [
+      start[0] + ux * d - uz * side,
+      start[1] + uz * d + ux * side,
+    ],
+  };
+};
+export function roofUv(x: number, z: number): Point {
+  const { xMin, xMax, zMin, zMax } = SFO_ROOF;
+  return [(x - xMin) / (xMax - xMin), (zMax - z) / (zMax - zMin)];
+}
+export function buildings(scene: T.Scene, renderer: T.WebGLRenderer) {
+  const anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const roof = makeSfoRoofMaterial(
+    scene,
+    anisotropy,
+    SFO_ROOF.xMax - SFO_ROOF.xMin,
+  );
+  const fascia = new T.MeshStandardMaterial({
+    color: 0x9f9f98,
+    roughness: 0.76,
+  });
+  new T.TextureLoader().load(
+    SFO_ROOF.url,
+    (map) => {
+      map.colorSpace = T.SRGBColorSpace;
+      map.anisotropy = Math.min(8, anisotropy);
+      roof.map = map;
+      roof.needsUpdate = true;
+    },
+    undefined,
+    () => {},
+  );
+  const facade = new T.MeshStandardMaterial({
+    color: 0x85888c,
+    metalness: 0.09,
+    roughness: 0.76,
+  });
+  const glass = new T.MeshStandardMaterial({
+    color: 0x344b5c,
+    metalness: 0.35,
+    roughness: 0.25,
+    emissive: 0x536269,
+    emissiveIntensity: 0.24,
+    side: T.DoubleSide,
+  });
+  const windowMat = new T.MeshStandardMaterial({
+    color: 0xffdfbb,
+    emissive: 0xf5bb7f,
+    emissiveIntensity: 0.36,
+    roughness: 0.58,
+    side: T.DoubleSide,
+  });
+  windowMat.name = 'terminal-window-light';
+  const vents = new T.MeshStandardMaterial({
+    color: 0x62686a,
+    roughness: 0.89,
+  });
+  const equipment = new T.MeshStandardMaterial({
+    color: 0xb8b8ae,
+    roughness: 0.71,
+  });
+  const skylight = new T.MeshStandardMaterial({
+    color: 0x627b85,
+    metalness: 0.32,
+    roughness: 0.38,
+  });
+  const bridge = new T.MeshStandardMaterial({
+    color: 0xa3acaf,
+    roughness: 0.76,
+  });
+  const rubber = new T.MeshStandardMaterial({
+    color: 0x282d32,
+    roughness: 0.92,
+  });
+  const amber = new T.MeshStandardMaterial({ color: 0xbba13d, roughness: 0.7 });
+  const gearGlass = new T.MeshStandardMaterial({
+    color: 0x4d6976,
+    metalness: 0.2,
+    roughness: 0.35,
+  });
+  const roofFrame = new T.MeshStandardMaterial({
+    color: 0x666f74,
+    roughness: 0.67,
+  });
+  const glassGeom = new T.PlaneGeometry(1, 1);
+  const round = new T.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2);
+  const shadeMap = canvasTexture(64, 64, (g, w) => {
+    const ink = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    ink.addColorStop(0, '#161723b3');
+    ink.addColorStop(0.45, '#1617236a');
+    ink.addColorStop(1, '#16172300');
+    g.fillStyle = ink;
+    g.fillRect(0, 0, w, w);
+  });
+  const shade = new T.MeshBasicMaterial({
+    map: shadeMap,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.48,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const shadePlane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const cube = new T.BoxGeometry(1, 1, 1),
+    batches = new Map<
+      string,
+      { g: T.BufferGeometry; m: T.Material; transforms: T.Matrix4[] }
+    >(),
+    temp = new T.Object3D();
+  const batch = (
+    g: T.BufferGeometry,
+    m: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    len: number,
+    hei: number,
+    wide: number,
+    angle: number,
+  ) => {
+    const key = g.uuid + '|' + m.uuid;
+    if (!batches.has(key)) batches.set(key, { g, m, transforms: [] });
+    temp.position.set(x, y, z);
+    temp.scale.set(len, hei, wide);
+    temp.rotation.y = -angle;
+    temp.updateMatrix();
+    batches.get(key)!.transforms.push(temp.matrix.clone());
+  };
+  const place = (
+    mat: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    len: number,
+    hei: number,
+    wide: number,
+    angle: number,
+  ) => {
+    batch(cube, mat, x, y, z, len, hei, wide, angle);
+  };
+  for (const [idx, b] of renderTerminals.entries()) {
+    const outline = b.footprint,
+      ring = outline.map(([x, z]) => new T.Vector2(x, -z)),
+      shape = new T.Shape(ring);
+    for (const ring of b.holes ?? [])
+      shape.holes.push(new T.Path(ring.map(([x, z]) => new T.Vector2(x, -z))));
+    const geo = new T.ExtrudeGeometry(shape, {
+      depth: b.height,
+      bevelEnabled: false,
+    });
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position,
+      uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++)
+      uv.setXY(i, ...roofUv(pos.getX(i), pos.getZ(i)));
+    const shell = new T.Mesh(geo, [roof, facade]);
+    scene.add(shell);
+    const contains = (x: number, z: number) =>
+      outline.reduce((hit, [ax, az], j) => {
+        const [bx, bz] = outline[(j + 1) % outline.length];
+        return az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax
+          ? !hit
+          : hit;
+      }, false);
+    if (!b.name.includes('parking')) rooftop();
+    function rooftop() {
+      let bank = 0;
+      for (
+        let x = Math.floor(Math.min(...outline.map((v) => v[0])) / 34) * 34;
+        x < Math.max(...outline.map((v) => v[0]));
+        x += 34
+      ) {
+        for (
+          let z = Math.floor(Math.min(...outline.map((v) => v[1])) / 29) * 29;
+          z < Math.max(...outline.map((v) => v[1]));
+          z += 29
+        ) {
+          const seed = idx * 131 + bank++ * 19;
+          if (random(seed) < 0.7) continue;
+          if (
+            ![
+              [-9, -6],
+              [9, -6],
+              [-9, 6],
+              [9, 6],
+              [0, 0],
+            ].every(([a, k]) => contains(x + a, z + k))
+          )
+            continue;
+          if (random(seed + 1) < 0.44) {
+            place(vents, x, b.height + 0.3, z, 15, 0.62, 6, 0);
+            place(skylight, x, b.height + 0.73, z, 13, 0.45, 4.5, 0);
+          } else {
+            place(vents, x, b.height + 0.2, z, 11.8, 0.4, 5, 0);
+            for (const dx of [-3.6, 0, 3.6]) {
+              place(equipment, x + dx, b.height + 1.03, z, 2.9, 1.28, 3.8, 0);
+              place(vents, x + dx, b.height + 1.73, z, 2.12, 0.1, 2.83, 0);
+            }
+          }
+        }
+      }
+    }
+    for (let j = 0; j < outline.length; j++) {
+      const a = outline[j],
+        q = outline[(j + 1) % outline.length],
+        d = lineData(a, q);
+      if (d.length < 0.6) continue;
+      const [lipX, lipZ] = d.point(d.length * 0.5);
+      place(
+        fascia,
+        lipX,
+        b.height - 0.06,
+        lipZ,
+        d.length + 0.12,
+        0.48,
+        0.36,
+        d.angle,
+      );
+      if (d.length < 11) continue;
+      const side = contains(...d.point(d.length * 0.5, 0.8)) ? -1 : 1;
+      for (let k = 5; k < d.length - 4; k += 5.5) {
+        const [x, z] = d.point(k, 0.16 * side);
+        for (const y of [b.height * 0.43, b.height * 0.65]) {
+          batch(
+            glassGeom,
+            random(idx * 876 + j * 51 + k * y) > 0.6 ? windowMat : glass,
+            x,
+            y,
+            z,
+            4.85,
+            2.65,
+            1,
+            d.angle,
+          );
+        }
+      }
+      const [x, z] = d.point(d.length * 0.31, -8 * side);
+      if (j % 3 === 0)
+        place(vents, x, b.height + 1.3, z, 7.8, 2.6, 4.5, d.angle);
+      if (b.boarding && d.length > 42 && random(idx * 54 + j) > 0.18)
+        boardingBridges();
+      function boardingBridges() {
+        for (let k = 19; k < d.length - 12; k += 36) {
+          if (
+            [6, 14, 22].some((offset) => contains(...d.point(k, offset * side)))
+          )
+            continue;
+          const out = d.angle + (side * Math.PI) / 2;
+          const draw = (
+            mat: T.Material,
+            along: number,
+            offset: number,
+            y: number,
+            l: number,
+            h: number,
+            w: number,
+            axis = out,
+          ) => {
+            const [x, z] = d.point(k + along, offset * side);
+            place(mat, x, y, z, l, h, w, axis);
+          };
+          // Terminal rotunda, two telescoping tunnels, articulated wheel bogie,
+          // glazing and dark accordion bumper at the parked aircraft end.
+          draw(bridge, 0, 2.3, 5.55, 6.2, 3.85, 5.1);
+          draw(bridge, 0, 9.2, 5.4, 11.6, 3.35, 3.4);
+          draw(fascia, 0, 16.0, 5.24, 8.2, 2.97, 2.9);
+          draw(roofFrame, 0, 11.65, 3.73, 15.5, 0.4, 3.08);
+          draw(roofFrame, 0, 15.5, 2.2, 1.1, 4.4, 1.5);
+          draw(bridge, 0, 15.5, 0.68, 1.95, 0.56, 3.2);
+          for (const along of [-1.35, 1.35]) {
+            const [tx, tz] = d.point(k + along, 15.5 * side);
+            batch(round, rubber, tx, 0.54, tz, 1.05, 1.05, 0.45, out);
+          }
+          for (const along of [-1.73, 1.73]) {
+            for (let offset = 5.2; offset < 14; offset += 1.85)
+              draw(gearGlass, along, offset, 5.77, 1.5, 1.04, 0.08);
+          }
+          draw(bridge, 1.5, 21.32, 5.28, 4.1, 3.44, 4.55, d.angle);
+          draw(rubber, 3.86, 21.32, 5.25, 0.67, 3.05, 3.46, d.angle);
+          draw(gearGlass, 1.19, 23.4, 5.72, 2.52, 1.45, 0.11, d.angle);
+          const [sx, sz] = d.point(k + 2, 12 * side);
+          batch(
+            shadePlane,
+            shade,
+            sx,
+            elevationAt(sx, sz) + 0.045,
+            sz,
+            34,
+            1,
+            13,
+            out,
+          );
+          // Park ground equipment near the building, never on the active taxi route.
+          if (random(idx * 82 + j * 59 + k) < 0.62) {
+            const y = 0.06;
+            draw(equipment, 10, 5, y + 0.69, 3.6, 1.04, 1.87, d.angle);
+            draw(amber, 11.26, 5, y + 1.34, 1.08, 0.47, 1.58, d.angle);
+            draw(gearGlass, 11.48, 5, y + 1.1, 0.8, 0.38, 1.6, d.angle);
+            for (const along of [8.8, 11.3])
+              for (const offset of [4.15, 5.85])
+                draw(
+                  rubber,
+                  along,
+                  offset,
+                  y + 0.38,
+                  0.69,
+                  0.69,
+                  0.43,
+                  d.angle,
+                );
+            for (let cart = 0; cart < 3; cart++) {
+              const along = 6.7 - cart * 2.23;
+              draw(bridge, along, 6.9, y + 0.44, 1.9, 0.44, 1.36, d.angle);
+              draw(roofFrame, along, 6.9, y + 0.95, 1.77, 0.63, 1.14, d.angle);
+              for (const offset of [6.35, 7.45])
+                draw(rubber, along, offset, y + 0.26, 0.46, 0.46, 0.2, d.angle);
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const { g, m, transforms } of batches.values()) {
+    const list = new T.InstancedMesh(g, m, transforms.length);
+    transforms.forEach((pose, i) => list.setMatrixAt(i, pose));
+    scene.add(list);
+  }
+}

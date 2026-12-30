@@ -1,4 +1,4 @@
-import { airportArt } from './airport-art.ts';
+import { imageDimensions, fetchAsset, readModel } from './asset-checks.ts';
 import { inspectAircraft } from '../render/views.ts';
 import { createScenarioInspector } from './scenarios.ts';
 import { createRadioTests } from './radio-tests.ts';
@@ -10,31 +10,16 @@ import {
   previewAngles,
 } from './aircraft-preview.ts';
 import { fleet as aircraft, type WorkbenchAircraft } from './fleet-catalog.ts';
-import { $, element, setFacts } from './dom.ts';
+import {
+  $,
+  element,
+  bindTabs,
+  setNotice,
+  setImageScale,
+  addGroup,
+  setFacts,
+} from './dom.ts';
 import { createAirportPlan } from './airport-plan.ts';
-
-interface AssetItem {
-  id: string;
-  name: string;
-  thumb?: string;
-  icon?: string;
-  detail?: string;
-}
-interface TextureMetadata {
-  url: string;
-  width?: number;
-  height?: number;
-}
-
-const formatSize = (bytes) =>
-  `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KiB`;
-const imageDimensions = (width, height) => `${width} × ${height} px`;
-
-const sceneTextures: TextureMetadata[] = [
-  ...[...airportArt.values()].flatMap(({ tiles }) => tiles),
-  { url: '/terrain/qwantani-dusk.webp' },
-  { url: '/terrain/hangar-light.webp' },
-];
 
 const tabs = ['airports', 'aircraft', 'scenarios', 'radio', 'checks'];
 const modes = ['model', 'atlas', 'fallback'];
@@ -50,63 +35,13 @@ let angle = defaultOrbit,
   modelRequest = 0;
 let magnification = defaultMagnification;
 let atlas: [string, Blob][] = [];
-let atlasUrl: string;
+let atlasUrl: string | undefined;
 const modelCache = new Map<string, ReturnType<typeof readModel>>();
 const previewCache = new Map<string, Promise<HTMLImageElement>>();
 
 const airportPlan = createAirportPlan(() => writeLocation());
 const scenarioInspector = createScenarioInspector(() => writeLocation());
 const radioTests = createRadioTests();
-
-function addGroup<T extends AssetItem>(
-  list: HTMLElement,
-  title: string,
-  items: T[],
-  selected: string,
-  select: (item: T) => void,
-) {
-  const group = element('div', null, 'asset-group');
-  list.append(element('h3', title), group);
-  for (const item of items) {
-    const button = element('button', null, 'asset-button');
-    button.type = 'button';
-    button.setAttribute('aria-pressed', String(selected === item.id));
-    button.dataset.key = item.id;
-    if (item.thumb) {
-      const thumbnail = element('img', null, 'thumb');
-      thumbnail.src = item.thumb;
-      thumbnail.alt = '';
-      thumbnail.loading = 'lazy';
-      button.append(thumbnail);
-    } else {
-      const icon = element('span', item.icon, 'thumb thumb-text');
-      icon.setAttribute('aria-hidden', 'true');
-      button.append(icon);
-    }
-    const label = element('span');
-    label.append(element('span', item.name, 'asset-name'));
-    if (item.detail) label.append(element('span', item.detail, 'asset-detail'));
-    button.append(label);
-    button.addEventListener('click', () => {
-      for (const other of list.querySelectorAll('button'))
-        other.setAttribute('aria-pressed', String(other === button));
-      select(item);
-    });
-    group.append(button);
-  }
-}
-
-function setNotice(id, message) {
-  const notice = $(id);
-  notice.textContent = message;
-  notice.hidden = !message;
-}
-
-function setImageScale(button, scroll, actual) {
-  $(button).setAttribute('aria-pressed', String(actual));
-  $(scroll).classList.toggle('actual', actual);
-  $(scroll).scrollTo(0, 0);
-}
 
 $('atlas-size').addEventListener('click', () => {
   setImageScale(
@@ -140,9 +75,11 @@ function showAircraftStage(mode: string | null) {
   $<HTMLCanvasElement>('fallback-view').hidden = mode !== 'fallback';
   $('atlas-scroll').hidden = mode !== 'atlas';
   $('atlas-toolbar').hidden = mode !== 'atlas';
-  $('orbit-toolbar').hidden = !['model', 'preview', 'fallback'].includes(mode);
+  $('orbit-toolbar').hidden = !['model', 'preview', 'fallback'].includes(
+    mode ?? '',
+  );
   $<HTMLButtonElement>('orbit-top').disabled = !['model', 'preview'].includes(
-    mode,
+    mode ?? '',
   );
   $('zoom-in').hidden = $('zoom-out').hidden = mode === 'fallback';
   $('orbit-hint').textContent =
@@ -152,7 +89,7 @@ function showAircraftStage(mode: string | null) {
     preview: 'Rendered preview',
     fallback: 'Procedural drawing',
     atlas: 'Source texture',
-  }[mode];
+  }[mode ?? ''];
   $('aircraft-stage').classList.toggle(
     'studio',
     mode === 'model' || mode === 'preview',
@@ -182,7 +119,7 @@ async function showRenderedPreview(
           }),
       );
     }
-    const sheet = await previewCache.get(plane.key);
+    const sheet = await previewCache.get(plane.key)!;
     if (request !== modelRequest) return;
     aircraftSheet = sheet;
     showAircraftStage('preview');
@@ -208,7 +145,7 @@ function releaseAtlas() {
 }
 
 async function showAtlasImage(index: number, request: number) {
-  if (!atlas[index]) return;
+  if (!currentPlane || !atlas[index]) return;
   releaseAtlas();
   setImageScale('atlas-size', 'atlas-scroll', false);
   const [label, blob] = atlas[index];
@@ -251,10 +188,10 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
   $<HTMLAnchorElement>('aircraft-file').href = plane.url;
   const facts = [
     ['Aircraft type', plane.type],
-    ['Model file', plane.url.split('/').pop()],
+    ['Model file', plane.url.split('/').pop()!],
   ];
   if (plane.textureUrl)
-    facts.push(['Livery file', plane.textureUrl.split('/').pop()]);
+    facts.push(['Livery file', plane.textureUrl.split('/').pop()!]);
   setFacts('aircraft-facts', facts);
 
   for (const option of modes) {
@@ -284,14 +221,15 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
       : 'Reading embedded livery textures…';
   setNotice('aircraft-notice', $('aircraft-status').textContent);
 
-  if (aircraftMode === 'atlas') {
+  if (aircraftMode === 'atlas') return showAtlas();
+  async function showAtlas() {
     try {
       if (plane.textureUrl) {
         const file = await fetchAsset(plane.textureUrl, 'default').then((res) =>
           res.blob(),
         );
         if (request !== modelRequest) return;
-        atlas = [[plane.textureUrl.split('/').pop(), file]];
+        atlas = [[plane.textureUrl.split('/').pop()!, file]];
       } else {
         if (!modelCache.has(plane.key)) {
           modelCache.set(
@@ -302,7 +240,7 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
             }),
           );
         }
-        const model = await modelCache.get(plane.key);
+        const model = await modelCache.get(plane.key)!;
         if (request !== modelRequest) return;
         atlas = model.images.map((blob, index) => [model.names[index], blob]);
         if (!atlas.length) throw new Error('This GLB has no embedded images.');
@@ -324,7 +262,8 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
     } catch (error) {
       if (request !== modelRequest) return;
       setNotice('aircraft-notice', 'Could not open the livery textures.');
-      $('aircraft-status').textContent = error.message;
+      $('aircraft-status').textContent =
+        error instanceof Error ? error.message : String(error);
     }
     return;
   }
@@ -345,11 +284,16 @@ async function showPlane(plane: WorkbenchAircraft, mode: string) {
     renderAircraft();
   } catch (error) {
     if (request !== modelRequest) return;
-    await showRenderedPreview(plane, request, error.message);
+    await showRenderedPreview(
+      plane,
+      request,
+      error instanceof Error ? error.message : String(error),
+    );
   }
 }
 
-function selectPlane(plane, mode) {
+function selectPlane(plane: WorkbenchAircraft | undefined, mode: string) {
+  if (!plane) return;
   void showPlane(plane, mode);
   writeLocation();
 }
@@ -367,7 +311,7 @@ $<HTMLSelectElement>('atlas-select').addEventListener(
     ),
 );
 
-function moveCamera(heading, elevation = tilt) {
+function moveCamera(heading: number, elevation = tilt) {
   angle = heading;
   tilt = Math.min(1.48, Math.max(-0.08, elevation));
   renderAircraft();
@@ -388,7 +332,7 @@ $('orbit-side').addEventListener('click', () => moveCamera(Math.PI / 2, 0.1));
 $<HTMLButtonElement>('orbit-top').addEventListener('click', () =>
   moveCamera(Math.PI / 2, 1.48),
 );
-function setMagnification(level) {
+function setMagnification(level: number) {
   magnification = Math.min(2.4, Math.max(0.7, level));
   renderAircraft();
 }
@@ -408,7 +352,7 @@ for (const canvas of [
   $<HTMLCanvasElement>('aircraft-preview'),
   $<HTMLCanvasElement>('fallback-view'),
 ]) {
-  let drag;
+  let drag: { x: number; y: number; angle: number; tilt: number } | undefined;
   canvas.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button !== 0) return;
     drag = { x: event.clientX, y: event.clientY, angle, tilt };
@@ -426,7 +370,7 @@ for (const canvas of [
   });
 }
 $<HTMLCanvasElement>('model-view').addEventListener('webglcontextlost', () => {
-  if (visibleAircraftMode !== 'model') return;
+  if (!currentPlane || visibleAircraftMode !== 'model') return;
   const request = ++modelRequest;
   showAircraftStage(null);
   setNotice('aircraft-notice', 'Loading rendered preview…');
@@ -439,7 +383,7 @@ $<HTMLCanvasElement>('model-view').addEventListener('webglcontextlost', () => {
 $<HTMLCanvasElement>('model-view').addEventListener(
   'webglcontextrestored',
   () => {
-    if (tab === 'aircraft' && aircraftMode === 'model')
+    if (currentPlane && tab === 'aircraft' && aircraftMode === 'model')
       void showPlane(currentPlane, aircraftMode);
   },
 );
@@ -476,7 +420,7 @@ function renderAircraftLibrary() {
 $('aircraft-search').addEventListener('input', renderAircraftLibrary);
 renderAircraftLibrary();
 
-function showTab(key) {
+function showTab(key: string) {
   if (tab === 'radio' && key !== 'radio') radioTests.hide();
   tab = key;
   for (const id of tabs) {
@@ -497,7 +441,7 @@ function writeLocation(push = false) {
   if (tab !== 'airports') url.searchParams.set('tab', tab);
   if (tab === 'airports') {
     airportPlan.writeParams(url.searchParams);
-  } else if (tab === 'aircraft') {
+  } else if (tab === 'aircraft' && currentPlane) {
     url.searchParams.set('aircraft', currentPlane.key);
     if (aircraftMode !== 'model') url.searchParams.set('view', aircraftMode);
   } else if (tab === 'scenarios') {
@@ -509,15 +453,15 @@ function writeLocation(push = false) {
 
 function readLocation() {
   const params = new URLSearchParams(location.search);
-  const requested = params.get('tab');
+  const requested = params.get('tab') ?? '';
   const key = tabs.includes(requested) ? requested : 'airports';
   if (key === 'airports') airportPlan.readParams(params);
   if (key === 'aircraft') {
     currentPlane =
       aircraft.find((plane) => plane.key === params.get('aircraft')) ??
       aircraft[0];
-    aircraftMode = modes.includes(params.get('view'))
-      ? params.get('view')
+    aircraftMode = modes.includes(params.get('view') ?? '')
+      ? params.get('view')!
       : 'model';
     renderAircraftLibrary();
     angle = defaultOrbit;
@@ -528,214 +472,16 @@ function readLocation() {
   showTab(key);
 }
 
-for (const [index, id] of tabs.entries()) {
-  const button = $('tab-' + id);
-  button.addEventListener('click', () => {
-    if (tab === id) return;
+bindTabs(
+  tabs,
+  () => tab,
+  (id) => {
     showTab(id);
     writeLocation(true);
-  });
-  button.addEventListener('keydown', (event) => {
-    const target = {
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      ArrowRight: (index + 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
-    }[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    const next = $('tab-' + tabs[target]);
-    next.focus();
-    next.click();
-  });
-}
-
+  },
+);
 window.addEventListener('popstate', readLocation);
 const resize = new ResizeObserver(renderAircraft);
 resize.observe($('aircraft-stage'));
-
-async function fetchAsset(url: string, cache: RequestCache) {
-  const response = await fetch(url, {
-    cache,
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status} · ${url}`);
-  return response;
-}
-
-async function readModel(url: string, cache: RequestCache = 'default') {
-  const response = await fetchAsset(url, cache);
-  const buffer = await response.arrayBuffer();
-  const header = new DataView(buffer);
-  if (
-    buffer.byteLength < 20 ||
-    header.getUint32(0, true) !== 0x46546c67 ||
-    header.getUint32(4, true) !== 2 ||
-    header.getUint32(8, true) !== buffer.byteLength
-  ) {
-    throw new Error('Invalid GLB 2 header or file length.');
-  }
-
-  const jsonLength = header.getUint32(12, true);
-  const binHeader = 20 + jsonLength;
-  if (
-    header.getUint32(16, true) !== 0x4e4f534a ||
-    binHeader > buffer.byteLength
-  ) {
-    throw new Error('Invalid GLB JSON chunk.');
-  }
-  const model = JSON.parse(
-    new TextDecoder().decode(new Uint8Array(buffer, 20, jsonLength)),
-  );
-  if (!model.meshes?.length) throw new Error('No meshes found in the GLB.');
-
-  const binStart = binHeader + 8;
-  const binLength =
-    binStart <= buffer.byteLength &&
-    header.getUint32(binHeader + 4, true) === 0x004e4942
-      ? header.getUint32(binHeader, true)
-      : 0;
-  const embedded = (model.images ?? []).filter(
-    (image) => image.bufferView !== undefined,
-  );
-  const images = embedded.map((image) => {
-    const view = model.bufferViews?.[image.bufferView];
-    const offset = view?.byteOffset ?? 0;
-    if (
-      !view ||
-      view.buffer !== 0 ||
-      offset < 0 ||
-      view.byteLength <= 0 ||
-      offset + view.byteLength > binLength ||
-      binStart + binLength > buffer.byteLength
-    ) {
-      throw new Error('Invalid buffer range for an embedded image.');
-    }
-    return new Blob(
-      [new Uint8Array(buffer, binStart + offset, view.byteLength)],
-      { type: image.mimeType },
-    );
-  });
-  return {
-    size: buffer.byteLength,
-    meshes: model.meshes.length,
-    images,
-    names: embedded.map((image, index) => image.name || `Image ${index + 1}`),
-  };
-}
-
-async function checkTexture(item: TextureMetadata) {
-  const response = await fetchAsset(item.url, 'no-store');
-  const file = await response.blob();
-  const bitmap = await createImageBitmap(file);
-  const dimensions = imageDimensions(bitmap.width, bitmap.height);
-  const correct =
-    (!item.width || item.width === bitmap.width) &&
-    (!item.height || item.height === bitmap.height);
-  bitmap.close();
-  if (!correct)
-    throw new Error(
-      `${dimensions}; expected ${imageDimensions(item.width, item.height)}.`,
-    );
-  return `${dimensions} · ${formatSize(file.size)}`;
-}
-
-async function checkModel(url: string) {
-  const model = await readModel(url, 'no-store');
-  for (const image of model.images) {
-    const bitmap = await createImageBitmap(image);
-    bitmap.close();
-  }
-  return `GLB 2 · ${model.meshes} meshes · ${model.images.length} embedded images · ${formatSize(model.size)}`;
-}
-
-function checkWebGL() {
-  const gl = document.createElement('canvas').getContext('webgl2');
-  if (!gl) throw new Error('This browser could not create a WebGL 2 context.');
-  const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return `Available · maximum texture size ${limit.toLocaleString()} px`;
-}
-
-function check(label: string, run: () => Promise<string> | string) {
-  const row = element('tr');
-  const state = element('td', 'Ready', 'check-result');
-  const detail = element('td', '—');
-  row.append(element('td', label), state, detail);
-  $('checks-list').append(row);
-  return { label, run, state, detail };
-}
-const checks = [
-  check('WebGL 2', checkWebGL),
-  ...sceneTextures.map((item) => check(item.url, () => checkTexture(item))),
-  ...[...new Set(aircraft.map((plane) => plane.url))].map((url) =>
-    check(url, () => checkModel(url)),
-  ),
-  ...[
-    ...new Set(aircraft.map((plane) => plane.textureUrl).filter(Boolean)),
-  ].map((url) => check(url, () => checkTexture({ url }))),
-];
-let report = '';
-
-$<HTMLButtonElement>('run-checks').addEventListener('click', async () => {
-  $<HTMLButtonElement>('run-checks').disabled = $<HTMLButtonElement>(
-    'copy-report',
-  ).disabled = true;
-  $<HTMLTextAreaElement>('check-report').hidden = true;
-  $('checks-status').textContent = 'Running checks…';
-  const results = [];
-  for (let offset = 0; offset < checks.length; offset += 6) {
-    results.push(
-      ...(await Promise.all(
-        checks
-          .slice(offset, offset + 6)
-          .map(async ({ label, run, state, detail }) => {
-            state.textContent = 'Running';
-            state.className = 'check-result';
-            detail.textContent = '—';
-            let passed = false;
-            try {
-              detail.textContent = await run();
-              passed = true;
-            } catch (error) {
-              detail.textContent = error.message;
-            }
-            state.textContent = passed ? 'Pass' : 'Fail';
-            state.classList.add(passed ? 'pass' : 'fail');
-            return {
-              passed,
-              line: `${state.textContent} | ${label} | ${detail.textContent}`,
-            };
-          }),
-      )),
-    );
-  }
-  const passed = results.filter((result) => result.passed).length;
-  $('checks-status').textContent =
-    `${passed} of ${results.length} checks passed.`;
-  report = [
-    'Short Final debug report',
-    new Date().toISOString(),
-    navigator.userAgent,
-    ...results.map((result) => result.line),
-  ].join('\n');
-  $<HTMLTextAreaElement>('check-report').value = report;
-  $<HTMLButtonElement>('run-checks').disabled = $<HTMLButtonElement>(
-    'copy-report',
-  ).disabled = false;
-});
-
-$<HTMLButtonElement>('copy-report').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(report);
-    $('checks-status').textContent = 'Diagnostic report copied.';
-  } catch {
-    const field = $<HTMLTextAreaElement>('check-report');
-    field.hidden = false;
-    field.focus();
-    field.select();
-    $('checks-status').textContent = 'Diagnostic report selected for copying.';
-  }
-});
 
 readLocation();

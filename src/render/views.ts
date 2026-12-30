@@ -20,7 +20,7 @@ const dot = (
   g: CanvasRenderingContext2D,
   p: Point | null,
   r: number,
-  f: string,
+  f: string | CanvasGradient,
 ) => {
   if (!p) return;
   g.fillStyle = f;
@@ -153,7 +153,8 @@ export function renderCab(
       project: p,
       depth,
       polygon: (pts: (Point | null)[], col: string) => poly(g, pts, col),
-      dot: (xy: Point | null, r: number, col: string) => dot(g, xy, r, col),
+      dot: (xy: Point | null, r: number, col: string | CanvasGradient) =>
+        dot(g, xy, r, col),
       time: s.t,
     });
     g.globalAlpha = 1;
@@ -211,7 +212,7 @@ export function inspectAircraft(
       '#526b693f',
     );
   const scale = Math.min(w / 82, h / 45),
-    project = (x, y, z) => [
+    project = (x: number, y: number, z: number): Point => [
       w * 0.5 + x * scale,
       h * 0.58 + (z * 0.56 - y * 0.83) * scale,
     ];
@@ -222,7 +223,8 @@ export function inspectAircraft(
       project,
       depth: (_x: number, y: number, z: number) => -z - y * 0.42,
       polygon: (pts: (Point | null)[], col: string) => poly(g, pts, col),
-      dot: (xy: Point | null, r: number, col: string) => dot(g, xy, r, col),
+      dot: (xy: Point | null, r: number, col: string | CanvasGradient) =>
+        dot(g, xy, r, col),
       time: 0,
     },
   );

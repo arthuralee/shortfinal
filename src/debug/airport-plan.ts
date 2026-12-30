@@ -41,7 +41,7 @@ export function createAirportPlan(onChange: () => void) {
   airportSelect.replaceChildren(
     ...[...airports.values()].map(({ code, name }) => new Option(name, code)),
   );
-  airportSelect.closest('label').hidden = airports.size < 2;
+  airportSelect.closest('label')!.hidden = airports.size < 2;
 
   const layers: Layers = {
     aerial: true,
@@ -104,7 +104,7 @@ export function createAirportPlan(onChange: () => void) {
       places.set(
         tile.url
           .split('/')
-          .at(-1)
+          .at(-1)!
           .replace(/\.[^.]+$/, ''),
         {
           label: tile.label,
@@ -355,9 +355,9 @@ export function createAirportPlan(onChange: () => void) {
       loadTiles();
     },
     readParams(params: URLSearchParams) {
-      loadAirport(params.get('airport'));
+      loadAirport(params.get('airport') ?? '');
       const key = params.get('view');
-      fit(places.has(key) ? key : 'field');
+      fit(key && places.has(key) ? key : 'field');
       for (const layer of layerKeys)
         layers[layer] = params.get(layerParameters[layer]) !== '0';
       syncLayers();
