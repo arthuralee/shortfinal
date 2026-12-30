@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { type Browser } from 'playwright';
+
+import {
+  strip,
+  namedButton,
+  openGame,
+  chooseWindow,
+  advanceShift,
+} from '../helpers/game.ts';
+
+export async function sessionChoices(browser: Browser, url: string) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 390, height: 844 }, hasTouch: true },
+    true,
+  );
+  try {
+    const select = page.locator('#session-type');
+    await select.selectOption('continuous');
+    assert(!(await page.locator('#shift-duration').isVisible()));
+    await page.locator('#shift-start-time').fill('23:59');
+    await page.locator('#radio-mode').selectOption('text');
+    await page.locator('#start').tap();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    assert(!(await page.locator('#score-progress').isVisible()));
+    await page.locator('[data-speed="8"]').tap();
+    await advanceShift(page, 8200);
+    assert.match(await page.locator('#viewclock').innerText(), /^00:00:/);
+    await page.locator('#pause').tap();
+    await page.locator('#end-session').tap();
+    await page.locator('#debrief[open]').waitFor();
+    assert.doesNotMatch(await page.locator('#summary').innerText(), /points|★/);
+    await page.locator('#choose-again').tap();
+    await select.selectOption('assignment-ramp-release');
+    assert.match(
+      await page.locator('#shift-timing').innerText(),
+      /six minutes/,
+    );
+    assert(!(await page.locator('#shift-start-time').isVisible()));
+    await page.locator('#scoring').check();
+    assert.match(
+      await page.locator('#scoring-guide').innerText(),
+      /17 safe movements/,
+    );
+    await page.locator('#start').tap();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await page.locator('#pause').tap();
+    await page.locator('#end-session').tap();
+    await page.locator('#debrief[open]').waitFor();
+    assert.match(
+      await page.locator('#summary').innerText(),
+      /Ramp release.*No rating recorded/s,
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Mobile continuous midnight, manual closure and scored scenario selection.',
+    );
+  } finally {
+    await page.close();
+  }
+}
+
+export async function quietTimeControls(browser: Browser, url: string) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 390, height: 844 }, hasTouch: true },
+    true,
+  );
+  try {
+    await chooseWindow(page, '13:33', 1);
+    await page.locator('#radio-mode').selectOption('text');
+    await page.locator('#scoring').check();
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    const flight = strip(page, 'DAL977');
+    const next = namedButton(page, 'Next call');
+    await next.tap();
+    await flight.locator('[data-state="HOLD"]').waitFor();
+    assert.equal(await next.count(), 0);
+    await flight.tap();
+    await namedButton(page, 'Line up & wait').tap();
+    if (await flight.locator('[data-state="WAIT"]').count()) {
+      await next.tap();
+      await flight.locator('[data-state="HOLD"]').waitFor();
+      await flight.tap();
+      await namedButton(page, 'Line up & wait').tap();
+    }
+    await advanceShift(page, 24_000);
+    await flight.locator('[data-state="LUW"]').waitFor();
+    assert.match(
+      await flight.locator('.strip-elapsed').innerText(),
+      /^00:2[3-6]$/,
+    );
+    await flight.tap();
+    await namedButton(page, 'Clear for takeoff').tap();
+    await next.tap();
+    await flight.locator('[data-state="AIR"][data-pending="true"]').waitFor();
+    assert.equal(await flight.locator('.strip-elapsed').count(), 0);
+    await flight.tap();
+    await namedButton(page, 'Contact departure').tap();
+    const finish = namedButton(page, 'Finish shift');
+    const bounds = await finish.boundingBox();
+    assert.ok(bounds && bounds.x + bounds.width <= 390);
+    await finish.tap();
+    await page
+      .locator('#debrief[open]')
+      .getByText(/1 movement completed · 0 conflicts/)
+      .waitFor();
+    assert.match(
+      await page.locator('#summary .rating').innerText(),
+      /★★★.*100 points.*New personal best/s,
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Next call stops at lineup and airborne handoff, then Finish shift completes the quiet tail.',
+    );
+  } finally {
+    await page.close();
+  }
+}

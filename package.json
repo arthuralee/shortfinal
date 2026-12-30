@@ -14,7 +14,7 @@
     "build:cloudflare": "cf build",
     "deploy:cloudflare": "cf deploy --prebuilt",
     "test:smoke": "node e2e/short-final.ts --smoke",
-    "test:e2e": "node e2e/short-final.ts",
+    "test:e2e": "node e2e/short-final.ts --gameplay --radio && npm run test:e2e:rendering",
     "test:e2e:radio": "node e2e/short-final.ts --live-radio",
     "test:e2e:dialogue": "node e2e/dialogue.ts",
     "typecheck": "tsc --noEmit",
@@ -23,7 +23,11 @@
     "check:architecture": "node scripts/check-architecture.mjs",
     "test:e2e:certification": "node e2e/certification.ts",
     "verify": "npm test && npm run test:smoke && npm run test:e2e:certification && npm run test:e2e && npm run build:cloudflare",
-    "benchmark": "node scripts/benchmark.mjs"
+    "benchmark": "node scripts/benchmark.mjs",
+    "test:quick": "node --test scripts/__tests__/architecture.test.mjs src/session/__tests__/readback-timing.test.ts src/simulation/__tests__/command-intents.test.ts src/radio/__tests__/playtest-callsigns.test.ts",
+    "test:e2e:gameplay": "node e2e/short-final.ts --gameplay",
+    "test:e2e:mock-radio": "node e2e/short-final.ts --radio",
+    "test:e2e:rendering": "node e2e/short-final.ts"
   },
   "dependencies": {
     "jose": "6.3.1",

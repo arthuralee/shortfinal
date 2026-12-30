@@ -1,0 +1,280 @@
+import assert from 'node:assert/strict';
+import {
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from 'playwright';
+import {
+  canvasMode,
+  strip,
+  namedButton,
+  openGame,
+  chooseWindow,
+  advanceShift,
+  advanceToCheckIn,
+  downloadLog,
+} from '../helpers/game.ts';
+
+async function checkWorkstationOverlays(
+  page: Page,
+  arrival: Locator,
+  mobile: boolean,
+) {
+  const activate = (control: Locator) =>
+    mobile ? control.tap() : control.click();
+  const layout = () =>
+    page.evaluate(() => [
+      document.documentElement.scrollHeight,
+      ...Array.from(
+        document.querySelectorAll(
+          '#viewport,.desk,.radio,#radar,#air-radar,#strips',
+        ),
+        (element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [x, y, width, height];
+        },
+      ),
+    ]);
+  const initial = await layout();
+  const log = page.locator('#log-toggle');
+  await activate(log);
+  await page.locator('#communications').waitFor();
+  if (mobile || canvasMode) {
+    const text = await downloadLog(
+      page,
+      page.locator('#communications'),
+      mobile,
+    );
+    assert.match(text, /sfoSchedule@1020\+5/);
+    assert.match(text, /UAL 1243/);
+  }
+  assert.deepEqual(
+    await layout(),
+    initial,
+    'opening Log must not resize the workstation',
+  );
+  await activate(log);
+  const menu = page.locator('#flight-actions');
+  assert.ok(await menu.isHidden());
+  const mark = arrival.locator('..').locator('.strip-mark');
+  await activate(mark);
+  assert.equal(await mark.getAttribute('aria-pressed'), 'true');
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'false');
+  await activate(arrival);
+  await menu.getByText(/UAL 1243/).waitFor();
+  assert.equal(await namedButton(page, 'Inspect 3D').count(), 0);
+  assert.deepEqual(
+    await layout(),
+    initial,
+    'strip controls must float above the workstation',
+  );
+  await activate(namedButton(page, 'Close'));
+  assert.ok(
+    await arrival.locator('.strip-state[data-state="FIN"]').isVisible(),
+  );
+  await menu.waitFor({ state: 'hidden' });
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'false');
+  assert.equal(await mark.getAttribute('aria-pressed'), 'true');
+  await activate(mark);
+  assert.equal(await mark.getAttribute('aria-pressed'), 'false');
+  await activate(arrival);
+  await menu.waitFor();
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('#paused-banner').isHidden());
+  await activate(arrival);
+  await menu.waitFor();
+  await activate(page.locator('#trafficcount'));
+  await menu.waitFor({ state: 'hidden' });
+  assert.deepEqual(await layout(), initial);
+}
+
+export async function fullDay(
+  browser: Browser,
+  url: string,
+  options: BrowserContextOptions,
+  { mobile = false, checkPause = false } = {},
+) {
+  const { page, errors } = await openGame(browser, url, options, true);
+  try {
+    const airport = page.getByRole('combobox', { name: 'Airport' });
+    assert.equal(await airport.inputValue(), 'SFO');
+    assert.equal(
+      (await airport.locator('option:checked').textContent()) ?? '',
+      'San Francisco International',
+    );
+    const presets = page.getByRole('group', { name: 'Traffic presets' });
+    const brief = page.locator('#missionbrief');
+    assert.match(
+      await presets.locator('[aria-pressed=true]').innerText(),
+      /Medium/,
+    );
+    assert.match(
+      (await brief.textContent()) ?? '',
+      /13:30–14:00 PDT · 22 recorded movements/,
+    );
+    assert.equal(
+      await namedButton(page, 'SFO · Full Day').getAttribute('aria-pressed'),
+      'true',
+    );
+    const traffic = page.getByRole('group', {
+      name: 'Recorded traffic by half hour',
+    });
+    const opening = traffic.getByRole('button', { name: /^17:00–17:30/ });
+    if (mobile) await opening.tap();
+    else await opening.click();
+    const startTime = page.locator('#shift-start-time');
+    const duration = page.locator('#shift-duration');
+    assert.equal(await startTime.inputValue(), '17:00');
+    assert.equal(await duration.inputValue(), '30');
+    if (!mobile) {
+      const from = await opening.boundingBox();
+      const earlier = await traffic
+        .getByRole('button', { name: /^16:00–16:30/ })
+        .boundingBox();
+      assert(from && earlier);
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(
+        earlier.x + earlier.width / 2,
+        earlier.y + earlier.height + 3,
+        { steps: 5 },
+      );
+      assert.equal(await startTime.inputValue(), '16:00');
+      assert.equal(await duration.inputValue(), '90');
+      assert.equal(
+        await traffic.getByRole('button', { pressed: true }).count(),
+        3,
+      );
+      await page.mouse.up();
+      assert.match((await brief.textContent()) ?? '', /16:00–17:30 PDT/);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Space');
+      assert.equal(await startTime.inputValue(), '17:30');
+      assert.equal(await duration.inputValue(), '30');
+    }
+    await presets.getByRole('button', { name: /Easy.*11 flights/ }).click();
+    assert.match(
+      (await brief.textContent()) ?? '',
+      /06:30–07:00 PDT · 11 recorded movements/,
+    );
+    await presets.getByRole('button', { name: /Hard.*47 flights/ }).click();
+    assert.match(
+      (await brief.textContent()) ?? '',
+      /10:30–11:00 PDT · 47 recorded movements/,
+    );
+    if (checkPause) {
+      await page.getByLabel('Weather').selectOption('rain');
+      await page.locator('#airport-sound').uncheck();
+    }
+    await chooseWindow(page, '17:00', 5);
+    assert.match((await brief.textContent()) ?? '', /17:00–17:05 PDT/);
+    assert.equal(await presets.locator('[aria-pressed=true]').count(), 0);
+    await page.locator('#start').click();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+
+    assert.match(await page.locator('#viewclock').innerText(), /^16:56:/);
+    assert.equal(
+      (await page.locator('#shiftlabel').textContent()) ?? '',
+      'SFO · FULL DAY',
+    );
+    const arrival = strip(page, 'UAL1243');
+    await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243');
+    await arrival.getByText('FIN', { exact: true }).waitFor();
+    assert.equal(
+      await arrival.locator('.strip-state').getAttribute('data-pending'),
+      'true',
+    );
+    assert.equal(
+      (await arrival.locator('.strip-runway small').textContent()) ?? '',
+      'G9',
+    );
+    assert.match(
+      (await arrival.getAttribute('aria-label')) ?? '',
+      /Recorded gate G9/,
+    );
+    if (mobile) {
+      const air = page.locator('#air-radar'),
+        surface = page.locator('#radar');
+      assert((await air.isVisible()) && (await surface.isHidden()));
+      for (const group of await page
+        .locator('.strip-group:has(.strip)')
+        .all()) {
+        assert(
+          await group.evaluate((el) => el.clientHeight >= 60),
+          'Each strip column must have space for a full strip and its heading',
+        );
+      }
+      await page.locator('#surface-tab').tap();
+      assert((await surface.isVisible()) && (await air.isHidden()));
+      await namedButton(page, '28s').tap();
+      await page.clock.runFor(64);
+      assert.equal(await page.locator('#finals').count(), 0);
+      await page.locator('#air-tab').tap();
+      assert((await air.isVisible()) && (await surface.isHidden()));
+      await page.locator('#surface-tab').tap();
+      assert.equal(
+        await namedButton(page, '28s').getAttribute('aria-pressed'),
+        'true',
+      );
+      await page.locator('#air-tab').tap();
+    }
+    await checkWorkstationOverlays(page, arrival, mobile);
+    const clearance = namedButton(page, 'Clear to land');
+    if (mobile) {
+      await arrival.tap();
+      await clearance.tap();
+    } else {
+      await arrival.click();
+      await clearance.click();
+    }
+    await arrival.getByText('LAND', { exact: true }).waitFor();
+    assert.ok(await page.locator('#flight-actions').isHidden());
+    if (checkPause) {
+      assert.match(
+        await page.locator('.visibility').innerText(),
+        /^MVFR · [345] SM$/,
+      );
+      assert(await page.locator('#rain-glass').isVisible());
+      const logToggle = page.locator('#log-toggle');
+      const logPanel = page.locator('.radio #communications');
+      await logPanel.waitFor({ state: 'hidden' });
+      await logToggle.click();
+      await logPanel.waitFor();
+      assert.equal(await logToggle.getAttribute('aria-expanded'), 'true');
+      await logPanel
+        .getByText(/OpenAI radio unavailable \(missing_key\)/)
+        .waitFor();
+      assert.match(await page.locator('#log').innerText(), /cleared to land/i);
+      await logToggle.press('Space');
+      assert.equal(await logToggle.getAttribute('aria-expanded'), 'false');
+      await logPanel.waitFor({ state: 'hidden' });
+      await page.locator('#pause').click();
+      await page.locator('#paused-banner').waitFor();
+      const clock = await page.locator('#viewclock').innerText();
+      if (canvasMode) await page.clock.runFor(1_100);
+      else await advanceShift(page, 1_100);
+      assert.equal(await page.locator('#viewclock').innerText(), clock);
+      await page.locator('#resume').click();
+      if (!canvasMode) await advanceShift(page, 1_100);
+      await page.waitForFunction(
+        (time) => document.querySelector('#viewclock')!.textContent !== time,
+        clock,
+      );
+      await page.locator('#help').click();
+      await page.locator('#guide[open]').waitFor();
+      assert.equal(await page.locator('#guide-sound').isChecked(), false);
+      await page.locator('#guide-sound').check();
+      assert(await page.locator('#airport-sound').isChecked());
+      await page.locator('#guide .close').click();
+      await page.locator('#paused-banner').waitFor({ state: 'hidden' });
+    }
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS Full Day presets, custom window, and clearing a recorded arrival.',
+    );
+  } finally {
+    await page.close();
+  }
+}

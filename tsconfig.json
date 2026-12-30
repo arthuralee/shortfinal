@@ -8,7 +8,8 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "strict": true
   },
   "include": ["src/**/*.ts", "e2e/**/*.ts", "vite*.ts", "cloudflare.config.ts"],
   "exclude": ["**/__tests__/**"]
