@@ -1,4 +1,4 @@
-// Inner terminal service apron traced from sfo-airfield-update.webp and clipped against FAA pavement.
+// Inner terminal service apron traced from the retired user-supplied overlay and clipped against FAA pavement.
 export const SFO_SERVICE_APRON = [
   [
     [

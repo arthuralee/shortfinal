@@ -68,8 +68,8 @@ export async function sfo(browser: Browser, url: string) {
       'Later aircraft should not load with the first arrival',
     );
     assert.ok(
-      resources.includes('/terrain/sfo-airfield-update.webp'),
-      'The updated SFO airfield texture must load in the tower view.',
+      resources.includes('/terrain/sfo-detail-apron.webp') && !resources.includes('/terrain/sfo-airfield-update.webp'),
+      'Use the public-domain apron imagery without the retired mosaic.',
     );
     assert.ok(
       await tower.evaluate(
@@ -95,9 +95,9 @@ export async function workbench(browser: Browser, url: string) {
       'SFO airport plan',
     );
     const sources = page.locator('#plan-sources a');
-    assert.equal(await sources.count(), 7);
+    assert.equal(await sources.count(), 6);
     await sources
-      .filter({ hasText: 'Airfield imagery update' })
+      .filter({ hasText: 'Terminal apron' })
       .waitFor({ state: 'attached' });
     await page.locator('#plan-aerial').click();
     assert.equal(

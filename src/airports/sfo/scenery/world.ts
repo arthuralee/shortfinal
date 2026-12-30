@@ -12,7 +12,6 @@ import {
 } from './terrain/sfo-surface.ts';
 
 export { renderTerminals, SFO_ROOF } from './terrain/sfo-roofs.ts';
-import { SFO_AIRFIELD_UPDATE } from './terrain/sfo-airfield-update.ts';
 import { SFO_DETAIL } from './terrain/sfo-detail.ts';
 import { SFO_ORTHO, elevationAt } from './terrain/sfo-terrain.ts';
 import { buildPavement } from './terrain/pavement.ts';
@@ -71,7 +70,7 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
   }
   // Native higher-zoom ortho is a progressive refinement, not a
   // prerequisite for WebGL. Pre-feathered edges avoid visible seams in play.
-  for (const t of [...SFO_DETAIL, SFO_AIRFIELD_UPDATE]) {
+  for (const t of SFO_DETAIL) {
     const w = t.xMax - t.xMin,
       h = t.zMax - t.zMin,
       x = (t.xMin + t.xMax) / 2,
@@ -98,8 +97,7 @@ function ground(scene: T.Scene, renderer: T.WebGLRenderer) {
         const detail = new T.Mesh(geo, mat);
         detail.rotation.x = -Math.PI / 2;
         detail.position.set(x, -0.315, z);
-        // Draw the refresh over the earlier imagery regardless of load order.
-        detail.renderOrder = t === SFO_AIRFIELD_UPDATE ? -1 : -2;
+        detail.renderOrder = -2;
         scene.add(detail);
       })
       .catch(() => geo.dispose());

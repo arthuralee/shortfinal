@@ -16,7 +16,7 @@ To refresh FAA pavement boundaries, run `node scripts/build-sfo-pavement.mjs`. T
 
 See the [detail overlay notes](SFO-DETAIL.md) for source imagery and alignment verification.
 
-The checked-in airfield overlay was built from seven user-supplied PNGs with visible taxiway changes. The imagery provider, capture date and redistribution terms are unverified. The images were registered to the existing SFO orthophoto through shared features, checked against all four runway axes and the FAA pavement outlines, and blended over the earlier imagery at 1.1 m per texel. The alpha fades back into the existing imagery around the airfield and along the capture edges.
+The earlier user-supplied airfield mosaic had unverified redistribution terms. The game and debug plan now use the USDA/USGS imagery above with FAA pavement and modeled infields. The approximate inner service apron polygon in `sfo-service-apron.ts` was traced from that mosaic and clipped to the FAA boundary. It contains no image pixels.
 
 ## Tower view markings
 
