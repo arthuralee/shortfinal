@@ -157,7 +157,7 @@ Worker before static assets so that direct file requests also require a session.
 
 Set these encrypted runtime secrets in **Settings → Variables and Secrets**.
 
-- `SHORTFINAL_PASSWORD` holds a strong shared password of 16–256 characters.
+- `SHORTFINAL_PASSWORD` accepts a nonblank password up to 256 characters. Use a long, unique password.
 - `SHORTFINAL_SESSION_SECRET` holds an independent random value of at least 32 characters.
 - `OPENAI_API_KEY` enables voice and is optional for on-screen controls.
 

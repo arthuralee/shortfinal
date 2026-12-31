@@ -142,10 +142,31 @@ test('sign-in is origin checked, rate limited, and disabled without its required
   );
 });
 
+test('a short nonblank password supports sign-in and still requires the login limiter', async () => {
+  const candidate = 'test-only';
+  let attempts = 0;
+  const config = {
+    ...env,
+    SHORTFINAL_PASSWORD: candidate,
+    LOGIN_RATE_LIMIT: { limit: async () => ({ success: ++attempts <= 2 }) },
+  };
+  assert.equal((await worker.fetch(request('/sign-in'), config)).status, 200);
+  assert.equal((await worker.fetch(login('incorrect'), config)).status, 401);
+  const accepted = await worker.fetch(login(candidate), config);
+  assert.equal(accepted.status, 303);
+  const cookie = accepted.headers.get('set-cookie')!.split(';')[0]!;
+  assert.equal(
+    (await worker.fetch(request('/', { headers: { Cookie: cookie } }), config))
+      .status,
+    200,
+  );
+  assert.equal((await worker.fetch(login(candidate), config)).status, 429);
+});
+
 test('sign-in diagnostics identify only invalid bindings and keep them out of the response', async (t) => {
   const log = t.mock.method(console, 'error', () => {});
   for (const [overrides, names] of [
-    [{ SHORTFINAL_PASSWORD: 'short-example' }, 'SHORTFINAL_PASSWORD'],
+    [{ SHORTFINAL_PASSWORD: '   ' }, 'SHORTFINAL_PASSWORD'],
     [
       { SHORTFINAL_SESSION_SECRET: 'short-secret' },
       'SHORTFINAL_SESSION_SECRET',
@@ -161,7 +182,7 @@ test('sign-in diagnostics identify only invalid bindings and keep them out of th
     assert.equal(response.status, 503);
     assert.doesNotMatch(
       await response.text(),
-      /SHORTFINAL_|LOGIN_RATE_LIMIT|short-example|short-secret/,
+      /SHORTFINAL_|LOGIN_RATE_LIMIT|short-secret/,
     );
     assert.deepEqual(log.mock.calls.at(-1)?.arguments, [
       'sign_in_configuration_invalid',
@@ -174,7 +195,7 @@ test('sign-in diagnostics identify only invalid bindings and keep them out of th
 
 test('missing or invalid passwords close every route even with an existing session', async () => {
   const cookie = await signIn();
-  for (const password of [undefined, '', 'too short', 'x'.repeat(257)]) {
+  for (const password of [undefined, '', '  \t ', 'x'.repeat(257)]) {
     const config = { ...env, SHORTFINAL_PASSWORD: password };
     for (const path of [
       '/',

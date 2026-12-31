@@ -175,7 +175,7 @@ export async function passwordAccess(
   const secret = env.SHORTFINAL_SESSION_SECRET;
   const limiter = env.LOGIN_RATE_LIMIT;
   const invalidPassword =
-    !password || password.trim().length < 16 || password.length > 256;
+    !password || password.trim().length === 0 || password.length > 256;
   const invalidSecret = !secret || secret.length < 32;
   if (invalidPassword || invalidSecret || !limiter) {
     if (url.pathname === signInPath && request.method === 'GET') {
