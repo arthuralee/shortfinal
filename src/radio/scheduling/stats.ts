@@ -20,6 +20,10 @@ export interface RadioTurn {
   at: number;
   capture: 'started' | 'failed' | 'final';
   captureReason?: string;
+  heldMs?: number;
+  liveAudioMs?: number;
+  initialQuietMs?: number;
+  liveQuiet?: boolean;
   transport?: 'live' | 'upload';
   liveFallback?: string;
   partial?: boolean;
@@ -167,8 +171,13 @@ export function createRadioStats(now = performance.now()) {
       };
     },
     add(name: string, value = 1) {
-      if (Number.isFinite(value) && value >= 0)
-        counters.set(name, count(name) + value);
+      if (!Number.isFinite(value) || value < 0) return;
+      counters.set(name, count(name) + value);
+      if (!capturing) return;
+      if (name === 'capture_held_ms') capturing.heldMs = value;
+      if (name === 'capture_live_ms') capturing.liveAudioMs = value;
+      if (name === 'capture_initial_quiet_ms') capturing.initialQuietMs = value;
+      if (name === 'capture_live_quiet') capturing.liveQuiet = true;
     },
     timing(ms: number) {
       if (Number.isFinite(ms) && ms >= 0) timings.push(ms);

@@ -64,6 +64,38 @@ test('safety calls outrank operational audio and routine check-ins', () => {
   );
 });
 
+test('capture timing stays with the individual transmission, including a failed attempt', () => {
+  const stats = createRadioStats();
+  stats.transcription({ state: 'started' }, 1);
+  stats.add('capture_held_ms', 1040);
+  stats.add('capture_live_ms', 950);
+  stats.add('capture_live_quiet');
+  stats.transcription(
+    { state: 'failed', partial: false, reason: 'empty_transcription' },
+    2,
+  );
+  stats.add('capture_live_ms', 100);
+  stats.transcription({ state: 'started' }, 3);
+  stats.add('capture_initial_quiet_ms', 0);
+  stats.add('capture_live_ms', 1400);
+  stats.add('capture_held_ms', 1410);
+  stats.takeTurn('United 42');
+  const [first, second] = stats.export().turns;
+  assert.deepEqual(
+    [first.heldMs, first.liveAudioMs, first.initialQuietMs, first.liveQuiet],
+    [1040, 950, undefined, true],
+  );
+  assert.deepEqual(
+    [
+      second.heldMs,
+      second.liveAudioMs,
+      second.initialQuietMs,
+      second.liveQuiet,
+    ],
+    [1410, 1400, 0, undefined],
+  );
+});
+
 test('debrief latency uses nearest ranks and cost uses only unpaused real time', () => {
   const stats = createRadioStats(0);
   stats.pause(true, 900_000);

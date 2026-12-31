@@ -164,7 +164,7 @@ export function createMicrophone({
       const track = stream.getAudioTracks()[0];
       if (!track) throw new Error('No microphone');
       // Keep the input device running while armed so it does not wake up
-      // on the first syllable. No recorder exists outside push-to-talk.
+      // on the first syllable. The prepared recorder stays inactive between holds.
       track.addEventListener(
         'ended',
         () => {
