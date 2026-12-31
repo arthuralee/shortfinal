@@ -4,6 +4,7 @@ import type { RecordedSchedule } from './scenario.ts';
 export interface Assignment {
   id: string;
   title: string;
+  description?: string;
   brief: string;
   start: number;
   minutes: number;
@@ -31,5 +32,17 @@ export function validateAssignments(schedule: RecordedSchedule) {
     )
       throw new Error('Invalid recorded assignment ' + a.id);
     ids.add(a.id);
+  }
+  for (const preset of schedule.presets) {
+    if (preset.assignmentId === undefined) continue;
+    const match = schedule.assignments?.find(
+      (a) => a.id === preset.assignmentId,
+    );
+    if (
+      !match ||
+      match.start !== preset.start ||
+      match.minutes !== preset.minutes
+    )
+      throw new Error('Mismatched preset assignment ' + preset.assignmentId);
   }
 }

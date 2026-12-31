@@ -27,7 +27,13 @@ export type ScenarioFlight = FlightStrip & {
 export interface RecordedSchedule {
   // Recorded movement and spawn times in seconds from midnight, local time.
   flights: (ScenarioFlight & { second: number })[];
-  presets: { label: string; start: number; minutes: number }[];
+  presets: {
+    label: string;
+    description?: string;
+    assignmentId?: string;
+    start: number;
+    minutes: number;
+  }[];
   assignments?: Assignment[];
   timeZoneLabel: string;
 }

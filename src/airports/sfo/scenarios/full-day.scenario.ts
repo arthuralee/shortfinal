@@ -53,7 +53,7 @@ const schedule: RecordedSchedule = {
   assignments: [
     {
       id: 'first-light',
-      title: 'First light',
+      title: 'Early morning',
       start: 390,
       minutes: 30,
       seed: 6417,
@@ -63,16 +63,17 @@ const schedule: RecordedSchedule = {
     {
       id: 'ramp-release',
       title: 'Ramp release',
+      description: 'Departure backlog',
       start: 810,
       minutes: 30,
       seed: 7832,
       releaseAfter: 360,
       brief:
-        'What if Ramp holds departures for the first six minutes? Feed the resulting queue to the runways while keeping room for arrivals.',
+        'Ramp holds departures for six minutes. Clear the backlog while keeping room for arrivals.',
     },
     {
       id: 'peak',
-      title: 'Peak traffic',
+      title: 'Morning rush',
       start: 630,
       minutes: 30,
       seed: 2981,
@@ -81,9 +82,26 @@ const schedule: RecordedSchedule = {
     },
   ],
   presets: [
-    { label: 'Easy', start: 6 * 60 + 30, minutes: 30 },
-    { label: 'Medium', start: 13 * 60 + 30, minutes: 30 },
-    { label: 'Hard', start: 10 * 60 + 30, minutes: 30 },
+    {
+      label: 'Early morning',
+      description: 'Light traffic',
+      assignmentId: 'first-light',
+      start: 6 * 60 + 30,
+      minutes: 30,
+    },
+    {
+      label: 'Afternoon operations',
+      description: 'Moderate traffic',
+      start: 13 * 60 + 30,
+      minutes: 30,
+    },
+    {
+      label: 'Morning rush',
+      description: 'Heavy traffic',
+      assignmentId: 'peak',
+      start: 10 * 60 + 30,
+      minutes: 30,
+    },
   ],
   flights: day.operations.map((op) => {
     const {
