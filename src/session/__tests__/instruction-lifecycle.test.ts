@@ -22,8 +22,8 @@ type Case = {
   pending(p: Aircraft): void;
   executed(p: Aircraft): void;
 };
-function lifecycle(c: Case) {
-  for (const mode of [c.seat, 'combined'] as ControlMode[]) {
+function lifecycle(c: Case, modes: ControlMode[] = [c.seat, 'combined']) {
+  for (const mode of modes) {
     test(
       c.scenario +
         ' ' +
@@ -115,6 +115,29 @@ lifecycle({
   pending: (p) => assert.equal(p.clear, null),
   executed: (p) => assert.equal(p.clear, 'land'),
 });
+lifecycle(
+  {
+    scenario: 'sfoSchedule@810+30',
+    time: 296,
+    seat: 'tower',
+    id: 'SFO-46156346',
+    intent: { action: 'takeoff', runway: '01L' },
+    spoken:
+      'American ten twenty-two caution wake turbulence departure on the parallel runway zero one left cleared for takeoff.',
+    invalid:
+      'American ten twenty-two caution wake turbulence departure on the parallel runway zero one right cleared for takeoff.',
+    reply: /zero one left cleared for takeoff, American ten twenty two/i,
+    proposal: {
+      transcript:
+        'American ten twenty-two, caution wake turbulence, departure on the parallel, runway zero one left, you are cleared for takeoff.',
+      correct: 'runway 01L cleared for takeoff',
+      substitution: 'runway 01R cleared for takeoff',
+    },
+    pending: (p) => assert.equal(p.clear, null),
+    executed: (p) => assert.equal(p.clear, 'takeoff'),
+  },
+  ['tower'],
+);
 lifecycle({
   scenario: 'sfoSchedule@810+30',
   time: 119,

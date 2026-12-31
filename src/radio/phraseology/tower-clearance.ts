@@ -194,14 +194,17 @@ const windReport =
 // position bounded so a report cannot swallow a callsign or restriction.
 const aircraftType =
   '(?:(?:boeing|airbus) )?(?:(?:[ab] ?)?[0-9]{3}|triple 7|[37] (?:twenty|thirty|forty|fifty|sixty|seventy|eighty)(?: [0-9])?)(?: heavy)?';
-const departure =
-  'departing (?:(?:to )?(?:the )?(?:north|south|(?:north ?|south ?)?(?:east|west))|(?:on )?(?:the )?parallel(?: runway)?)';
+// In "the parallel, runway zero one left", the numbered runway starts
+// the clearance even when transcription omits the comma.
+const parallel = `(?:the )?parallel(?: (?!${runwayQualifier})runway)?`;
+const direction =
+  '(?:to )?(?:the )?(?:north|south|(?:north ?|south ?)?(?:east|west))';
+const departure = `(?:departing ${direction}|(?:departing(?: on)?|departure on) ${parallel})`;
 const onFinal =
   '(?:on )?(?:(?:a )?(?:[0-9]{1,2}|ten|eleven|twelve) miles? |short )?final';
 const position = '(?:' + departure + '|' + onFinal + ')';
 const trafficReport = 'traffic (?:' + aircraftType + ' )?(?:is )?' + position;
-const wakeReport =
-  'caution wake turbulence(?: ' + aircraftType + ' (?:is )?' + position + ')?';
+const wakeReport = `caution wake turbulence(?: (?:${aircraftType} (?:is )?${position}|${departure}))?`;
 const advisory = '(?:' + trafficReport + '|' + wakeReport + ')';
 const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
 // A runway mentioned after a trailing traffic report could belong to the
