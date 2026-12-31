@@ -466,7 +466,7 @@ assert.equal(
   captions.context.destination,
 );
 const streamed = captions.stream({});
-streamed.append([{ duration: 1 }]);
+streamed.append([{ duration: 1 } as AudioBuffer]);
 streamed.finish();
 const streamedHiss = starts.findLast(({ obj }) => obj.loop);
 checkStaticFilter(streamedHiss, captions.context.destination);

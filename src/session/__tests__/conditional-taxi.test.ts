@@ -30,7 +30,8 @@ function shift(matching = false, playback = false) {
     host.finishReadback(host.view.events.at(-1)!);
     host.advance(0.1);
   }
-  return { host, tower, ground, send, ...host.view.planes };
+  const { alpha, bravo } = host.view.planes;
+  return { host, tower, ground, send, alpha, bravo };
 }
 
 test('conditional taxi holds through the entire conflict and automatically continues the cleared route once', () => {

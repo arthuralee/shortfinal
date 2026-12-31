@@ -14,9 +14,6 @@
     },
     "src/server/voice.ts": {
       "voiceAPI": 21
-    },
-    "src/simulation/ground/maneuvers.ts": {
-      "stepGround": 21
     }
   },
   "lines": {}
