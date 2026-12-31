@@ -71,7 +71,10 @@ export async function groundDialogue(browser: Browser, url: string) {
         'United five seventy-three, San Francisco Ground, ' +
         instruction;
       await page.keyboard.down('Space');
-      await page.getByText('Transmitting', { exact: true }).waitFor();
+      await page
+        .locator('#ptt')
+        .getByText('Transmitting', { exact: true })
+        .waitFor();
       await delay(500);
       await page.keyboard.up('Space');
     };
@@ -222,7 +225,10 @@ export async function arrivalTaxiByVoice(browser: Browser, url: string) {
 
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     await page.keyboard.down('Space');
-    await page.getByText('Transmitting', { exact: true }).waitFor();
+    await page
+      .locator('#ptt')
+      .getByText('Transmitting', { exact: true })
+      .waitFor();
     await delay(500);
     await page.keyboard.up('Space');
     const log = page.locator('#log');

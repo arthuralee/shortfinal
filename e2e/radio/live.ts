@@ -79,7 +79,10 @@ export async function radio(browser: Browser, url: string) {
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
 
     await page.keyboard.down('Space');
-    await page.getByText('Transmitting', { exact: true }).waitFor();
+    await page
+      .locator('#ptt')
+      .getByText('Transmitting', { exact: true })
+      .waitFor();
     // Keep recording through the lead-in and the complete four-second call.
     await delay(radioHoldMs);
     assert.equal(uploads.length, 0, 'No fallback upload before release');

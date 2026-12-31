@@ -47,7 +47,10 @@ export async function confirmLineupByVoice(browser: Browser, url: string) {
     const say = async (text: string) => {
       transcript = 'Delta nine seventy seven, ' + text;
       await page.keyboard.down('Space');
-      await page.getByText('Transmitting', { exact: true }).waitFor();
+      await page
+        .locator('#ptt')
+        .getByText('Transmitting', { exact: true })
+        .waitFor();
       await delay(500);
       await page.keyboard.up('Space');
     };
@@ -143,7 +146,10 @@ export async function pilotDialogue(browser: Browser, url: string) {
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     const transmit = async () => {
       await page.keyboard.down('Space');
-      await page.getByText('Transmitting', { exact: true }).waitFor();
+      await page
+        .locator('#ptt')
+        .getByText('Transmitting', { exact: true })
+        .waitFor();
       await delay(500);
       await page.keyboard.up('Space');
     };

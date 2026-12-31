@@ -43,7 +43,10 @@ export async function exerciseOverlap(browser: Browser, url: string) {
       const caption = page.locator('#caption').filter({ hasText: line });
       await caption.waitFor();
       await page.keyboard.down('Space');
-      await page.getByText('Transmitting', { exact: true }).waitFor();
+      await page
+        .locator('#ptt')
+        .getByText('Transmitting', { exact: true })
+        .waitFor();
       await caption.waitFor({ state: 'hidden' });
       await page.locator('body[data-overlaps="' + count + '"]').waitFor();
       await delay(320);
