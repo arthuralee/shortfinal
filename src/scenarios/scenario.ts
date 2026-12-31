@@ -33,6 +33,7 @@ export interface RecordedSchedule {
 }
 
 export interface Scenario {
+  weatherReports?: readonly import('../environment/conditions.ts').WeatherReport[];
   id: string;
   default?: true;
   airport: Airport;

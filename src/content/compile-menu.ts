@@ -28,6 +28,7 @@ export function menuEntry(
     duration,
     guide,
     scheduleWindow,
+    fixedWeather: !!m.weatherReports,
     default: m.default,
     airport: { code, name, city, frequency, menuImage },
     flights: m.recordedSchedule?.flights.length ?? m.seeds.length,

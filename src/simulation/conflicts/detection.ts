@@ -42,6 +42,10 @@ export function createConflictDetection(
       ...Object.values(mission.airport.ground?.crossings ?? {}),
     ].map((runway) => [directions[runway].pavement, protectedArea(runway)]),
   );
+  // The wider protected strip may belong to the inactive reciprocal.
+  const activeNames = new Map(
+    active.map((id) => [directions[id].pavement, id]),
+  );
   const pairKey = (a: Aircraft, b: Aircraft) =>
     JSON.stringify([a.id, b.id].sort());
   const pairNames = (a: Aircraft, b: Aircraft) =>
@@ -92,7 +96,7 @@ export function createConflictDetection(
             info(
               s,
               'Runway ' +
-                r.rwy +
+                (activeNames.get(pavement) ?? r.rwy) +
                 ' conflict: ' +
                 pairNames(a, b) +
                 ' have overlapping paths.',

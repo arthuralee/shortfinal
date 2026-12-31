@@ -11,10 +11,12 @@ import { createTower } from '../../tower.ts';
 import type { Point } from '../../types.ts';
 
 const geometry = createAirportGeometry(practice.airport);
-const active = Object.keys(practice.airport.directions);
+const westFlow = ['01L', '01R', '28L', '28R'];
+const southeastFlow = ['19L', '19R', '10L', '10R'];
 const id = 'UNITED 2409';
 
-for (const rwy of active) {
+// Both 19s are arrival-only. Exercise all six departure directions at every stand.
+for (const rwy of [...westFlow, '10L', '10R']) {
   test(
     'SFO spoken routes taxi through each crossing and line up at their ' +
       rwy +
@@ -25,7 +27,7 @@ for (const rwy of active) {
       for (const stand of Object.keys(practice.airport.ground!.stands)) {
         const mission = defineScenario({
           ...practice,
-          active,
+          active: westFlow.includes(rwy) ? westFlow : southeastFlow,
           duration: 2000,
           traffic: [
             {
@@ -164,7 +166,7 @@ for (const first of ['28L', '28R']) {
     const other = 'UNITED 2410';
     const mission = defineScenario({
       ...practice,
-      active,
+      active: westFlow,
       duration: 800,
       traffic: [
         {

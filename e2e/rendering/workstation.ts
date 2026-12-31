@@ -210,7 +210,7 @@ export async function fullDay(
     );
     assert(await page.locator('#shift-start-time').isHidden());
     assert(await page.locator('#radio-mode').isHidden());
-    assert.equal(await presets.getByRole('button').count(), 5);
+    assert.equal(await presets.getByRole('button').count(), 6);
     await page
       .getByRole('tab', { name: 'Scenarios', exact: true })
       .press('ArrowRight');
