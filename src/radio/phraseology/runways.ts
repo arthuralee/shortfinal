@@ -11,7 +11,9 @@ export function spokenRunway(rwy: string) {
     .join(' ');
 }
 
-const digit = '(?:[0-9]|' + [...RADIO_DIGITS, 'oh', 'niner'].join('|') + ')';
+// A suffix can touch digits (19R), but the R in "niner" belongs to the number.
+const digit =
+  '(?:[0-9]|(?:' + [...RADIO_DIGITS, 'oh', 'niner'].join('|') + ')\\b)';
 export const runwayLexeme =
   '(' +
   digit +
