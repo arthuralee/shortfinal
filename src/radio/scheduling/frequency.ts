@@ -29,6 +29,17 @@ const initiators = new Set([
 export const initiatesCall = (cue: RadioCue) =>
   !cue.repeated && !!cue.radio && initiators.has(cue.radio);
 
+const checkIns = new Set([
+  'visual',
+  'departureCheckIn',
+  'departureCrossingCheckIn',
+  'groundTaxiRequest',
+  'groundCrossingRequest',
+  'groundTowerRequest',
+]);
+export const isCheckIn = (cue: RadioCue) =>
+  !cue.repeated && !!cue.radio && checkIns.has(cue.radio);
+
 export function superseded(pending: RadioCue, next: RadioCue) {
   if (
     next.repeated ||
@@ -116,7 +127,34 @@ export function superseded(pending: RadioCue, next: RadioCue) {
 }
 
 const rank = { urgent: 0, normal: 1, routine: 2 };
-type Waiting = { cue: RadioCue; priority: RadioPriority; retries?: number };
+type Waiting = {
+  cue: RadioCue;
+  priority: RadioPriority;
+  retries?: number;
+  recovering?: boolean;
+};
+type TimedCall = Waiting & { queuedAt: number; recoverCheckIn: boolean };
+const maxQueueAge = 20_000;
+const checkInPromotionAge = 5_000;
+const maxCheckInAge = 30_000;
+
+export function waitingDeadline(call: TimedCall, speed: number) {
+  const normalAge = maxQueueAge / (call.priority === 'routine' ? speed : 1);
+  if (!call.recoverCheckIn) return call.queuedAt + normalAge;
+  return (
+    call.queuedAt +
+    (call.recovering ? maxCheckInAge : Math.min(checkInPromotionAge, normalAge))
+  );
+}
+
+export function expiresWaiting(call: TimedCall, now: number, speed: number) {
+  if (now < waitingDeadline(call, speed)) return false;
+  if (!call.recoverCheckIn || now >= call.queuedAt + maxCheckInAge) return true;
+  // Give the original check-in the next gap while the host still considers it current.
+  call.recovering = true;
+  return false;
+}
+
 export function pilotCall(cue: RadioCue) {
   return cue.station !== 'tower' && cue.station !== 'ground';
 }
@@ -149,10 +187,15 @@ export function orderFrequency<T extends Waiting>(
         call.cue.id === owed.id &&
         call.cue.scenario === owed.scenario
           ? -1
-          : index,
-      rank:
-        rank[call.priority] +
-        (call.retries && call.priority === 'normal' ? 0.5 : 0),
+          : call.recovering
+            ? call.retries
+              ? waiting.length + index
+              : -0.5
+            : index,
+      rank: call.recovering
+        ? rank.normal
+        : rank[call.priority] +
+          (call.retries && call.priority === 'normal' ? 0.5 : 0),
     }))
     .reverse()
     .map((entry) => {
