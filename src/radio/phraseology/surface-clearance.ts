@@ -68,6 +68,26 @@ function withPace(step: SurfaceAction, rest: string, prefix: boolean) {
   };
 }
 
+// Tower can abbreviate the Ground frequency to its decimal part.
+function groundContact(groundFrequency?: string) {
+  const [whole, fraction] = groundFrequency?.split('.') ?? [];
+  const frequency =
+    whole && fraction
+      ? '(?: (?:on )?(?:(?:' +
+        radioDigitWords(whole) +
+        '|' +
+        whole +
+        ') )?(?:point|decimal) (?:' +
+        radioDigitWords(fraction) +
+        '|' +
+        fraction +
+        '0{0,2}))?'
+      : '';
+  return new RegExp(
+    '^(?:contact|switch to|go over to|over to) ground' + frequency + '(?= |$)',
+  );
+}
+
 export function parseSurface(
   raw: string,
   planes: Record<string, Aircraft>,
@@ -102,28 +122,15 @@ export function parseSurface(
   let rest = operationalInstruction(
     s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
   );
+  if (!surfaceVerb.test(rest)) return null;
   const actions: SurfaceAction[] = [];
-  // An optional frequency must match the local ground channel, including
-  // the abbreviated decimal-only form used on the tower frequency.
-  const [whole, fraction] = groundFrequency?.split('.') ?? [];
-  const frequency =
-    whole && fraction
-      ? '(?: (?:on )?(?:(?:' +
-        radioDigitWords(whole) +
-        '|' +
-        whole +
-        ') )?(?:point|decimal) (?:' +
-        radioDigitWords(fraction) +
-        '|' +
-        fraction +
-        '0{0,2}))?'
-      : '';
-  const ground = new RegExp(
-    '^(?:contact|switch to|go over to|over to) ground' + frequency + '(?= |$)',
-  );
   const clauses: typeof verbs = [
     ...verbs,
-    ['handoffGround', ground, () => ({ action: 'handoffGround' })],
+    [
+      'handoffGround',
+      groundContact(groundFrequency),
+      () => ({ action: 'handoffGround' }),
+    ],
   ];
   while (rest) {
     const prefix = rest.match(preposedRunway),

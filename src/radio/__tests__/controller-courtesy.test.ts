@@ -239,3 +239,23 @@ test('the same conversational framing works on tower, crossing and frequency ins
     );
   }
 });
+
+test('a carrier named Crossway can still receive a nonsurface clearance', () => {
+  const { planes } = lakeTower.fresh();
+  const id = 'UAL 1243';
+  planes[id].callsign = 'CROSSWAY 42';
+  for (const transcript of [
+    'Crossway 42 runway 09 cleared to land',
+    'Runway 09 cleared to land, Crossway 42',
+  ]) {
+    assert.deepEqual(lakeTower.parse(transcript, planes), {
+      id,
+      action: 'land',
+      runway: '09',
+    });
+  }
+  assert.deepEqual(lakeTower.parse('Crossway 42 crossway runway 09', planes), {
+    id,
+    actions: [{ action: 'cross', runway: '09' }],
+  });
+});
