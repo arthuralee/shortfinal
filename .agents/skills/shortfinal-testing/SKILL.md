@@ -17,9 +17,9 @@ npm run test:smoke
 
 `npm test` checks architectural boundaries, checks strict application and browser types plus unit fixture types, builds the Sites Worker, and runs the tests in `src/**/__tests__/` and `scripts/__tests__/`. Those tests use fixtures and mocked provider responses.
 
-Use `npm run test:quick` during development. The smoke suite covers startup, an arrival clearance, radio presentation and mocked mic capture in Chromium. Run `npm run test:e2e` for gameplay, radio, desktop and touch coverage, WebGL, camera controls and the debug aircraft viewer. Use real pointer actions when checking for overlap or clipping. Check that speculative speech stays silent until the final transcript. These offline suites need no API key.
+Use `npm run test:quick` during development. The smoke suite covers startup, an arrival clearance, radio presentation and mocked mic capture in Chromium. The smoke scenario also checks desktop layout at three widths. Run `npm run test:e2e` for gameplay, radio, touch coverage, WebGL, camera controls and the debug aircraft viewer. Use real pointer actions when checking for overlap or clipping. Check that speculative speech stays silent until the final transcript. These offline suites need no API key.
 
-Install the browser with `npx playwright install chromium` if needed. If the environment already supplies a compatible Chromium, set `CHROMIUM_PATH` to its executable. In Codex Cloud, use `CHROMIUM_PATH=/usr/bin/chromium` when that path exists. The full suite uses software WebGL in Chromium.
+Install the browser with `npx playwright install --only-shell chromium` if needed. If the environment already supplies a compatible Chromium, set `CHROMIUM_PATH` to its executable. In Codex Cloud, use `CHROMIUM_PATH=/usr/bin/chromium` when that path exists. The full suite uses software WebGL in Chromium.
 
 ## Live radio
 

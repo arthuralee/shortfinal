@@ -89,11 +89,11 @@ Open [the local debug workbench](http://localhost:4173/debug/) for SFO pavement 
 ## Testing
 
 ```sh
-npx playwright install chromium
+npx playwright install --only-shell chromium
 npm run verify
 ```
 
-Pull requests and pushes to `main` run this offline suite and the benchmark. Use `CHROMIUM_PATH` to select an installed Chromium. The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio and release checks.
+Pull requests and pushes to `main` run the offline suite. Pushes changing only top-level Markdown or agent documentation skip it. A manual **Verify Short Final** run also measures the advisory benchmark. `npm run verify` reuses the Sites build from `npm test` for browser checks. Standalone browser tests and the disposable airport build fresh copies. Use `CHROMIUM_PATH` to select an installed Chromium. The [testing skill](.agents/skills/shortfinal-testing/SKILL.md) covers live radio and release checks.
 
 | Command | Coverage |
 | --- | --- |
