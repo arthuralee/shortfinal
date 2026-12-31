@@ -238,8 +238,8 @@ export function inspectReplay(log, until) {
     recording,
     tick,
   );
-  for (const c of recording.commands) {
-    if (c.tick > tick) break;
+  for (const { command } of state.pendingReadbacks ?? []) {
+    const c = recording.commands[command];
     if (
       c.readbackTick !== undefined &&
       (c.readbackTick === null || c.readbackTick > tick) &&

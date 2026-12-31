@@ -34,7 +34,7 @@ import {
   pendingCancellationOptions,
   restoreHeldTaxi,
 } from './amendments.ts';
-import { normalizeIntent } from './normalize-intent.ts';
+import { normalizeIntent, pendingRepeat } from './normalize-intent.ts';
 import { createSurfacePlans, crossingTarget } from './surface-plans.ts';
 
 // Allow time to change frequencies even when handed off at the hold line.
@@ -174,6 +174,8 @@ export function createClearances(
     intent: CommandIntent,
     waitForReadback = false,
   ): CommandResult {
+    const repeat = waitForReadback && pendingRepeat(s, id, intent);
+    if (repeat) return repeat;
     const result = execute(s, id, intent, waitForReadback ? null : undefined);
     if (result.error) return events.refusal(s, id, intent, result);
     return result;

@@ -44,3 +44,14 @@ export function normalizeIntent(
     ...(destination !== undefined ? { destination } : {}),
   };
 }
+
+export function pendingRepeat(s: Shift, id: string, intent: CommandIntent) {
+  const pending = pendingFor(s, id);
+  const p = s.planes[id];
+  if (!pending || !p || s.finished) return;
+  const command = s.recording.commands[pending.command];
+  if (command.readbackTick !== null) return;
+  const next = normalizeIntent(s, p, intent);
+  if (JSON.stringify(command.intent) === JSON.stringify(next))
+    return { text: pending.reply.text };
+}
