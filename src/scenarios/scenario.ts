@@ -285,6 +285,7 @@ export function defineScenario({ traffic, ...config }: Scenario) {
     assignments,
     groundRoutes,
     arrivalCrossings,
+    runwayIntersections: geometry.runwayIntersections(),
     groundRadio: groundRadioPermissions({
       airport,
       active,

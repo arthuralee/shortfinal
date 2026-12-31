@@ -127,6 +127,7 @@ export function createTowerTransmissions(
     const c = parseTowerClearance(
       text.replace(handoff, '$1 departure'),
       planes,
+      mission,
       airport.departureFrequency,
     );
     if (c.error) return c;
@@ -317,6 +318,7 @@ export function createTowerTransmissions(
       : parsed.action
         ? {
             action: parsed.action,
+            ...(parsed.trafficId ? { trafficId: parsed.trafficId } : {}),
             destination: parsed.destination,
             runway: parsed.runway,
             ...(parsed.pace ? { pace: parsed.pace } : {}),

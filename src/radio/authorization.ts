@@ -73,6 +73,7 @@ export function pilotCue(payload: unknown, registry = missions) {
             cue.phrasing,
             cue.crossingRunways,
             departureEntry,
+            cue.position,
           );
   const event =
     cue.exitRefusal === undefined
@@ -88,7 +89,7 @@ export function pilotCue(payload: unknown, registry = missions) {
   if (ground)
     Object.assign(
       delivery.readbackContext,
-      groundReadbackContext(radio, event.destination, mission),
+      groundReadbackContext(radio, event.destination, mission, cue.trafficId),
     );
   return delivery;
 }

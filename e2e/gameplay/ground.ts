@@ -172,7 +172,7 @@ export async function departureEntryChoice(browser: Browser, url: string) {
     );
     assert.match(
       (await page.locator('#log').textContent()) ?? '',
-      /Foxtrot Foxtrot two, United/i,
+      /Via Yankee Alfa Lima Foxtrot Foxtrot two for runway two eight left, United two thirty four/i,
     );
     assert.deepEqual(errors, []);
     console.log(

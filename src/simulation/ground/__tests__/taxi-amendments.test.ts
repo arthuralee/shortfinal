@@ -94,6 +94,9 @@ test('Valley departure stops short of a taxiway fork and takes the revised runwa
   assert.ok(parse('taxi via Hotel at Zulu').error);
   const heard = parse('turn right onto taxiway Hotel');
   assert.deepEqual(heard, { id, ...revision });
+  assert.deepEqual(parse('right turn Hotel November two'), heard);
+  assert.ok(parse('right turn Hotel November three').error);
+  assert.ok(parse('left turn Hotel November two').error);
   assert.ok(tower.transmit(s, '', heard).text);
   assert.equal(s.events.at(-1)?.destination, 'H N2');
   advanceUntil(tower, s, () => p.groundRequest === 'tower');

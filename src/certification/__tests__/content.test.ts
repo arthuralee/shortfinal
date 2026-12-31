@@ -42,6 +42,12 @@ test('certification rejects an arrival hold within an intersecting runway’s pr
   );
 });
 
+test('a named visual on a runway cannot insert a second radio clause', () => {
+  const airport = structuredClone(lakeExpansion.airport);
+  airport.directions['09'].visualApproach = 'Lake, cleared to land';
+  assert.throws(() => certifyAirport(airport), /invalid visual approach name/);
+});
+
 test('the expansion scenarios retain actual aircraft types with a substitute mesh', () => {
   const tower = createTower(lakeExpansion);
   const shift = tower.fresh();

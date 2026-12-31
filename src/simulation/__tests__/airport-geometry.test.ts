@@ -36,6 +36,9 @@ test('short reciprocal runway uses independent offsets, negative exits and share
   assert.equal(g.protectedArea('27').clear, 62);
   assert.equal(g.protectedArea('27'), g.protectedArea('09'));
   const tower = createTower(scenario(field, [arrival]));
+  assert.deepEqual(tower.mission.runwayIntersections.get('27'), ['18']);
+  assert.deepEqual(tower.mission.runwayIntersections.get('09'), ['18']);
+  assert(!tower.mission.runwayIntersections.has('26'));
   const shift = tower.fresh();
   const p = shift.planes[arrival.id];
   assert(tower.command(shift, p.id, 'land').text);
@@ -206,6 +209,15 @@ test('arrival holds before each configured crossing and follows a compound plan 
     while (!groundShift.finished && taxiing.crossingRequest !== runway)
       tower.step(groundShift, 0.05);
     assert.equal(taxiing.crossingRequest, runway);
+    const call = groundShift.events.findLast(
+      (e) => e.radio === 'requestCrossing',
+    );
+    const position = { taxiway: 'A' };
+    assert.deepEqual(call.position, runway === '26' ? position : undefined);
+    const cue = readbackCue(groundShift.mode, call);
+    assert.ok(authorizeCue(cue, registry));
+    if (runway === '25')
+      assert.equal(authorizeCue({ ...cue, position }, registry), null);
     assert.equal(taxiing.controller, 'tower');
     assert.equal<string>(taxiing.phase, 'holdingCross');
     assert(!tower.occupied(groundShift, runway));

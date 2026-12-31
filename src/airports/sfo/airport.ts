@@ -29,7 +29,12 @@ export const sfo: Airport = {
   },
   directions: {
     '28L': { pavement: '28L', routes: SFO_TAXI_ROUTES['28L'] },
-    '28R': { pavement: '28R', routes: SFO_TAXI_ROUTES['28R'] },
+    '28R': {
+      pavement: '28R',
+      // FAA AL-375, Quiet Bridge Visual RWY 28R (9 Jul 2026).
+      visualApproach: 'Quiet Bridge',
+      routes: SFO_TAXI_ROUTES['28R'],
+    },
     '01L': {
       pavement: '19R',
       reverse: true,

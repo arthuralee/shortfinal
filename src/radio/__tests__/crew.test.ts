@@ -98,3 +98,23 @@ test('a busy frequency trims greetings and keeps landing previews stable', () =>
     assert.equal(choosePhrasing(id, 'crossHold', false), undefined);
   }
 });
+
+test('short departures retain the runway side in the caption and verified speech', () => {
+  const scenario = 'sfoSchedule@823+1';
+  const flight = 'SFO-46156390';
+  for (const radio of ['lineup', 'takeoff']) {
+    const line = authorizeCue({
+      id: flight,
+      scenario,
+      radio,
+      rwy: '01R',
+      phrasing: 'alternate',
+    });
+    assert.ok(line);
+    assert.match(line.text, /runway one right/i);
+    const match = compileReadbackValidation(line.text, line.readbackContext);
+    assert.ok(match(line.text.replace('one right', '01R')));
+    assert.ok(!match(line.text.replace('one right', '01L')));
+    assert.ok(!match(line.text.replace('one right', '12R')));
+  }
+});

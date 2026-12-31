@@ -88,3 +88,50 @@ export function lakeCrossingTaxi(matchingCallsigns = true) {
     matchingCallsigns,
   );
 }
+
+export function junctionTower(matchingCallsigns = false) {
+  const { airport } = lakeCrossingTaxi(false).mission;
+  const junction: Point = [600, -550];
+  return createTower(
+    defineScenario({
+      ...sampleDefinition,
+      active: ['09', '08'],
+      airport: {
+        ...airport,
+        ground: {
+          stands: {},
+          staging: {
+            '09': { start: 'west', entries: ['east'] },
+            '08': { start: 'north', entries: ['south'] },
+          },
+          segments: {
+            west: [[425, -550], junction],
+            east: [junction, [945, -550], [945, -300], [90, -300], northHold],
+            north: [[600, -375], junction],
+            south: [junction, [600, -1010], southHold],
+          },
+          turns: { west: ['east'], north: ['south'] },
+          taxiways: { west: ['A'], east: ['A1'], north: ['B'], south: ['B'] },
+        },
+      },
+      traffic: [
+        {
+          id: 'alpha',
+          callsign: 'UAL 1',
+          rwy: '09',
+          due: 0,
+          type: 'B738',
+          color: '#fff',
+        },
+        {
+          id: 'bravo',
+          callsign: matchingCallsigns ? 'UAL 1' : 'UAL 2',
+          rwy: '08',
+          due: 0,
+          type: 'B738',
+          color: '#fff',
+        },
+      ],
+    }),
+  );
+}

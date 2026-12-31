@@ -181,3 +181,28 @@ test('the voiced reply route rejects a different call and accepts the approved a
   assert.equal(reply.headers.get('Content-Type'), 'audio/wav');
   assert.equal((await reply.arrayBuffer()).byteLength, 46);
 });
+
+test('a runway can lose its leading zero without changing its side or any other number', () => {
+  check(
+    {
+      text: 'Taxi to runway zero one right via Alfa Alfa one, Delta nine seventy seven.',
+      readbackContext: { callsign: 'DAL 977', taxiRoute: 'A A1' },
+    },
+    [
+      'Taxi to runway one right via Alpha Alpha one, Delta 977.',
+      'Taxi to runway 1R via A A1, DAL977.',
+    ],
+    [
+      'Taxi to runway one left via A A1, Delta 977.',
+      'Taxi to runway one via A A1, Delta 977.',
+      'Taxi to runway one two right via A A1, Delta 977.',
+      'Taxi to runway one right via A A2, Delta 977.',
+      'Taxi to runway one right via A A1, Delta 97.',
+    ],
+  );
+  const crossing = compileReadbackValidation(
+    'Cross runway zero nine, hold short two seven.',
+  );
+  assert.ok(crossing('Cross runway niner, hold short 27.'));
+  assert.ok(!crossing('Cross runway niner, hold short seven.'));
+});

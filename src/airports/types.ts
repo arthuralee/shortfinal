@@ -75,6 +75,7 @@ export interface Airport {
     string,
     {
       pavement: string;
+      visualApproach?: string;
       reverse?: boolean;
       side?: 1 | -1;
       exitSide?: 1 | -1;

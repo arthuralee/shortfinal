@@ -5,6 +5,7 @@ import { parseAssignment, parseWindow, parseContinuous } from './window.ts';
 
 type Crossing = { runway: string };
 type Direction = {
+  visualApproach?: string;
   routes?: { exits?: Record<string, { crossings?: Crossing[] }> };
 };
 export interface RadioMission {
@@ -21,6 +22,7 @@ export interface RadioMission {
   >;
   groundRoutes: ReadonlyMap<string, { crossings: Crossing[] } | undefined>;
   arrivalCrossings: ReadonlyMap<string, string[][]>;
+  runwayIntersections: ReadonlyMap<string, string[]>;
   groundRadio?: ReadonlyMap<string, GroundRadioPermission>;
 }
 export type RadioRegistry = { get(id: string): RadioMission | undefined };
@@ -37,6 +39,7 @@ export type RadioFlight = [
 export interface RadioManifest {
   airport: RadioMission['airport'];
   arrivals: [string, string[][]][];
+  intersections: [string, string[]][];
   base: RadioFlight[];
   schedule?: RadioFlight[];
   assignments?: { id: string; start: number; minutes: number }[];
@@ -123,6 +126,7 @@ export function radioRegistry(records: [string, string][]): RadioRegistry {
         groundRadio,
         fleet,
         arrivalCrossings: new Map(arrivals),
+        runwayIntersections: new Map(decoded.data.intersections),
       };
       last = { id, mission: continuous ? repeat(mission) : mission };
       return last.mission;

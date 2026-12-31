@@ -235,6 +235,15 @@ export function createGroundManeuvers(
     p.motion.route = [...path.reverse];
   }
 
+  function awaitingTowerHandoff(p: Aircraft) {
+    return (
+      p.manualGround &&
+      p.phase === 'vacated' &&
+      p.controller === 'tower' &&
+      (!p.arrival || p.crossedRunway)
+    );
+  }
+
   return function stepGround(
     s: Shift,
     p: Aircraft,
@@ -247,7 +256,8 @@ export function createGroundManeuvers(
     const r = lane(p.rwy),
       q = p.motion;
 
-    spacing.releasePassedTraffic(p, planes);
+    if (spacing.releasePassedTraffic(p, planes) === 'unable')
+      radioCue(s, p, 'unablePlan', 'reply', 'plan-blocked');
     // Runway exits and authorized crossings retain their own occupancy rules.
     const sharesSurface =
       p.arrival && (p.phase === 'exiting' || p.phase === 'crossing')
@@ -304,13 +314,7 @@ export function createGroundManeuvers(
       case 'exiting':
       case 'vacated':
       case 'taxi':
-        if (
-          p.manualGround &&
-          p.phase === 'vacated' &&
-          p.controller === 'tower' &&
-          (!p.arrival || p.crossedRunway)
-        )
-          break;
+        if (awaitingTowerHandoff(p)) break;
         finishExitTaxi(s, p, taxi().routeDone === true, resumeSurfacePlan);
         break;
     }

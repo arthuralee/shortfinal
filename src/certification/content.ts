@@ -116,6 +116,11 @@ export function certifyAirport(airport: Airport) {
       `${station}: nonfinite taxi path`,
     );
   for (const [runway, direction] of Object.entries(directions)) {
+    if (direction.visualApproach !== undefined)
+      assert(
+        /^[A-Za-z]+(?: [A-Za-z]+){0,5}$/.test(direction.visualApproach),
+        `${station}: invalid visual approach name for ${runway}`,
+      );
     const lane = geometry.lane(runway);
     assert(lane);
     const entries = geometry.departureEntries(runway);

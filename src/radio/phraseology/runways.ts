@@ -19,7 +19,9 @@ export const runwayLexeme =
   digit +
   '|(?:twenty|thirty) ' +
   digit +
-  '|[0-9]{1,2}|ten|twenty|thirty) *(left|right|center|l|r|c)?\\b';
+  '|[0-9]{2}|' +
+  digit +
+  '|ten|twenty|thirty) *(left|right|center|l|r|c)?\\b';
 export const crossingVerb = '(?:cross|crossway)';
 const spokenNumbers: Record<string, string> = {
   oh: '0',

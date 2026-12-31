@@ -155,6 +155,7 @@
       </div>
       <div class="setup-toggles">
        <label><input id="airport-sound" type="checkbox" checked>Airport sounds</label>
+       <label title="Reissue the full clearance if a pilot mishears the runway or misses part of the call."><input id="pilot-errors" type="checkbox">Pilot errors</label>
        <label><input id="scoring" type="checkbox" aria-describedby="scoring-guide">Scoring</label>
       </div>
       <p class="setup-note" id="scoring-guide" hidden></p>
@@ -206,9 +207,11 @@
    <dl>
     <dt>Missed a call</dt><dd>“Say again” or “Say position”</dd>
     <dt>Need time</dt><dd>“Stand by”</dd>
+    <dt>Pilot errors</dt><dd>When enabled in Settings, a pilot may question a runway or miss part of a call. Repeat the full instruction by voice or click. The previous clearance stays in effect until then.</dd>
     <dt>During readback</dt><dd>“Disregard last transmission”</dd>
     <dt data-role="tower">Unsafe landing</dt><dd data-role="tower">“Go around”</dd>
     <dt data-role="tower">On the runway</dt><dd data-role="tower">“Exit when able”</dd>
+    <dt data-role="ground">At a merge</dt><dd data-role="ground">“After United two, continue via Alpha Alpha one.” Use the other aircraft’s callsign and the complete route. The pilot waits for it to pass.</dd>
     <dt data-role="ground">On a taxiway</dt><dd data-role="ground">“Hold short of taxiway Bravo” or “Continue taxi”</dd>
    </dl>
   </details>
