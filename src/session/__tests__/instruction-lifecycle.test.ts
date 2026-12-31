@@ -30,6 +30,8 @@ function lifecycle(c: Case, modes: ControlMode[] = [c.seat, 'combined']) {
         mode +
         ' ' +
         c.seat +
+        ' ' +
+        ('action' in c.intent ? c.intent.action : 'surface') +
         ' clearance has the same outcome through every input',
       () => {
         const tower = session(c.scenario);
@@ -135,6 +137,29 @@ lifecycle(
     },
     pending: (p) => assert.equal(p.clear, null),
     executed: (p) => assert.equal(p.clear, 'land'),
+  },
+  ['tower'],
+);
+lifecycle(
+  {
+    scenario: 'sfoSchedule@shift-peak',
+    time: 327,
+    seat: 'tower',
+    id: 'SFO-46155156',
+    intent: { action: 'takeoff', runway: '01L', pace: 'immediate' },
+    spoken:
+      'United six four three without delay, runway zero one left, cleared for takeoff.',
+    invalid:
+      'United six four three without delay runway zero one right cleared for takeoff.',
+    reply: /zero one left, cleared for immediate takeoff/i,
+    proposal: {
+      transcript:
+        'United six four three without delay, runway zero one left, you are cleared for takeoff.',
+      correct: 'runway 01L cleared for immediate takeoff',
+      substitution: 'runway 01L cleared for takeoff',
+    },
+    pending: (p) => assert.equal(p.clear, null),
+    executed: (p) => assert.equal(p.clear, 'takeoff'),
   },
   ['tower'],
 );

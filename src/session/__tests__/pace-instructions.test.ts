@@ -48,6 +48,7 @@ test('immediate takeoff waits for readback, can be revised, and shortens thrust 
     ]),
   );
   const immediate = 'United 42 runway 27 cleared for immediate takeoff';
+  const withoutDelay = 'United 42 runway 27 cleared for takeoff, without delay';
   const normal = 'United 42 runway 27 cleared for takeoff';
   const simulate = (instruction: string, revise = false) => {
     const host = createShiftHost(tower, 'tower', () => true);
@@ -99,12 +100,15 @@ test('immediate takeoff waits for readback, can be revised, and shortens thrust 
     assert.deepEqual(replayShift(tower, state.recording).planes, state.planes);
     assert.equal(
       state.events.filter(({ radio }) => radio === 'immediateTakeoff').length,
-      instruction === immediate ? 1 : 0,
+      instruction === normal ? 0 : 1,
     );
     return started;
   };
-  assert.ok(simulate(immediate) < simulate(normal));
-  assert.equal(simulate(immediate, true), simulate(normal));
+  const normalDelay = simulate(normal);
+  const immediateDelay = simulate(immediate);
+  assert.ok(immediateDelay < normalDelay);
+  assert.equal(simulate(withoutDelay), immediateDelay);
+  assert.equal(simulate(withoutDelay, true), normalDelay);
 });
 
 test('SFO speed-up advances final above 500 feet and preserves landing clearance and touchdown speed', () => {

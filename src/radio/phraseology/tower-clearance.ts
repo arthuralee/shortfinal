@@ -60,7 +60,7 @@ export function normalizeTowerAddress(
 // Resolve a spoken correction before interpreting the clearance.
 // A replacement is a fresh instruction, not a command appended to the old one.
 const towerCorrectionStart =
-  /^(?:cross|crossway|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay)\b/i;
+  /^(?:cross|crossway|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay|without delay)\b/i;
 
 export function resolveRadioCorrection(
   raw: string,
@@ -379,8 +379,8 @@ export function pilotClarification(
   if (approval && taxiwayId(approval[1]))
     return { id, radio: 'again', approvedExit: taxiwayId(approval[1]) };
   if (isConfirmation(command)) return { id, radio: 'again', affirmative: true };
-  const { body } = towerInstruction(command);
-  if (!/^(?:land and wait|land when ready)$/.test(body)) return;
+  const { body, pace } = towerInstruction(command);
+  if (pace || !/^(?:land and wait|land when ready)$/.test(body)) return;
   const runways = [
     ...new Set([...command.matchAll(runwayMention)].map(runwayId)),
   ];

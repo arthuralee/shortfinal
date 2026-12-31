@@ -310,6 +310,32 @@ test('a conversational clearance needs matching action, runway, and no unresolve
   assert.equal(host.view.planes['UAL 77'].clear, 'takeoff');
 });
 
+test('a model cannot invent immediate takeoff or remove a condition from one', () => {
+  const { host, seat } = start(lake);
+  const takeoff = 'United 77, runway zero nine, you are cleared for takeoff';
+  const immediate = 'runway 09 cleared for immediate takeoff';
+  assert(offer(seat, takeoff)(immediate).error);
+  for (const transcript of [
+    takeoff + ' without delay after traffic',
+    takeoff + ' without delay if able',
+    takeoff + ' without delay or hold position',
+    takeoff + ' without delay then contact departure',
+    takeoff + ' without delay?',
+    'Without delay United 77 runway 09 cleared for takeoff',
+    'United 77 runway zero without delay nine cleared for takeoff',
+    'United 77 without delay runway 09 line up and wait',
+  ]) {
+    const result = seat.send({ transcript });
+    assert(
+      (result.resolveInstruction?.(immediate) ?? result).error,
+      transcript,
+    );
+    assert.equal(host.playerCommands, 0, transcript);
+  }
+  assert.equal(offer(seat, takeoff + ', without delay')(immediate).sequence, 1);
+  assert.equal(host.view.events.at(-1)?.radio, 'immediateTakeoff');
+});
+
 test('a model must account for every limit in a conversational crossing sequence', () => {
   const { host, seat } = start(session('sfoSchedule@810+30'));
   host.advance(542);
