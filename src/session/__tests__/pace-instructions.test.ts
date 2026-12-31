@@ -48,6 +48,7 @@ test('immediate takeoff waits for readback, can be revised, and shortens thrust 
     ]),
   );
   const immediate = 'United 42 runway 27 cleared for immediate takeoff';
+  const withoutDelay = 'United 42 runway 27 cleared for takeoff, without delay';
   const normal = 'United 42 runway 27 cleared for takeoff';
   const simulate = (instruction: string, revise = false) => {
     const host = createShiftHost(tower, 'tower', () => true);
@@ -99,12 +100,15 @@ test('immediate takeoff waits for readback, can be revised, and shortens thrust 
     assert.deepEqual(replayShift(tower, state.recording).planes, state.planes);
     assert.equal(
       state.events.filter(({ radio }) => radio === 'immediateTakeoff').length,
-      instruction === immediate ? 1 : 0,
+      instruction === normal ? 0 : 1,
     );
     return started;
   };
-  assert.ok(simulate(immediate) < simulate(normal));
-  assert.equal(simulate(immediate, true), simulate(normal));
+  const normalDelay = simulate(normal);
+  const immediateDelay = simulate(immediate);
+  assert.ok(immediateDelay < normalDelay);
+  assert.equal(simulate(withoutDelay), immediateDelay);
+  assert.equal(simulate(withoutDelay, true), normalDelay);
 });
 
 test('SFO speed-up advances final above 500 feet and preserves landing clearance and touchdown speed', () => {
@@ -212,9 +216,29 @@ test('Combined Ground may expedite an inactive crossing while Tower cannot clear
     ground.send({ transcript: 'United 55 expedite crossing runway 26' }).error,
   );
   assert.equal(p.phase, 'holdingCross');
-  const clearance = 'United 55 cross runway 26 expedite';
+  const clearance =
+    'United 55, good day Valley Ground, crossway two six expedite';
   assert.ok(local.send({ transcript: clearance }).error);
-  assert.ok(ground.send({ transcript: clearance }).text);
+  assert.equal(host.preview(clearance)?.radio, 'groundCrossInactiveExpedite');
+  const full = 'cross runway 26 expedite';
+  const conversational = clearance.replace(
+    'crossway',
+    'we need you to crossway',
+  );
+  for (const proposal of ['cross runway 26', 'cross runway 25 expedite']) {
+    const offer = ground.send({
+      transcript: conversational,
+    }).resolveInstruction;
+    assert(offer);
+    assert(offer(proposal).error);
+    assert.equal(p.phase, 'holdingCross');
+  }
+  assert.ok(
+    ground.send({ transcript: conversational + ' then cross runway 25' }).error,
+  );
+  const offer = ground.send({ transcript: conversational }).resolveInstruction;
+  assert(offer);
+  assert.ok(offer(full).text);
   const reply = authorizedReply(tower, state, state.events.at(-1));
   assert.equal(reply.frequency, 'ground');
   assert.match(reply.text, /expediting/i);

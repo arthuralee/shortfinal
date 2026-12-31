@@ -33,6 +33,9 @@ export function bindEnvironment(radio: { duckAmbient: () => boolean }) {
   };
   return {
     unlock,
+    get weather() {
+      return weather.value as Weather;
+    },
     prepare(mission: Mission) {
       last = -1;
       forecastDate = mission.date;

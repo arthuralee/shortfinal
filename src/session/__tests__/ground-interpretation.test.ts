@@ -246,6 +246,60 @@ test('Ground sends United 2409 from F11 along either cleared route to 01L', () =
   assert.notDeepEqual(flown[0], flown[1]);
 });
 
+test('Ground keeps both halves of a conversational taxi route to 01R', () => {
+  const tower = session('sfoSchedule@823+1');
+  const shift = start('ground', tower, 45);
+  const { host, ground } = shift;
+  const p = host.view.planes['SFO-46156390'];
+  const line =
+    'Southwest 3504, runway one right, taxi via Alpha, and let’s go Whiskey Bravo Hotel Alpha Alpha one';
+  const destination = 'A W B H A A1';
+  const proposal = 'taxi to runway 01R via ' + destination;
+  for (const unsafe of [
+    line.replace('3504', '3505'),
+    line.replace('right', 'left'),
+    line.replace('Whiskey Bravo', 'Bravo Whiskey'),
+    line.replace('and let’s go', 'behind the CRJ let’s go'),
+    line.replace('Alpha one', 'Alpha let’s go one'),
+    line + ' then hold short of Bravo',
+    line + ' and monitor Tower',
+  ])
+    refusal(shift, unsafe, proposal);
+  const request = line
+    .replace('runway', 'I would like you to taxi to runway')
+    .replace('taxi via', 'via');
+  refusal(shift, request, 'taxi to runway 01R via A G B H A A1', true);
+  const preview = host.preview(line);
+  assert.equal(preview?.destination, destination);
+  assert.equal(
+    host.preview(
+      line.replace('one right', '1 right').replace('and let’s', 'lets'),
+    )?.destination,
+    destination,
+  );
+  assert.equal(ground.send({ transcript: line }).sequence, 1);
+  assert.equal(p.taxiRoute, destination);
+  assert.deepEqual(host.view.events.at(-1), preview);
+  assert.match(
+    preview.text,
+    /^Via Alfa Whiskey Bravo Hotel Alfa Alfa one for runway one right, Southwest/,
+  );
+  const lineForPilot = authorizeCue(readbackCue(tower.mission.id, preview));
+  assert.ok(lineForPilot);
+  const verify = compileReadbackValidation(
+    lineForPilot.text,
+    lineForPilot.readbackContext,
+  );
+  assert.ok(verify(preview.text));
+  assert.ok(!verify(preview.text.replace('Whiskey Bravo', 'Bravo Whiskey')));
+  assert.ok(!verify(preview.text.replace('one right', 'one left')));
+  host.advance(5);
+  assert.deepEqual(
+    replayShift(tower, host.view.recording).planes,
+    host.view.planes,
+  );
+});
+
 test('Ground can infer the final queue lead but a model cannot add or remove it', () => {
   const shift = start('combined', evening, 71);
   const transcript =

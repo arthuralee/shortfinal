@@ -12,13 +12,13 @@ const param = () => ({
 class Audio {
   state = 'running';
   currentTime = 7;
-  sampleRate = 24000;
+  sampleRate = 48000;
   destination = {};
   constructor() {
     nodes.push(this);
   }
-  createBuffer(_, length) {
-    return { getChannelData: () => new Float32Array(length) };
+  createBuffer(_, length, sampleRate) {
+    return { sampleRate, getChannelData: () => new Float32Array(length) };
   }
   decodeAudioData(_wav?: ArrayBuffer) {
     return Promise.resolve({ duration: 1 });
@@ -160,6 +160,26 @@ assert(
 assert.equal(hiss.obj.loop, true, 'hiss only runs over the transmission');
 assert.equal(hiss.args[0], voice.args[0]);
 assert.equal(hiss.args[2], 1);
+const destination = nodes.find((node) => node instanceof Audio).destination;
+function checkStaticFilter(cue, output) {
+  const first = cue.obj.output.output.output;
+  for (const filter of [first, first.output])
+    assert.deepEqual(
+      [filter.type, filter.frequency.value, filter.Q.value],
+      ['lowpass', 2100, -2],
+    );
+  assert.equal(first.output.output, output);
+}
+for (const cue of [openStatic, releaseStatic, hiss]) {
+  const band = cue.obj.output;
+  assert.equal(cue.obj.buffer.sampleRate, 24000);
+  assert.deepEqual(
+    [band.type, band.frequency.value, band.Q.value],
+    ['bandpass', 950, 0.55],
+  );
+}
+for (const cue of [openClick, releaseClick, openStatic, releaseStatic, hiss])
+  checkStaticFilter(cue, destination);
 const chain = voice.obj.output;
 assert.deepEqual(
   [
@@ -184,6 +204,7 @@ assert.deepEqual(
   [saturation.output.type, saturation.output.frequency.value],
   ['lowpass', 2840],
 );
+assert.equal(saturation.output.output.output, destination);
 
 realtime.silence();
 assert.ok(starts.every(({ obj }) => obj.stopped));
@@ -436,3 +457,18 @@ assert.deepEqual(visibility, [true, false, true, false, true, false]);
 console.log(
   'PASS: radio text follows the audio-output clock through pauses, playback end, and cancellation.',
 );
+
+context.state = 'closed';
+await captions.unlock();
+captions.key('down');
+assert.equal(
+  starts.at(-1).obj.output.output.output,
+  captions.context.destination,
+);
+const streamed = captions.stream({});
+streamed.append([{ duration: 1 } as AudioBuffer]);
+streamed.finish();
+const streamedHiss = starts.findLast(({ obj }) => obj.loop);
+checkStaticFilter(streamedHiss, captions.context.destination);
+streamed.stop();
+captions.silence();

@@ -5,6 +5,7 @@ import { awaitingChecks } from './commands/authority.ts';
 import type { CommandResult } from './types.ts';
 import { surfacePilotMessage } from '../radio/phraseology/surface-radio.ts';
 import { choosePhrasing } from '../radio/phraseology/variations.ts';
+import { crossingPosition } from '../radio/phraseology/reports.ts';
 import type { Mission } from '../scenarios/scenario.ts';
 import {
   groundCheckIn as checkIn,
@@ -32,7 +33,13 @@ export function createTowerEvents(
     crossingRunways?: string[],
   ) {
     const busy = s.lastPilotCallAt !== undefined && s.t - s.lastPilotCallAt < 8;
-    const phrasing = choosePhrasing(p.id, key, busy);
+    const phrasing = choosePhrasing(
+      p.id,
+      key,
+      busy,
+      mission.airport.directions[rwy]?.visualApproach,
+      s.recording.weather,
+    );
     const m = pilotMessage(
       p.id,
       key,
@@ -43,6 +50,7 @@ export function createTowerEvents(
       phrasing,
       crossingRunways,
       activeDepartureEntry(p, mission, key, rwy),
+      crossingPosition(p, key),
     );
     if (m) {
       if (key === 'needTime' && !p.willCallReady) {

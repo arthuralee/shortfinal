@@ -4,7 +4,7 @@
       "draw": 26
     },
     "src/radio/phraseology/surface-clearance.ts": {
-      "parseSurface": 24
+      "parseSurface": 22
     },
     "src/render/aircraft-art.ts": {
       "drawAircraft": 25
@@ -14,9 +14,6 @@
     },
     "src/server/voice.ts": {
       "voiceAPI": 21
-    },
-    "src/simulation/ground/maneuvers.ts": {
-      "stepGround": 21
     }
   },
   "lines": {}

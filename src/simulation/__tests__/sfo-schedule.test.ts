@@ -64,6 +64,8 @@ test('Alaska 570 can still cross 28L after an early Ground transfer and a delaye
     (e) => e.id === id && e.radio === 'requestCrossing',
   );
   assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].position, { taxiway: 'T' });
+  assert.match(calls[0].text, /request crossing on Tango\./);
   assert.match(
     calls[0].text,
     /Alaska five seventy, back with you, holding short of runway two eight left/,

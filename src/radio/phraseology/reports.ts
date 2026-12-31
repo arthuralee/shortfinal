@@ -1,4 +1,48 @@
-import type { PilotPhrase } from './pilot-radio.ts';
+import type { Aircraft } from '../../simulation/types.ts';
+import type { RadioMission } from '../../scenarios/radio.ts';
+import type { PilotMessage, PilotPhrase } from './pilot-radio.ts';
+import { spokenTaxiway } from './radio-performance.ts';
+import { taxiPosition } from './taxi-request.ts';
+
+export function crossingPosition(p: Aircraft, radio: string) {
+  // After the first crossing the connector may no longer be the exit taxiway.
+  if (
+    (radio === 'requestCrossing' || radio === 'crossingReminder') &&
+    p.arrival &&
+    p.phase === 'holdingCross' &&
+    !p.arrivalCrossingIndex &&
+    p.exitName
+  )
+    return { taxiway: p.exitName };
+}
+
+export function identifiedCrossing(
+  mission: RadioMission,
+  message: PilotMessage | null,
+  position: unknown,
+): PilotMessage | null {
+  if (
+    !message ||
+    !['requestCrossing', 'crossingReminder'].includes(message.radio)
+  )
+    return null;
+  const assigned = mission.assignments.get(message.id);
+  if (!assigned || !message.rwy) return null;
+  const location = taxiPosition(mission, message.id, assigned, position);
+  if (!location) return null;
+  const route =
+    mission.airport.directions[assigned]?.routes?.exits?.[location.taxiway];
+  if (route?.crossings?.[0]?.runway !== message.rwy) return null;
+  return {
+    ...message,
+    position: location,
+    text:
+      message.text.slice(0, -1) +
+      ' on ' +
+      spokenTaxiway(location.taxiway) +
+      '.',
+  };
+}
 
 export const acknowledgements: Record<string, Omit<PilotPhrase, 'source'>> = {
   cancelTakeoff: {

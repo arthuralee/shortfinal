@@ -127,6 +127,7 @@ export function createTowerTransmissions(
     const c = parseTowerClearance(
       text.replace(handoff, '$1 departure'),
       planes,
+      mission,
       airport.departureFrequency,
     );
     if (c.error) return c;
@@ -134,15 +135,21 @@ export function createTowerTransmissions(
       return { error: 'Say again, with the full callsign.' };
     const p = planes[c.id];
     if (!p) return { error: 'Say again, with the full callsign.' };
+    const needsRunway =
+      c.action && ['land', 'lineup', 'takeoff'].includes(c.action);
     if (c.runway && c.action !== 'expediteCrossing' && c.runway !== p.rwy) {
-      return { error: p.callsign + ' is assigned runway ' + p.rwy + '.' };
+      return {
+        id: c.id,
+        error: p.callsign + ' is assigned runway ' + p.rwy + '.',
+        clarification: needsRunway ? 'verifyRunway' : undefined,
+      };
     }
-    if (
-      c.action &&
-      ['land', 'lineup', 'takeoff'].includes(c.action) &&
-      !c.runway
-    )
-      return { error: 'Say again with runway ' + p.rwy + '.' };
+    if (needsRunway && !c.runway)
+      return {
+        id: c.id,
+        clarification: 'verifyRunway',
+        error: 'Say again with runway ' + p.rwy + '.',
+      };
     return c;
   }
   function previewReadback(
@@ -262,6 +269,17 @@ export function createTowerTransmissions(
     const situation = pilotSituation(p);
     if (parsed.dialogue && situation)
       return { parsed, id, dialogue: { transmission: text, situation } };
+    if (
+      parsed.clarification &&
+      p &&
+      situation &&
+      p.controller === 'tower' &&
+      ['final', 'holding', 'lined'].includes(p.phase)
+    ) {
+      const reply = radioCue(s, p, parsed.clarification, 'reply');
+      if (reply)
+        return { parsed, id, error, text: reply.text, pilotRefusal: true };
+    }
     info(s, error, id, 'advisory');
     if (parsed.id && situation) radioCue(s, s.planes[parsed.id], 'again');
     return { parsed, id, error };
@@ -300,6 +318,7 @@ export function createTowerTransmissions(
       : parsed.action
         ? {
             action: parsed.action,
+            ...(parsed.trafficId ? { trafficId: parsed.trafficId } : {}),
             destination: parsed.destination,
             runway: parsed.runway,
             ...(parsed.pace ? { pace: parsed.pace } : {}),

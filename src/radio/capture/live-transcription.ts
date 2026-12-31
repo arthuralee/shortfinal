@@ -15,6 +15,7 @@ const commitMessage = JSON.stringify({ type: 'commit' });
 // A manual commit needs at least 100 ms of 24 kHz PCM16.
 export const minLivePcmBytes = 4800;
 const fallbackCodes = new Set([
+  'empty_transcription',
   'live_unavailable',
   'worker_runtime_unsupported',
   'provider_upgrade_failed',

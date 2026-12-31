@@ -2,16 +2,23 @@ import type { CommandPace } from '../../simulation/types.ts';
 import type { groundActions } from '../../simulation/ground/dispatch.ts';
 import type { GroundRadioPermission } from '../../scenarios/ground-radio.ts';
 import type { RadioMission } from '../../scenarios/radio.ts';
-import {
-  radioDigitWords,
-  radioPair,
-  sayCall,
-  spokenTaxiway,
-} from './radio-performance.ts';
+import { sayCall, spokenTaxiway } from './radio-performance.ts';
 import { spokenRunway } from './runways.ts';
+import { briefRunway, prefersBriefCalls } from './variations.ts';
+
+import {
+  spokenGroundRoute,
+  taxiDestination,
+  taxiRequest,
+  taxiPosition,
+} from './taxi-request.ts';
+export { spokenGroundRoute } from './taxi-request.ts';
+
+export { groundRoutePattern, matchGroundRoute } from './taxi-match.ts';
 
 const instructions = {
   taxi: 'groundTaxi',
+  taxiAfter: 'groundTaxiAfter',
   reviseTaxi: 'groundReviseTaxi',
   holdShortTaxiway: 'groundHoldShortTaxiway',
   giveWay: 'groundGiveWay',
@@ -33,110 +40,6 @@ export function isGroundAction(action: string): action is GroundAction {
   return Object.hasOwn(instructions, action);
 }
 
-const groundRouteTaxiways = (route: string) => route.split(/ via | /);
-
-function groundRouteWithoutQueue(route: string, queueTaxiway: string) {
-  const taxiways = groundRouteTaxiways(route);
-  if (taxiways.length > 1 && taxiways.at(-1) === queueTaxiway)
-    return taxiways.slice(0, -1).join(' ');
-}
-
-function matchesGroundRoute(route: string, heard: string) {
-  return new RegExp('^' + groundRoutePattern(route) + '$').test(heard);
-}
-
-export function spokenGroundRoute(route: string) {
-  return groundRouteTaxiways(route).map(spokenTaxiway).join(' ');
-}
-
-export function groundRoutePattern(route: string) {
-  return groundRouteTaxiways(route).map(taxiwayDesignator).join(routeSeparator);
-}
-
-const routeSeparator = ' (?:(?:via|and|then) )?';
-
-function taxiwayDesignator(taxiway: string) {
-  const [, letters, digits] = /^([A-Z]+)([0-9]*)$/.exec(taxiway) ?? [];
-  if (!letters) return '(?!)';
-  const spoken = [...letters]
-    .map((letter) => {
-      const word = spokenTaxiway(letter).toLowerCase();
-      const aliases: Record<string, string[]> = {
-        A: ['alpha'],
-        J: ['juliet'],
-        X: ['xray', 'x ray'],
-      };
-      return (
-        '(?:' +
-        [
-          word.replace('-', ' '),
-          letter.toLowerCase(),
-          ...(aliases[letter] ?? []),
-        ].join('|') +
-        ')'
-      );
-    })
-    .join(' ');
-  const prefix = '(?:' + letters.toLowerCase() + '|' + spoken + ')';
-  if (!digits) return prefix;
-  const name = [digits, radioDigitWords(digits)];
-  if (digits.length === 2 && digits[0] !== '0') name.push(radioPair(digits));
-  return prefix + ' *(?:' + name.join('|') + ')';
-}
-
-// Keep the named endpoints and consume every spoken designator in order.
-// Distinct interpretations of the words can denote different constraints.
-function connectorMatches(route: string, heard: string) {
-  const taxiways = groundRouteTaxiways(route);
-  const patterns = taxiways.map(
-    (name) => new RegExp('^' + taxiwayDesignator(name) + '(?= |$)'),
-  );
-  const separator = new RegExp('^' + routeSeparator);
-  const memo = new Map<string, string[]>();
-  function match(index: number, remaining: string): string[] {
-    if (index === taxiways.length) return remaining ? [] : [''];
-    const key = index + ':' + remaining;
-    const previous = memo.get(key);
-    if (previous) return previous;
-    const name = patterns[index].exec(remaining)?.[0];
-    const written = name
-      ? match(
-          index + 1,
-          remaining.slice(name.length).replace(separator, ''),
-        ).map((tail) => (tail ? taxiways[index] + ' ' + tail : taxiways[index]))
-      : [];
-    if (index > 0 && index < taxiways.length - 1)
-      written.push(...match(index + 1, remaining));
-    const matches = [...new Set(written)].slice(0, 2);
-    memo.set(key, matches);
-    return matches;
-  }
-  return match(0, heard);
-}
-
-export function matchGroundRoute(
-  route: string,
-  heard: string,
-  queueTaxiway: string | undefined,
-  canInferConnectors: boolean,
-  queueSpokenSeparately = false,
-) {
-  if (matchesGroundRoute(route, heard)) return { spoken: route, exact: true };
-  const shortened =
-    queueTaxiway && groundRouteWithoutQueue(route, queueTaxiway);
-  const matchesShortened = shortened && matchesGroundRoute(shortened, heard);
-  if (matchesShortened && queueSpokenSeparately)
-    return { spoken: shortened, exact: true };
-  const matches = canInferConnectors ? connectorMatches(route, heard) : [];
-  if (matchesShortened) matches.push(shortened);
-  if (matches.length)
-    return {
-      spoken: new Set(matches).size === 1 ? matches[0] : undefined,
-      exact: false,
-      omittedQueueOnly: !!matchesShortened,
-    };
-}
-
 const noGroundRoutes: GroundRadioPermission = {
   routes: [],
   crossings: [],
@@ -150,6 +53,8 @@ function hasActiveCrossing(permission: GroundRadioPermission) {
 }
 
 interface GroundCue {
+  position?: unknown;
+  trafficId?: string;
   id: string;
   rwy?: string;
   destination?: string;
@@ -210,9 +115,19 @@ export function groundReadbackContext(
   radio: string | undefined,
   destination: string | undefined,
   mission: RadioMission,
+  trafficId?: string,
 ) {
   if (!destination) return {};
-  if (radio === instructions.giveWay || radio === instructions.follow)
+  if (radio === instructions.taxiAfter && trafficId)
+    return {
+      taxiRoute: destination,
+      trafficCallsign: mission.fleet[trafficId].callsign,
+    };
+  if (
+    radio === 'groundWaiting' ||
+    radio === instructions.giveWay ||
+    radio === instructions.follow
+  )
     return { trafficCallsign: mission.fleet[destination].callsign };
   if (radio === instructions.holdShortTaxiway) return { taxiway: destination };
   if (
@@ -225,8 +140,34 @@ export function groundReadbackContext(
   return {};
 }
 
+function conditionalInstruction(
+  { id, rwy, destination, trafficId }: GroundCue,
+  mission: RadioMission,
+  permission: GroundRadioPermission,
+  pilot: boolean,
+) {
+  const assigned = mission.assignments.get(id);
+  if (
+    assigned !== rwy ||
+    !trafficId ||
+    !destination ||
+    !permission.routes.includes(destination)
+  )
+    return;
+  const order = movingInstruction(
+    'giveWay',
+    id,
+    trafficId,
+    mission,
+    permission,
+    pilot,
+  );
+  if (order)
+    return order + ', then continue via ' + spokenGroundRoute(destination);
+}
+
 function groundInstruction(
-  { id, rwy, destination }: GroundCue,
+  { id, rwy, destination, trafficId }: GroundCue,
   action: GroundAction,
   mission: RadioMission,
   pilot: boolean,
@@ -234,6 +175,14 @@ function groundInstruction(
   const permission = mission.groundRadio?.get(id) ?? noGroundRoutes;
   const assigned = mission.assignments.get(id);
   if (!assigned || !rwy) return;
+  if (action === 'taxiAfter')
+    return conditionalInstruction(
+      { id, rwy, destination, trafficId },
+      mission,
+      permission,
+      pilot,
+    );
+  if (trafficId !== undefined) return;
   if (action === 'groundExpediteCrossing') {
     if (destination !== undefined || !permission.inactive.includes(rwy)) return;
     return (
@@ -261,10 +210,7 @@ function groundInstruction(
   if (action === 'taxi') {
     if (destination !== undefined && !permission.routes.includes(destination))
       return;
-    return (
-      (pilot ? 'Taxi to ' : 'taxi to ') +
-      taxiDestination(mission, id, assigned, destination)
-    );
+    return taxiInstruction(mission, id, assigned, destination, pilot);
   }
   if (destination !== undefined) return;
   return fixedInstruction(action, mission.fleet[id].arrival, permission, pilot);
@@ -276,6 +222,7 @@ function fixedInstruction(
     | 'crossInactive'
     | 'groundExpediteCrossing'
     | 'taxi'
+    | 'taxiAfter'
     | 'reviseTaxi'
     | 'holdShortTaxiway'
     | 'follow'
@@ -312,16 +259,22 @@ function fixedInstruction(
   return wording[action][Number(pilot)];
 }
 
-function taxiDestination(
+function taxiInstruction(
   mission: RadioMission,
   id: string,
   assigned: string,
-  route?: string,
+  destination: string | undefined,
+  pilot: boolean,
 ) {
-  const target = mission.fleet[id].arrival
-    ? (mission.airport.arrivalTaxiTarget ?? 'parking')
-    : 'runway ' + spokenRunway(assigned);
-  return route ? target + ' via ' + spokenGroundRoute(route) : target;
+  const departure = !mission.fleet[id].arrival;
+  if (pilot && departure && destination && prefersBriefCalls(id)) {
+    const route = spokenGroundRoute(destination);
+    return `Via ${route} for runway ${briefRunway(spokenRunway(assigned))}`;
+  }
+  return (
+    (pilot ? 'Taxi to ' : 'taxi to ') +
+    taxiDestination(mission, id, assigned, destination)
+  );
 }
 
 export function groundControllerInstruction(
@@ -353,34 +306,29 @@ function groundRadioRoute(
   );
 }
 
-function taxiRequest(
+function waitingReport(
   mission: RadioMission,
   id: string,
-  assigned: string,
   callsign: string,
-  route?: string,
+  destination?: string,
 ) {
   if (
-    route !== undefined &&
-    !mission.groundRadio?.get(id)?.routes.includes(route)
+    !destination ||
+    destination === id ||
+    !mission.assignments.has(destination)
   )
     return;
-  const target =
-    mission.fleet[id].arrival || route !== undefined
-      ? ' to ' + taxiDestination(mission, id, assigned, route)
-      : '';
   return (
-    mission.airport.city +
-    ' Ground, ' +
     callsign +
-    ', request taxi' +
-    target +
+    ', still holding for ' +
+    sayCall(mission.fleet[destination].callsign) +
     '.'
   );
 }
 
 function groundRequest(
   { id, radio, rwy, destination }: GroundCue & { radio: string },
+  position: { taxiway: string } | undefined,
   mission: RadioMission,
   permission: GroundRadioPermission,
   assigned: string,
@@ -388,8 +336,11 @@ function groundRequest(
 ) {
   if (!rwy) return;
   let text;
+  if (radio === 'groundWaiting' && rwy === assigned) {
+    return waitingReport(mission, id, callsign, destination);
+  }
   if (radio === 'groundTaxiRequest' && rwy === assigned) {
-    text = taxiRequest(mission, id, assigned, callsign, destination);
+    text = taxiRequest(mission, id, assigned, callsign, destination, position);
   } else if (radio === 'groundBlockedTaxi' && rwy === assigned) {
     const route =
       destination === undefined
@@ -446,6 +397,13 @@ export function groundPilotMessage(
   const assigned = mission.assignments.get(id);
   const permission = mission.groundRadio?.get(id) ?? noGroundRoutes;
   if (!assigned || !rwy) return null;
+  const position =
+    radio === 'groundTaxiRequest'
+      ? taxiPosition(mission, id, assigned, cue.position)
+      : undefined;
+  if (cue.position !== undefined && !position) return null;
+  if (cue.trafficId !== undefined && radio !== instructions.taxiAfter)
+    return null;
   const callsign = sayCall(mission.fleet[id].callsign);
   const expedite = radio === 'groundCrossInactiveExpedite';
   const action = expedite
@@ -467,7 +425,15 @@ export function groundPilotMessage(
     );
     if (line)
       text = line + (expedite ? ', expediting' : '') + ', ' + callsign + '.';
-  } else text = groundRequest(cue, mission, permission, assigned, callsign);
+  } else
+    text = groundRequest(
+      cue,
+      position,
+      mission,
+      permission,
+      assigned,
+      callsign,
+    );
   return text
     ? {
         kind: 'request',
@@ -476,6 +442,8 @@ export function groundPilotMessage(
         rwy,
         text,
         frequency: 'ground' as const,
+        ...(position ? { position } : {}),
+        ...(cue.trafficId ? { trafficId: cue.trafficId } : {}),
         ...(destination === undefined ? {} : { destination }),
       }
     : null;

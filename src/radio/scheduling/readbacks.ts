@@ -27,6 +27,7 @@ export function readbackKey(q: RadioCue) {
     q.exitRefusal ?? null,
     q.rwy ?? '',
     q.destination ?? '',
+    q.trafficId ?? '',
     q.departureEntry ?? '',
     q.holdRunway ?? '',
     q.crossingRunways ?? [],

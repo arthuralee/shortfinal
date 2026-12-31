@@ -1,3 +1,4 @@
+import { pilotErrorCue } from '../radio/phraseology/pilot-conversation.ts';
 import { byId as $, requiredElement } from './dom.ts';
 import type { ShiftHost } from '../session/shift-host.ts';
 
@@ -190,6 +191,7 @@ export function bindRadio(
   function deliveryGuard(shift: ShiftHost, cue: RadioCue, event: ShiftEvent) {
     if (cue.dialogue) return () => current() === shift && shift.playing;
     if (
+      pilotErrorCue(event.radio) ||
       event.radio === 'confirmLineup' ||
       event.exitRefusal?.alternative ||
       ['request', 'clearance'].includes(event.kind)
@@ -212,6 +214,7 @@ export function bindRadio(
         kind: cue.dialogue ? 'dialogue' : (e.radio ?? e.kind),
       },
       !!cue.dialogue || measure || e.kind === 'reply',
+      e,
     );
     if (
       (mode === 'pilot' &&

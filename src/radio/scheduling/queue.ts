@@ -1,9 +1,12 @@
 import {
   canRepeat,
   createFrequency,
+  expiresWaiting,
   initiatesCall,
+  isCheckIn,
   pilotCall,
   superseded,
+  waitingDeadline,
 } from './frequency.ts';
 import type { createRadioPlayback, DecodeAttempt } from '../playback/audio.ts';
 import { canPlayPcm } from '../playback/pcm.ts';
@@ -38,6 +41,8 @@ interface QueuedReadback extends PreparedReadback, RadioDeliveryOptions {
   key: string | null;
   priority: RadioPriority;
   queuedAt: number;
+  recoverCheckIn: boolean;
+  recovering?: boolean;
   prediction?: { startedAt: number; matchedAt: number };
   onSpeech?: (audible: boolean, replyText?: string) => void;
   timing?: TransmissionTiming;
@@ -59,7 +64,6 @@ interface QueueOptions {
 }
 
 const maxWaiting = 8;
-const maxQueueAge = 20_000;
 
 export function createRadioQueue({
   api,
@@ -190,11 +194,6 @@ export function createRadioQueue({
     playback.stop('radio_budget_exhausted');
   }
 
-  function deadline(call: QueuedReadback) {
-    return (
-      call.queuedAt + maxQueueAge / (call.priority === 'routine' ? speed : 1)
-    );
-  }
   function expireWaiting() {
     clearTimeout(queueTimer);
     if (keyed && (capturing() || applyingFinal)) return;
@@ -202,17 +201,21 @@ export function createRadioQueue({
     if (keyed) {
       keyed = false;
       frequency.release();
-      for (const call of speechQueue) call.queuedAt = now;
+      for (const call of speechQueue) {
+        if (!call.recoverCheckIn) call.queuedAt = now;
+      }
     }
     for (const call of [...speechQueue]) {
       if (call.current && !call.current())
         finish(call, 'dropped', 'stale_report');
-      else if (now >= deadline(call)) finish(call, 'expired', 'queue_timeout');
+      else if (expiresWaiting(call, now, speed))
+        finish(call, 'expired', 'queue_timeout');
     }
     if (speechQueue.length)
       queueTimer = setTimeout(
         playNext,
-        Math.min(...speechQueue.map(deadline)) - now,
+        Math.min(...speechQueue.map((call) => waitingDeadline(call, speed))) -
+          now,
       );
   }
   function setSpeed(n: number) {
@@ -253,6 +256,8 @@ export function createRadioQueue({
       timing,
       priority: options.priority ?? 'normal',
       queuedAt: Date.now(),
+      recoverCheckIn:
+        options.priority === 'routine' && !!options.current && isCheckIn(cue),
     };
     const reason = unavailable();
     if (reason) {

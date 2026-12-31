@@ -1,5 +1,6 @@
 import type { Mission } from '../scenarios/scenario.ts';
 import { parsePilotQuery } from '../radio/phraseology/pilot-conversation.ts';
+import { stationSalutation } from '../radio/phraseology/courtesy.ts';
 import { operationalInstruction } from '../radio/phraseology/instruction.ts';
 import { embeddedInstruction } from '../radio/phraseology/embedded-instruction.ts';
 import {
@@ -9,14 +10,28 @@ import {
 } from '../radio/phraseology/ground-radio.ts';
 import { towerTransfer } from '../radio/phraseology/tower-transfer.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
+import { crossingPosition } from '../radio/phraseology/reports.ts';
+import { taxiCheckInPosition } from './ground/taxi-position.ts';
 import { groundPaceOrder } from './ground/pace-radio.ts';
+import {
+  conditionalTaxiWords,
+  parseConditionalTaxi,
+  taxiTurn,
+  trafficVerb,
+  matchesTurn,
+  groundVerbs,
+} from './ground/moving-radio.ts';
 import { activeDepartureEntry } from '../radio/phraseology/departure-entry.ts';
 import {
   radioCallPattern,
   taxiwayId,
   unknownCallsign,
 } from '../radio/phraseology/radio-performance.ts';
-import { runwayId, runwayLexeme } from '../radio/phraseology/runways.ts';
+import {
+  crossingVerb,
+  runwayId,
+  runwayLexeme,
+} from '../radio/phraseology/runways.ts';
 import type {
   Aircraft,
   CommandIntent,
@@ -28,6 +43,7 @@ import type {
 } from './types.ts';
 
 const runway = new RegExp('^(?:runway |rwy )?' + runwayLexeme + '$');
+const crossingStart = new RegExp('^(?:expedite and )?' + crossingVerb + ' ');
 const runwayFirstTaxi = /^((?:runway|rwy) .+?) taxi(?: via (.+))?$/;
 const words = (value: string) =>
   value
@@ -60,9 +76,11 @@ export function taxiParts(rest: string) {
   const namedEntry = entryAtTarget?.[2] ?? entryAfterVia?.[2];
   const entry = namedEntry && taxiwayId(namedEntry);
   if (entry === '') return;
+  const route = entryAfterVia ? entryAfterVia[1] : via;
   return {
     target: entryAtTarget ? entryAtTarget[1] : target,
-    via: entryAfterVia ? entryAfterVia[1] : via,
+    // Preserve the boundary between designators, including Alpha and Alpha One.
+    via: route?.replace(/ (?:and then|(?:and )?let ?s go) /g, ' then '),
     entry,
   };
 }
@@ -102,6 +120,22 @@ export function taxiRouteMatch(
   return match;
 }
 
+function taxiTargetError(
+  p: Aircraft,
+  target: string,
+): ParsedClearance['clarification'] {
+  if (!p.arrival) {
+    const matches = target.match(runway);
+    if (!matches) return 'verifyTaxiRoute';
+    return runwayId(matches) === p.rwy ? undefined : 'verifyRunway';
+  }
+  if (/^(?:the )?(?:gate|stand|parking|ramp)$/.test(target)) return;
+  const gate = target.replace(/^(?:the )?(?:gate|stand) /, '');
+  const assignedGate = p.arrivalGate?.gate;
+  if (!assignedGate || taxiwayId(gate) !== assignedGate.toUpperCase())
+    return 'verifyTaxiRoute';
+}
+
 export function resolveTaxi(
   parts: ReturnType<typeof taxiParts>,
   p: Aircraft,
@@ -110,19 +144,12 @@ export function resolveTaxi(
 ): ParsedClearance {
   if (!parts) return { error: 'Say again the full taxi instruction.' };
   const { target, via, entry } = parts;
-  if (target) {
-    const matches = target.match(runway);
-    const toParking = /^(?:the )?(?:gate|stand|parking|ramp)$/.test(target);
-    const gate = target.replace(/^(?:the )?(?:gate|stand) /, '');
-    const assignedGate = p.arrivalGate?.gate?.toLowerCase();
-    if (
-      p.arrival
-        ? !toParking &&
-          (!assignedGate || taxiwayId(gate) !== assignedGate.toUpperCase())
-        : !matches || runwayId(matches) !== p.rwy
-    )
-      return { error: 'Unable. That is not my assigned taxi destination.' };
-  }
+  const clarification = target && taxiTargetError(p, target);
+  if (clarification)
+    return {
+      clarification,
+      error: 'Unable. That is not my assigned taxi destination.',
+    };
   const revisions = choices
     .filter((c) => 'action' in c)
     .filter((c) => c.action === 'reviseTaxi');
@@ -161,6 +188,7 @@ export function resolveTaxi(
       : routes;
     if (!p.arrival && candidates.length > 1)
       return {
+        clarification: 'verifyTaxiRoute',
         error: 'Say again the taxi route. More than one route is available.',
       };
     if (selectedEntry)
@@ -179,35 +207,22 @@ export function resolveTaxi(
   const preferred = exact.length ? exact : matched;
   if (preferred.length !== 1 || preferred[0].spoken === undefined)
     return {
+      clarification: 'verifyTaxiRoute',
       error:
         'Say again the taxi route. That route is unavailable or ambiguous.',
     };
   return preferred[0].intent;
 }
 
-function revisionIntent(matches: { destination?: string }[]) {
+function revisionIntent(matches: { destination?: string }[]): ParsedClearance {
   if (matches.length !== 1)
     return {
+      clarification: 'verifyTaxiRoute',
       error:
         'Say again the revised taxi route. That route is unavailable or ambiguous.',
     };
   return { action: 'reviseTaxi', destination: matches[0].destination };
 }
-
-const trafficVerb = /^(follow|give way to|yield to) (.+)$/;
-const groundVerbs: [RegExp, string][] = [
-  [
-    /^disregard (?:(?:my|the) )?last (?:transmission|instruction|clearance)$/,
-    'disregardGround',
-  ],
-  [/^(?:hold(?: taxi| position)|stop(?: taxi| taxiing))$/, 'holdTaxi'],
-  [/^(?:(?:continue|resume) taxi(?:ing)?)$/, 'resumeTaxi'],
-  [/^hold pushback$/, 'holdPushback'],
-  [
-    /^(?:release pushback|pushback approved|(?:approved|cleared) (?:for )?pushback)$/,
-    'releasePushback',
-  ],
-];
 
 export function groundAddress(
   text: string,
@@ -218,39 +233,40 @@ export function groundAddress(
   if (text.length > 600 || /[?？\/／]/.test(text))
     return { error: 'Say again with one Ground instruction.' };
   const s = groundWords(text);
-  const stations = ['', mission.airport.city, mission.airport.code].map(
-    (name) => words(name + ' ' + frequency),
-  );
-  const stationPrefix = (value: string) =>
-    stations.find((name) => value === name || value.startsWith(name + ' '));
-  const station = stationPrefix(s);
-  const transmission = station ? s.slice(station.length + 1) : s;
+  const airport = [mission.airport.city, mission.airport.code].map(words);
+  const salutation = stationSalutation(frequency, airport);
+  const stationPrefix = (value: string) => salutation.exec(value)?.[0];
   const hits = Object.values(planes)
     .filter(isLive)
     .flatMap((p) =>
-      [...transmission.matchAll(radioCallPattern(p.callsign ?? p.id))].map(
-        (m) => ({
-          p,
-          start: m.index,
-          end: m.index + m[0].length,
-        }),
-      ),
+      [...s.matchAll(radioCallPattern(p.callsign ?? p.id))].map((m) => ({
+        p,
+        start: m.index,
+        end: m.index + m[0].length,
+      })),
     );
+  const greeting = stationPrefix(s);
+  const start =
+    greeting && hits.every((hit) => hit.start >= greeting.length)
+      ? greeting.length
+      : 0;
   const ids = new Set(hits.map(({ p }) => p.id));
   function trafficAddress() {
     if (ids.size !== 2 || hits.length !== 2) return;
     const [first, second] = hits.toSorted((a, b) => a.start - b.start);
-    const body = transmission.slice(first.end).trimStart();
-    const name = !station && stationPrefix(body);
+    const body = s.slice(first.end).trimStart();
+    const name = !start && stationPrefix(body);
     const rest = operationalInstruction(
       name ? body.slice(name.length).trimStart() : body,
     );
     if (
-      first.start === 0 &&
-      second.end === transmission.length &&
+      first.start === start &&
       mission.assignments.has(first.p.id) &&
       mission.assignments.has(second.p.id) &&
-      trafficVerb.exec(rest)?.[2] === transmission.slice(second.start)
+      ((second.end === s.length &&
+        trafficVerb.exec(rest)?.[2] === s.slice(second.start)) ||
+        conditionalTaxiWords(rest)?.traffic ===
+          s.slice(second.start, second.end))
     )
       return { p: first.p, rest };
   }
@@ -260,22 +276,19 @@ export function groundAddress(
         error: 'Say again. More than one callsign was heard.',
       }
     );
-  if (!hits.length) return unknownCallsign(transmission);
+  if (!hits.length) return unknownCallsign(s.slice(start));
   const { p } = hits[0];
   if (!mission.assignments.has(p.id))
     return { error: 'Say again the full callsign.' };
   if (
     hits.length !== 1 ||
-    (hits[0].start !== 0 && hits[0].end !== transmission.length)
+    (hits[0].start !== start && hits[0].end !== s.length)
   )
     return { error: 'Say again with one full callsign at the start or end.' };
   const hit = hits[0];
-  const instruction = transmission
-    .slice(0, hit.start)
-    .concat(transmission.slice(hit.end))
-    .trim();
+  const instruction = s.slice(start, hit.start).concat(s.slice(hit.end)).trim();
   const followingStation =
-    !station && hit.start === 0 ? stationPrefix(instruction) : undefined;
+    !start && hit.start === 0 ? stationPrefix(instruction) : undefined;
   return {
     p,
     rest: operationalInstruction(
@@ -300,7 +313,11 @@ export function parseGround(
     const address = groundAddress(line, planes, mission);
     if ('error' in address) return address;
     const { p, rest } = address;
-    return groundInstruction(rest, p, mission, options(p));
+    const choices = options(p);
+    return (
+      parseConditionalTaxi(rest, p, planes, mission, choices) ??
+      groundInstruction(rest, p, mission, choices)
+    );
   }
   const result = parseWhole(text);
   return result.error
@@ -319,11 +336,9 @@ export function groundInstruction(
   const transfer = towerTransfer(rest, mission.airport.frequency);
   const traffic = trafficVerb.exec(rest);
   const hold = /^hold short (?:of )?(?:taxiway )?(.+)$/.exec(rest);
-  const turn = /^(?:turn )?(left|right) (?:on|onto|at) (?:taxiway )?(.+)$/.exec(
-    rest,
-  );
+  const turn = taxiTurn(rest);
   const revision =
-    /^(?:revised taxi instructions?|amend(?:ed)? taxi (?:instructions?|route)) (.+)$/.exec(
+    /^(?:revised taxi instructions?|amend(?:ed)? taxi (?:instructions?|route)|continue(?= via )) (.+)$/.exec(
       rest,
     );
   const paceOrder = groundPaceOrder(rest, p);
@@ -345,14 +360,8 @@ export function groundInstruction(
   } else if (hold) {
     intent = { action: 'holdShortTaxiway', destination: taxiwayId(hold[1]) };
   } else if (turn) {
-    const name = taxiwayId(turn[2]);
     intent = revisionIntent(
-      options.filter(
-        (o) =>
-          o.action === 'reviseTaxi' &&
-          o.turn?.direction === turn[1] &&
-          o.turn.taxiway === name,
-      ),
+      options.filter((option) => matchesTurn(option, turn)),
     );
   } else if (revision) {
     const revised = revision[1].replace(/^via /, 'taxi via ');
@@ -361,8 +370,8 @@ export function groundInstruction(
     intent = resolveTaxi(taxiParts(revised), p, choices, mission);
   } else if (/^taxi(?:$| )/.test(rest) || runwayFirstTaxi.test(rest)) {
     intent = resolveTaxi(taxiParts(rest), p, choices, mission);
-  } else if (/^(?:expedite and )?cross /.test(rest)) {
-    const crossing = rest.replace(/^expedite and /, '').slice(6);
+  } else if (crossingStart.test(rest)) {
+    const crossing = rest.replace(crossingStart, '');
     const suffix =
       / (?:and )?(?:expedite(?: (?:the )?crossing)?|without delay)$/;
     const expedite = suffix.test(crossing) || rest.startsWith('expedite and ');
@@ -382,7 +391,7 @@ export function groundInstruction(
     const verb = groundVerbs.find(([pattern]) => pattern.test(rest));
     if (verb) intent = { action: verb[1] };
   }
-  if (intent.error) return { id: p.id, error: intent.error };
+  if (intent.error) return { id: p.id, ...intent };
   if (!intent.action)
     return { id: p.id, error: 'Say again the full Ground instruction.' };
   const permitted = choices.some(
@@ -425,6 +434,7 @@ export function groundReadback(
               ? p.crossingRunway
               : p.rwy),
           destination: intent.destination,
+          trafficId: intent.trafficId,
         },
         mission,
       ) ?? undefined
@@ -460,6 +470,7 @@ export function groundCheckIn(
       undefined,
       undefined,
       activeDepartureEntry(p, mission, radio, target),
+      crossingPosition(p, radio),
     );
     return call ? { ...call, frequency: 'tower' } : undefined;
   }
@@ -476,6 +487,7 @@ export function groundCheckIn(
         id: p.id,
         radio: keys[p.groundRequest],
         destination: preferredRoute,
+        position: taxiCheckInPosition(p, mission),
         rwy: p.groundRequest === 'taxi' ? p.rwy : target,
       },
       mission,

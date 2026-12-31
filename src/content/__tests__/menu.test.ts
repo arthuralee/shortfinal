@@ -52,6 +52,13 @@ test('menu timing, serialized shifts and eager certification agree for each scen
         : entry.id;
       const expected = resolveScenario(missions, id);
       const loaded = loadShift(config, window).mission;
+      for (const [runway, direction] of Object.entries(
+        expected.airport.directions,
+      ))
+        assert.equal(
+          loaded.airport.directions[runway].visualApproach,
+          direction.visualApproach,
+        );
       assert.equal(loaded.id, id);
       assert.deepEqual(loaded.weatherReports, expected.weatherReports);
       assert.equal(entry.fixedWeather, !!expected.weatherReports);
@@ -63,6 +70,10 @@ test('menu timing, serialized shifts and eager certification agree for each scen
         expected.airport.arrivalTaxiTarget,
       );
       assert.deepEqual(loaded.assignments, expected.assignments);
+      assert.deepEqual(
+        loaded.runwayIntersections,
+        expected.runwayIntersections,
+      );
       assert.deepEqual(loaded.groundRoutes, expected.groundRoutes);
       assert.deepEqual(
         loaded.airport.ground?.arrivals,

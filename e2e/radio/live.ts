@@ -36,6 +36,8 @@ export async function radio(browser: Browser, url: string) {
     wireFormat = response.headers()['content-type'];
   });
   const live = process.env.RADIO_LIVE_TRANSCRIPTION !== 'false';
+  let pcmBytes = 0;
+  const sentMs = () => pcmBytes / 48; // 24 kHz mono PCM16
   let pcmFrames = 0,
     commits = 0,
     finals = 0,
@@ -45,8 +47,10 @@ export async function radio(browser: Browser, url: string) {
   page.on('websocket', (socket) => {
     if (new URL(socket.url()).pathname !== '/api/radio/live') return;
     socket.on('framesent', ({ payload }) => {
-      if (typeof payload !== 'string') pcmFrames++;
-      else if (JSON.parse(payload).type === 'commit') commits++;
+      if (typeof payload !== 'string') {
+        pcmFrames++;
+        pcmBytes += payload.byteLength;
+      } else if (JSON.parse(payload).type === 'commit') commits++;
     });
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload !== 'string') return;
@@ -84,11 +88,25 @@ export async function radio(browser: Browser, url: string) {
       .getByText('Transmitting', { exact: true })
       .waitFor();
     // Keep recording through the lead-in and the complete four-second call.
-    await delay(radioHoldMs);
+    if (live) {
+      // Chromium's audio clock can lag wall time on a busy host. Release on
+      // the first complete frame past the fixture, never on a model result.
+      const deadline = performance.now() + radioHoldMs + 4000;
+      while (
+        sentMs() < radioHoldMs &&
+        performance.now() < deadline &&
+        !liveFailure
+      )
+        await delay(20);
+    } else await delay(radioHoldMs);
     assert.equal(uploads.length, 0, 'No fallback upload before release');
     assert.equal(commits, 0);
     assert.equal(finals, 0);
-    if (live) assert(pcmFrames > 0, 'No live microphone frames before release');
+    if (live)
+      assert(
+        sentMs() >= radioHoldMs,
+        'Incomplete live microphone fixture before release',
+      );
     released = true;
     const releaseSent = performance.now();
     await page.keyboard.up('Space');
@@ -155,6 +173,11 @@ export async function radio(browser: Browser, url: string) {
   } catch (error) {
     console.error({
       requests: errors,
+      sentMs: sentMs(),
+      liveFailure,
+      commits,
+      finals,
+      uploads: uploads.length,
       mic: await page
         .locator('#ptt')
         .textContent({ timeout: 1000 })

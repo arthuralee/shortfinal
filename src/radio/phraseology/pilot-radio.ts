@@ -8,7 +8,7 @@ import {
 } from '../../scenarios/crossings.ts';
 import type { ShiftEvent } from '../../simulation/types.ts';
 import { variantTemplate, type Phrasing } from './variations.ts';
-import { acknowledgements, reports } from './reports.ts';
+import { acknowledgements, identifiedCrossing, reports } from './reports.ts';
 import { pacedReadbacks, canUsePacedReadback } from './pace.ts';
 import { spokenRunway } from './runways.ts';
 import {
@@ -230,6 +230,14 @@ const approved: Record<string, Omit<PilotPhrase, 'source'>> = {
   ...acknowledgements,
   ...pacedReadbacks,
   goAhead: { category: 'normal', template: (c) => 'Go ahead, ' + c + '.' },
+  verifyRunway: {
+    category: 'normal',
+    template: (c, r) => c + ', verify runway, we’re expecting ' + r + '.',
+  },
+  verifyTaxiRoute: {
+    category: 'normal',
+    template: (c) => c + ', say again the taxi route.',
+  },
   confirmLineup: {
     category: 'normal',
     template: (c, r) =>
@@ -256,6 +264,8 @@ function authorizedRunway(
   const assigned = mission.assignments.get(id);
   if (!assigned) return false;
   const arrival = !!mission.fleet[id].arrival;
+  if (key === 'verifyTaxiRoute')
+    return assigned === rwy && !!mission.groundRadio?.has(id);
   if (Object.hasOwn(pacedReadbacks, key))
     return canUsePacedReadback(key, mission, id, assigned, rwy);
   if (arrival) {
@@ -315,6 +325,7 @@ function authorizedRunway(
         'disregard',
         'again',
         'goAhead',
+        'verifyRunway',
       ]
     : [
         'departureCheckIn',
@@ -337,6 +348,7 @@ function authorizedRunway(
         'unablePlan',
         'again',
         'goAhead',
+        'verifyRunway',
       ];
   return allowed.includes(key);
 }
@@ -382,6 +394,7 @@ export function pilotMessage(
   phrasing?: Phrasing,
   crossingRunways?: string[],
   departureEntry?: string,
+  position?: unknown,
 ): PilotMessage | null {
   if (!mission || !key) return null;
   if (
@@ -391,14 +404,22 @@ export function pilotMessage(
   )
     return null;
   if (key === 'crossSequence')
-    return cause === undefined && phrasing === undefined
+    return cause === undefined &&
+      phrasing === undefined &&
+      position === undefined
       ? departureSequenceMessage(mission, id, rwy, crossingRunways, holdRunway)
       : null;
   if (crossingRunways !== undefined || !Object.hasOwn(approved, key))
     return null;
   if (!rwy || !authorizedRunway(mission, id, key, rwy, holdRunway)) return null;
   const entry = approved[key];
-  const template = phrasing ? variantTemplate(key, phrasing) : entry.template;
+  const template = phrasing
+    ? variantTemplate(
+        key,
+        phrasing,
+        mission.airport.directions[rwy]?.visualApproach,
+      )
+    : entry.template;
   if (!template) return null;
   const message = renderPilotPhrase(
     { ...entry, template },
@@ -411,6 +432,8 @@ export function pilotMessage(
     holdRunway,
     departureEntry,
   );
+  if (position !== undefined)
+    return identifiedCrossing(mission, message, position);
   return message && phrasing ? { ...message, phrasing } : message;
 }
 

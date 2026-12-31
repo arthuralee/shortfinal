@@ -8,6 +8,7 @@ import type { Airport } from '../../airports/types.ts';
 import type { SurfaceAction } from '../../simulation/types.ts';
 import { spokenRunway as controllerRunway } from './runways.ts';
 import { surfaceInstruction } from './surface-radio.ts';
+import { mayReportIntersection } from './intersection-traffic.ts';
 import {
   groundControllerInstruction,
   groundReadbackContext,
@@ -62,6 +63,7 @@ const towerActions = [
   'handoffGround',
 ];
 export interface ControllerCue {
+  trafficId?: string;
   station: 'tower' | 'ground';
   destination?: string;
   departureEntry?: string;
@@ -87,6 +89,7 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
           'actions',
           'rwy',
           'destination',
+          'trafficId',
           'departureEntry',
         ].includes(k),
     )
@@ -97,9 +100,13 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
     (cue.station !== 'tower' && cue.station !== 'ground') ||
     typeof cue.id !== 'string' ||
     typeof cue.scenario !== 'string' ||
-    [cue.action, cue.rwy, cue.destination, cue.departureEntry].some(
-      (value) => value !== undefined && typeof value !== 'string',
-    )
+    [
+      cue.action,
+      cue.rwy,
+      cue.destination,
+      cue.departureEntry,
+      cue.trafficId,
+    ].some((value) => value !== undefined && typeof value !== 'string')
   )
     return null;
   return cue;
@@ -165,12 +172,16 @@ export function controllerMessage(payload: ControllerCue, mission: Mission) {
             groundReadbackKey(action!),
             instruction.destination,
             mission,
+            payload.trafficId,
           ),
         )
       : null;
   }
   if (
     destination !== undefined ||
+    (payload.trafficId !== undefined &&
+      (action !== 'land' ||
+        !mayReportIntersection(mission, id, payload.trafficId))) ||
     (departureEntry !== undefined &&
       ((action !== 'lineup' && action !== 'takeoff') ||
         !authorizedDepartureEntry(mission, id, rwy, departureEntry)))
@@ -181,7 +192,9 @@ export function controllerMessage(payload: ControllerCue, mission: Mission) {
     ? controllerDelivery(
         id,
         callsign,
-        line,
+        payload.trafficId
+          ? 'traffic holding on the intersecting runway, ' + line
+          : line,
         station,
         departureEntry ? { departureEntry } : undefined,
       )

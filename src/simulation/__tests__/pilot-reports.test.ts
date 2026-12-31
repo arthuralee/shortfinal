@@ -182,6 +182,19 @@ test('an arrival waiting to cross requests its actual runway and asks for Ground
   runUntil(() => reminders().length === 1, 65);
   const [request] = reminders();
   assert.equal(request.rwy, '28L');
+  assert.deepEqual(request.position, { taxiway: p.exitName });
+  const cue = readbackCue(shift.mode, request);
+  const line = authorizeCue(cue);
+  assert.ok(line);
+  const valid = compileReadbackValidation(line.text, line.readbackContext);
+  assert(valid(line.text));
+  assert(!valid(line.text.replace(/ on [A-Za-z ]+\.$/, '.')));
+  for (const position of [
+    { taxiway: 'ZZ' },
+    { taxiway: p.exitName, runway: '28L' },
+    'ground',
+  ])
+    assert.equal(authorizeCue({ ...cue, position }), null);
   assert.match(
     request.text,
     /holding short of runway two eight left, request crossing/i,

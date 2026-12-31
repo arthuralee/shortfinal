@@ -4,7 +4,7 @@ import {
   lakeCrossingTaxi,
   lakeTaxi,
   northHold,
-  southHold,
+  junctionTower,
 } from '../../certification/fixtures/lake-taxi.ts';
 import { controllerIntentTransmission } from '../../radio/controller-transmission.ts';
 import { readbackCue } from '../../radio/scheduling/readback-api.ts';
@@ -12,9 +12,6 @@ import { authorizeCue } from '../../server/radio-cue.ts';
 import { compileReadbackValidation } from '../../server/readback-validation.ts';
 import { FOLLOW_SPACING } from '../../simulation/ground/sequencing.ts';
 import { replayShift } from '../../simulation/replay/recording.ts';
-import { sampleDefinition } from '../../certification/fixtures/lake.ts';
-import { defineScenario } from '../../scenarios/scenario.ts';
-import { createTower } from '../../simulation/tower.ts';
 import { SURFACE_SPACING } from '../../simulation/movement/aircraft-dynamics.ts';
 import type { Point } from '../../simulation/types.ts';
 import { session } from '../registry.ts';
@@ -102,6 +99,55 @@ test('spoken SFO taxiway hold stops at the preview, then a revised taxi uses the
   );
 });
 
+test('Ground distinguishes two turns onto Golf by the complete remaining route', () => {
+  const { host, p, send } = departure();
+  const turn = 'left turn Golf Bravo Foxtrot Charlie';
+  for (const line of [
+    'left turn Golf',
+    'left turn Golf Foxtrot Charlie',
+    'left turn Golf Foxtrot Bravo Charlie',
+    'right turn Golf Bravo Foxtrot Charlie',
+    'after the CRJ ' + turn,
+    turn + ' at Bravo pass behind United two',
+    turn + ' hold short of runway 28 left',
+  ])
+    assert.ok(send(line).error, line);
+  assert.equal(p.taxiRoute, 'A F C');
+  assert.equal(host.playerCommands, 1);
+  const preview = host.preview(flight + turn);
+  assert.equal(preview?.destination, 'G B F C');
+  assert.equal(
+    host.preview(flight + 'turn left onto Golf Lima Foxtrot Charlie')
+      ?.destination,
+    'G L F C',
+  );
+  assert.equal(send('let’s go ' + turn).sequence, 2);
+  assert.deepEqual(host.view.events.at(-1), preview);
+  assert.equal(p.taxiRoute, 'A G B F C');
+  assert.deepEqual(
+    replayShift(sfo, host.view.recording).planes,
+    host.view.planes,
+  );
+});
+
+test('continue via needs a complete available revision and never drops a restriction', () => {
+  const { host, send, p } = departure();
+  for (const suffix of [
+    'Golf',
+    'Golf Bravo Charlie',
+    'Golf Bravo Foxtrot Charlie hold short of Kilo',
+  ]) {
+    assert.ok(send('continue via ' + suffix).error);
+    assert.equal(p.taxiRoute, 'A F C');
+  }
+  assert.equal(
+    send('continue via Golf Bravo and then Foxtrot Charlie').sequence,
+    2,
+  );
+  assert.equal(p.taxiRoute, 'A G B F C');
+  assert.equal(host.view.events.at(-1)?.destination, 'G B F C');
+});
+
 test('a passed turn, ambiguous continuation, wrong destination, or substituted AI route leaves the old clearance intact', () => {
   const { host, p, send } = departure();
   const before = structuredClone(p);
@@ -164,6 +210,8 @@ test('two callsigns have distinct roles only in an explicit, feasible sequencing
   const line = 'United one, Ground, give way to United two';
   const preview = host.preview(line)!;
   assert.equal(preview.destination, bravo.id);
+  const passBehind = 'United one, pass behind United two';
+  assert.deepEqual(host.preview(passBehind), preview);
   assert.equal(alpha.trafficSequence, undefined);
   const registry = new Map([[tower.mission.id, tower.mission]]);
   const cue = readbackCue(host.mission.id, preview);
@@ -186,13 +234,17 @@ test('two callsigns have distinct roles only in an explicit, feasible sequencing
     'United one give way to United three',
     'United one follow United two',
     'United one give way to United two then hold',
+    'United one pass behind the United',
+    'United one pass behind United three',
+    'United one pass behind United two at Tango',
+    'United one after the CRJ pass behind United two',
     'United one give way to United two or United one',
     'follow United one hold position',
   ])
     assert.ok(send(instruction).error, instruction);
   assert.equal(host.playerCommands, 2);
   assert.equal(host.voiceSeat(line), 'ground');
-  assert.ok(send(line).sequence);
+  assert.ok(send(passBehind).sequence);
   assert.deepEqual(alpha.trafficSequence, {
     action: 'giveWay',
     target: 'bravo',
@@ -209,6 +261,7 @@ test('two callsigns have distinct roles only in an explicit, feasible sequencing
   );
   const twins = lake(lakeCrossingTaxi());
   assert.ok(twins.send('United one give way to United one').error);
+  assert.ok(twins.send('United one pass behind United one').error);
   assert.equal(twins.host.playerCommands, 2);
 });
 
@@ -231,50 +284,8 @@ test('a spoken follow order maintains an in-trail gap and continue taxi releases
 });
 
 test('a named intersection hold leaves the crossing taxiway usable by other traffic', () => {
-  const { airport } = lakeCrossingTaxi(false).mission;
-  const junction: Point = [600, -550];
-  const tower = createTower(
-    defineScenario({
-      ...sampleDefinition,
-      active: ['09', '08'],
-      airport: {
-        ...airport,
-        ground: {
-          stands: {},
-          staging: {
-            '09': { start: 'west', entries: ['east'] },
-            '08': { start: 'north', entries: ['south'] },
-          },
-          segments: {
-            west: [[425, -550], junction],
-            east: [junction, [945, -550], [945, -300], [90, -300], northHold],
-            north: [[600, -375], junction],
-            south: [junction, [600, -1010], southHold],
-          },
-          turns: { west: ['east'], north: ['south'] },
-          taxiways: { west: ['A'], east: ['A'], north: ['B'], south: ['B'] },
-        },
-      },
-      traffic: [
-        {
-          id: 'alpha',
-          callsign: 'UAL 1',
-          rwy: '09',
-          due: 0,
-          type: 'B738',
-          color: '#fff',
-        },
-        {
-          id: 'bravo',
-          callsign: 'UAL 2',
-          rwy: '08',
-          due: 0,
-          type: 'B738',
-          color: '#fff',
-        },
-      ],
-    }),
-  );
+  const tower = junctionTower();
+  const junction = tower.mission.airport.ground!.segments.west[1];
   const { host, send, alpha, bravo } = lake(tower);
   assert.ok(send('United one hold short of Bravo').sequence);
   host.advance(40);

@@ -1,3 +1,4 @@
+import { preparePcmModule } from './capture/pcm.ts';
 import { createMicrophone } from './capture/microphone.ts';
 import { createRadioPlayback } from './playback/audio.ts';
 import { createRadioQueue } from './scheduling/queue.ts';
@@ -84,6 +85,13 @@ export function createTowerRadio({
     onMetric,
   });
 
+  // Prepare only the processor on the unlocked output clock. Device access
+  // and the capture graph still begin with the first push-to-talk attempt.
+  function prepareLive() {
+    if (enabled && liveTranscription && microphone.capable)
+      void preparePcmModule(playback.context);
+  }
+
   function announceBudget() {
     if (!budgetNotice || microphone.active) return;
     budgetNotice = false;
@@ -128,6 +136,7 @@ export function createTowerRadio({
       enabled = !!status?.enabled;
       speculative = status?.speculative === true;
       liveTranscription = status?.liveTranscription === true;
+      prepareLive();
       onAvailability?.(
         enabled,
         microphone.capable,
@@ -150,7 +159,7 @@ export function createTowerRadio({
     start: microphone.start,
     stop: microphone.stop,
     abort: microphone.abort,
-    arm: microphone.arm,
+    arm: () => microphone.arm(playback.context),
     disarm: microphone.disarm,
     checkRecording: microphone.checkRecording,
     get armed() {
@@ -161,7 +170,10 @@ export function createTowerRadio({
     silence: queue.silence,
     resetShift,
     setSpeed: queue.setSpeed,
-    unlock: playback.unlock,
+    unlock() {
+      playback.unlock();
+      prepareLive();
+    },
     get supported() {
       return !!enabled && !budgetExhausted && microphone.capable;
     },

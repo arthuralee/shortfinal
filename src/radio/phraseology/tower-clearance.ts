@@ -1,7 +1,7 @@
 import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
 import { isConfirmation, operationalInstruction } from './instruction.ts';
-import { normalizeRadioCourtesy } from './courtesy.ts';
+import { normalizeRadioCourtesy, stationSalutation } from './courtesy.ts';
 import {
   RADIO_DIGITS as N,
   radioCallPattern,
@@ -10,6 +10,9 @@ import {
   unknownCallsign,
 } from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
+import { leadingExitLocation } from './surface-clearance.ts';
+import { separateIntersectionReport } from './intersection-traffic.ts';
+import type { RadioMission } from '../../scenarios/radio.ts';
 import { towerPace, validCommandPace } from './pace.ts';
 export { sayCall } from './radio-performance.ts';
 export function mostlyNonLatin(text: string) {
@@ -26,7 +29,7 @@ export function mostlyNonLatin(text: string) {
 export function normalizeTowerAddress(
   raw: string,
   planes: Planes,
-  airport?: string[],
+  airport: string[] = [],
 ) {
   const callsigns = Object.entries(planes).map(([id, p]) => p.callsign ?? id);
   const normalize = (text: string) => normalizeRadioCourtesy(text, callsigns);
@@ -36,18 +39,21 @@ export function normalizeTowerAddress(
       .replace(/\s+/g, ' ')
       .trim(),
   );
-  const name = airport?.length ? '(?:(?:' + airport.join('|') + ') )?' : '';
-  const station = new RegExp(
-    '^' + name + 'tower(?=$|[ ,.;:])(?:[ ,.;:]*)',
-    'i',
-  );
+  const station = stationSalutation('tower', airport);
   const leading = text.match(station);
-  if (leading) return normalize(text.slice(leading[0].length));
+  if (
+    leading &&
+    !callsigns.some((call) => {
+      const hit = radioCallPattern(call).exec(text);
+      return hit && hit.index < leading[0].length;
+    })
+  )
+    return normalize(text.slice(leading[0].length));
   for (const id of Object.keys(planes)) {
     if (!towerCanAddress(planes[id])) continue;
     const call = radioCallPattern(planes[id].callsign ?? id).exec(text);
     if (call?.index !== 0) continue;
-    const rest = text.slice(call[0].length).replace(/^[ ,.;:]+/, '');
+    const rest = text.slice(call[0].length).replace(/^[ ,.;:!]+/, '');
     const addressed = rest.match(station);
     if (addressed)
       return call[0] + ' ' + normalize(rest.slice(addressed[0].length));
@@ -57,7 +63,7 @@ export function normalizeTowerAddress(
 // Resolve a spoken correction before interpreting the clearance.
 // A replacement is a fresh instruction, not a command appended to the old one.
 const towerCorrectionStart =
-  /^(?:cross|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay)\b/i;
+  /^(?:cross|crossway|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay|without delay)\b/i;
 
 export function resolveRadioCorrection(
   raw: string,
@@ -100,7 +106,14 @@ export function resolveRadioCorrection(
   if (explicit.some((x) => x.start || x.end)) return { text: after };
   // An omitted callsign is inherited only from a clearly addressed turn.
   // Require the replacement to start with an instruction, not another (unknown) address.
-  if (explicit.length || !towerCorrectionStart.test(after)) return { error };
+  if (
+    explicit.length ||
+    !(
+      towerCorrectionStart.test(after) ||
+      leadingExitLocation.test(cleanInstruction(after))
+    )
+  )
+    return { error };
   const previous = addresses(before),
     first = previous.find((x) => x.start);
   if (!first || previous.some((x) => x.id !== first.id)) return { error };
@@ -256,9 +269,22 @@ function towerInstruction(command: string) {
   };
 }
 
+function validEntry(
+  plane: Aircraft,
+  { entry, body, action }: ReturnType<typeof towerInstruction>,
+) {
+  return (
+    !entry ||
+    (entry === plane.departureEntry &&
+      !/\bat\b/.test(body) &&
+      (!action || action === 'lineup' || action === 'takeoff'))
+  );
+}
+
 export function parseTowerClearance(
   raw: string,
-  planes: Planes,
+  planes: Record<string, Aircraft>,
+  mission: RadioMission,
   departureFrequency?: string,
 ): ParsedClearance {
   if (mostlyNonLatin(raw))
@@ -281,14 +307,20 @@ export function parseTowerClearance(
       error: 'Say again with the callsign at either end.',
       dialogue: true,
     };
-  const command = commandNumbers(removeCallsigns(s, matches));
-  const { entry, body, action, pace } = towerInstruction(command);
-  if (
-    entry &&
-    (entry !== planes[id].departureEntry ||
-      /\bat\b/.test(body) ||
-      (action && action !== 'lineup' && action !== 'takeoff'))
-  )
+  const words = commandNumbers(removeCallsigns(s, matches));
+  const command = separateIntersectionReport(
+    words,
+    mission,
+    planes[id],
+    planes,
+  );
+  if (command === undefined)
+    return { id, error: 'Say again the intersecting traffic and clearance.' };
+  const instruction = towerInstruction(command);
+  const { entry, body, action, pace } = instruction;
+  if (words !== command && action !== 'land')
+    return { id, error: 'Say again the landing clearance.' };
+  if (!validEntry(planes[id], instruction))
     return { id, error: 'Say again the departure entry.' };
   if (!action) {
     if (/\b(?:runway|rwy) *(?:\d{3,}|$)/.test(command))
@@ -376,8 +408,8 @@ export function pilotClarification(
   if (approval && taxiwayId(approval[1]))
     return { id, radio: 'again', approvedExit: taxiwayId(approval[1]) };
   if (isConfirmation(command)) return { id, radio: 'again', affirmative: true };
-  const { body } = towerInstruction(command);
-  if (!/^(?:land and wait|land when ready)$/.test(body)) return;
+  const { body, pace } = towerInstruction(command);
+  if (pace || !/^(?:land and wait|land when ready)$/.test(body)) return;
   const runways = [
     ...new Set([...command.matchAll(runwayMention)].map(runwayId)),
   ];

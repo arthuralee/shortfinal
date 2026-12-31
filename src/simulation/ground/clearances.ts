@@ -15,6 +15,7 @@ import { crossingTarget } from '../commands/surface-plans.ts';
 import { aircraftSnapshot } from '../movement/snapshot.ts';
 import { applyPace } from '../commands/pace.ts';
 import { applyGroundDispatch } from './dispatch.ts';
+import { applyConditionalTaxi } from './conditional-taxi.ts';
 import type { createTraffic } from './traffic.ts';
 import type { createGroundSpacing } from './spacing.ts';
 
@@ -73,6 +74,7 @@ export function createGroundClearances(
 
   function movingOptions(p: Aircraft, s?: Shift) {
     const options: (GroundIntent & CommandOption)[] = [];
+    if (p.trafficSequence?.waitForPass) return [{ action: 'holdTaxi' }];
     if (!p.taxiHeld) options.push({ action: 'holdTaxi' });
     if (p.taxiHeld || p.taxiwayHold || p.trafficSequence)
       options.push({ action: 'resumeTaxi' });
@@ -173,6 +175,17 @@ export function createGroundClearances(
 
   function apply(s: Shift, p: Aircraft, intent: GroundIntent): CommandResult {
     const { action, runway, destination } = intent;
+    if (action === 'taxiAfter')
+      return applyConditionalTaxi(
+        s,
+        p,
+        intent,
+        p.taxiRoute ?? groundDepartures.resolve(p.id)?.label,
+        (aircraft, next) => apply(s, aircraft, next),
+        spacing,
+      );
+    if (intent.trafficId !== undefined)
+      return { error: 'Say again the traffic condition and taxi route.' };
     if (action === 'groundKeepSpeedUp' || action === 'groundExpediteCrossing')
       return applyGroundPace(s, p, intent);
     if (action === 'holdPushback' || action === 'releasePushback')
@@ -195,30 +208,34 @@ export function createGroundClearances(
     }
     if (destination !== undefined)
       return { error: 'This Ground instruction does not take a taxi route.' };
-    if (action === 'holdTaxi' || action === 'resumeTaxi') {
-      if (runway !== undefined)
-        return { error: 'This Ground instruction does not take a runway.' };
-      if (action === 'resumeTaxi' && p.pendingTaxi)
-        return clearTaxi(
-          s,
-          p,
-          { action: 'taxi', ...p.pendingTaxi },
-          taxiOptions(p),
-        );
-      if (action === 'holdTaxi') {
-        p.taxiHeld = true;
-        delete p.keepTaxiSpeed;
-      } else {
-        // Resuming from an explicit hold preserves any sequencing order.
-        if (!p.taxiHeld && !p.taxiwayHold) delete p.trafficSequence;
-        delete p.taxiHeld;
-        delete p.taxiwayHold;
-      }
-      return {
-        text: action === 'holdTaxi' ? 'Holding position.' : 'Resuming taxi.',
-      };
-    }
+    if (action === 'holdTaxi' || action === 'resumeTaxi')
+      return taxiHold(s, p, intent);
     return clearRunwayHold(s, p, intent);
+  }
+
+  function taxiHold(s: Shift, p: Aircraft, { action, runway }: GroundIntent) {
+    if (runway !== undefined)
+      return { error: 'This Ground instruction does not take a runway.' };
+    if (action === 'resumeTaxi' && p.pendingTaxi)
+      return clearTaxi(
+        s,
+        p,
+        { action: 'taxi', ...p.pendingTaxi },
+        taxiOptions(p),
+      );
+    if (action === 'holdTaxi') {
+      if (p.trafficSequence?.waitForPass) delete p.trafficSequence;
+      p.taxiHeld = true;
+      delete p.keepTaxiSpeed;
+    } else {
+      // Resuming from an explicit hold preserves any sequencing order.
+      if (!p.taxiHeld && !p.taxiwayHold) delete p.trafficSequence;
+      delete p.taxiHeld;
+      delete p.taxiwayHold;
+    }
+    return {
+      text: action === 'holdTaxi' ? 'Holding position.' : 'Resuming taxi.',
+    };
   }
 
   function clearTaxi(

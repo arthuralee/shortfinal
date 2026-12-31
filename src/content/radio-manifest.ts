@@ -57,11 +57,18 @@ export function radioManifests(
                 },
               ],
             );
-            return [name, { routes: { exits: Object.fromEntries(exits) } }];
+            return [
+              name,
+              {
+                visualApproach: d.visualApproach,
+                routes: { exits: Object.fromEntries(exits) },
+              },
+            ];
           }),
         ),
       },
       arrivals: [...m.arrivalCrossings],
+      intersections: [...m.runwayIntersections],
       base: rows(m),
     };
     if (m.recordedSchedule) {

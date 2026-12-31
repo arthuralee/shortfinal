@@ -206,6 +206,24 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
         await openSettings(page);
         await page.locator('#radio-mode').selectOption(fixture);
       }
+      const challenge = fixture === 'text' || fixture === 'pilot';
+      const option = page.locator('#pilot-errors');
+      assert.equal(await option.isChecked(), false);
+      if (challenge) {
+        await option.check();
+        // Seed the first Practice arrival's runway clarification.
+        await page.evaluate(() => {
+          const random = crypto.getRandomValues.bind(crypto);
+          crypto.getRandomValues = (values) => {
+            if (values instanceof Uint32Array && values.length === 1) {
+              crypto.getRandomValues = random;
+              values[0] = 22;
+              return values;
+            }
+            return random(values);
+          };
+        });
+      }
       await page.locator('#start').click();
       await page.locator('#startscreen').waitFor({ state: 'hidden' });
       await page.locator('#log-toggle').click();
@@ -220,6 +238,23 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
       await arrival.click();
       await namedButton(page, 'Clear to land').click();
       await tx(/cleared to land/i).waitFor();
+      if (challenge) {
+        await log
+          .getByText(/copied runway two eight left, say again/i)
+          .waitFor();
+        assert.equal(await readback(/cleared to land/i).count(), 0);
+        assert.equal(
+          await arrival.getByText('LAND', { exact: true }).count(),
+          0,
+        );
+        await arrival.click();
+        await namedButton(page, 'Clear to land').click();
+        if (fixture === 'pilot')
+          assert.equal(
+            requests.filter(({ radio }) => radio === 'confirmParallel').length,
+            1,
+          );
+      }
       await readback(/cleared to land/i).waitFor();
       if (complete) await page.clock.runFor(100);
       await arrival.getByText('LAND', { exact: true }).waitFor();

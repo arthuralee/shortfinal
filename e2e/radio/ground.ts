@@ -85,13 +85,15 @@ export async function groundDialogue(browser: Browser, url: string) {
     await transmit(
       'runway 28R taxi via Alpha Foxtrot Charlie or Alpha Lima Foxtrot Charlie',
     );
-    await log.getByText(/route is unavailable or ambiguous/i).waitFor();
+    await log
+      .getByText(/United five seventy three, say again the taxi route/i)
+      .waitFor();
     assert.equal(attempts, 0);
     const order =
       'please take Alpha Foxtrot Charlie to runway two eight right, ' +
       advisory;
     await transmit(order);
-    await log.getByText(/United five seventy three, say again/i).waitFor();
+    await log.getByText(/United five seventy three, say again\.$/i).waitFor();
     assert.equal(attempts, 1);
     assert.equal(await taxi.count(), 0);
     await transmit(order);
@@ -126,7 +128,8 @@ export async function groundDialogue(browser: Browser, url: string) {
     );
     assert.ok(turns[1].transcript.endsWith(order));
     assert.match(turns[3].transcript, /^Okay, um, United five seventy-three/);
-    assert.match(exported, /route is unavailable or ambiguous/i);
+    assert.match(turns[0].reason, /route is unavailable or ambiguous/i);
+    assert.match(exported, /\[ground\] UAL 573 .*say again the taxi route/i);
     assert.match(exported, /\[ground\] You · United five seventy-three/i);
     assert.match(exported, /Holding position/i);
     assert.equal(

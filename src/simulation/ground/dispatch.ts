@@ -8,6 +8,7 @@ export const groundActions = [
   'holdPushback',
   'releasePushback',
   'taxi',
+  'taxiAfter',
   'holdTaxi',
   'resumeTaxi',
   'disregardGround',

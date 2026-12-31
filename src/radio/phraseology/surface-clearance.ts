@@ -11,11 +11,20 @@ import {
   taxiwayPattern,
 } from './radio-performance.ts';
 import { operationalInstruction } from './instruction.ts';
-import { runwayId, runwayLexeme } from './runways.ts';
+import { crossingVerb, runwayId, runwayLexeme } from './runways.ts';
 
 const runway = '(?:(?:runway|rwy) )?' + runwayLexeme;
 const surfaceVerb =
-  /\b(?:cross|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
+  /\b(?:cross|crossway|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
+// "On Tango, cross ..." still binds the clearance to Tango, including
+// when a pilot has already turned off during transcription.
+export const leadingExitLocation = new RegExp(
+  '^(?:at|on) (?:taxiway )?' +
+    taxiwayPattern +
+    ' (?=' +
+    crossingVerb +
+    ' |hold short )',
+);
 const exitName = new RegExp(
   '^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? ' +
     '(when able|' +
@@ -25,7 +34,7 @@ const exitName = new RegExp(
 const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
   [
     'cross',
-    new RegExp('^cross ' + runway),
+    new RegExp('^' + crossingVerb + ' ' + runway),
     (m) => ({ action: 'cross', runway: runwayId(m) }),
   ],
   [
@@ -52,7 +61,8 @@ const preposedRunway = new RegExp(
 const bareRunwayVerb =
   /^(hold short|cross)(?=$| +(?:and|then|expedite|without delay|contact ground|switch to ground|go over to ground|over to ground)\b)/;
 const join = /^(?:(?:and then|then|and) +)/;
-const expeditePrefix = /^expedite and (?=cross |exit |vacate |turn off )/;
+const expeditePrefix =
+  /^expedite and (?=cross |crossway |exit |vacate |turn off )/;
 const expediteSuffix = {
   cross: /^(?:and )?(?:expedite(?: (?:the )?crossing)?|without delay)(?= |$)/,
   exit: /^(?:and )?(?:expedite(?: vacating (?:the )?runway)?|without delay)(?= |$)/,
@@ -65,6 +75,26 @@ function withPace(step: SurfaceAction, rest: string, prefix: boolean) {
     step: prefix || suffix ? { ...step, expedite: true as const } : step,
     rest: suffix ? rest.slice(suffix[0].length).trim() : rest,
   };
+}
+
+// Tower can abbreviate the Ground frequency to its decimal part.
+function groundContact(groundFrequency?: string) {
+  const [whole, fraction] = groundFrequency?.split('.') ?? [];
+  const frequency =
+    whole && fraction
+      ? '(?: (?:on )?(?:(?:' +
+        radioDigitWords(whole) +
+        '|' +
+        whole +
+        ') )?(?:point|decimal) (?:' +
+        radioDigitWords(fraction) +
+        '|' +
+        fraction +
+        '0{0,2}))?'
+      : '';
+  return new RegExp(
+    '^(?:contact|switch to|go over to|over to) ground' + frequency + '(?= |$)',
+  );
 }
 
 export function parseSurface(
@@ -100,29 +130,16 @@ export function parseSurface(
   if (!first && !last) return fail('Say again, with the full callsign.');
   let rest = operationalInstruction(
     s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
-  );
+  ).replace(leadingExitLocation, 'exit $&');
+  if (!surfaceVerb.test(rest)) return null;
   const actions: SurfaceAction[] = [];
-  // An optional frequency must match the local ground channel, including
-  // the abbreviated decimal-only form used on the tower frequency.
-  const [whole, fraction] = groundFrequency?.split('.') ?? [];
-  const frequency =
-    whole && fraction
-      ? '(?: (?:on )?(?:(?:' +
-        radioDigitWords(whole) +
-        '|' +
-        whole +
-        ') )?(?:point|decimal) (?:' +
-        radioDigitWords(fraction) +
-        '|' +
-        fraction +
-        '0{0,2}))?'
-      : '';
-  const ground = new RegExp(
-    '^(?:contact|switch to|go over to|over to) ground' + frequency + '(?= |$)',
-  );
   const clauses: typeof verbs = [
     ...verbs,
-    ['handoffGround', ground, () => ({ action: 'handoffGround' })],
+    [
+      'handoffGround',
+      groundContact(groundFrequency),
+      () => ({ action: 'handoffGround' }),
+    ],
   ];
   while (rest) {
     const prefix = rest.match(preposedRunway),

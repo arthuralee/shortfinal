@@ -21,6 +21,16 @@ Try a one-minute SFO window at **10:30** as Ground. Select UAL573 after pushback
 
 While UAL573 taxis on Alpha, try “United five seventy three, hold short of taxiway Kilo.” Once stopped, say “United five seventy three, revised taxi instructions, taxi via Lima Foxtrot Charlie.” The pilot reads back the remaining route and stops for 28L. A single turn such as “turn right on Bravo” needs one unambiguous continuation. “Continue taxi” releases a taxi hold while preserving any traffic order. If the aircraft is already moving without a hold, it cancels the traffic order. Use “give way to” at a merge or “follow” on shared pavement, followed by the traffic’s full callsign.
 
+At a merge, combine a traffic order with a route by voice. For example, “United one, give way to United two, then continue via Alpha Alpha one.” Or say “United one, after United two, continue via Alpha Alpha one.” Use the actual callsigns and a complete available route. A unique carrier or CRJ description also works. For “the United coming from your right” or “the opposite-direction CRJ”, the view from the addressed cockpit and the other aircraft’s motion must match. The aircraft must meet within the 240-metre lookahead. The pilot waits until the named traffic passes before automatically continuing. After 35 seconds stopped, the crew reports the wait once. If the target changes route or leaves the expected phase, check the traffic and issue fresh instructions.
+
+To try this at SFO, open a seven-minute Ground window at **20:01**. In a simulation with immediate readbacks, issue these three calls at the elapsed times below. Watch LOT37 wait for SWR39, report the delay, then move. Voice playback can shift the timing. Check the actual traffic before issuing the condition.
+
+| Elapsed | Transmission |
+| --- | --- |
+| 03:18 | SkyWest 3375, taxi via Yankee Alpha Alpha one. |
+| 04:34 | Swiss 39, taxi via Alpha Foxtrot Charlie. |
+| 05:42 | LOT 37, after Swiss 39, continue via Bravo Delta Alpha Yankee Alpha Mike one Mike four. |
+
 “Disregard last transmission” cancels a pending instruction on the issuing frequency. It cannot undo a completed readback. “Cancel takeoff clearance” can also stop a departure on its roll if it has enough runway left. Both cancellations take effect immediately.
 
 ## Tower conditions
@@ -28,6 +38,8 @@ While UAL573 taxis on Alpha, try “United five seventy three, hold short of tax
 The shift clock drives the light. For a daybreak shift at SFO, select Custom and enter **07:06** for 40 minutes. For night operations, try **22:15**. Press **D** to hide the desk and drag to look across the field.
 
 Choose **Fair**, **Fog**, or **Rain** in setup for simulated wind and visibility. **Rainstorm** uses recorded weather instead. At 14:31, visibility drops from 6 to 2½ miles in light rain. Winds shift from 160° true at 11 knots to 140° true at 13 knots, gusting to 21. The selected conditions change sightlines, light, surface appearance and sound while the traffic and clearance rules stay the same. WebGL renders the full airport. Canvas uses simplified daylight, haze and rain.
+
+In fair weather some SFO arrivals report the [Quiet Bridge Visual to 28R](https://aeronav.faa.gov/d-tpp/2613/00375quietbridge_vis28r.pdf). In fog or rain they report final. When a departure is lined up on an intersecting runway, a clicked landing clearance can include a traffic advisory. These calls describe the game state. They do not change the simulated flight path or check separation for you.
 
 **Airport sounds** controls local engine and weather audio. Toggle it in setup or Quick reference. It works in Text only mode without a microphone or a provider account. Radio speech and push-to-talk lower the background level automatically.
 
@@ -51,6 +63,10 @@ The key stays on the local server. The game never sends it to the browser. Voice
 The simulator parses standard clearances locally, including common greetings and sign-offs. Pilots answer direct landing and takeoff clearance checks from the simulated clearance and assigned runway. On Tower, for a question or unfamiliar wording addressed to one pilot, the radio can send the final transcript and simulated aircraft state to OpenAI. The model can answer a question, ask for clarification, or suggest a standard instruction. The simulator checks the suggestion against the original words, including runway order and restrictions, before applying its usual clearance rules. If it cannot verify the instruction, the pilot asks you to repeat it.
 
 Pilots listen for a gap before checking in. An unanswered departure may call again after about 100 seconds of simulation time. An explicit hold silences that reminder. Expect a position report after an extended lineup, a request for an overdue handoff, or a traffic report on short final if the runway is still occupied. These calls leave control with you.
+
+Ground check-ins can name the arrival exit or a departure’s current taxiway when the game can locate it. The route requested by a pilot is a proposal. You can assign another available route.
+
+**Pilot errors** is off by default. When enabled, a crew may repeat the wrong parallel runway, report a cut-off call or miss a taxi route or frequency. Reissue the complete instruction by voice or click. The previous clearance stays in effect until a valid instruction is accepted. The game samples 5% of eligible routine calls per aircraft and call type, capped at one such exchange per flight. This is a gameplay setting. It does not estimate real error rates. Replaying the shift preserves the exchange.
 
 Radio tone varies by aircraft, distance and intervening terminal buildings. The browser processes those effects locally. An extra spoken follow-up can use a synthesis request. The simulator chooses the wording from a fixed set, so these calls need no conversational request.
 
@@ -88,6 +104,8 @@ Pull requests and pushes to `main` run this offline suite and the benchmark. Use
 | `npm run verify` | Full offline suite, including the temporary airport browser check and Cloudflare build |
 
 Unit fixtures use a separate non-strict TypeScript pass to accommodate partial browser and simulator doubles. Production and browser test code must pass the strict project independently.
+
+The [offline KSFO speech benchmark](scripts/atc-asr.md) scores short ATC phrases on independent Ground and Tower channels using a local copy of the recording.
 
 With `OPENAI_API_KEY` set, `npm run test:e2e:dialogue` exercises seven synthetic transcripts through the local Worker and shift host. This optional check makes six paid dialogue requests without recording or synthesizing speech. The offline suite uses fixed model responses, including deliberately wrong commands.
 
