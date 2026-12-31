@@ -1,7 +1,7 @@
 import {
   taxiSuggestions,
   type TaxiSuggestionHost,
-} from './taxi-suggestions.ts';
+} from '../session/taxi-suggestions.ts';
 import type {
   Aircraft,
   CommandIntent,

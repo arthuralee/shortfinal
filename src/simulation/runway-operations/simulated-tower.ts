@@ -1,3 +1,4 @@
+import { createRunwayTraffic, runwayMargin } from './runway-traffic.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
 import type {
@@ -16,28 +17,6 @@ import {
 type Geometry = ReturnType<typeof createAirportGeometry>;
 type Issue = (s: Shift, id: string, intent: CommandIntent) => CommandResult;
 
-// Reserve intersecting strips as well as reciprocal directions. Parallel
-// runways must still be usable at the same time.
-function runwayConflicts(mission: Mission, geometry: Geometry) {
-  const names = Object.keys(mission.airport.directions);
-  const conflicts = new Map<string, Set<string>>();
-  for (const a of names) {
-    const { start, end } = mission.airport.pavements[geometry.lane(a).pavement];
-    const shared = new Set<string>();
-    for (const b of names) {
-      const lane = geometry.protectedArea(b);
-      if (
-        geometry.samePavement(a, b) ||
-        geometry.segmentThrough(lane, start, end, lane.clear)
-      )
-        shared.add(b);
-    }
-    conflicts.set(a, shared);
-  }
-  return (a: string, b: string) =>
-    !!(conflicts.get(a)?.has(b) || conflicts.get(b)?.has(a));
-}
-
 export function createSimulatedTower(
   mission: Mission,
   geometry: Geometry,
@@ -49,25 +28,11 @@ export function createSimulatedTower(
   ) => boolean,
   execute: Issue,
 ) {
-  const conflicts = runwayConflicts(mission, geometry);
-
-  const secondsToLanding = (p: Aircraft) =>
-    (p.motion.x - geometry.lane(p.rwy).threshold) / p.motion.spd;
-  function busy(
-    p: Aircraft,
-    runway: string,
-    planes: Aircraft[],
-    seconds: number,
-  ) {
-    return planes.some((o) => {
-      if (o === p) return false;
-      if (reservation(o, runway)) return true;
-      const other = o.crossingRunway ?? o.rwy;
-      if (!conflicts(runway, other)) return false;
-      if (o.phase === 'final') return secondsToLanding(o) < seconds;
-      return reservation(o, other);
-    });
-  }
+  const { conflicts, secondsToLanding, blocker } = createRunwayTraffic(
+    mission,
+    geometry,
+    reservation,
+  );
   function routine(p: Aircraft, planes: Aircraft[]): CommandIntent | undefined {
     switch (p.phase) {
       case 'final':
@@ -124,11 +89,7 @@ export function createSimulatedTower(
         reserved.some((other) => conflicts(runway, other))
       )
         continue;
-      // Include lineup, thrust buildup, the roll to rotation, and time to climb clear.
-      const margin = crossing
-        ? 30
-        : 30 + p.motion.perf.rotation / p.motion.perf.takeoffAccel;
-      if (busy(p, runway, planes, margin)) continue;
+      if (blocker(p, runway, planes, runwayMargin(p, crossing))) continue;
       if (crossing && p.arrival && !clearOfApronTraffic(p, snapshot)) continue;
       const result = execute(
         s,

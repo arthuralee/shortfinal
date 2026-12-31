@@ -1,3 +1,4 @@
+import { controllerHint } from './controller-hint.ts';
 import { advanceQuietTime, quietTimeOption } from './quiet-time.ts';
 import { createTowerConfirmation } from './tower-confirmation.ts';
 import { createFrequencies } from './frequencies.ts';
@@ -287,6 +288,8 @@ export function createShiftHost(
     },
     mission: tower.mission,
     actionOptions: channels.actionOptions,
+    hint: (selected?: string | null) =>
+      controllerHint(tower, state, channels, selected),
     taxiTraffic: (id: string) =>
       tower.taxiTraffic(id, Object.values(state.planes)),
     previewTaxi: (id: string, route?: string, hold = false) =>

@@ -2,7 +2,7 @@ import {
   rankTaxiRoutes,
   taxiCrossingActivity,
 } from '../simulation/ground/recommendations.ts';
-import type { ShiftHost } from '../session/shift-host.ts';
+import type { ShiftHost } from './shift-host.ts';
 import type { CommandIntent, TaxiPreview } from '../simulation/types.ts';
 
 type TaxiIntent = Extract<CommandIntent, { action: string }>;

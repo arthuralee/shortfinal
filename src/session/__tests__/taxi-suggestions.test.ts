@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { session } from '../../session/registry.ts';
-import { createShiftHost } from '../../session/shift-host.ts';
+import { session } from '../registry.ts';
+import { createShiftHost } from '../shift-host.ts';
 import type { CommandIntent, Point } from '../../simulation/types.ts';
 import { taxiSuggestions } from '../taxi-suggestions.ts';
 

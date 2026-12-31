@@ -3,6 +3,7 @@ import { createBlockedTaxiReports } from './ground/blocked-taxi.ts';
 import { createRouteRequest } from './ground/route-request.ts';
 import { cancelPending } from './commands/amendments.ts';
 import { taxiTraffic } from './ground/recommendations.ts';
+import { createRunwayTraffic } from './runway-operations/runway-traffic.ts';
 import { createSimulatedTower } from './runway-operations/simulated-tower.ts';
 import { createPilotReports } from './pilot-reports.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
@@ -58,6 +59,7 @@ export function createTower(mission: Mission) {
     events,
     spacing,
   );
+  let runwayTraffic: ReturnType<typeof createRunwayTraffic> | undefined;
   let simulatedTower: ReturnType<typeof createSimulatedTower> | undefined;
   const { issue, resumeSurfacePlan } = clearances;
   const transmissions = createTowerTransmissions(
@@ -202,6 +204,14 @@ export function createTower(mission: Mission) {
     issue,
     step,
     occupied,
+    activeRunway: traffic.activeRunway,
+    get runwayTraffic() {
+      return (runwayTraffic ??= createRunwayTraffic(
+        mission,
+        geometry,
+        reservation,
+      ));
+    },
     taxiPaths: geometry.taxiPaths,
     taxiTraffic: (id: string, planes: readonly Aircraft[]) =>
       taxiTraffic(id, planes, geometry),
