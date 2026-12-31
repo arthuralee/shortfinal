@@ -136,7 +136,7 @@ function observedTaxiways(path: Point[]) {
 }
 
 for (const stand of Object.keys(ground.stands)) {
-  for (const runway of Object.keys(sfo.directions)) {
+  for (const runway of Object.keys(ground.stands[stand].departures)) {
     test(`SFO ${stand} departures to ${runway} follow the advertised FAA taxiways`, () => {
       const lane = geometry.lane(runway);
       for (const {

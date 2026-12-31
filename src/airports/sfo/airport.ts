@@ -1,5 +1,6 @@
 import type { Airport } from '../types.ts';
 import { SFO_TAXI_ROUTES } from './taxi-routes.ts';
+import { southeastRoutes } from './southeast-routes.ts';
 import { SFO_GROUND } from './ground-routes.ts';
 
 // Metres east/south of the diagram reference point. Opposite directions
@@ -42,6 +43,22 @@ export const sfo: Airport = {
       taxiIn: true,
       side: -1,
       routes: SFO_TAXI_ROUTES['01R'],
+    },
+    '19L': { pavement: '19L', routes: southeastRoutes['19L'] },
+    '19R': { pavement: '19R', routes: southeastRoutes['19R'] },
+    '10L': {
+      pavement: '28R',
+      reverse: true,
+      side: -1,
+      layout: { threshold: 0 },
+      routes: southeastRoutes['10L'],
+    },
+    '10R': {
+      pavement: '28L',
+      reverse: true,
+      side: -1,
+      layout: { threshold: 0 },
+      routes: southeastRoutes['10R'],
     },
   },
   taxi: {
