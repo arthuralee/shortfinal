@@ -161,8 +161,15 @@ async function checkWorkstationOverlays(
   assert.ok(await page.locator('#paused-banner').isHidden());
   await activate(arrival);
   await menu.waitFor();
-  await activate(page.locator('#trafficcount'));
+  // Chromium can redirect a tap on the traffic count to the nearby Go around button.
+  await activate(page.locator(mobile ? '#viewport' : '#trafficcount'));
   await menu.waitFor({ state: 'hidden' });
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
+  assert.equal(
+    await arrival.locator('.strip-state').getAttribute('data-state'),
+    'FIN',
+    'Dismissing the menu must leave the arrival on final',
+  );
   assert.deepEqual(await layout(), initial);
 }
 
