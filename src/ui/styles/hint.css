@@ -1,0 +1,117 @@
+#hint {
+  anchor-name: --hint-button;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 25px;
+  background: #272f26;
+  padding: 2px 7px 2px 4px;
+  border: 1px solid #74694d;
+  color: var(--warm);
+  font: 700 11px var(--mono);
+  text-transform: uppercase;
+}
+#hint:hover,
+.traffic:has(#hint-panel:popover-open) #hint {
+  background: #423e2c;
+  border-color: var(--warm);
+}
+#hint-panel {
+  position: fixed;
+  inset: auto clamp(8px, 2vw, 32px) calc(var(--desk) - 2px) auto;
+  width: min(352px, 100vw - 16px);
+  max-height: 48dvh;
+  overflow: auto;
+  margin: 0;
+  padding: 11px 16px 15px;
+  color: var(--ink);
+  background: #15221ffb;
+  border: 1px solid #687a6e;
+  border-radius: 7px;
+  box-shadow: 0 10px 32px #0009;
+  font: 14px/1.45 var(--sans);
+  text-align: left;
+}
+@supports (bottom: anchor(top)) {
+  #hint-panel {
+    position-anchor: --hint-button;
+    bottom: clamp(8px, anchor(top) + 6px, 50dvh);
+    right: clamp(8px, anchor(right), max(8px, 100vw - 360px));
+  }
+}
+#hint-panel header,
+#hint-panel footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#hint-panel header {
+  justify-content: space-between;
+  font: 700 12px var(--mono);
+  letter-spacing: 0.07em;
+  color: var(--warm);
+  text-transform: uppercase;
+}
+#hint-panel header button {
+  margin: -5px -10px -2px 0;
+  padding: 0;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  border: 0;
+  color: #cad9cc;
+  font: 22px var(--sans);
+}
+#hint-panel h2 {
+  font: 650 18px/1.25 var(--sans);
+  margin: 2px 0 5px;
+}
+#hint-panel p {
+  margin: 0;
+  color: #c6d1c9;
+}
+#hint-words {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: #0e1917;
+  border-left: 2px solid var(--green);
+  color: #d2f4db;
+  font: 600 14px/1.5 var(--mono);
+}
+#hint-words:empty {
+  display: none;
+}
+#hint-panel footer {
+  margin-top: 14px;
+  justify-content: flex-end;
+}
+#hint-panel footer button {
+  min-height: 36px;
+  font: 650 12px var(--mono);
+  background: #23332d;
+}
+#hint-select {
+  color: var(--green);
+  border-color: #829e85;
+}
+#hint-panel button:hover {
+  background-color: #33473c;
+}
+@container (max-width: 380px) {
+  .traffic .strip-prefix {
+    display: none;
+  }
+  .traffic .scope-id {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container (max-width: 310px) {
+  #hint {
+    padding: 2px 5px;
+  }
+  #hint svg {
+    display: none;
+  }
+}

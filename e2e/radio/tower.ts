@@ -165,8 +165,25 @@ export async function pilotDialogue(browser: Browser, url: string) {
     assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
     transcript =
       'Singapore 32 you are cleared to land runway 28 left, ' + advisory;
+    await page.locator('#hint').click();
+    await page
+      .locator('#hint-words')
+      .filter({ hasText: /cleared to land/i })
+      .waitFor();
+    assert.equal(requests.length, 2);
     await transmit();
     await plane.getByText('LAND', { exact: true }).waitFor();
+    await page
+      .locator('#hint-title')
+      .filter({ hasText: 'Traffic changed' })
+      .waitFor();
+    assert.equal(await page.locator('#hint-words').innerText(), '');
+    await page.locator('#hint-refresh').click();
+    assert.match(
+      await page.locator('#hint-reason').innerText(),
+      /landing clearance|reading back/i,
+    );
+    await page.getByRole('button', { name: 'Dismiss hint' }).click();
     const landing = log
       .locator('.clearance')
       .filter({ hasText: /cleared to land/i });

@@ -5,6 +5,7 @@ import { frequencyOf } from './session/frequencies.ts';
 import type { CommandIntent, Frequency } from './simulation/types.ts';
 import { controllerIntentTransmission } from './radio/controller-transmission.ts';
 import { byId as $, requiredElement } from './ui/dom.ts';
+import { bindHints } from './ui/hint.ts';
 import { createFlightPanel } from './ui/flight-panel.ts';
 import { hasFlightStrip } from './ui/flight-board.ts';
 import { createTowerView } from './ui/tower-view.ts';
@@ -33,6 +34,7 @@ const view = createTowerView(current, () => selected, selectAircraft);
 const radio = bindRadio(() => host, transmit, update);
 const environment = bindEnvironment(radio);
 const controls = bindWorkstation(() => host, view, radio, pause);
+const updateHint = bindHints(current, () => selected);
 const renderFlightPanel = createFlightPanel(
   {
     strips: $('strips'),
@@ -113,6 +115,7 @@ function update() {
     paused,
     tower: host,
   });
+  updateHint(host);
   controls.updateTimeControl(host);
   hud(host);
   if (s.finished && !$<HTMLDialogElement>('debrief').open)

@@ -23,6 +23,7 @@ export function bindWorkstation(
     requiredElement('.radio').inert = hidden;
     if (hidden) {
       $('flight-actions').hidePopover();
+      $('hint-panel').hidePopover();
       radio.closeLog();
     }
   }
@@ -127,8 +128,9 @@ export function bindWorkstation(
     if (
       e.code === 'Space' &&
       !host()?.paused &&
-      e.target !== $('log-toggle') &&
-      !$('communications').contains(document.activeElement) &&
+      !document.activeElement?.closest(
+        '#log-toggle, #hint, #hint-panel, #communications',
+      ) &&
       !speedControls.contains(document.activeElement)
     ) {
       e.preventDefault();
@@ -149,7 +151,9 @@ export function bindWorkstation(
       e.code === 'Escape' &&
       !host()?.view.finished &&
       !document.fullscreenElement &&
-      !$('flight-actions').matches(':popover-open')
+      !document.querySelector(
+        '#flight-actions:popover-open, #hint-panel:popover-open',
+      )
     ) {
       pause(!host()?.paused);
     }

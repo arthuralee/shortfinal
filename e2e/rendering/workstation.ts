@@ -58,6 +58,31 @@ async function checkWorkstationOverlays(
   await activate(log);
   const menu = page.locator('#flight-actions');
   assert.ok(await menu.isHidden());
+  const hint = page.locator('#hint');
+  const panel = page.locator('#hint-panel');
+  assert.ok(await panel.isHidden());
+  await activate(hint);
+  assert.equal(await page.locator('#hint-title').innerText(), 'Clear to land');
+  assert.match(
+    await page.locator('#hint-words').innerText(),
+    /United twelve forty three, runway .*cleared to land/,
+  );
+  assert.deepEqual(await layout(), initial);
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'false');
+  await activate(page.locator('#hint-select'));
+  await menu.getByText(/UAL 1243/).waitFor();
+  assert.ok(await panel.isHidden());
+  assert.equal(await arrival.getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
+  if (mobile) await activate(hint);
+  else await hint.press('Space');
+  await activate(page.locator('#hint-all'));
+  assert.ok(await page.locator('#hint-all').isHidden());
+  await page.keyboard.press('Escape');
+  await panel.waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('#paused-banner').isHidden());
+  await activate(arrival);
+  await activate(namedButton(page, 'Close'));
   const mark = arrival.locator('..').locator('.strip-mark');
   await activate(mark);
   assert.equal(await mark.getAttribute('aria-pressed'), 'true');
