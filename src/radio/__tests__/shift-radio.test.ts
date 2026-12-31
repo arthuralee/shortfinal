@@ -14,6 +14,10 @@ test('the shift keeps call order while log delivery follows speech or a single f
   const other = transcript.reserve({ kind: 'request', text: 'Holding.' });
   assert.deepEqual(shown, []);
   other(true);
+  assert.deepEqual(
+    transcript.entries.map((e) => e.text),
+    ['Holding.'],
+  );
   pilot();
   pilot(true);
   other();

@@ -272,16 +272,16 @@ export function bindRadio(
               ? 'dialogue_text_only'
               : undefined);
           if (
+            (state === 'dropped' && reason !== 'queue_full') ||
             reason === 'instruction' ||
-            (cue.dialogue && reason === 'push_to_talk')
+            ((cue.dialogue ||
+              cue.radio === 'again' ||
+              cue.radio === 'verifyTaxiRoute') &&
+              reason === 'push_to_talk')
           )
             return deliver.cancel();
           if (current() === shift && shift.started && state !== 'generating')
-            deliver(
-              reason !== 'stale_report' &&
-                reason !== 'answered' &&
-                reason !== 'superseded_by_go_around',
-            );
+            deliver(true);
         },
       },
     );

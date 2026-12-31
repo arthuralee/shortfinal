@@ -8,12 +8,11 @@ import {
   superseded,
   waitingDeadline,
 } from './frequency.ts';
-import type { createRadioPlayback, DecodeAttempt } from '../playback/audio.ts';
+import type { createRadioPlayback } from '../playback/audio.ts';
 import { canPlayPcm } from '../playback/pcm.ts';
 import type {
   RadioCue,
   RadioDeliveryOptions,
-  RadioPriority,
   RadioTerminal,
   TowerRadioCallbacks,
   TransmissionTiming,
@@ -24,32 +23,13 @@ import {
   type ReadbackWork,
 } from './readbacks.ts';
 
+import {
+  redundantClarifications,
+  type QueuedReadback,
+  type Prediction,
+} from './pending-replies.ts';
+
 type Timer = ReturnType<typeof setTimeout> | number;
-
-interface PreparedReadback {
-  work?: ReadbackWork;
-  decoded?: DecodeAttempt;
-}
-
-interface Prediction extends PreparedReadback {
-  key: string;
-  startedAt: number;
-}
-
-interface QueuedReadback extends PreparedReadback, RadioDeliveryOptions {
-  cue: RadioCue;
-  key: string | null;
-  priority: RadioPriority;
-  queuedAt: number;
-  recoverCheckIn: boolean;
-  recovering?: boolean;
-  prediction?: { startedAt: number; matchedAt: number };
-  onSpeech?: (audible: boolean, replyText?: string) => void;
-  timing?: TransmissionTiming;
-  terminal?: RadioTerminal;
-  heard?: boolean;
-  retries?: number;
-}
 
 interface QueueOptions {
   api: string;
@@ -104,6 +84,7 @@ export function createRadioQueue({
         playNext();
         return;
       }
+      if (result.replyText) discardClarifications();
       const textOnly = cue.dialogue?.textOnly;
       const responseFailure =
         result.failure ??
@@ -171,7 +152,8 @@ export function createRadioQueue({
     call.work = undefined;
     if (state === 'expired' || state === 'dropped' || state === 'interrupted')
       onMetric?.('radio_' + state);
-    if (replyText && !call.heard) call.onSpeech?.(false, replyText);
+    if (state !== 'dropped' && replyText && !call.heard)
+      call.onSpeech?.(false, replyText);
     call.onState?.(state, reason);
   }
   function clearWaiting(state: RadioTerminal, reason: string) {
@@ -289,6 +271,7 @@ export function createRadioQueue({
     speechQueue.push(call);
     call.onState?.('generating');
     expireWaiting();
+    discardClarifications();
     trimQueue();
     playNext();
     return true;
@@ -329,9 +312,14 @@ export function createRadioQueue({
       if (initiatesCall(call.cue)) break;
     }
   }
+  function discardClarifications() {
+    for (const call of redundantClarifications(speechQueue))
+      finish(call, 'dropped', 'superseded_clarification');
+  }
   function playNext() {
     clearTimeout(listenTimer);
     expireWaiting();
+    discardClarifications();
     if (applyingFinal || capturing() || !speechQueue.length || !enabled())
       return;
     const context = playback.context,

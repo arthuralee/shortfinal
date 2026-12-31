@@ -716,3 +716,66 @@ test('stale or malformed dialogue results cannot submit commands', async () => {
     assert.deepEqual(terminal, [[mode, ...expected]], mode);
   }
 });
+
+test('say again yields to other pilot calls in either order and only the last lone clarification plays', async () => {
+  for (const [calls, expected] of [
+    [['again', 'again', 'departure'], ['departure']],
+    [['land', 'again'], ['land']],
+    [['again', 'visual'], ['visual']],
+    [['again', 'again'], ['again']],
+    [['again'], ['again']],
+    [['verifyTaxiRoute', 'groundTaxi'], ['groundTaxi']],
+  ]) {
+    const requests = [];
+    const { radio, ready, state, terminal } = makeRadio(async (_, options) => {
+      requests.push(JSON.parse(String(options.body)).radio);
+      return wav();
+    });
+    await ready;
+    for (const [index, key] of calls.entries()) {
+      radio.say(
+        { scenario: 'valley', id: String(index), radio: key },
+        undefined,
+        { onState: state(String(index)) },
+      );
+    }
+    radio.unlock();
+    await flush();
+    assert.deepEqual(requests, expected);
+    assert.equal(terminal.length, calls.length - 1);
+    assert.ok(
+      terminal.every(
+        ([, delivery, reason]) =>
+          delivery === 'dropped' && reason === 'superseded_clarification',
+      ),
+    );
+    if (calls.join() === 'again,again') assert.equal(terminal[0][0], '0');
+    radio.silence();
+  }
+});
+test('a late acknowledgement cancels an unheard say again during synthesis', async () => {
+  const response = deferred<Response>();
+  const { radio, ready, state, terminal } = makeRadio(async (_, options) =>
+    JSON.parse(String(options.body)).radio === 'again'
+      ? response.promise
+      : wav(2),
+  );
+  await ready;
+  radio.unlock();
+  radio.say(
+    { scenario: 'valley', id: 'a', radio: 'again' },
+    () => assert.fail('stale clarification'),
+    { onState: state('again') },
+  );
+  radio.say({ scenario: 'valley', id: 'b', radio: 'groundTaxi' });
+  response.resolve(wav(1));
+  await flush();
+  assert.deepEqual(terminal, [
+    ['again', 'dropped', 'superseded_clarification'],
+  ]);
+  assert.deepEqual(
+    Audio.context.voices.map((source) => source.buffer.marker),
+    [2],
+  );
+  radio.silence();
+});
