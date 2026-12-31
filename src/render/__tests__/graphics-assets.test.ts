@@ -2,7 +2,6 @@ import { SFO_DETAIL } from '../../airports/sfo/scenery/terrain/sfo-detail.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
-import worker from '../../../dist/server/index.js';
 import {
   SFO_ORTHO,
   elevationAt,
@@ -21,7 +20,11 @@ const {
   taxiPaths: sfoTaxiPaths,
   worldToLocal,
 } = geometry;
-const req = (path, method = 'GET') =>
+// Type checking runs before the Sites build. Load the actual bundle only at test time.
+const bundle = new URL('../../../dist/server/index.js', import.meta.url);
+const { default: worker }: typeof import('../../server/sites.ts') =
+  await import(bundle.href);
+const req = (path: string, method = 'GET') =>
   worker.fetch(
     new Request('https://short-final.example' + path, { method }),
     {},
