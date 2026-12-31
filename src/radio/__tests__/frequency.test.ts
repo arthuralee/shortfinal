@@ -50,7 +50,6 @@ test('a late answer cancels only the addressed pending request', () => {
     ['alreadyLined', 'takeoff'],
     ['readyAgain', 'hold'],
     ['departureCheckIn', 'crossHold'],
-    ['stillLined', 'takeoff'],
     ['requestDeparture', 'departure'],
     ['requestGround', 'handoffGround'],
     ['requestCrossing', 'crossGround'],

@@ -11,7 +11,6 @@ export function explicitHold(p: Aircraft, runway: string) {
 }
 const reminders = {
   readyAgain: { seconds: 95, cause: 'unanswered' },
-  stillLined: { seconds: 90, cause: 'extended-lineup' },
   requestDeparture: { seconds: 32, cause: 'awaiting-departure' },
   requestGround: { seconds: 42, cause: 'awaiting-ground' },
   crossingReminder: { seconds: 42, cause: 'awaiting-crossing' },
@@ -21,8 +20,6 @@ function waitingFor(p: Aircraft) {
   switch (p.phase) {
     case 'holding':
       return 'readyAgain';
-    case 'lined':
-      return 'stillLined';
     case 'airborne':
       if (!p.arrival) return 'requestDeparture';
       break;
@@ -62,12 +59,7 @@ export function createPilotReports(
     }
     // A missing deadline records either an explicit hold or a completed reminder.
     if (p.pilotWait.at === undefined || s.t < p.pilotWait.at) return;
-    if (
-      call !== 'stillLined' &&
-      s.lastPilotCallAt !== undefined &&
-      s.t - s.lastPilotCallAt < 5
-    )
-      return;
+    if (s.lastPilotCallAt !== undefined && s.t - s.lastPilotCallAt < 5) return;
     delete p.pilotWait.at;
     radioCue(
       s,

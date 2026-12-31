@@ -333,7 +333,6 @@ function authorizedRunway(
         'needTime',
         'checksComplete',
         'readyAgain',
-        'stillLined',
         'requestDeparture',
         'hold',
         'cross',

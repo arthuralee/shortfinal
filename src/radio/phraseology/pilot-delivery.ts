@@ -21,7 +21,6 @@ const styles: Record<string, RadioStyle> = {
   unableImmediate: 'unable',
   checksComplete: 'checkIn',
   readyAgain: 'checkIn',
-  stillLined: 'clarification',
   requestDeparture: 'clarification',
   requestGround: 'clarification',
   requestCrossing: 'checkIn',

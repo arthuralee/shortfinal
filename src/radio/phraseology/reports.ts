@@ -75,10 +75,6 @@ export const reports = {
     'unanswered',
     (c, r) => 'Tower, ' + c + ', ready at runway ' + r + '.',
   ),
-  stillLined: report(
-    'extended-lineup',
-    (c, r) => 'Tower, ' + c + ', still in position on runway ' + r + '.',
-  ),
   requestDeparture: report(
     'awaiting-departure',
     (c) => 'Tower, ' + c + ', over to departure?',

@@ -40,14 +40,20 @@ test('ready calls repeat just once unless the controller already instructed the 
     assert.deepEqual(replayShift(tower, shift.recording).events, shift.events);
   }
 });
-test('a prolonged lineup and a missed frequency change each prompt one call without issuing a command', () => {
+test('a prolonged lineup stays silent and keeps its clock until takeoff, then prompts a missed transfer', () => {
   const { shift, tower, count, command, run } = exercise([departure]);
   command(departure.id, 'lineup');
   run(140);
-  assert.equal(count('stillLined'), 1);
+  assert.equal(shift.planes[departure.id].phase, 'lined');
+  assert.equal(shift.planes[departure.id].lineupAt, 0);
+  assert.equal(
+    shift.events.filter((e) => e.kind === 'request' && e.t > 0).length,
+    0,
+  );
   assert.equal(count('readyAgain'), 0);
   command(departure.id, 'takeoff');
   run(140);
+  assert.equal(shift.planes[departure.id].lineupAt, undefined);
   assert.equal(count('requestDeparture'), 1);
   assert.equal(shift.recording.commands.length, 2);
   assert.deepEqual(replayShift(tower, shift.recording).events, shift.events);

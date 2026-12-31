@@ -135,11 +135,7 @@ export interface Aircraft
   trafficReported?: boolean;
   pilotWait?: {
     call:
-      | 'readyAgain'
-      | 'stillLined'
-      | 'requestDeparture'
-      | 'requestGround'
-      | 'crossingReminder';
+      'readyAgain' | 'requestDeparture' | 'requestGround' | 'crossingReminder';
     at?: number;
   };
   crossedRunway?: string;
