@@ -8,6 +8,15 @@ const towerTransfers = [
   'groundMonitorTower',
 ];
 
+const taxiResponses = [
+  'taxi',
+  'groundTaxi',
+  'reviseTaxi',
+  'groundReviseTaxi',
+  'holdTaxi',
+  'groundHoldTaxi',
+];
+
 const initiators = new Set([
   'visual',
   'departureCheckIn',
@@ -80,6 +89,16 @@ export function superseded(pending: RadioCue, next: RadioCue) {
     groundTowerRequest: towerTransfers,
     visual: ['land', 'continue', 'confirmLand'],
     confirmLand: ['land'],
+    verifyRunway: [
+      'land',
+      'lineup',
+      'takeoff',
+      'goAround',
+      'around',
+      'continue',
+      ...taxiResponses,
+    ],
+    verifyTaxiRoute: [...taxiResponses, ...towerTransfers],
     confirmLineup: ['lineup', 'takeoff'],
     alreadyLined: ['takeoff'],
     departureCheckIn: [

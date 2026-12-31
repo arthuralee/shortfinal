@@ -27,6 +27,8 @@ const styles: Record<string, RadioStyle> = {
   goAround: 'goAround',
   again: 'clarification',
   goAhead: 'clarification',
+  verifyRunway: 'clarification',
+  verifyTaxiRoute: 'clarification',
   confirmLineup: 'clarification',
   alreadyLined: 'clarification',
   unableExit: 'unable',

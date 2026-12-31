@@ -223,6 +223,7 @@ export type CommandOption = CommandIntent & {
 };
 
 export interface ParsedClearance {
+  clarification?: 'verifyRunway' | 'verifyTaxiRoute';
   pilotQuery?: import('../radio/phraseology/pilot-conversation.ts').PilotQuery;
   pace?: CommandPace;
   departureEntry?: string;

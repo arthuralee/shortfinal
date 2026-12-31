@@ -108,6 +108,22 @@ export function taxiRouteMatch(
   return match;
 }
 
+function taxiTargetError(
+  p: Aircraft,
+  target: string,
+): ParsedClearance['clarification'] {
+  if (!p.arrival) {
+    const matches = target.match(runway);
+    if (!matches) return 'verifyTaxiRoute';
+    return runwayId(matches) === p.rwy ? undefined : 'verifyRunway';
+  }
+  if (/^(?:the )?(?:gate|stand|parking|ramp)$/.test(target)) return;
+  const gate = target.replace(/^(?:the )?(?:gate|stand) /, '');
+  const assignedGate = p.arrivalGate?.gate;
+  if (!assignedGate || taxiwayId(gate) !== assignedGate.toUpperCase())
+    return 'verifyTaxiRoute';
+}
+
 export function resolveTaxi(
   parts: ReturnType<typeof taxiParts>,
   p: Aircraft,
@@ -116,19 +132,12 @@ export function resolveTaxi(
 ): ParsedClearance {
   if (!parts) return { error: 'Say again the full taxi instruction.' };
   const { target, via, entry } = parts;
-  if (target) {
-    const matches = target.match(runway);
-    const toParking = /^(?:the )?(?:gate|stand|parking|ramp)$/.test(target);
-    const gate = target.replace(/^(?:the )?(?:gate|stand) /, '');
-    const assignedGate = p.arrivalGate?.gate?.toLowerCase();
-    if (
-      p.arrival
-        ? !toParking &&
-          (!assignedGate || taxiwayId(gate) !== assignedGate.toUpperCase())
-        : !matches || runwayId(matches) !== p.rwy
-    )
-      return { error: 'Unable. That is not my assigned taxi destination.' };
-  }
+  const clarification = target && taxiTargetError(p, target);
+  if (clarification)
+    return {
+      clarification,
+      error: 'Unable. That is not my assigned taxi destination.',
+    };
   const revisions = choices
     .filter((c) => 'action' in c)
     .filter((c) => c.action === 'reviseTaxi');
@@ -167,6 +176,7 @@ export function resolveTaxi(
       : routes;
     if (!p.arrival && candidates.length > 1)
       return {
+        clarification: 'verifyTaxiRoute',
         error: 'Say again the taxi route. More than one route is available.',
       };
     if (selectedEntry)
@@ -185,15 +195,17 @@ export function resolveTaxi(
   const preferred = exact.length ? exact : matched;
   if (preferred.length !== 1 || preferred[0].spoken === undefined)
     return {
+      clarification: 'verifyTaxiRoute',
       error:
         'Say again the taxi route. That route is unavailable or ambiguous.',
     };
   return preferred[0].intent;
 }
 
-function revisionIntent(matches: { destination?: string }[]) {
+function revisionIntent(matches: { destination?: string }[]): ParsedClearance {
   if (matches.length !== 1)
     return {
+      clarification: 'verifyTaxiRoute',
       error:
         'Say again the revised taxi route. That route is unavailable or ambiguous.',
     };
@@ -384,7 +396,7 @@ export function groundInstruction(
     const verb = groundVerbs.find(([pattern]) => pattern.test(rest));
     if (verb) intent = { action: verb[1] };
   }
-  if (intent.error) return { id: p.id, error: intent.error };
+  if (intent.error) return { id: p.id, ...intent };
   if (!intent.action)
     return { id: p.id, error: 'Say again the full Ground instruction.' };
   const permitted = choices.some(

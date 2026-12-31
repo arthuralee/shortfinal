@@ -94,9 +94,14 @@ export function createPilotConversation(
           event.radio &&
           !event.repeated &&
           (event.frequency ?? 'tower') === station &&
-          !['again', 'goAhead', 'confirmLineup', 'dialogue'].includes(
-            event.radio,
-          ),
+          ![
+            'again',
+            'goAhead',
+            'confirmLineup',
+            'verifyRunway',
+            'verifyTaxiRoute',
+            'dialogue',
+          ].includes(event.radio),
       );
       if (prior) {
         const event: ShiftEvent = {

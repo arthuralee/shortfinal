@@ -52,6 +52,7 @@ export function createShiftHost(
   seed?: number,
 ) {
   const state = tower.fresh(mode, seed);
+  const automaticGround = !mode || mode === 'tower';
   const channels = createFrequencies(
     tower,
     state,
@@ -97,7 +98,7 @@ export function createShiftHost(
     const eventStart = state.events.length;
     let result: Outcome;
     if ('transcript' in input) {
-      if (seat === 'ground' && (!mode || mode === 'tower'))
+      if (seat === 'ground' && automaticGround)
         return { error: 'Ground is handling taxi automatically.' };
       if (!interpretation)
         appendShiftEvent(
@@ -113,7 +114,7 @@ export function createShiftHost(
         (seat === 'ground'
           ? channels.ground(input.transcript)
           : tower.parse(input.transcript, state.planes));
-      if (seat === 'tower' && !interpretation && !answer) {
+      if (seat === 'tower' && !interpretation) {
         const pending = transfer.offer(input.transcript, parsed, (current) =>
           apply(input, actor, seat, commandId, source, current),
         );
@@ -177,6 +178,16 @@ export function createShiftHost(
     if (id && !proposed) {
       const dialogue = groundDialogue(tower, state, id, text);
       if (dialogue) return { id, parsed, dialogue };
+      const p = state.planes[id];
+      if (
+        parsed.clarification &&
+        p?.controller === 'ground' &&
+        p.manualGround
+      ) {
+        const reply = tower.radioCue(state, p, parsed.clarification, 'reply');
+        if (reply)
+          return { id, parsed, error, text: reply.text, pilotRefusal: true };
+      }
     }
     if (error) appendShiftEvent(state, 'advisory', error, id, 'ground');
     if (id && proposed)
