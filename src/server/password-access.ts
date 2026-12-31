@@ -174,15 +174,19 @@ export async function passwordAccess(
   const password = env.SHORTFINAL_PASSWORD;
   const secret = env.SHORTFINAL_SESSION_SECRET;
   const limiter = env.LOGIN_RATE_LIMIT;
-  if (
-    !password ||
-    password.trim().length < 16 ||
-    password.length > 256 ||
-    !secret ||
-    secret.length < 32 ||
-    !limiter
-  )
+  const invalidPassword =
+    !password || password.trim().length < 16 || password.length > 256;
+  const invalidSecret = !secret || secret.length < 32;
+  if (invalidPassword || invalidSecret || !limiter) {
+    if (url.pathname === signInPath && request.method === 'GET') {
+      const invalid = [];
+      if (invalidPassword) invalid.push('SHORTFINAL_PASSWORD');
+      if (invalidSecret) invalid.push('SHORTFINAL_SESSION_SECRET');
+      if (!limiter) invalid.push('LOGIN_RATE_LIMIT');
+      console.error('sign_in_configuration_invalid', invalid.join(','));
+    }
     return signInPage(503, 'Sign-in is temporarily unavailable.');
+  }
 
   if (url.pathname === signInPath)
     return signIn(request, url, password, secret, limiter);

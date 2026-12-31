@@ -142,6 +142,36 @@ test('sign-in is origin checked, rate limited, and disabled without its required
   );
 });
 
+test('sign-in diagnostics identify only invalid bindings and keep them out of the response', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  for (const [overrides, names] of [
+    [{ SHORTFINAL_PASSWORD: 'short-example' }, 'SHORTFINAL_PASSWORD'],
+    [
+      { SHORTFINAL_SESSION_SECRET: 'short-secret' },
+      'SHORTFINAL_SESSION_SECRET',
+    ],
+    [{ LOGIN_RATE_LIMIT: undefined }, 'LOGIN_RATE_LIMIT'],
+    [
+      { SHORTFINAL_PASSWORD: undefined, SHORTFINAL_SESSION_SECRET: '' },
+      'SHORTFINAL_PASSWORD,SHORTFINAL_SESSION_SECRET',
+    ],
+  ] as const) {
+    const config = { ...env, ...overrides };
+    const response = await worker.fetch(request('/sign-in'), config);
+    assert.equal(response.status, 503);
+    assert.doesNotMatch(
+      await response.text(),
+      /SHORTFINAL_|LOGIN_RATE_LIMIT|short-example|short-secret/,
+    );
+    assert.deepEqual(log.mock.calls.at(-1)?.arguments, [
+      'sign_in_configuration_invalid',
+      names,
+    ]);
+    await worker.fetch(request('/assets/game.js'), config);
+  }
+  assert.equal(log.mock.callCount(), 4);
+});
+
 test('missing or invalid passwords close every route even with an existing session', async () => {
   const cookie = await signIn();
   for (const password of [undefined, '', 'too short', 'x'.repeat(257)]) {
