@@ -212,6 +212,17 @@ export function createSurfacePlans(
     p.controller === 'tower' &&
     usedExit(p)?.name === first.exit;
 
+  // The turn can start during transcription or readback. Only the exact
+  // exit already in use can satisfy the first step of a compound clearance.
+  function startedCompoundExit(p: Aircraft, actions: SurfaceAction[]) {
+    return (
+      actions.length > 1 &&
+      onNamedExit(p, actions[0]) &&
+      !p.arrivalCrossingIndex &&
+      ['exiting', 'vacated', 'holdingCross'].includes(p.phase)
+    );
+  }
+
   function confirmingCurrentExit(p: Aircraft, actions: SurfaceAction[]) {
     const [step] = actions;
     return (
@@ -237,14 +248,8 @@ export function createSurfacePlans(
     )
       return { error: 'Unable in our current position.' };
 
-    // The turn can start during transcription or readback. Only the exact
-    // exit already in use can satisfy the first step of a compound clearance.
     const first = actions[0];
-    const committed =
-      actions.length > 1 &&
-      onNamedExit(p, first) &&
-      !p.arrivalCrossingIndex &&
-      ['exiting', 'vacated', 'holdingCross'].includes(p.phase);
+    const committed = startedCompoundExit(p, actions);
     if (confirmingCurrentExit(p, actions)) {
       if (first.expedite) p.expediteVacating = true;
       const reply = readBack ? surfaceReadback(s, p, actions) : undefined;
