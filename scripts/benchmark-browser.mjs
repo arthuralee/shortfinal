@@ -67,7 +67,7 @@ async function benchmarkDownloadAndFrames(browser, url) {
     assert(cold.downloadBytes > 0, 'Expected downloads on a cold page');
 
     const hardSelection = await page
-      .getByRole('button', { name: /^Hard / })
+      .getByRole('button', { name: 'Morning rush', exact: true })
       .evaluate((button) => {
         const now = performance.now();
         button.click();
@@ -142,7 +142,7 @@ async function benchmarkDownloadAndFrames(browser, url) {
     });
     assert(
       frames.minActive >= 10,
-      'Expected recorded Hard traffic throughout frame sampling',
+      'Expected recorded morning rush traffic throughout frame sampling',
     );
     assert(
       await page.locator('#cab3d').isHidden(),

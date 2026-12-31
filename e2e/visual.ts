@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { mkdir, writeFile, copyFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { launchPreview } from './preview.ts';
-import { advanceShift, namedButton, openSetupDetails } from './helpers/game.ts';
+import { advanceShift, namedButton, openSettings } from './helpers/game.ts';
 import sharp from 'sharp';
 
 const { values } = parseArgs({
@@ -86,11 +86,11 @@ async function field(page: Page, url: string, scene: string) {
     };
   });
   await page.goto(url);
-  await openSetupDetails(page, 'custom-window');
+  await page.getByRole('tab', { name: 'Custom', exact: true }).click();
   await page
     .locator('#shift-start-time')
     .fill(scene === 'night' ? '22:10' : scene === 'busy' ? '10:30' : '13:30');
-  await openSetupDetails(page, 'shift-settings');
+  await openSettings(page);
   await page.locator('#weather').selectOption(scene === 'fog' ? 'fog' : 'fair');
   await page.locator('#radio-mode').selectOption('text');
   await page.locator('#airport-sound').uncheck();

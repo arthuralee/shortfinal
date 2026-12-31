@@ -7,7 +7,7 @@ import {
   namedButton,
   openGame,
   chooseWindow,
-  openSetupDetails,
+  openSettings,
   advanceShift,
 } from '../helpers/game.ts';
 
@@ -19,12 +19,14 @@ export async function sessionChoices(browser: Browser, url: string) {
     true,
   );
   try {
-    const select = page.locator('#session-type');
+    await page.getByRole('tab', { name: 'Custom', exact: true }).tap();
+    const select = page.locator('#duration-choice');
     await select.selectOption('continuous');
-    await openSetupDetails(page, 'custom-window');
+    await page.getByRole('button', { name: /^23:00–23:30/ }).tap();
+    assert.equal(await select.inputValue(), 'continuous');
     assert(!(await page.locator('#shift-duration').isVisible()));
     await page.locator('#shift-start-time').fill('23:59');
-    await openSetupDetails(page, 'shift-settings');
+    await openSettings(page);
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#start').tap();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -37,7 +39,8 @@ export async function sessionChoices(browser: Browser, url: string) {
     await page.locator('#debrief[open]').waitFor();
     assert.doesNotMatch(await page.locator('#summary').innerText(), /points|★/);
     await page.locator('#choose-again').tap();
-    await select.selectOption('assignment-ramp-release');
+    await page.getByRole('tab', { name: 'Scenarios', exact: true }).tap();
+    await namedButton(page, 'Ramp release').tap();
     assert.match(
       await page.locator('#shift-timing').innerText(),
       /six minutes/,
@@ -75,7 +78,7 @@ export async function quietTimeControls(browser: Browser, url: string) {
   );
   try {
     await chooseWindow(page, '13:33', 1);
-    await openSetupDetails(page, 'shift-settings');
+    await openSettings(page);
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#scoring').check();
     await page.locator('#start').click();

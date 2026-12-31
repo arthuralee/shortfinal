@@ -5,7 +5,7 @@ import {
   namedButton,
   openGame,
   chooseWindow,
-  openSetupDetails,
+  openSettings,
   advanceToCheckIn,
 } from '../helpers/game.ts';
 
@@ -18,7 +18,7 @@ export async function sfo(browser: Browser, url: string) {
   );
   try {
     await chooseWindow(page, '17:00', 60);
-    await openSetupDetails(page, 'shift-settings');
+    await openSettings(page);
     await page.getByLabel('Weather').selectOption('fog');
     const tower = page.locator('#cab3d.ready');
     await page.locator('#start:enabled').waitFor();

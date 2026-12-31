@@ -110,6 +110,7 @@ async function exerciseAirport(
     await page
       .getByRole('button', { name: 'Lake Practice', exact: true })
       .click();
+    assert(await page.locator('#setup-tabs').isHidden());
     await page.locator('#shift-settings summary').click();
     await page.locator('#radio-mode').selectOption('text');
     assert.equal(

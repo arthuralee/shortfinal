@@ -105,10 +105,6 @@
      </div>
      <h1 id="setup-title">Short Final</h1>
     </header>
-    <div class="setup-section">
-     <h2 id="scenario-label">Scenario</h2>
-     <div id="shift-scenarios" role="group" aria-labelledby="scenario-label"></div>
-    </div>
     <fieldset class="setup-section setup-position" id="shift-role" aria-describedby="role-brief">
      <legend>Position</legend>
      <div class="setup-positions">
@@ -118,37 +114,40 @@
      </div>
      <p id="role-brief" class="setup-note" aria-live="polite"></p>
     </fieldset>
-    <section id="shift-window" class="setup-section" aria-labelledby="traffic-label" hidden>
-     <div class="setup-session">
-      <h2 id="traffic-label">Traffic</h2>
-      <label class="setup-field"><span class="sr-only">Session</span><select id="session-type"><option value="timed">Timed schedule</option><option value="continuous">Continuous</option><optgroup id="assignments" label="Scenarios"></optgroup></select></label>
-     </div>
-     <div id="schedule-controls">
-      <div id="traffic-presets" role="group" aria-label="Traffic presets"></div>
-      <details id="custom-window" class="setup-disclosure">
-       <summary>Customize schedule</summary>
-       <div class="setup-disclosure-body">
-        <p id="traffic-instructions" class="setup-note"></p>
-        <div id="traffic-histogram" role="group" aria-label="Recorded traffic by half hour" aria-describedby="traffic-instructions"></div>
-        <div class="traffic-scale" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
-        <div class="shift-window-fields">
-         <label class="setup-field"><span>Start time <span id="shift-zone"></span></span><input id="shift-start-time" type="time" step="60"></label>
-         <label class="setup-field">Duration (minutes)<input id="shift-duration" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
-        </div>
-       </div>
-      </details>
+    <div id="setup-tabs" role="tablist" aria-label="Session" hidden>
+     <button type="button" role="tab" id="scenarios-tab" aria-controls="shift-scenarios" aria-selected="true">Scenarios</button>
+     <button type="button" role="tab" id="custom-tab" aria-controls="shift-window" aria-selected="false" tabindex="-1">Custom</button>
+    </div>
+    <div id="shift-scenarios" role="tabpanel" aria-label="Scenarios"></div>
+    <section id="shift-window" role="tabpanel" aria-label="Custom" hidden>
+     <label id="schedule-source" class="setup-field" hidden>Schedule<select id="shift-source"></select></label>
+     <h2 id="traffic-label">Recorded traffic</h2>
+     <p id="traffic-instructions" class="setup-note"></p>
+     <div id="traffic-histogram" role="group" aria-label="Recorded traffic by half hour" aria-describedby="traffic-instructions"></div>
+     <div class="traffic-scale" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+     <div class="shift-window-fields" id="custom-fields">
+      <label class="setup-field"><span>Start time <span id="shift-zone"></span></span><input id="shift-start-time" type="time" step="60"></label>
+      <label class="setup-field">Duration<select id="duration-choice">
+       <option value="15">15 minutes</option>
+       <option value="30" selected>30 minutes</option>
+       <option value="60">1 hour</option>
+       <option value="120">2 hours</option>
+       <option value="custom">Set minutes…</option>
+       <option value="continuous">Continuous</option>
+      </select></label>
+      <label class="setup-field" id="duration-field" hidden>Minutes<input id="shift-duration" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
      </div>
     </section>
     <details id="shift-settings" class="setup-disclosure">
-     <summary>Shift settings <span>Radio, weather, sound &amp; scoring</span></summary>
+     <summary>Settings <span id="settings-summary">Radio, weather, sound &amp; scoring</span></summary>
      <div class="setup-disclosure-body">
-      <div class="setup-settings-fields">
+      <div class="setup-settings-fields" id="settings-fields">
        <label class="setup-field">Radio <select id="radio-mode">
         <option value="full">Full · controllers and pilots</option>
         <option value="pilot">Pilot voices only</option>
         <option value="text">Text only · no mic</option>
        </select></label>
-       <label class="setup-field">Weather <select id="weather">
+       <label class="setup-field" id="weather-field">Weather <select id="weather">
         <option value="fair">Fair</option>
         <option value="fog">Fog</option>
         <option value="rain">Rain</option>

@@ -14,7 +14,11 @@ import { radio } from '../radio/live.ts';
 export async function presetCheckIns(browser: Browser, url: string) {
   const pcm = new Uint8Array(4800);
   const body = Buffer.from(wav([pcm], pcm.byteLength));
-  for (const label of ['Easy', 'Medium', 'Hard']) {
+  for (const label of [
+    'Early morning',
+    'Afternoon operations',
+    'Morning rush',
+  ]) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
     });
@@ -39,7 +43,7 @@ export async function presetCheckIns(browser: Browser, url: string) {
     }
   }
   console.log(
-    'PASS Easy, Medium, and Hard send the first check-in within five seconds.',
+    'PASS Recorded windows send the first check-in within five seconds.',
   );
 }
 

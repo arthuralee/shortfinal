@@ -60,7 +60,7 @@ export async function practiceCrossing(browser: Browser, url: string) {
   );
   try {
     const start = page.locator('#start');
-    const scenarios = page.getByRole('group', { name: 'Scenario' });
+    const scenarios = page.getByRole('tabpanel', { name: 'Scenarios' });
     const practice = scenarios.getByRole('button', {
       name: 'Practice',
       exact: true,
@@ -71,16 +71,17 @@ export async function practiceCrossing(browser: Browser, url: string) {
       await page.locator('#missionbrief').innerText(),
       /No recorded traffic/,
     );
-    await page.locator('#custom-window summary').click();
     await namedButton(page, 'Next traffic').click();
     assert(await page.locator('#shift-start-time').isVisible());
     const next = await page.locator('#shift-start-time').inputValue();
     assert.notEqual(next, '02:00');
     await page.locator('#start:enabled').waitFor();
+    await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
     await practice.click();
     assert(await page.locator('#shift-window').isHidden());
-    await namedButton(page, 'SFO · Full Day').click();
+    await page.getByRole('tab', { name: 'Custom', exact: true }).click();
     assert.equal(await page.locator('#shift-start-time').inputValue(), next);
+    await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
     await practice.click();
     await start.click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });

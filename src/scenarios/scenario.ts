@@ -27,13 +27,7 @@ export type ScenarioFlight = FlightStrip & {
 export interface RecordedSchedule {
   // Recorded movement and spawn times in seconds from midnight, local time.
   flights: (ScenarioFlight & { second: number })[];
-  presets: {
-    label: string;
-    description?: string;
-    assignmentId?: string;
-    start: number;
-    minutes: number;
-  }[];
+  presets: SchedulePreset[];
   assignments?: Assignment[];
   timeZoneLabel: string;
 }
@@ -307,6 +301,7 @@ export type Mission = ReturnType<typeof defineScenario>;
 export { isArrivalCrossing, isDepartureCrossing } from './crossings.ts';
 
 import {
+  type SchedulePreset,
   scenarioId,
   parseAssignment,
   parseContinuous,

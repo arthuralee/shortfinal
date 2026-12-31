@@ -11,7 +11,7 @@ import {
   namedButton,
   openGame,
   chooseWindow,
-  openSetupDetails,
+  openSettings,
   advanceShift,
   advanceToCheckIn,
   downloadLog,
@@ -179,23 +179,30 @@ export async function fullDay(
       await page.locator('#setup-airport-name').innerText(),
       'San Francisco International',
     );
-    const presets = page.getByRole('group', { name: 'Traffic presets' });
+    const presets = page.getByRole('tabpanel', { name: 'Scenarios' });
     const brief = page.locator('#missionbrief');
     assert.match(
       await presets.locator('[aria-pressed=true]').innerText(),
-      /Medium/,
+      /Afternoon operations/,
     );
     assert.match(
       (await brief.textContent()) ?? '',
       /13:30–14:00 PDT · 22 recorded movements/,
     );
     assert.equal(
-      await namedButton(page, 'SFO · Full Day').getAttribute('aria-pressed'),
+      await namedButton(page, 'Afternoon operations').getAttribute(
+        'aria-pressed',
+      ),
       'true',
     );
     assert(await page.locator('#shift-start-time').isHidden());
     assert(await page.locator('#radio-mode').isHidden());
-    await openSetupDetails(page, 'custom-window');
+    assert.equal(await presets.getByRole('button').count(), 5);
+    await page
+      .getByRole('tab', { name: 'Scenarios', exact: true })
+      .press('ArrowRight');
+    assert(await page.locator('#weather').isVisible());
+    assert.equal(await page.locator('#duration-choice').inputValue(), '30');
     const traffic = page.getByRole('group', {
       name: 'Recorded traffic by half hour',
     });
@@ -232,24 +239,40 @@ export async function fullDay(
       assert.equal(await startTime.inputValue(), '17:30');
       assert.equal(await duration.inputValue(), '30');
     }
-    await presets.getByRole('button', { name: /Easy.*11 flights/ }).click();
+    await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
+    const morning = namedButton(page, 'Early morning');
+    assert.match(await morning.innerText(), /11 flights/);
+    await morning.click();
     assert.match(
       (await brief.textContent()) ?? '',
       /06:30–07:00 PDT · 11 recorded movements/,
     );
-    await presets.getByRole('button', { name: /Hard.*47 flights/ }).click();
+    const rush = namedButton(page, 'Morning rush');
+    assert.match(await rush.innerText(), /47 flights/);
+    await rush.click();
     assert.match(
       (await brief.textContent()) ?? '',
       /10:30–11:00 PDT · 47 recorded movements/,
     );
     if (checkPause) {
-      await openSetupDetails(page, 'shift-settings');
+      await openSettings(page);
       await page.getByLabel('Weather').selectOption('rain');
       await page.locator('#airport-sound').uncheck();
     }
     await chooseWindow(page, '17:00', 5);
     assert.match((await brief.textContent()) ?? '', /17:00–17:05 PDT/);
-    assert.equal(await presets.locator('[aria-pressed=true]').count(), 0);
+    assert(await page.locator('#shift-scenarios').isHidden());
+    assert.equal(
+      await page.locator('#weather').inputValue(),
+      checkPause ? 'rain' : 'fair',
+    );
+    await page
+      .getByRole('tab', { name: 'Custom', exact: true })
+      .press('ArrowLeft');
+    assert.equal(await rush.getAttribute('aria-pressed'), 'true');
+    await page.getByRole('tab', { name: 'Custom', exact: true }).click();
+    assert.equal(await startTime.inputValue(), '17:00');
+    assert.equal(await duration.inputValue(), '5');
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
 
@@ -359,7 +382,7 @@ export async function fullDay(
     }
     assert.deepEqual(errors, []);
     console.log(
-      'PASS Full Day presets, custom window, and clearing a recorded arrival.',
+      'PASS Scenarios, custom window, and clearing a recorded arrival.',
     );
   } finally {
     await page.close();

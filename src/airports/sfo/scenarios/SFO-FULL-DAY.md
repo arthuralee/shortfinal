@@ -36,7 +36,7 @@ Regenerate `sfo-arrival-gates.json` with `node scripts/export-sfo-gates.mjs --ar
 
 ### Arrival spacing
 
-Of the 535 recorded arrivals, 61 successive same-runway pairs are less than a minute apart. The shortest gap is zero seconds for UAL335 and UAL870 on 28R. The Hard window includes six such pairs, including SKW5831 and UAL1668 on 28L at 10:33:36 and 10:33:50 PDT. An unobstructed arrival generally takes 46–52 seconds to vacate in the game. A 60-second gap leaves about 8–14 seconds between the runway becoming clear and the next touchdown.
+Of the 535 recorded arrivals, 61 successive same-runway pairs are less than a minute apart. The shortest gap is zero seconds for UAL335 and UAL870 on 28R. The Morning rush window includes six such pairs, including SKW5831 and UAL1668 on 28L at 10:33:36 and 10:33:50 PDT. An unobstructed arrival generally takes 46–52 seconds to vacate in the game. A 60-second gap leaves about 8–14 seconds between the runway becoming clear and the next touchdown.
 
 The simulator spaces same-runway arrivals by at least 60 seconds. This delays 64 simulated check-ins across Full Day. Three of those shifts come from preserving the gap behind a preceding delay. The recorded times and runway assignments stay on the strips.
 

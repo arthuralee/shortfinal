@@ -1,3 +1,11 @@
+export interface SchedulePreset {
+  label: string;
+  description?: string;
+  assignmentId?: string;
+  start: number;
+  minutes: number;
+}
+
 export const MINUTES_PER_DAY = 24 * 60;
 export const WINDOW_PADDING = 240;
 const scenarioIdPattern = '[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*';

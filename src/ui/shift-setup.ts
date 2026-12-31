@@ -1,20 +1,15 @@
 import { scoringPreference } from './evaluation.ts';
-import { sessionPicker } from './session-picker.ts';
+import { sessionPicker, flightDuration } from './session-picker.ts';
+import { customWindow } from './custom-window.ts';
 import entries from '#content/menu';
 import {
   windowPreview,
   type Timetable,
   type MenuEntry,
 } from '../content/menu.ts';
-import {
-  isScheduleWindow,
-  MINUTES_PER_DAY,
-  scheduleTime,
-} from '../scenarios/window.ts';
+import { scheduleTime } from '../scenarios/window.ts';
 import { append, byId, requiredElement } from './dom.ts';
 import type { ControlMode } from '../simulation/types.ts';
-
-const TRAFFIC_BIN_MINUTES = 30;
 
 const positions: Record<ControlMode, { button: string; brief: string }> = {
   tower: {
@@ -38,18 +33,6 @@ function controlMode(value: string): ControlMode {
   return 'tower';
 }
 
-const flightCount = (count: number) =>
-  `${count.toLocaleString('en-US')} ${count === 1 ? 'flight' : 'flights'}`;
-
-function flightDuration(seconds: number) {
-  const rounded = Math.ceil(seconds);
-  const minutes = Math.floor(rounded / 60);
-  const remainder = rounded % 60;
-  return minutes
-    ? `${minutes}m${remainder ? ' ' + remainder + 's' : ''}`
-    : `${remainder}s`;
-}
-
 export function bindShiftSetup(
   onStart: (
     entry: MenuEntry,
@@ -67,32 +50,23 @@ export function bindShiftSetup(
   const brief = byId('missionbrief');
   const timing = byId('shift-timing');
   const nextTraffic = byId<HTMLButtonElement>('next-traffic');
-  const panel = byId('shift-window');
-  const customWindow = byId<HTMLDetailsElement>('custom-window');
-  const startTime = byId<HTMLInputElement>('shift-start-time');
   const goal = scoringPreference();
-  const picker = sessionPicker();
-  const session = picker.select;
-  session.onchange = adjustWindow;
-  const duration = byId<HTMLInputElement>('shift-duration');
-  const presets = byId('traffic-presets');
-  const histogram = byId('traffic-histogram');
-  const trafficInstructions = byId('traffic-instructions');
-  let trafficBars: HTMLButtonElement[] = [];
-  let tabStop = 0;
-  let drag: { pointerId: number; anchor: number; end: number } | undefined;
   let selected = entries.find((entry) => entry.default) ?? entries[0]!;
-  let schedule: Timetable | undefined;
+  let window: Parameters<typeof onStart>[1];
+  let source: MenuEntry;
   let nextStart: number | undefined;
   let loading = false;
+  let request = 0;
+  let ready = false;
   const canChoose = () => !loading && !screen.hidden;
   const mode = () =>
     controlMode(roleChoices.querySelector<HTMLInputElement>(':checked')!.value);
-  const pickedWindows = new Map<
-    string,
-    NonNullable<MenuEntry['scheduleWindow']>
-  >();
-
+  const schedules = new Map<MenuEntry, Timetable>();
+  const custom = customWindow(canChoose, update);
+  const picker = sessionPicker(update, (entry) => {
+    source = entry;
+    custom.load(entry, schedules.get(entry)!);
+  });
   const airports = new Map<string, MenuEntry[]>([[selected.airport.code, []]]);
   for (const mission of entries) {
     const code = mission.airport.code;
@@ -114,15 +88,15 @@ export function bindShiftSetup(
       choices.find((mission) => mission.default) ??
       choices.find((mission) => mission.timing) ??
       choices[0]!;
-    choose();
+    populate();
   });
 
   function showPosition() {
     const { button, brief } = positions[mode()];
     byId('role-brief').textContent = brief;
     byId('start-position').textContent = button;
-    presets.dataset.position = byId('guide').dataset.position = mode();
-    if (schedule) adjustWindow();
+    byId('guide').dataset.position = mode();
+    update();
   }
   roleChoices.addEventListener('change', showPosition);
   showPosition();
@@ -148,108 +122,28 @@ export function bindShiftSetup(
     nextTraffic.hidden = next === undefined;
   }
 
-  function setTrafficTabStop(index: number) {
-    trafficBars[tabStop]!.tabIndex = -1;
-    trafficBars[index]!.tabIndex = 0;
-    tabStop = index;
-  }
-
-  function setWindow(from: number, minutes: number) {
-    startTime.value = scheduleTime(from);
-    duration.value = String(minutes);
-    adjustWindow();
-  }
-
-  function selectTrafficBins(anchor: number, end: number) {
-    setWindow(
-      Math.min(anchor, end) * TRAFFIC_BIN_MINUTES,
-      (Math.abs(end - anchor) + 1) * TRAFFIC_BIN_MINUTES,
-    );
-  }
-
-  function trafficBinAt(clientX: number) {
-    const { left, width } = histogram.getBoundingClientRect();
-    const index = Math.floor(((clientX - left) / width) * trafficBars.length);
-    return Math.max(0, Math.min(index, trafficBars.length - 1));
-  }
-
-  histogram.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || drag || !schedule || !canChoose()) return;
-    const index = trafficBinAt(event.clientX);
-    event.preventDefault();
-    histogram.setPointerCapture(event.pointerId);
-    trafficBars[index]!.focus({ preventScroll: true });
-    drag = { pointerId: event.pointerId, anchor: index, end: index };
-    selectTrafficBins(index, index);
-  });
-  function extendTrafficDrag(event: PointerEvent) {
-    if (drag?.pointerId !== event.pointerId || !schedule || !canChoose())
-      return;
-    const end = trafficBinAt(event.clientX);
-    if (end === drag.end) return;
-    drag.end = end;
-    selectTrafficBins(drag.anchor, end);
-  }
-  histogram.addEventListener('pointermove', extendTrafficDrag);
-  histogram.addEventListener('pointerup', extendTrafficDrag);
-  histogram.addEventListener('lostpointercapture', (event) => {
-    if (drag?.pointerId === event.pointerId) drag = undefined;
-  });
-
-  function adjustWindow() {
-    if (!schedule || !canChoose()) return;
-    const assignment = picker.assignment(schedule);
-    if (assignment) {
-      nextTraffic.hidden = true;
-      timing.textContent = assignment.brief;
-      const { brief, count } = windowPreview(
-        schedule,
-        assignment.start,
-        assignment.minutes,
-      );
-      goal(count);
-      show(selected, brief);
+  function update() {
+    if (!ready || !canChoose()) return;
+    nextTraffic.hidden = true;
+    nextStart = undefined;
+    const choice = picker.current();
+    selected = choice?.entry ?? source;
+    if (choice && !choice.window) {
+      window = undefined;
+      goal(choice.flights);
+      timing.textContent = selected.objective ?? selected.intro;
+      show(selected);
       return;
     }
-    const activeSchedule = schedule;
-    const [hour, minute] = startTime.value.split(':').map(Number);
-    const from = hour * 60 + minute;
-    const minutes = duration.valueAsNumber;
-    duration.max = String(
-      Number.isFinite(from) ? MINUTES_PER_DAY - from : MINUTES_PER_DAY,
-    );
-    const live = session.value === 'continuous';
-    duration.parentElement!.hidden = live;
-    trafficInstructions.textContent = live
-      ? 'Select a bar to set the start time.'
-      : 'Select a bar or drag across several to choose a time window.';
-    const valid = isScheduleWindow(from, live ? 1 : minutes);
-    [...presets.querySelectorAll('button')].forEach((button, index) => {
-      const preset = activeSchedule.presets[index]!;
-      button.setAttribute(
-        'aria-pressed',
-        String(
-          valid &&
-            preset.start === from &&
-            (live || preset.minutes === minutes),
-        ),
+    const schedule = schedules.get(selected)!;
+    const period = choice ? choice.window : custom.current();
+    if (!period)
+      return notice(
+        'Choose a start time and a duration that ends by midnight.',
       );
-    });
-    const to = valid ? from + (live ? 1 : minutes) : -1;
-    trafficBars.forEach((bar, index) =>
-      bar.setAttribute(
-        'aria-pressed',
-        String(
-          from < (index + 1) * TRAFFIC_BIN_MINUTES &&
-            to > index * TRAFFIC_BIN_MINUTES,
-        ),
-      ),
-    );
-    if (Number.isFinite(from) && !histogram.contains(document.activeElement))
-      setTrafficTabStop(Math.floor(from / TRAFFIC_BIN_MINUTES));
-    if (live) {
-      if (!valid) return notice('Choose a valid start time.');
-      nextTraffic.hidden = true;
+    window = choice?.assignment ? { assignment: choice.assignment } : period;
+    const { start: from, minutes } = period;
+    if (minutes === undefined) {
       goal();
       timing.textContent = 'Traffic repeats daily. Pause to end your session.';
       show(
@@ -258,11 +152,6 @@ export function bindShiftSetup(
       );
       return;
     }
-    if (!valid) {
-      notice('Choose a start time and a duration that ends by midnight.');
-      return;
-    }
-    pickedWindows.set(selected.id, { start: from, minutes });
     const {
       count,
       first,
@@ -273,152 +162,33 @@ export function bindShiftSetup(
       notice(
         'No recorded traffic in this window.',
         next === undefined
-          ? 'No later traffic today. Choose an earlier time or a preset.'
+          ? 'No later traffic today. Choose an earlier time.'
           : `Next scheduled movement at ${scheduleTime(next)} ${schedule.timeZoneLabel}.`,
         next,
       );
       return;
     }
-    nextStart = undefined;
-    nextTraffic.hidden = true;
-
-    timing.textContent =
-      first === undefined
-        ? mode() === 'tower'
-          ? 'Departures call Tower at their first runway hold point.'
-          : 'Departures call Ground for taxi after pushback.'
-        : first < 1
-          ? 'First arrival checks in at opening.'
-          : 'First arrival checks in about ' +
-            flightDuration(first) +
-            ' after opening.';
+    timing.textContent = choice?.brief ?? firstCall(first);
     goal(count);
     show(selected, description);
   }
-  function showSchedule(schedule: Timetable | undefined) {
-    presets.replaceChildren();
-    histogram.replaceChildren();
-    trafficBars = [];
-    tabStop = 0;
-    drag = undefined;
-    panel.hidden = !schedule;
-    if (!schedule) return;
-    picker.populate(schedule);
-    byId('shift-zone').textContent = schedule.timeZoneLabel;
-    const counts = Array.from(
-      { length: MINUTES_PER_DAY / TRAFFIC_BIN_MINUTES },
-      (_, index) =>
-        windowPreview(
-          schedule,
-          index * TRAFFIC_BIN_MINUTES,
-          TRAFFIC_BIN_MINUTES,
-        ).count,
-    );
-    const peak = Math.max(1, ...counts);
-    trafficBars = counts.map((count, index) => {
-      const button = append(histogram, 'button');
-      button.type = 'button';
-      button.tabIndex = -1;
-      button.style.setProperty('--traffic', `${(100 * count) / peak}%`);
-      button.setAttribute(
-        'aria-label',
-        `${scheduleTime(index * TRAFFIC_BIN_MINUTES)}–${scheduleTime((index + 1) * TRAFFIC_BIN_MINUTES)}, ${flightCount(count)}`,
-      );
-      button.onfocus = () => setTrafficTabStop(index);
-      button.onclick = (event) => {
-        if (event.detail === 0 && canChoose()) selectTrafficBins(index, index);
-      };
-      button.onkeydown = (event) => {
-        let next: number;
-        switch (event.key) {
-          case 'ArrowLeft':
-            next = Math.max(0, index - 1);
-            break;
-          case 'ArrowRight':
-            next = Math.min(trafficBars.length - 1, index + 1);
-            break;
-          case 'Home':
-            next = 0;
-            break;
-          case 'End':
-            next = trafficBars.length - 1;
-            break;
-          default:
-            return;
-        }
-        event.preventDefault();
-        trafficBars[next]!.focus();
-      };
-      return button;
-    });
-    const choices = schedule.presets.map((preset) => ({
-      ...preset,
-      count: windowPreview(schedule, preset.start, preset.minutes).count,
-    }));
-    const quietest = choices
-      .filter(({ count }) => count > 0)
-      .reduce<(typeof choices)[number] | undefined>(
-        (best, choice) =>
-          !best || choice.count / choice.minutes < best.count / best.minutes
-            ? choice
-            : best,
-        undefined,
-      );
-    for (const preset of choices) {
-      const { count } = preset;
-      const button = append(presets, 'button');
-      button.type = 'button';
-      append(button, 'strong', '', preset.label);
-      append(
-        button,
-        'small',
-        '',
-        `${scheduleTime(preset.start)} · ${flightCount(count)}`,
-      );
-      if (preset === quietest)
-        append(button, 'small', 'preset-recommendation', 'Lighter traffic');
-      button.onclick = () => setWindow(preset.start, preset.minutes);
-    }
+
+  function firstCall(first: number | undefined) {
+    if (first === undefined)
+      return mode() === 'tower'
+        ? 'Departures call Tower at their first runway hold point.'
+        : 'Departures call Ground for taxi after pushback.';
+    return first < 1
+      ? 'First arrival checks in at opening.'
+      : 'First arrival checks in about ' +
+          flightDuration(first) +
+          ' after opening.';
   }
 
-  async function chooseScenario(mission: MenuEntry) {
-    selected = mission;
-    for (const button of scenarios.querySelectorAll('button'))
-      button.setAttribute('aria-pressed', String(button.value === mission.id));
-    nextTraffic.hidden = true;
-    nextStart = undefined;
-    timing.textContent = '';
-    schedule = undefined;
-    showSchedule(undefined);
-    if (mission.timing) {
-      notice('Loading timetable…');
-      try {
-        const result = await mission.timing();
-        if (selected !== mission || !canChoose()) return;
-        schedule = result;
-        showSchedule(result);
-      } catch {
-        if (selected === mission)
-          notice('Timetable unavailable. Select the scenario to retry.');
-        return;
-      }
-
-      const window = pickedWindows.get(mission.id) ??
-        mission.scheduleWindow ??
-        schedule.presets[0] ?? {
-          start: 0,
-          minutes: MINUTES_PER_DAY,
-        };
-      setWindow(window.start, window.minutes);
-    } else {
-      goal(mission.flights);
-      timing.textContent = mission.objective ?? mission.intro;
-      show(mission);
-    }
-  }
-
-  function choose() {
-    if (!canChoose()) return;
+  async function populate() {
+    const version = ++request;
+    ready = false;
+    const preferred = selected;
     const { code, name, menuImage } = selected.airport;
     game.style.setProperty(
       '--menu-image',
@@ -429,53 +199,42 @@ export function bindShiftSetup(
 
     airportSelect.value = code;
     scenarios.replaceChildren();
-    for (const mission of airports.get(code) ?? []) {
-      const { id, title, timing: recordedSchedule, objective } = mission;
-      const button = append(scenarios, 'button');
-      button.type = 'button';
-      button.value = id;
-      const name = append(button, 'strong', '', title);
-      name.id = `scenario-title-${id}`;
-      button.setAttribute('aria-labelledby', name.id);
-      const details = append(
-        button,
-        'small',
-        '',
-        recordedSchedule
-          ? flightCount(mission.flights)
-          : `${flightCount(mission.flights)} · Up to ${flightDuration(mission.duration)}`,
-      );
-      details.id = `scenario-traffic-${id}`;
-      const goal = append(
-        button,
-        'span',
-        'sr-only',
-        objective ?? mission.intro,
-      );
-      goal.id = `scenario-objective-${id}`;
-      button.setAttribute('aria-describedby', `${details.id} ${goal.id}`);
-      button.onclick = () => {
-        if (
-          canChoose() &&
-          (mission !== selected || (mission.timing && !schedule))
-        )
-          chooseScenario(mission);
-      };
-    }
-    chooseScenario(selected);
-  }
-
-  nextTraffic.addEventListener('click', () => {
-    if (nextStart === undefined || !canChoose()) return;
-    setWindow(
-      nextStart,
-      Math.min(duration.valueAsNumber, MINUTES_PER_DAY - nextStart),
+    byId('setup-tabs').hidden = true;
+    byId('shift-window').hidden = true;
+    scenarios.hidden = false;
+    notice('Loading shifts…');
+    const choices = airports.get(code)!;
+    const results = await Promise.allSettled(
+      choices.map((entry) => entry.timing?.()),
     );
-    customWindow.open = true;
-    startTime.focus();
-  });
-  startTime.addEventListener('input', adjustWindow);
-  duration.addEventListener('input', adjustWindow);
+    if (version !== request || !canChoose()) return;
+    schedules.clear();
+    results.forEach((result, i) => {
+      if (result.status === 'fulfilled' && result.value)
+        schedules.set(choices[i]!, result.value);
+    });
+    picker.populate(choices, preferred, schedules);
+    ready = true;
+    if (results.some((result) => result.status === 'rejected')) {
+      const retry = append(
+        scenarios,
+        'button',
+        '',
+        'Timetable unavailable. Retry',
+      );
+      retry.onclick = () => populate();
+      notice('Timetable unavailable.');
+    }
+    if (picker.current()) update();
+  }
+  function choose() {
+    if (!canChoose()) return;
+    if (ready) update();
+    else populate();
+  }
+  nextTraffic.onclick = () => {
+    if (nextStart !== undefined && canChoose()) custom.next(nextStart);
+  };
   start.onclick = async () => {
     if (!canChoose() || start.disabled) return;
     loading = true;
@@ -486,16 +245,7 @@ export function bindShiftSetup(
     for (const control of controls) control.disabled = true;
     brief.textContent = 'Loading ' + selected.airport.name + '…';
     try {
-      const assignment = schedule && picker.assignment(schedule);
-      await onStart(
-        selected,
-        assignment
-          ? { assignment: assignment.id }
-          : schedule && session.value === 'continuous'
-            ? { start: startTime.valueAsNumber / 60000 }
-            : pickedWindows.get(selected.id),
-        mode(),
-      );
+      await onStart(selected, window, mode());
     } catch (error) {
       console.error('Unable to start shift', error);
       brief.textContent =
