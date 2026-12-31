@@ -84,12 +84,16 @@ export async function advanceToCheckIn(
   page: Page,
   scenario: string,
   flight: string,
+  speed: 1 | 8 = 1,
 ) {
   const arrival = session(scenario)
     .fresh()
     .schedule.find((row) => row.flight === flight);
   assert(arrival?.arrival && arrival.due !== undefined);
-  await advanceShift(page, Math.ceil((arrival.due + 2) * 1000));
+  const fast = namedButton(page, '8×');
+  if (speed === 8) await fast.click();
+  await advanceShift(page, Math.ceil(((arrival.due + 2) * 1000) / speed));
+  if (speed === 8) await fast.click();
 }
 
 export async function advanceToButton(page: Page, name: string, seconds = 420) {

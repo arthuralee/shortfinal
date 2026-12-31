@@ -24,14 +24,19 @@ async function waitForPreview(server: ReturnType<typeof spawn>) {
   }
 }
 
-export async function launchPreview(cwd: string, liveRadio = false) {
+export async function launchPreview(
+  cwd: string,
+  { liveRadio = false, prebuilt = false } = {},
+) {
   const env = { ...process.env };
   if (liveRadio && !env.OPENAI_API_KEY?.trim())
     throw new Error(
       'Set OPENAI_API_KEY in the environment for the live radio test.',
     );
   if (!liveRadio) delete env.OPENAI_API_KEY;
-  const server = spawn(process.execPath, ['scripts/dev.mjs', '--port', '0'], {
+  const args = ['scripts/dev.mjs', '--port', '0'];
+  if (prebuilt) args.push('--prebuilt');
+  const server = spawn(process.execPath, args, {
     cwd,
     env,
     stdio: ['ignore', 'pipe', 'inherit'],

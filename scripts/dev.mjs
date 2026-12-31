@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import http from 'node:http';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
-import './build.mjs';
+if (!process.argv.includes('--prebuilt')) await import('./build.mjs');
 const {default:worker}=await import('../dist/server/index.js');
 const argv=process.argv.slice(2);const pin=argv.indexOf('--port'), hin=argv.indexOf('--host');
 const port=Number(pin>=0?argv[pin+1]:process.env.PORT||4173);

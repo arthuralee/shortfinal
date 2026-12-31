@@ -52,7 +52,7 @@ const cases = [
 
 const { url, close } = await launchPreview(
   fileURLToPath(new URL('../', import.meta.url)),
-  true,
+  { liveRadio: true },
 );
 try {
   for (const [name, transcript, expected, advisory] of cases) {

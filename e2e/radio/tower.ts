@@ -44,6 +44,8 @@ export async function confirmLineupByVoice(browser: Browser, url: string) {
     await advanceShift(page, 61000);
     await page.locator('#log-toggle').click();
     const log = page.locator('#log');
+    const waitForSilence = () =>
+      page.locator('#caption').waitFor({ state: 'hidden' });
     const say = async (text: string) => {
       transcript = 'Delta nine seventy seven, ' + text;
       await page.keyboard.down('Space');
@@ -58,32 +60,32 @@ export async function confirmLineupByVoice(browser: Browser, url: string) {
     await log
       .getByText(/holding short of runway zero one right, Delta/i)
       .waitFor();
-    await delay(1250);
+    await waitForSilence();
     await say('ready for immediate?');
     await log.getByText(/Ready for immediate departure, Delta/i).waitFor();
-    await delay(1250);
+    await waitForSilence();
     await say('say again');
     await log
       .getByText(/Ready for immediate departure, Delta/i)
       .nth(1)
       .waitFor();
-    await delay(1250);
+    await waitForSilence();
     await say('stand by');
     await log.getByText(/Standing by, Delta/i).waitFor();
-    await delay(1250);
+    await waitForSilence();
     console.log(
       'PASS DAL977 position, immediate readiness, repeat and standby via browser push-to-talk.',
     );
     await say('runway zero one right land and wait');
     await log.getByText(/Confirm line up and wait/i).waitFor();
-    await delay(1200);
+    await waitForSilence();
     assert.equal(await flight.locator('[data-state="HOLD"]').count(), 1);
     await say('affirmative');
     await log
       .locator('.clearance')
       .filter({ hasText: /line up and wait/i })
       .waitFor();
-    await delay(1000);
+    await waitForSilence();
     await advanceShift(page, 24000);
     await flight.locator('[data-state="LUW"]').waitFor();
     assert.equal(proposals, 0);

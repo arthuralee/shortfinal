@@ -6,7 +6,6 @@ import {
   type Page,
 } from 'playwright';
 import {
-  canvasMode,
   strip,
   namedButton,
   openGame,
@@ -88,15 +87,9 @@ async function checkWorkstationOverlays(
   const log = page.locator('#log-toggle');
   await activate(log);
   await page.locator('#communications').waitFor();
-  if (mobile || canvasMode) {
-    const text = await downloadLog(
-      page,
-      page.locator('#communications'),
-      mobile,
-    );
-    assert.match(text, /sfoSchedule@1020\+5/);
-    assert.match(text, /UAL 1243/);
-  }
+  const text = await downloadLog(page, page.locator('#communications'), mobile);
+  assert.match(text, /sfoSchedule@1020\+5/);
+  assert.match(text, /UAL 1243/);
   assert.deepEqual(
     await layout(),
     initial,
@@ -148,6 +141,19 @@ async function checkWorkstationOverlays(
     initial,
     'strip controls must float above the workstation',
   );
+  if (!mobile) {
+    const initialSize = page.viewportSize()!;
+    for (const [width, height] of [
+      [1280, 720],
+      [1920, 1080],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await arrival.click({ trial: true });
+      await namedButton(page, 'Clear to land').click({ trial: true });
+      await namedButton(page, 'Close').click({ trial: true });
+    }
+    await page.setViewportSize(initialSize);
+  }
   await activate(namedButton(page, 'Close'));
   assert.ok(
     await arrival.locator('.strip-state[data-state="FIN"]').isVisible(),
@@ -177,8 +183,8 @@ export async function fullDay(
   browser: Browser,
   url: string,
   options: BrowserContextOptions,
-  { mobile = false, checkPause = false } = {},
 ) {
+  const mobile = options.isMobile ?? false;
   const { page, errors } = await openGame(browser, url, options, true);
   try {
     assert.equal(await page.locator('#setup-airport-code').innerText(), 'SFO');
@@ -261,7 +267,7 @@ export async function fullDay(
       (await brief.textContent()) ?? '',
       /10:30–11:00 PDT · 47 recorded movements/,
     );
-    if (checkPause) {
+    if (!mobile) {
       await openSettings(page);
       await page.getByLabel('Weather').selectOption('rain');
       await page.locator('#airport-sound').uncheck();
@@ -271,7 +277,7 @@ export async function fullDay(
     assert(await page.locator('#shift-scenarios').isHidden());
     assert.equal(
       await page.locator('#weather').inputValue(),
-      checkPause ? 'rain' : 'fair',
+      mobile ? 'fair' : 'rain',
     );
     await page
       .getByRole('tab', { name: 'Custom', exact: true })
@@ -280,6 +286,11 @@ export async function fullDay(
     await page.getByRole('tab', { name: 'Custom', exact: true }).click();
     assert.equal(await startTime.inputValue(), '17:00');
     assert.equal(await duration.inputValue(), '5');
+    if (!mobile) {
+      await page.clock.pauseAt(
+        new Date((await page.evaluate(() => Date.now())) + 1000),
+      );
+    }
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
 
@@ -288,9 +299,9 @@ export async function fullDay(
       (await page.locator('#shiftlabel').textContent()) ?? '',
       'SFO · FULL DAY',
     );
-    if (mobile || checkPause) await checkPauseMenu(page, mobile);
+    await checkPauseMenu(page, mobile);
     const arrival = strip(page, 'UAL1243');
-    await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243');
+    await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243', 8);
     await arrival.getByText('FIN', { exact: true }).waitFor();
     assert.equal(
       await arrival.locator('.strip-state').getAttribute('data-pending'),
@@ -341,7 +352,7 @@ export async function fullDay(
     }
     await arrival.getByText('LAND', { exact: true }).waitFor();
     assert.ok(await page.locator('#flight-actions').isHidden());
-    if (checkPause) {
+    if (!mobile) {
       assert.match(
         await page.locator('.visibility').innerText(),
         /^MVFR · [345] SM$/,
@@ -363,11 +374,10 @@ export async function fullDay(
       await page.locator('#pause').click();
       await page.locator('#paused-banner').waitFor();
       const clock = await page.locator('#viewclock').innerText();
-      if (canvasMode) await page.clock.runFor(1_100);
-      else await advanceShift(page, 1_100);
+      await page.clock.runFor(1_100);
       assert.equal(await page.locator('#viewclock').innerText(), clock);
       await page.locator('#resume').click();
-      if (!canvasMode) await advanceShift(page, 1_100);
+      await advanceShift(page, 1_100);
       await page.waitForFunction(
         (time) => document.querySelector('#viewclock')!.textContent !== time,
         clock,

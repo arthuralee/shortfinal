@@ -31,7 +31,10 @@ import { sfo, workbench } from './rendering/tower.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 async function main() {
-  const { url, close } = await launchPreview(root, liveRadio);
+  const { url, close } = await launchPreview(root, {
+    liveRadio,
+    prebuilt: process.argv.includes('--prebuilt'),
+  });
   let browser;
   let tempDir;
   try {
@@ -74,12 +77,7 @@ async function main() {
       await radio(browser, url);
     } else if (canvasMode) {
       if (process.argv.includes('--smoke')) {
-        await fullDay(
-          browser,
-          url,
-          { viewport: { width: 1440, height: 900 } },
-          { checkPause: true },
-        );
+        await fullDay(browser, url, { viewport: { width: 1440, height: 900 } });
         await clickRadio(browser, url);
         await exerciseLiveMic(browser, url);
       }
@@ -106,19 +104,7 @@ async function main() {
         await radioWorkbench(browser, url);
       }
     } else {
-      for (const [width, height] of [
-        [1280, 720],
-        [1440, 900],
-        [1920, 1080],
-      ]) {
-        await fullDay(
-          browser,
-          url,
-          { viewport: { width, height } },
-          { checkPause: width === 1440 },
-        );
-      }
-      await fullDay(browser, url, devices['iPhone 13'], { mobile: true });
+      await fullDay(browser, url, devices['iPhone 13']);
       await sfo(browser, url);
       console.log(
         'PASS SFO custom hour fleet, UAL1243 landing clearance, WebGL tower, camera controls, and strip clearances.',
