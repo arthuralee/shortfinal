@@ -1,3 +1,4 @@
+import type { Aircraft, SurfaceAction } from '../../simulation/types.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseSurface } from '../../radio/phraseology/surface-clearance.ts';
@@ -14,7 +15,7 @@ test('niner is a digit, never a right suffix, across surface, Ground and fallbac
     callsign: 'UAL 55',
     controller: 'tower',
     phase: 'holdingCross',
-  };
+  } as Aircraft;
   for (const [words, number] of [
     ['zero niner', '09'],
     ['one niner', '19'],
@@ -33,7 +34,7 @@ test('niner is a digit, never a right suffix, across surface, Ground and fallbac
           'United 55 ' + crossing + ' hold short runway 08',
           { 'UAL 55': plane },
         );
-        const actions = [
+        const actions: SurfaceAction[] = [
           { action: 'cross', runway },
           { action: 'hold', runway: '08' },
         ];
@@ -50,7 +51,10 @@ test('niner is a digit, never a right suffix, across surface, Ground and fallbac
           runway,
         );
         if (!side) {
-          const right = { action: 'cross', runway: number + 'R' };
+          const right: SurfaceAction = {
+            action: 'cross',
+            runway: number + 'R',
+          };
           assert.equal(
             supportsTowerProposal(crossing, { actions: [right] }),
             false,
