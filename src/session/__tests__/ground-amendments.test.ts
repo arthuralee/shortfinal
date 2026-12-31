@@ -140,6 +140,17 @@ test('continue via needs a complete available revision and never drops a restric
     assert.ok(send('continue via ' + suffix).error);
     assert.equal(p.taxiRoute, 'A F C');
   }
+  const route = 'continue via Golf Bravo and then Foxtrot Charlie';
+  for (const prefix of [
+    'now you can just ',
+    'that traffic has moved up so you can ',
+    'now you can just continue, that traffic moved up so you can ',
+  ])
+    assert.deepEqual(
+      host.preview(flight + prefix + route),
+      host.preview(flight + route),
+    );
+  assert.ok(send('wait until that traffic has moved up then ' + route).error);
   assert.equal(
     send('continue via Golf Bravo and then Foxtrot Charlie').sequence,
     2,

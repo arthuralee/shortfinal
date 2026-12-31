@@ -174,6 +174,23 @@ export async function departureEntryChoice(browser: Browser, url: string) {
       (await page.locator('#log').textContent()) ?? '',
       /Via Yankee Alfa Lima Foxtrot Foxtrot two for runway two eight left, United two thirty four/i,
     );
+    await page.getByText('Monitor tower passing', { exact: true }).click();
+    await namedButton(page, 'Monitor tower passing H').click();
+    const log = page.locator('#log');
+    assert.match(
+      (await log.textContent()) ?? '',
+      /monitoring tower passing taxiway hotel/i,
+    );
+    assert.doesNotMatch(
+      (await log.textContent()) ?? '',
+      /monitoring tower passing taxiway H\./i,
+    );
+    await namedButton(page, '8×').click();
+    await advanceShift(page, 2000);
+    assert.match(
+      (await log.textContent()) ?? '',
+      /monitoring tower passing taxiway H\./i,
+    );
     assert.deepEqual(errors, []);
     console.log(
       'PASS 28L offers Charlie by default, previews F2 and retains the selected entry.',

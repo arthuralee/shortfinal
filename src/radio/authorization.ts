@@ -43,7 +43,7 @@ export function pilotCue(payload: unknown, registry = missions) {
   const ground = radio.startsWith('ground') && radio !== 'ground';
   if (
     ground
-      ? [cause, holdRunway, crossingRunways, phrasing, departureEntry].some(
+      ? [cause, crossingRunways, phrasing, departureEntry].some(
           (v) => v !== undefined,
         )
       : destination !== undefined

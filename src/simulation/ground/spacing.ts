@@ -86,6 +86,10 @@ export function createGroundSpacing(
   const sequencing = createTrafficSequencing((p) =>
     taxiCorridor([p.x, p.z], remainingPath(p)),
   );
+  function heldJunction(p: Aircraft) {
+    const marker = p.taxiwayHold;
+    if (marker) return remainingPath(p).at(-1 - marker.remaining);
+  }
   function crossingExitPath(p: Aircraft | AircraftSnapshot) {
     const route = usedExit(p);
     const index = p.arrivalCrossingIndex ?? 0;
@@ -337,5 +341,6 @@ export function createGroundSpacing(
     surfaceMergeLimits,
     pushbackBlocked,
     ...sequencing,
+    heldJunction,
   };
 }

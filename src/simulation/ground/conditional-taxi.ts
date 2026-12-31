@@ -9,22 +9,31 @@ import type { createGroundSpacing } from './spacing.ts';
 
 type Intent = Extract<CommandIntent, { action: string }>;
 
+function canSequence(p: Aircraft, yieldAt?: string) {
+  return (
+    p.manualGround &&
+    p.controller === 'ground' &&
+    !p.taxiwayHold &&
+    (yieldAt === undefined || !p.taxiHeld) &&
+    (!p.groundRequest || p.groundRequest === 'taxi')
+  );
+}
+
 export function applyConditionalTaxi(
   s: Shift,
   p: Aircraft,
-  { trafficId, destination, runway }: Intent,
+  { trafficId, destination, runway, yieldAt, holdRunway }: Intent,
   currentRoute: string | undefined,
   applyRoute: (draft: Aircraft, intent: Intent) => CommandResult,
   spacing: ReturnType<typeof createGroundSpacing>,
+  hold: (draft: Aircraft, taxiway: string) => CommandResult,
 ): CommandResult {
   if (
-    !p.manualGround ||
-    p.controller !== 'ground' ||
+    !canSequence(p, yieldAt) ||
     runway !== undefined ||
+    holdRunway !== undefined ||
     !trafficId ||
-    !destination ||
-    p.taxiwayHold ||
-    (p.groundRequest && p.groundRequest !== 'taxi')
+    !destination
   )
     return { error: 'Unable to accept conditional taxi from our position.' };
 
@@ -36,8 +45,15 @@ export function applyConditionalTaxi(
     const result = applyRoute(draft, { action, destination });
     if (result.error) return result;
   }
+  if (yieldAt !== undefined) {
+    const result = hold(draft, yieldAt);
+    if (result.error) return result;
+  }
+  const junction = spacing.heldJunction(draft);
+  if (yieldAt !== undefined && !junction)
+    return { error: 'Unable to locate that junction.' };
   const planes = Object.values(s.planes).map(aircraftSnapshot);
-  const target = spacing.passingTraffic(draft, planes, trafficId);
+  const target = spacing.passingTraffic(draft, planes, trafficId, junction);
   if (!target)
     return { error: 'Unable to give way to that traffic on this route.' };
 
@@ -45,12 +61,23 @@ export function applyConditionalTaxi(
     const result = applyRoute(p, { action, destination });
     if (result.error) return result;
   }
-  p.taxiHeld = true;
+  if (junction) {
+    p.taxiwayHold = draft.taxiwayHold;
+    delete p.taxiHeld;
+  } else p.taxiHeld = true;
   delete p.keepTaxiSpeed;
   p.trafficSequence = {
     action: 'giveWay',
     target: target.id,
-    waitForPass: { route: target.taxiRoute, phase: target.phase },
+    waitForPass: {
+      route: target.taxiRoute,
+      phase: target.phase,
+      ...(junction ? { junction } : {}),
+    },
   };
-  return { text: 'Holding for traffic before continuing taxi.' };
+  return {
+    text: junction
+      ? 'Giving way at taxiway ' + yieldAt + '.'
+      : 'Holding for traffic before continuing taxi.',
+  };
 }

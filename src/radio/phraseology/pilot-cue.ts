@@ -1,5 +1,6 @@
 interface PilotCue {
   trafficId?: string;
+  yieldAt?: string;
   exitRefusal?: unknown;
   id: string;
   position?: unknown;
@@ -20,6 +21,7 @@ function validConversationFields(cue: PilotCue) {
   return (
     (cue.repeated === undefined || cue.repeated === true) &&
     (cue.trafficId === undefined || cue.radio === 'groundTaxiAfter') &&
+    (cue.yieldAt === undefined || cue.radio === 'groundTaxiAfter') &&
     (cue.exitRefusal === undefined || cue.radio === 'unableExit') &&
     (cue.position === undefined ||
       cue.radio === 'sayPosition' ||
@@ -50,6 +52,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
           'actions',
           'destination',
           'trafficId',
+          'yieldAt',
           'departureEntry',
           'scenario',
         ].includes(k),
@@ -77,6 +80,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
       cue.holdRunway,
       cue.destination,
       cue.trafficId,
+      cue.yieldAt,
       cue.departureEntry,
     ].some((value) => value !== undefined && typeof value !== 'string')
   )

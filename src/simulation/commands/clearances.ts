@@ -34,7 +34,7 @@ import {
   pendingCancellationOptions,
   restoreHeldTaxi,
 } from './amendments.ts';
-import { normalizeIntent } from './normalize-intent.ts';
+import { normalizeIntent, validGroundQualifiers } from './normalize-intent.ts';
 import { createSurfacePlans, crossingTarget } from './surface-plans.ts';
 
 // Allow time to change frequencies even when handed off at the hold line.
@@ -186,6 +186,8 @@ export function createClearances(
   ): CommandResult {
     const p = s.planes[id];
     if (!p || s.finished) return { error: 'Unable in our current position.' };
+    if (!validGroundQualifiers(intent))
+      return { error: 'Say again the full instruction.' };
     if (isCancellation(intent) && !intent.pace)
       return applyCancellation(s, p, intent, events);
     const normalized = normalizeIntent(s, p, intent);
@@ -234,6 +236,7 @@ export function createClearances(
         p.pendingTaxi = {
           runway: intent.runway,
           destination: intent.destination,
+          ...(intent.holdRunway ? { holdRunway: intent.holdRunway } : {}),
         };
       (s.pendingReadbacks ??= []).push({
         command: log.commands.length,

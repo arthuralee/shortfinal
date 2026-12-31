@@ -7,6 +7,7 @@ export interface GroundRadioPermission {
   defaultEntry?: string;
   routes: string[];
   holdPoints?: string[];
+  monitorPoints?: string[];
   crossings: string[][];
   inactive: string[];
   pushback?: true;
@@ -87,6 +88,15 @@ export function groundRadioPermissions({
       ...new Set(paths.flatMap(({ label }) => (label ? [label] : []))),
     ];
     const holdPoints = routeHolds(paths, geometry);
+    const monitorPoints = routeHolds(
+      departurePaths.map(({ segments }) => {
+        const crossing = segments.findLastIndex(
+          (id) => geometry.groundSegment(id)?.crossing,
+        );
+        return { segments: segments.slice(crossing + 1) };
+      }),
+      geometry,
+    );
     const defaultRoute = groundRoutes.get(id)?.label;
     const defaultEntry = flight.arrival
       ? undefined
@@ -96,6 +106,7 @@ export function groundRadioPermissions({
     permissions.set(id, {
       routes,
       ...(holdPoints.length ? { holdPoints } : {}),
+      ...(monitorPoints.length ? { monitorPoints } : {}),
       ...(defaultRoute ? { defaultRoute } : {}),
       ...(defaultEntry ? { defaultEntry } : {}),
       crossings,

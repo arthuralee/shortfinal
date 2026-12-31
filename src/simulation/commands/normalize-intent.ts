@@ -12,6 +12,15 @@ const independentPace = (action: string) =>
   action === 'groundKeepSpeedUp' ||
   action === 'groundExpediteCrossing';
 
+export function validGroundQualifiers(intent: CommandIntent) {
+  if (!('action' in intent))
+    return !('holdRunway' in intent || 'yieldAt' in intent);
+  return (
+    (intent.holdRunway === undefined || intent.action === 'taxi') &&
+    (intent.yieldAt === undefined || intent.action === 'taxiAfter')
+  );
+}
+
 export function normalizeIntent(
   s: Shift,
   p: Aircraft,

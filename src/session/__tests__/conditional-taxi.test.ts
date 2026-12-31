@@ -341,6 +341,13 @@ test('relative traffic reports are checked from the addressed cockpit', () => {
   );
   assert.equal(host.playerCommands, 1);
   assert.deepEqual(host.preview(description), host.preview(after));
+  assert.deepEqual(
+    host.preview(description.replace('coming from', 'off')),
+    host.preview(after),
+  );
+  assert.ok(
+    send(description.replace('coming from your right', 'off your left')).error,
+  );
   assert.equal(send(description).sequence, 2);
   assert.equal(host.view.planes.alpha.trafficSequence?.target, 'bravo');
 });

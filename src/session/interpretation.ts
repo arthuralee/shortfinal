@@ -104,6 +104,9 @@ function sameInstruction(a: ParsedClearance, b: ParsedClearance) {
     a.action === b.action &&
     a.pace === b.pace &&
     a.runway === b.runway &&
+    a.holdRunway === b.holdRunway &&
+    a.yieldAt === b.yieldAt &&
+    a.trafficId === b.trafficId &&
     a.departureEntry === b.departureEntry &&
     a.destination === b.destination &&
     JSON.stringify(a.actions) === JSON.stringify(b.actions)

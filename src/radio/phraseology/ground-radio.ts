@@ -4,11 +4,11 @@ import type { GroundRadioPermission } from '../../scenarios/ground-radio.ts';
 import type { RadioMission } from '../../scenarios/radio.ts';
 import { sayCall, spokenTaxiway } from './radio-performance.ts';
 import { spokenRunway } from './runways.ts';
-import { briefRunway, prefersBriefCalls } from './variations.ts';
+import { firstTaxiCrossing } from './taxi-match.ts';
 
 import {
   spokenGroundRoute,
-  taxiDestination,
+  taxiInstruction,
   taxiRequest,
   taxiPosition,
 } from './taxi-request.ts';
@@ -54,7 +54,9 @@ function hasActiveCrossing(permission: GroundRadioPermission) {
 
 interface GroundCue {
   position?: unknown;
+  holdRunway?: string;
   trafficId?: string;
+  yieldAt?: string;
   id: string;
   rwy?: string;
   destination?: string;
@@ -129,7 +131,11 @@ export function groundReadbackContext(
     radio === instructions.follow
   )
     return { trafficCallsign: mission.fleet[destination].callsign };
-  if (radio === instructions.holdShortTaxiway) return { taxiway: destination };
+  if (
+    radio === instructions.holdShortTaxiway ||
+    radio === instructions.monitorTower
+  )
+    return { taxiway: destination };
   if (
     radio === 'groundTaxiRequest' ||
     radio === 'groundBlockedTaxi' ||
@@ -141,7 +147,7 @@ export function groundReadbackContext(
 }
 
 function conditionalInstruction(
-  { id, rwy, destination, trafficId }: GroundCue,
+  { id, rwy, destination, trafficId, yieldAt }: GroundCue,
   mission: RadioMission,
   permission: GroundRadioPermission,
   pilot: boolean,
@@ -162,12 +168,39 @@ function conditionalInstruction(
     permission,
     pilot,
   );
-  if (order)
-    return order + ', then continue via ' + spokenGroundRoute(destination);
+  if (!order) return;
+  if (yieldAt !== undefined) {
+    if (!assigned || !permission.holdPoints?.includes(yieldAt)) return;
+    const route = taxiInstruction(mission, id, assigned, destination, pilot);
+    return (
+      route +
+      ', at ' +
+      spokenTaxiway(yieldAt) +
+      ', ' +
+      order[0].toLowerCase() +
+      order.slice(1)
+    );
+  }
+  return order + ', then continue via ' + spokenGroundRoute(destination);
+}
+
+function crossingInstruction(
+  action: 'crossInactive' | 'groundExpediteCrossing',
+  rwy: string,
+  pilot: boolean,
+  permission: GroundRadioPermission,
+) {
+  if (!permission.inactive.includes(rwy)) return;
+  if (action === 'groundExpediteCrossing')
+    return (
+      (pilot ? 'Expediting crossing of runway ' : 'expedite crossing runway ') +
+      spokenRunway(rwy)
+    );
+  return (pilot ? 'Crossing runway ' : 'cross runway ') + spokenRunway(rwy);
 }
 
 function groundInstruction(
-  { id, rwy, destination, trafficId }: GroundCue,
+  { id, rwy, destination, trafficId, yieldAt, holdRunway }: GroundCue,
   action: GroundAction,
   mission: RadioMission,
   pilot: boolean,
@@ -177,24 +210,22 @@ function groundInstruction(
   if (!assigned || !rwy) return;
   if (action === 'taxiAfter')
     return conditionalInstruction(
-      { id, rwy, destination, trafficId },
+      { id, rwy, destination, trafficId, yieldAt },
       mission,
       permission,
       pilot,
     );
-  if (trafficId !== undefined) return;
-  if (action === 'groundExpediteCrossing') {
-    if (destination !== undefined || !permission.inactive.includes(rwy)) return;
-    return (
-      (pilot ? 'Expediting crossing of runway ' : 'expedite crossing runway ') +
-      spokenRunway(rwy)
-    );
-  }
-  if (action === 'crossInactive') {
-    if (destination !== undefined || !permission.inactive.includes(rwy)) return;
-    return (pilot ? 'Crossing runway ' : 'cross runway ') + spokenRunway(rwy);
+  if (trafficId !== undefined || yieldAt !== undefined) return;
+  if (action === 'crossInactive' || action === 'groundExpediteCrossing') {
+    if (destination !== undefined) return;
+    return crossingInstruction(action, rwy, pilot, permission);
   }
   if (rwy !== assigned) return;
+  if (action === 'monitorTower' && destination !== undefined) {
+    if (!permission.monitorPoints?.includes(destination)) return;
+    const point = 'passing taxiway ' + spokenTaxiway(destination);
+    return pilot ? 'Monitoring Tower ' + point : point + ', monitor Tower';
+  }
   if (isMovingOrder(action)) {
     if (!destination) return;
     return movingInstruction(
@@ -210,7 +241,14 @@ function groundInstruction(
   if (action === 'taxi') {
     if (destination !== undefined && !permission.routes.includes(destination))
       return;
-    return taxiInstruction(mission, id, assigned, destination, pilot);
+    return taxiInstruction(
+      mission,
+      id,
+      assigned,
+      destination,
+      pilot,
+      holdRunway,
+    );
   }
   if (destination !== undefined) return;
   return fixedInstruction(action, mission.fleet[id].arrival, permission, pilot);
@@ -259,21 +297,15 @@ function fixedInstruction(
   return wording[action][Number(pilot)];
 }
 
-function taxiInstruction(
+function validTaxiHold(
+  cue: GroundCue,
+  action: string | undefined,
   mission: RadioMission,
-  id: string,
-  assigned: string,
-  destination: string | undefined,
-  pilot: boolean,
 ) {
-  const departure = !mission.fleet[id].arrival;
-  if (pilot && departure && destination && prefersBriefCalls(id)) {
-    const route = spokenGroundRoute(destination);
-    return `Via ${route} for runway ${briefRunway(spokenRunway(assigned))}`;
-  }
   return (
-    (pilot ? 'Taxi to ' : 'taxi to ') +
-    taxiDestination(mission, id, assigned, destination)
+    cue.holdRunway === undefined ||
+    (action === 'taxi' &&
+      cue.holdRunway === firstTaxiCrossing(mission, cue.id, cue.destination))
   );
 }
 
@@ -281,6 +313,7 @@ export function groundControllerInstruction(
   cue: GroundCue & { action?: string },
   mission: RadioMission,
 ) {
+  if (!validTaxiHold(cue, cue.action, mission)) return;
   if (cue.action && isGroundAction(cue.action)) {
     const destination = groundRadioRoute(cue, cue.action, mission);
     const line = groundInstruction(
@@ -412,6 +445,7 @@ export function groundPilotMessage(
         (candidate): candidate is GroundAction =>
           isGroundAction(candidate) && instructions[candidate] === radio,
       );
+  if (!validTaxiHold(cue, action, mission)) return null;
   const destination = action
     ? groundRadioRoute(cue, action, mission)
     : cue.destination;
@@ -443,7 +477,9 @@ export function groundPilotMessage(
         text,
         frequency: 'ground' as const,
         ...(position ? { position } : {}),
+        ...(cue.holdRunway ? { holdRunway: cue.holdRunway } : {}),
         ...(cue.trafficId ? { trafficId: cue.trafficId } : {}),
+        ...(cue.yieldAt ? { yieldAt: cue.yieldAt } : {}),
         ...(destination === undefined ? {} : { destination }),
       }
     : null;

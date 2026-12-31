@@ -301,7 +301,9 @@ export function createTowerTransmissions(
       : parsed.action
         ? {
             action: parsed.action,
+            ...(parsed.holdRunway ? { holdRunway: parsed.holdRunway } : {}),
             ...(parsed.trafficId ? { trafficId: parsed.trafficId } : {}),
+            ...(parsed.yieldAt ? { yieldAt: parsed.yieldAt } : {}),
             destination: parsed.destination,
             runway: parsed.runway,
             ...(parsed.pace ? { pace: parsed.pace } : {}),

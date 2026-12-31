@@ -1,12 +1,22 @@
-import { radioDigitWords } from './radio-performance.ts';
+import { radioDigitWords, taxiwayId } from './radio-performance.ts';
 
 export function towerTransfer(instruction: string, frequency: string) {
+  const prefix = /^passing (?:taxiway )?(.+?) (monitor tower.*)$/.exec(
+    instruction,
+  );
+  const suffix = /^(monitor tower.*?) passing (?:taxiway )?(.+)$/.exec(
+    instruction,
+  );
+  const point = prefix?.[1] ?? suffix?.[2];
   const match =
     /^(contact|switch to|over to|monitor) tower(?: (?:on )?(.+))?$/.exec(
-      instruction,
+      prefix?.[2] ?? suffix?.[1] ?? instruction,
     );
   if (!match || (match[2] && !matchesFrequency(match[2], frequency))) return;
-  return match[1] === 'monitor' ? 'monitorTower' : 'contactTower';
+  const action = match[1] === 'monitor' ? 'monitorTower' : 'contactTower';
+  if (!point) return { action };
+  const destination = taxiwayId(point);
+  if (destination) return { action, destination };
 }
 
 function matchesFrequency(spoken: string, frequency: string) {

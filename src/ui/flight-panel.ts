@@ -243,6 +243,8 @@ export function createFlightPanel(
   ) {
     if ('action' in intent) {
       const label = labels[intent.action] ?? intent.action;
+      if (intent.action === 'monitorTower' && intent.destination)
+        return label + ' passing ' + intent.destination;
       if (
         intent.action === 'holdShortTaxiway' ||
         intent.action === 'reviseTaxi'
@@ -320,6 +322,7 @@ export function createFlightPanel(
         p.rwy,
         p.taxiHeld,
         p.taxiwayHold?.taxiway,
+        p.monitorAt?.taxiway,
         p.trafficSequence,
         p.pushbackHeld,
       ]),
@@ -399,6 +402,8 @@ export function createFlightPanel(
           if (intent.action === 'reviseTaxi') title = 'Revise taxi route';
           if (intent.action === 'holdShortTaxiway')
             title = 'Hold short of taxiway';
+          if (intent.action === 'monitorTower' && intent.destination)
+            title = 'Monitor tower passing';
           if (intent.action === 'giveWay' || intent.action === 'follow')
             title = 'Sequence traffic';
         }

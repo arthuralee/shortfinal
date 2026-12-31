@@ -2,6 +2,7 @@ import type { RadioMission } from '../../scenarios/radio.ts';
 import { spokenTaxiway } from './radio-performance.ts';
 import { positionTaxiways } from './pilot-conversation.ts';
 import { spokenRunway } from './runways.ts';
+import { briefRunway, prefersBriefCalls } from './variations.ts';
 
 export const groundRouteTaxiways = (route: string) => route.split(/ via | /);
 
@@ -19,6 +20,31 @@ export function taxiDestination(
     ? (mission.airport.arrivalTaxiTarget ?? 'parking')
     : 'runway ' + spokenRunway(assigned);
   return route ? target + ' via ' + spokenGroundRoute(route) : target;
+}
+
+export function taxiInstruction(
+  mission: RadioMission,
+  id: string,
+  assigned: string,
+  destination: string | undefined,
+  pilot: boolean,
+  holdRunway?: string,
+) {
+  if (
+    pilot &&
+    !holdRunway &&
+    !mission.fleet[id].arrival &&
+    destination &&
+    prefersBriefCalls(id)
+  ) {
+    const route = spokenGroundRoute(destination);
+    return `Via ${route} for runway ${briefRunway(spokenRunway(assigned))}`;
+  }
+  return (
+    (pilot ? 'Taxi to ' : 'taxi to ') +
+    taxiDestination(mission, id, assigned, destination) +
+    (holdRunway ? ', hold short of runway ' + spokenRunway(holdRunway) : '')
+  );
 }
 
 export function taxiPosition(

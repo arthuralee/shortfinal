@@ -57,6 +57,8 @@ export function groundStatus(aircraft: Aircraft) {
   if (aircraft.pushbackHeld) return 'Pushback held';
   if (aircraft.taxiwayHold) return 'Hold short ' + aircraft.taxiwayHold.taxiway;
   if (aircraft.taxiHeld) return 'Taxi held';
+  if (aircraft.monitorAt)
+    return 'Monitor Tower passing ' + aircraft.monitorAt.taxiway;
   if (aircraft.groundRequest === 'taxi') return 'Requests taxi';
   if (aircraft.groundRequest === 'crossing')
     return (

@@ -87,10 +87,12 @@ export interface Aircraft
   groundRequest?: 'taxi' | 'crossing' | 'tower';
   taxiHeld?: boolean;
   taxiwayHold?: { remaining: number; offset: number; taxiway: string };
+  monitorAt?: { remaining: number; taxiway: string };
   trafficSequence?: {
     action: 'giveWay' | 'follow';
     target: string;
     waitForPass?: {
+      junction?: Point;
       route?: string;
       phase: Phase;
       since?: number;
@@ -98,7 +100,7 @@ export interface Aircraft
     };
   };
   // Accepted route that has not started, including a hold during its readback.
-  pendingTaxi?: { runway?: string; destination?: string };
+  pendingTaxi?: { runway?: string; destination?: string; holdRunway?: string };
   taxiRoute?: string;
   taxiObstruction?: { traffic: string; since: number };
   blockedTaxi?: {
@@ -152,6 +154,7 @@ export interface Aircraft
 }
 
 export interface ShiftEvent {
+  yieldAt?: string;
   trafficId?: string;
   exitRefusal?: ExitRefusal;
   repeated?: true;
@@ -222,6 +225,8 @@ export type CommandIntent =
   | {
       action: string;
       trafficId?: string;
+      yieldAt?: string;
+      holdRunway?: string;
       destination?: string;
       runway?: string;
       pace?: CommandPace;
@@ -234,6 +239,8 @@ export type CommandOption = CommandIntent & {
 };
 
 export interface ParsedClearance {
+  yieldAt?: string;
+  holdRunway?: string;
   trafficId?: string;
   pilotQuery?: import('../radio/phraseology/pilot-conversation.ts').PilotQuery;
   pace?: CommandPace;
