@@ -317,104 +317,36 @@
   overflow: auto;
   scrollbar-width: thin;
 }
-.strip-group:has(.strip-empty) {
+.strip-active:not(.show-upcoming) .strip-group:has(.strip-empty),
+.strip-group:has(.strip-empty:last-child) {
   flex: none;
   min-height: 0;
 }
 .strip-heading {
   font-size: 11px;
 }
-.strip-count,
-.strip-footer {
+.strip-count {
   font: 700 10px/1.2 var(--mono);
   color: #afc5bb;
 }
 .strip-row {
-  display: grid;
-  grid-template-columns: 23px minmax(0, 1fr);
   margin-top: 2px;
 }
-.strip-upcoming-rows .strip-row {
-  grid-template-columns: minmax(0, 1fr);
-}
-.strip-row[data-marked='true'] .strip {
-  margin-left: 7px;
-  width: calc(100% - 7px);
-}
-.strip-mark {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: #afc5bb;
-  background: #32433d;
-}
-.strip-mark::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border: 1px solid currentColor;
-  transform: rotate(45deg);
-}
-.strip-mark[aria-pressed='true'],
-.strip-mark[aria-pressed='true']:hover {
-  color: #ffda83;
-  background: #654815;
-}
-.strip-mark[aria-pressed='true']::before {
-  background: currentColor;
-}
-.strip-mark:focus-visible,
-.strip-upcoming summary:focus-visible {
-  outline-offset: -2px;
-}
-.strip-upcoming {
-  flex: 0 0 auto;
-  max-height: 45%;
-  overflow: auto;
-  scrollbar-width: thin;
-  border: 1px solid #405751;
-  border-radius: 3px;
-  background: #1b2a29;
-  color: #c5d6cf;
-}
-.strip-upcoming summary {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  min-height: 27px;
-  padding: 3px 8px;
-  background: #1b2a29;
-  cursor: pointer;
-  font: 700 11px var(--mono);
-}
-.strip-upcoming-label::before {
-  content: '+ ' / '';
-}
-.strip-upcoming[open] .strip-upcoming-label::before {
-  content: '− ' / '';
-}
-.strip-upcoming-rows {
-  padding: 0 4px 4px;
-}
-.strip-upcoming-rows .strip-heading {
-  position: static;
-}
-.strip-upcoming-rows section:empty {
+.strip-active:not(.show-upcoming) .strip-row:has([data-queued='true']),
+.show-upcoming .strip-empty:has(+ .strip-row) {
   display: none;
 }
-.strip-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
+.strip-upcoming {
   flex: none;
-  padding: 3px 3px 0;
-  text-transform: uppercase;
+  min-height: 28px;
+  padding: 4px 8px;
+  color: #c5d6cf;
+  font: 700 11px var(--mono);
+  background: #1b2a29;
+  border-color: #405751;
+}
+.strip-upcoming:focus-visible {
+  outline-offset: -2px;
 }
 .strip-ident strong {
   font-size: 14px;

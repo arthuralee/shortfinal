@@ -13,9 +13,7 @@ interface StripOptions {
   mode: ControlMode;
   selected: string | null;
   kind: StripGroup;
-  marked: boolean;
   onSelect(id: string): void;
-  onMark(id: string, marked: boolean): void;
 }
 
 const phases: Record<string, [string, string]> = {
@@ -186,33 +184,9 @@ export function renderStrip(
   options: StripOptions,
 ) {
   const details = stripDetails(aircraft, options);
-  const {
-    aircraft: live,
-    selected,
-    kind,
-    marked,
-    onMark,
-    onSelect,
-    menu,
-  } = options;
+  const { aircraft: live, selected, kind, onSelect, menu } = options;
   const row = append(group, 'div', 'strip-row');
   row.dataset.flight = aircraft.id;
-  row.dataset.marked = String(marked);
-  if (live) {
-    const mark = append(row, 'button', 'strip-mark');
-    mark.type = 'button';
-    mark.setAttribute(
-      'aria-label',
-      'Mark ' + (aircraft.callsign ?? aircraft.id),
-    );
-    mark.setAttribute('aria-pressed', String(marked));
-    mark.onclick = () => {
-      const next = mark.getAttribute('aria-pressed') !== 'true';
-      mark.setAttribute('aria-pressed', String(next));
-      row.dataset.marked = String(next);
-      onMark(aircraft.id, next);
-    };
-  }
   const strip = append(row, 'button', 'strip');
   strip.type = 'button';
   strip.setAttribute('aria-pressed', String(selected === aircraft.id));

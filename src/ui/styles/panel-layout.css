@@ -94,9 +94,6 @@
     height: clamp(184px, 22svh, 245px);
     gap: 4px;
   }
-  .strip-footer {
-    display: none;
-  }
   .game > .radio {
     grid-area: window;
     top: 4px;
@@ -143,10 +140,7 @@
   .strip-group {
     min-height: 68px;
   }
-  .strip-row {
-    grid-template-columns: 44px minmax(0, 1fr);
-  }
-  .strip-upcoming summary {
+  .strip-upcoming {
     min-height: 36px;
   }
 }

@@ -152,20 +152,25 @@ export function createFlightPanel(
     arrival: append(active, 'section', 'strip-group'),
     departure: append(active, 'section', 'strip-group'),
   };
-  const upcoming = append(strips, 'details', 'strip-upcoming');
-  const summary = append(upcoming, 'summary');
-  append(summary, 'span', 'strip-upcoming-label', 'Upcoming');
-  const upcomingCounts = append(summary, 'span', 'strip-count');
-  const upcomingRows = append(upcoming, 'div', 'strip-upcoming-rows');
-  const footer = append(strips, 'div', 'strip-footer');
-  append(footer, 'span', '', '◇ Manual mark');
-  const markedCount = append(footer, 'span');
-  const marks = new Set<string>();
-  let visibleMarks = 0;
+  active.id = 'flight-groups';
+  const upcoming = append(strips, 'button', 'strip-upcoming');
+  upcoming.type = 'button';
+  upcoming.setAttribute('aria-controls', active.id);
   const count = (value: number) => String(value).padStart(2, '0');
-  function showMarkCount() {
-    markedCount.textContent = count(visibleMarks) + ' marked';
+  let expanded = false;
+  let scheduledCount = 0;
+  function showUpcoming(show: boolean) {
+    expanded = show;
+    active.classList.toggle('show-upcoming', show);
+    upcoming.hidden = !scheduledCount;
+    upcoming.setAttribute('aria-expanded', String(show));
+    upcoming.textContent =
+      (show ? 'Hide' : 'Show') + ' upcoming (' + scheduledCount + ')';
   }
+  upcoming.onclick = (event) => {
+    showUpcoming(!expanded);
+    if (event.detail) upcoming.blur();
+  };
   const clocks: ((now: number) => void)[] = [];
   let previousSignature: { shift: Shift; value: string } | undefined;
   function renderGroups(
@@ -177,9 +182,7 @@ export function createFlightPanel(
     const focused = document.activeElement;
     const focusId = focused?.closest<HTMLElement>('.strip-row')?.dataset.flight;
     clocks.length = 0;
-    upcomingRows.replaceChildren();
-    visibleMarks = 0;
-    const counts = [];
+    scheduledCount = 0;
     for (const { kind, active: flights, upcoming: scheduled } of stripGroups(
       shift,
     )) {
@@ -189,31 +192,18 @@ export function createFlightPanel(
       group.dataset.kind = kind;
       const heading = append(group, 'h3', 'strip-heading', title);
       append(heading, 'span', 'strip-count', count(flights.length));
-      const scheduledGroup = append(upcomingRows, 'section');
-      if (scheduled.length)
-        append(scheduledGroup, 'h3', 'strip-heading', title);
-      counts.push(
-        count(scheduled.length) + ' ' + (kind === 'arrival' ? 'ARR' : 'DEP'),
-      );
+      scheduledCount += scheduled.length;
+      if (!flights.length) append(group, 'p', 'strip-empty', 'None');
       for (const row of [...flights, ...scheduled]) {
         const live = Object.hasOwn(shift.planes, row.id)
           ? shift.planes[row.id]
           : undefined;
-        const marked = !!live && marks.has(row.id);
-        if (marked) visibleMarks++;
-        const tick = renderStrip(live ? group : scheduledGroup, row, {
+        const tick = renderStrip(group, row, {
           menu,
           aircraft: live,
           mode,
           selected,
           kind,
-          marked,
-          onMark: (id, next) => {
-            if (next) marks.add(id);
-            else marks.delete(id);
-            visibleMarks += next ? 1 : -1;
-            showMarkCount();
-          },
           onSelect: (id) => {
             if (
               id === selected &&
@@ -229,20 +219,13 @@ export function createFlightPanel(
           clocks.push(tick);
         }
       }
-      if (!flights.length) append(group, 'p', 'strip-empty', 'None');
     }
-    upcomingCounts.textContent = counts.join(' ');
-    upcoming.hidden = !upcomingRows.querySelector('.strip');
-    showMarkCount();
+    showUpcoming(expanded);
     if (focusId !== undefined) {
       const row = Array.from(
         active.querySelectorAll<HTMLElement>('.strip-row'),
       ).find((element) => element.dataset.flight === focusId);
-      row
-        ?.querySelector<HTMLElement>(
-          focused?.classList.contains('strip-mark') ? '.strip-mark' : '.strip',
-        )
-        ?.focus({ preventScroll: true });
+      row?.querySelector<HTMLElement>('.strip')?.focus({ preventScroll: true });
     }
   }
 
@@ -346,12 +329,7 @@ export function createFlightPanel(
       previousSignature?.shift === shift &&
       commands.dataset.selected === selected &&
       commands.querySelector('details[open] summary')?.textContent;
-    if (previousSignature?.shift !== shift) {
-      marks.clear();
-      upcoming.open = false;
-    } else if (shift.continuous) {
-      for (const id of marks) if (!shift.planes[id]) marks.delete(id);
-    }
+    if (previousSignature?.shift !== shift) expanded = false;
     previousSignature = { shift, value: signature };
 
     boardDate.textContent = shift.continuous
