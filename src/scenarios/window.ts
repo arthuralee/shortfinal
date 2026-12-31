@@ -1,3 +1,5 @@
+import type { RecordedSchedule } from './scenario.ts';
+
 export interface SchedulePreset {
   label: string;
   description?: string;
@@ -48,4 +50,42 @@ const assignmentId = new RegExp(
 export function parseAssignment(id: string) {
   const match = assignmentId.exec(id);
   if (match) return { base: match[1]!, name: match[2]! };
+}
+
+export const scheduleFlights = (
+  schedule: RecordedSchedule,
+  start: number,
+  minutes: number,
+) =>
+  schedule.flights.filter(
+    (f) => f.second >= start * 60 && f.second < (start + minutes) * 60,
+  );
+
+export function scheduleWindowTraffic(
+  schedule: RecordedSchedule,
+  start: number,
+  minutes: number,
+) {
+  if (!isScheduleWindow(start, minutes))
+    throw new Error('Invalid recorded schedule window');
+  const flights = scheduleFlights(schedule, start, minutes).sort(
+    (a, b) => a.due - b.due,
+  );
+  const preset = schedule.presets.some(
+    (p) => p.start === start && p.minutes === minutes,
+  );
+  const earliestStart = start * 60 - WINDOW_PADDING;
+  const opening = flights.find((flight) => !flight.departureStand);
+  const clockStart =
+    preset && opening?.arrival
+      ? Math.max(earliestStart, Math.floor(opening.due))
+      : earliestStart;
+  const clockEnd = (start + minutes) * 60 + WINDOW_PADDING;
+  const traffic = flights.map((f) => ({
+    ...f,
+    due: f.departureStand
+      ? Math.max(0, f.due - clockStart)
+      : f.due - clockStart,
+  }));
+  return { start: clockStart, duration: clockEnd - clockStart, traffic };
 }

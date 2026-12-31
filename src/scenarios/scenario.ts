@@ -306,25 +306,17 @@ import {
   scenarioId,
   parseAssignment,
   parseContinuous,
-  WINDOW_PADDING,
+  scheduleWindowTraffic,
   parseWindow,
-  isScheduleWindow,
   scheduleTime,
 } from './window.ts';
 export {
   MINUTES_PER_DAY,
+  scheduleFlights,
   isScheduleWindow,
   scheduleTime,
   scheduleWindowId,
 } from './window.ts';
-export const scheduleFlights = (
-  schedule: RecordedSchedule,
-  start: number,
-  minutes: number,
-) =>
-  schedule.flights.filter(
-    (f) => f.second >= start * 60 && f.second < (start + minutes) * 60,
-  );
 
 export function buildScheduleWindow(
   config: Omit<Scenario, 'traffic' | 'start' | 'duration'>,
@@ -332,28 +324,10 @@ export function buildScheduleWindow(
   minutes: number,
   id = config.id,
 ) {
-  if (!config.recordedSchedule || !isScheduleWindow(start, minutes))
+  if (!config.recordedSchedule)
     throw new Error('Invalid recorded schedule window');
-  const schedule = config.recordedSchedule;
-  const flights = scheduleFlights(schedule, start, minutes).sort(
-    (a, b) => a.due - b.due,
-  );
-  const preset = schedule.presets.some(
-    (p) => p.start === start && p.minutes === minutes,
-  );
-  const earliestStart = start * 60 - WINDOW_PADDING;
-  const opening = flights.find((flight) => !flight.departureStand);
-  const clockStart =
-    preset && opening?.arrival
-      ? Math.max(earliestStart, Math.floor(opening.due))
-      : earliestStart;
-  const clockEnd = (start + minutes) * 60 + WINDOW_PADDING;
-  const traffic = flights.map((f) => ({
-    ...f,
-    due: f.departureStand
-      ? Math.max(0, f.due - clockStart)
-      : f.due - clockStart,
-  }));
+  const timing = scheduleWindowTraffic(config.recordedSchedule, start, minutes);
+  const { traffic } = timing;
   const window = `${scheduleTime(start)}–${scheduleTime(start + minutes)} ${config.recordedSchedule.timeZoneLabel}`;
   const count = `${traffic.length} recorded ${traffic.length === 1 ? 'movement' : 'movements'}`;
   return defineScenario({
@@ -361,10 +335,8 @@ export function buildScheduleWindow(
     id,
     brief: `${window} · ${count}`,
     summary: `${config.date} · ${window}`,
-    start: clockStart,
-    duration: clockEnd - clockStart,
+    ...timing,
     scheduleWindow: { start, minutes },
-    traffic,
   });
 }
 

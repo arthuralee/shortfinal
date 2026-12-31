@@ -14,6 +14,7 @@ import {
   MINUTES_PER_DAY,
   type Mission,
 } from '../scenarios/scenario.ts';
+import { scheduleWindowTraffic } from '../scenarios/window.ts';
 import { certifyTraffic } from './traffic.ts';
 
 export function certifyAircraftType(type: string) {
@@ -212,7 +213,7 @@ export function certifyMission(mission: Mission) {
       recordedSchedule.flights.length > 0,
       `${id}: empty recorded schedule`,
     );
-    const occupiedMinutes = new Set<number>();
+    const occupiedMinutes = new Map<number, string[]>();
     for (const flight of recordedSchedule.flights) {
       assert(
         Number.isFinite(flight.second) &&
@@ -224,7 +225,10 @@ export function certifyMission(mission: Mission) {
         Number.isFinite(flight.due),
         `${id}: invalid spawn time for ${flight.id}`,
       );
-      occupiedMinutes.add(Math.floor(flight.second / 60));
+      const minute = Math.floor(flight.second / 60);
+      const ids = occupiedMinutes.get(minute) ?? [];
+      ids.push(flight.id);
+      occupiedMinutes.set(minute, ids);
     }
     for (const preset of recordedSchedule.presets) {
       assert(
@@ -236,8 +240,25 @@ export function certifyMission(mission: Mission) {
         `${id}: empty schedule preset ${preset.label}`,
       );
     }
-    for (const minute of occupiedMinutes)
-      buildScheduleWindow(mission, minute, 1);
+    // The full day already validates every aircraft and route. Each shorter
+    // window changes which flights appear and when they spawn.
+    for (const [minute, expected] of occupiedMinutes) {
+      const { traffic, duration } = scheduleWindowTraffic(
+        recordedSchedule,
+        minute,
+        1,
+      );
+      assert.deepEqual(
+        traffic.map((f) => f.id).sort(),
+        expected.sort(),
+        `${id}: wrong flights at minute ${minute}`,
+      );
+      for (const flight of traffic)
+        assert(
+          flight.due >= 0 && flight.due < duration,
+          `${id}: ${flight.id} spawns outside minute ${minute}'s window`,
+        );
+    }
     assert.equal(
       allFlights.seeds.length,
       recordedSchedule.flights.length,

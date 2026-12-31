@@ -135,3 +135,17 @@ test('certification includes recorded movements outside the default window', () 
     /UNKNOWN: missing or invalid aircraft performance/,
   );
 });
+
+test('a valid full day cannot hide a flight that spawns outside its own minute window', () => {
+  const schedule = valleyRecorded.recordedSchedule;
+  const mission = {
+    ...valleyRecorded,
+    recordedSchedule: {
+      ...schedule,
+      flights: schedule.flights.map((flight) =>
+        flight.arrival ? flight : { ...flight, due: flight.second + 600 },
+      ),
+    },
+  };
+  assert.throws(() => certifyMission(mission), /valley-departure/);
+});
