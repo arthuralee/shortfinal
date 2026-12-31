@@ -1,3 +1,4 @@
+import { pilotErrorCue } from '../phraseology/pilot-conversation.ts';
 import type { DecodeAttempt } from '../playback/audio.ts';
 import type {
   RadioCue,
@@ -36,6 +37,7 @@ export interface QueuedReadback extends PreparedReadback, RadioDeliveryOptions {
 
 function clarification(call: QueuedReadback) {
   return (
+    pilotErrorCue(call.cue.radio) ||
     call.cue.radio === 'again' ||
     call.cue.radio === 'verifyTaxiRoute' ||
     (!!call.cue.dialogue &&

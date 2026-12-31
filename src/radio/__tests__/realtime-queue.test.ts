@@ -725,6 +725,8 @@ test('say again yields to other pilot calls in either order and only the last lo
     [['again', 'again'], ['again']],
     [['again'], ['again']],
     [['verifyTaxiRoute', 'groundTaxi'], ['groundTaxi']],
+    [['repeatTransfer', 'departure'], ['departure']],
+    [['callCutOff', 'land'], ['land']],
   ]) {
     const requests = [];
     const { radio, ready, state, terminal } = makeRadio(async (_, options) => {
