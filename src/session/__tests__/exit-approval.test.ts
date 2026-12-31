@@ -127,3 +127,37 @@ test('Tower rejects missing, ambiguous, stale, interrupted or mismatched exit ap
   assert.equal(say('United 55 approved Zulu seven').sequence, 2);
   assert.equal(host.playerCommands, 2);
 });
+
+test('next right follows braking limits and keeps the crossing limit at Valley', () => {
+  const { host, p, say } = setup(true);
+  for (const words of [
+    'next left',
+    'right on Alpha three',
+    'right on Zulu seven after traffic',
+    'right or left',
+    'right on Bravo',
+  ]) {
+    const result = say('United 55 ' + words);
+    assert.equal(result.sequence, undefined, words);
+  }
+  const result = say(
+    'United 55 take the next available right hold short of runway two six',
+  );
+  assert.equal(result.sequence, 2);
+  const event = host.view.events.at(-1)!;
+  assert.deepEqual(event.actions, [
+    { action: 'exit', exit: 'Z7' },
+    { action: 'hold', runway: '26' },
+  ]);
+  host.advance(1);
+  assert.equal(p.requestedExit, undefined);
+  host.finishReadback(event);
+  host.advance(60);
+  assert.equal(p.exitName, 'Z7');
+  assert.equal(p.phase, 'holdingCross');
+  assert.equal(p.crossingRunway, undefined);
+  assert.deepEqual(
+    replayShift(tower, host.view.recording).planes,
+    host.view.planes,
+  );
+});

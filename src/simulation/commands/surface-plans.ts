@@ -212,16 +212,15 @@ export function createSurfacePlans(
     p.controller === 'tower' &&
     usedExit(p)?.name === first.exit;
 
-  function expeditingCurrentExit(p: Aircraft, actions: SurfaceAction[]) {
+  function confirmingCurrentExit(p: Aircraft, actions: SurfaceAction[]) {
     const [step] = actions;
     return (
       actions.length === 1 &&
       step.action === 'exit' &&
-      step.expedite &&
       p.phase === 'exiting' &&
       p.arrival &&
       p.controller === 'tower' &&
-      (step.exit === 'when able' || onNamedExit(p, step))
+      ((step.exit === 'when able' && step.expedite) || onNamedExit(p, step))
     );
   }
 
@@ -246,8 +245,8 @@ export function createSurfacePlans(
       onNamedExit(p, first) &&
       !p.arrivalCrossingIndex &&
       ['exiting', 'vacated', 'holdingCross'].includes(p.phase);
-    if (expeditingCurrentExit(p, actions)) {
-      p.expediteVacating = true;
+    if (confirmingCurrentExit(p, actions)) {
+      if (first.expedite) p.expediteVacating = true;
       const reply = readBack ? surfaceReadback(s, p, actions) : undefined;
       return { text: reply?.text ?? 'Clearance accepted.' };
     }

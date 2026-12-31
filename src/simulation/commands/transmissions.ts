@@ -33,7 +33,13 @@ import {
 export function createTowerTransmissions(
   mission: Mission,
   lane: ReturnType<typeof createAirportGeometry>['lane'],
-  feasibleExits: ReturnType<typeof createRunwayExits>['feasibleExits'],
+  {
+    feasibleExits,
+    directionalExit,
+  }: Pick<
+    ReturnType<typeof createRunwayExits>,
+    'feasibleExits' | 'directionalExit'
+  >,
   reservation: ReturnType<typeof createRunwayOccupancy>['reservation'],
   issue: ReturnType<typeof createClearances>['issue'],
   events: Pick<ReturnType<typeof createTowerEvents>, 'info' | 'radioCue'>,
@@ -122,7 +128,12 @@ export function createTowerTransmissions(
     );
     if (corrected.text === undefined) return { error: corrected.error };
     text = normalizeTowerAddress(corrected.text, planes, address);
-    const surface = parseSurface(text, planes, airport.groundFrequency);
+    const surface = parseSurface(
+      text,
+      planes,
+      airport.groundFrequency,
+      directionalExit,
+    );
     if (surface) return surface;
     const c = parseTowerClearance(
       text.replace(handoff, '$1 departure'),

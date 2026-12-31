@@ -67,7 +67,7 @@ export function createTower(mission: Mission) {
   const transmissions = createTowerTransmissions(
     mission,
     geometry.lane,
-    exits.feasibleExits,
+    exits,
     reservation,
     issue,
     events,

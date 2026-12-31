@@ -97,10 +97,26 @@ function groundContact(groundFrequency?: string) {
   );
 }
 
+const turnWords =
+  /\b(?:next (?:available )?(?:left|right)|turn (?:left|right)|(?:left|right) (?:turn|on|at|via))\b/;
+const turn = new RegExp(
+  '^(?:take (?:the )?|turn |exit |vacate )?(next (?:available )?)?(left|right)(?: turn)?' +
+    '(?: (?:on|at|via) (?:taxiway )?(' +
+    taxiwayPattern +
+    '))?(?= |$)',
+);
+const fail = (error: string) => ({ error });
+
 export function parseSurface(
   raw: string,
   planes: Record<string, Aircraft>,
   groundFrequency?: string,
+  directionalExit?: (
+    p: Aircraft,
+    side: 'left' | 'right',
+    next: boolean,
+    name?: string,
+  ) => string | undefined,
 ): ParsedClearance | null {
   const s = raw
     .toLowerCase()
@@ -109,7 +125,8 @@ export function parseSurface(
     .replace(/[^a-z0-9 ?？]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();
-  if (!surfaceVerb.test(s)) return null;
+  if (!surfaceVerb.test(s) && !(directionalExit && turnWords.test(s)))
+    return null;
   // Only remove an exact addressed callsign at an endpoint. Do not use route
   // eligibility to select a callsign, or ignore other language mid-clearance.
   const hits = Object.values(planes)
@@ -121,7 +138,6 @@ export function parseSurface(
         end: hit.index + hit[0].length,
       })),
     );
-  const fail = (error: string) => ({ error });
   if (!hits.length) return null; // Preserve the established callsign diagnostic.
   if (new Set(hits.map((h) => h.id)).size !== 1)
     return fail('Say again. More than one callsign was heard.');
@@ -131,7 +147,35 @@ export function parseSurface(
   let rest = operationalInstruction(
     s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
   ).replace(leadingExitLocation, 'exit $&');
+  const id = hits[0].id;
+  const direction = rest.match(turn);
+  if (direction && directionalExit && direction[0] !== direction[2]) {
+    const [prefix, next, side, name] = direction;
+    const exit = directionalExit(
+      planes[id],
+      side === 'left' ? 'left' : 'right',
+      !!next,
+      name && taxiwayId(name),
+    );
+    if (!exit)
+      return {
+        id,
+        error:
+          'Unable to identify a suitable exit on that side. Specify the taxiway.',
+      };
+    // Only replace the turn clause. The usual grammar must consume all
+    // crossings, hold limits, frequencies and any additional restrictions.
+    rest = 'exit at ' + exit.toLowerCase() + rest.slice(prefix.length);
+  }
   if (!surfaceVerb.test(rest)) return null;
+  return surfaceActions(rest, id, groundFrequency);
+}
+
+function surfaceActions(
+  rest: string,
+  id: string,
+  groundFrequency?: string,
+): ParsedClearance {
   const actions: SurfaceAction[] = [];
   const clauses: typeof verbs = [
     ...verbs,
@@ -184,5 +228,5 @@ export function parseSurface(
     if (rest) rest = rest.replace(join, '');
   }
   if (!actions.length) return fail('Say again the instruction.');
-  return { id: hits[0].id, actions };
+  return { id, actions };
 }
