@@ -98,7 +98,24 @@ async function setup(
   }
   class WorkletNode extends EventTarget {
     port: unknown;
-    processor: unknown;
+    processor: {
+      process(
+        inputs: Float32Array[][],
+        outputs: never[],
+        parameters: { turn: Float32Array },
+      ): boolean;
+    };
+    turn = new Float32Array(1);
+    parameters = new Map([
+      [
+        'turn',
+        {
+          setValueAtTime: (value: number) => {
+            this.turn[0] = value;
+          },
+        },
+      ],
+    ]);
     constructor(context, name, options) {
       super();
       assert.equal(options.channelCount, 1);
@@ -124,6 +141,11 @@ async function setup(
         },
       });
       worklet = this;
+    }
+    render(channel?: Float32Array) {
+      this.processor.process(channel ? [[channel]] : [], [], {
+        turn: this.turn,
+      });
     }
     connect() {}
     disconnect() {}
@@ -218,14 +240,14 @@ async function setup(
     voice,
     track,
     async record(samples = 4410, level = 0.5) {
-      await Promise.resolve();
-      worklet?.processor.process([[new Float32Array(samples).fill(level)]]);
+      worklet?.render(new Float32Array(samples).fill(level));
       await advanceEvents();
     },
     failCapture: () => worklet.dispatchEvent(new Event('processorerror')),
-    async stop() {
+    async stop(outsideLevel = 0) {
       clock += 200;
       assert(radio.stop());
+      worklet?.render(new Float32Array(128).fill(outsideLevel));
       await advanceEvents();
     },
   };
@@ -236,7 +258,7 @@ test('PTT sends live PCM, prepares one correction-safe readback, and applies the
   const socket = mic.sockets[0];
   assert.equal(socket.url, 'wss://shortfinal.test/api/radio/live');
   socket.open();
-  await mic.record();
+  await mic.record(4410, -0.75);
   assert.deepEqual(socket.sent, []);
   assert(mic.radio.start(false, scenario));
   await mic.record();
@@ -256,12 +278,24 @@ test('PTT sends live PCM, prepares one correction-safe readback, and applies the
   assert.deepEqual(mic.readbacks[0].cue, cue);
   assert.deepEqual(mic.transcripts, []);
   assert.deepEqual(mic.states.at(-1), ['listening']);
-  await mic.stop();
+  await mic.stop(-0.75);
   assert.deepEqual(mic.states.at(-1), ['processing']);
   const pcm = socket.sent.slice(1, -1);
   assert.equal(
     pcm.reduce((sum, frame) => sum + frame.byteLength, 0),
     4800,
+  );
+  for (const frame of pcm)
+    assert.ok(new Int16Array(frame).every((value) => value === 16383));
+  assert.ok(
+    mic.metrics.some(
+      ([name, value]) => name === 'capture_live_ms' && value === 100,
+    ),
+  );
+  assert.ok(
+    mic.metrics.some(
+      ([name, value]) => name === 'capture_initial_quiet_ms' && value === 0,
+    ),
   );
   assert.deepEqual(socket.sent.at(-1), { type: 'commit' });
   socket.receive({
@@ -347,6 +381,26 @@ test('a possible split niner gets one recording check without guessing the fligh
   }
   assert.equal(mic.uploads.length, 2);
   assert.deepEqual(mic.transcripts, [final, alternate, final, repeated]);
+});
+
+test('a blank live transcript gets one upload only if the held audio contained a signal', async (t) => {
+  const mic = await setup(t);
+  for (const [level, uploadCount] of [
+    [0, 0],
+    [0.5, 1],
+  ]) {
+    assert(mic.radio.start(false, scenario));
+    const socket = mic.sockets.at(-1);
+    socket.open();
+    await mic.record(4410, level);
+    await mic.stop();
+    socket.receive({ type: 'final', text: '' });
+    socket.receive({ type: 'final', text: '' });
+    await advanceEvents();
+    assert.equal(mic.uploads.length, uploadCount);
+  }
+  assert.deepEqual(mic.transcripts, ['Uploaded clearance']);
+  assert.ok(mic.metrics.some(([name]) => name === 'capture_live_quiet'));
 });
 
 test('disarming during a niner recheck cancels the recording and ignores a late result', async (t) => {
@@ -480,6 +534,7 @@ test('an expired warm socket reopens on demand and an empty PCM capture falls ba
   assert(mic.radio.start(false, scenario));
   const socket = mic.sockets[1];
   socket.open();
+  await mic.record(0);
   await mic.stop();
   assert.deepEqual(socket.sent, [{ type: 'start', scenario }]);
   assert.equal(socket.readyState, 3);

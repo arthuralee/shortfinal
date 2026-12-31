@@ -1,4 +1,4 @@
-const outputRate = 24_000;
+export const pcmSampleRate = 24_000;
 
 function createPcmEncoder(inputRate: number) {
   // Average overlapping input samples and carry fractional intervals across frames.
@@ -6,11 +6,13 @@ function createPcmEncoder(inputRate: number) {
   let total = 0;
   return (samples: Float32Array) => {
     const pcm = new DataView(
-      new ArrayBuffer(Math.ceil((samples.length * outputRate) / inputRate) * 2),
+      new ArrayBuffer(
+        Math.ceil((samples.length * pcmSampleRate) / inputRate) * 2,
+      ),
     );
     let offset = 0;
     for (const sample of samples) {
-      let duration = outputRate;
+      let duration = pcmSampleRate;
       while (duration > 0) {
         const step = Math.min(duration, remaining);
         total += sample * step;
@@ -48,39 +50,38 @@ export function createPcmCapture() {
     void context.close().catch(() => {});
     return;
   }
+  let loaded = false;
   const module = context.audioWorklet
     .addModule(new URL('./pcm-worklet.js?no-inline', import.meta.url).href)
     .then(
-      () => true,
+      () => (loaded = true),
       () => false,
     );
   void context.resume().catch(() => {});
 
   let node: AudioWorkletNode | undefined;
+  let gate: AudioParam | undefined;
   let source: MediaStreamAudioSourceNode | undefined;
   let closed = false;
   let nextTurn = 0;
   let active: (PcmCallbacks & { turn: number }) | undefined;
 
-  // Don't stall the first hold on a slow worklet download. MediaRecorder
-  // handles that call while the worklet finishes loading for the next one.
-  async function prepare(stream: MediaStream) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, 200);
-    });
-    await Promise.race([attach(stream), timeout]);
-    clearTimeout(timer);
+  function prepare(stream: MediaStream) {
+    // Start the recorder immediately on a cold hold while the worklet loads.
+    if (loaded) attach(stream);
+    else void module.then((ready) => (ready ? attach(stream) : close()));
   }
 
-  async function attach(stream: MediaStream) {
+  function attach(stream: MediaStream) {
+    if (closed) return;
     try {
-      if (!(await module) || closed) return close();
       const worklet = new Worklet(context, 'radio-pcm-capture', {
         channelCount: 1,
         channelCountMode: 'explicit',
       });
       node = worklet;
+      gate = worklet.parameters.get('turn');
+      if (!gate) return close();
       worklet.addEventListener('processorerror', () => {
         const failed = active;
         close();
@@ -95,17 +96,29 @@ export function createPcmCapture() {
   }
 
   function start(callbacks: PcmCallbacks) {
-    if (!node || active) return;
+    const parameter = gate;
+    if (!node || !parameter || active) return;
     const port = node.port;
     const turn = ++nextTurn;
     const encode = createPcmEncoder(context.sampleRate);
     const capture = (active = { ...callbacks, turn });
-    const stop = () => port.postMessage({ type: 'stop', turn });
+    // Use the render clock for both edges so port message latency does not
+    // determine which microphone samples enter the turn.
+    const setTurn = (value: number) =>
+      parameter.setValueAtTime(value, context.currentTime);
+    function stop() {
+      try {
+        setTurn(0);
+        return true;
+      } catch {
+        return false;
+      }
+    }
     function abort() {
       if (active !== capture) return;
       active = undefined;
       port.onmessage = null;
-      port.postMessage({ type: 'abort', turn });
+      stop();
     }
     port.onmessage = ({ data }) => {
       if (active !== capture || data?.turn !== turn) return;
@@ -116,7 +129,7 @@ export function createPcmCapture() {
       }
     };
     try {
-      port.postMessage({ type: 'start', turn });
+      setTurn(turn);
       if (context.state !== 'running') {
         void context.resume().catch(() => {
           if (active === capture) callbacks.onFailure();
@@ -137,6 +150,7 @@ export function createPcmCapture() {
     node?.disconnect();
     node?.port.close();
     source = node = undefined;
+    gate = undefined;
     void context.close().catch(() => {});
   }
 

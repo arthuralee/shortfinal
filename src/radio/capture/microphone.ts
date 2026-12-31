@@ -9,7 +9,8 @@ import {
   createLiveTranscription,
   minLivePcmBytes,
 } from './live-transcription.ts';
-import { createPcmCapture } from './pcm.ts';
+import { createPcmCapture, pcmSampleRate } from './pcm.ts';
+import { createRecording } from './recording.ts';
 import { createTowerTranscription } from './transcription.ts';
 
 type Timer = ReturnType<typeof setTimeout> | number;
@@ -21,6 +22,7 @@ interface LiveTurn {
     ReturnType<ReturnType<typeof createLiveTranscription>['start']>
   >;
   bytes: number;
+  initialQuietMs?: number;
   firstTextAt: number | null;
   committedAt?: number;
 }
@@ -80,11 +82,10 @@ export function createMicrophone({
   let active: Transmission | null = null;
   const transcription = createTowerTranscription(api, onMetric);
   const live = createLiveTranscription(api, onMetric);
-  const Recorder = window.MediaRecorder;
-  const mime = ['audio/webm;codecs=opus', 'audio/mp4'].find((x) =>
-    Recorder?.isTypeSupported?.(x),
+  const recording = createRecording();
+  const capable = !!(
+    recording.supported && navigator.mediaDevices?.getUserMedia
   );
-  const capable = !!(mime && navigator.mediaDevices?.getUserMedia);
   let mic: MediaStream | null = null,
     micEpoch = 0,
     arming = false;
@@ -107,6 +108,7 @@ export function createMicrophone({
         t.recorder.stop();
       } catch {}
     }
+    recording.prepare(mic);
   }
 
   function cancel(reason = 'shift_reset') {
@@ -126,6 +128,7 @@ export function createMicrophone({
     arming = false;
     const stream = mic;
     mic = null;
+    recording.reset();
     live.close();
     pcm?.close();
     pcm = undefined;
@@ -174,9 +177,9 @@ export function createMicrophone({
       );
       if (pcm) {
         live.warm();
-        await pcm.prepare(stream);
-        if (epoch !== micEpoch) return;
+        pcm.prepare(stream);
       }
+      recording.prepare(stream);
       arming = false;
       onMicState?.('armed');
     } catch (e) {
@@ -211,48 +214,32 @@ export function createMicrophone({
     if (!enabled() || !capable || active || !mic) return false;
     const t: Transmission = {
       abort: new AbortController(),
+      started: performance.now(),
       scenario,
       roster: ids && encodeRoster(ids),
       progress: { partial: false },
     };
     active = t;
-    onCapture();
-    onTranscription?.({ state: 'started' });
     try {
-      const recorder = (t.recorder = new Recorder(mic, { mimeType: mime })),
-        chunks: Blob[] = [];
-      t.recording = new Promise<Blob | null>((resolve) => {
-        recorder.addEventListener('dataavailable', (e) => {
-          if (e.data.size) chunks.push(e.data);
-        });
-        recorder.addEventListener(
-          'stop',
-          () => resolve(new Blob(chunks, { type: mime })),
-          { once: true },
-        );
-        recorder.addEventListener(
-          'error',
-          () => {
-            resolve(null);
-            if (!t.live)
-              error(
-                t,
-                'recording_failed',
-                'Mic recording failed. Hold to try again.',
-              );
-          },
-          { once: true },
-        );
+      startLive(t);
+      const capture = recording.start(mic, () => {
+        if (!t.live)
+          error(
+            t,
+            'recording_failed',
+            'Mic recording failed. Hold to try again.',
+          );
       });
-      recorder.start();
-      t.started = performance.now();
+      t.recorder = capture.recorder;
+      t.recording = capture.recording;
+      onCapture();
+      onTranscription?.({ state: 'started' });
       if (sound) key('down');
       onStatus('listening');
       t.timer = setTimeout(
         () => error(t, 'capture_timeout', 'Transmission exceeded 18 seconds.'),
         18000,
       );
-      startLive(t);
       return true;
     } catch {
       error(t, 'recording_failed', 'Mic recording failed. Hold to try again.');
@@ -263,14 +250,16 @@ export function createMicrophone({
     const t = active;
     if (!t?.recorder || t.started === undefined || t.releasedAt !== undefined)
       return false;
-    if (sound) key('up');
-    if (performance.now() - t.started < 160) {
+    const releasedAt = (t.releasedAt = performance.now());
+    const heldMs = releasedAt - t.started;
+    if (heldMs < 160) {
       error(t, 'capture_too_short', 'Hold while speaking, then release.');
+      if (sound) key('up');
       return true;
     }
-    const releasedAt = (t.releasedAt = performance.now());
     clearTimeout(t.timer);
-    onStatus('processing');
+    const turn = t.live;
+    const pcmStopped = turn?.pcm.stop();
     try {
       t.recorder.stop();
     } catch {
@@ -280,16 +269,12 @@ export function createMicrophone({
       }
       t.recording = undefined;
     }
-    const turn = t.live;
+    if (sound) key('up');
+    onStatus('processing');
+    onMetric?.('capture_held_ms', heldMs);
     if (!turn) startUpload(t, releasedAt);
-    else {
-      t.timer = setTimeout(() => liveFailed(t, turn), 1000);
-      try {
-        turn.pcm.stop();
-      } catch {
-        liveFailed(t, turn);
-      }
-    }
+    else if (pcmStopped) t.timer = setTimeout(() => liveFailed(t, turn), 1000);
+    else liveFailed(t, turn);
     return true;
   }
 
@@ -298,10 +283,21 @@ export function createMicrophone({
     let turn: LiveTurn;
     const capture = pcm.start({
       onFrame(frame) {
+        if (turn.initialQuietMs === undefined) {
+          const sample = new Int16Array(frame).findIndex(
+            (v) => Math.abs(v) >= 128,
+          );
+          if (sample >= 0)
+            turn.initialQuietMs =
+              ((turn.bytes / 2 + sample) / pcmSampleRate) * 1000;
+        }
         turn.bytes += frame.byteLength;
         turn.socket.append(frame);
       },
       onFlushed() {
+        onMetric?.('capture_live_ms', (turn.bytes / 2 / pcmSampleRate) * 1000);
+        if (turn.initialQuietMs === undefined) onMetric?.('capture_live_quiet');
+        else onMetric?.('capture_initial_quiet_ms', turn.initialQuietMs);
         if (turn.bytes >= minLivePcmBytes) turn.socket.commit();
         else liveFailed(t, turn);
       },
@@ -322,6 +318,8 @@ export function createMicrophone({
       onFinal(text) {
         if (t.releasedAt === undefined || turn.committedAt === undefined)
           return;
+        if (!text && turn.initialQuietMs !== undefined && t.recording)
+          return liveFailed(t, turn, 'empty_transcription');
         const uploadAt = turn.committedAt;
         try {
           finish(t, text, {

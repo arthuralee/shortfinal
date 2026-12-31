@@ -1,24 +1,11 @@
 class RadioPcmCapture extends AudioWorkletProcessor {
+  static get parameterDescriptors() {
+    return [{ name: 'turn', defaultValue: 0, automationRate: 'k-rate' }];
+  }
+
   samples = new Float32Array(Math.ceil(sampleRate * 0.04));
   size = 0;
-  turn = null;
-
-  constructor() {
-    super();
-    this.port.onmessage = ({ data }) => {
-      if (data.type === 'start') {
-        this.turn = data.turn;
-        this.size = 0;
-      } else if (data.turn === this.turn) {
-        if (data.type === 'stop') {
-          this.flush();
-          this.port.postMessage({ turn: this.turn, stopped: true });
-        }
-        this.turn = null;
-        this.size = 0;
-      }
-    };
-  }
+  turn = 0;
 
   flush() {
     if (!this.size) return;
@@ -27,9 +14,17 @@ class RadioPcmCapture extends AudioWorkletProcessor {
     this.size = 0;
   }
 
-  process(inputs) {
+  process(inputs, _outputs, parameters) {
+    const turn = parameters.turn[0];
+    if (turn !== this.turn) {
+      if (this.turn) {
+        this.flush();
+        this.port.postMessage({ turn: this.turn, stopped: true });
+      }
+      this.turn = turn;
+    }
     const channel = inputs[0]?.[0];
-    if (this.turn === null || !channel) return true;
+    if (!turn || !channel) return true;
     for (const sample of channel) {
       this.samples[this.size++] = sample;
       if (this.size === this.samples.length) this.flush();
