@@ -102,7 +102,14 @@ async function dialogueResponse(
   const reply =
     clearanceStatus(request) ?? (await provider.generateReply(request.context));
   if (reply.kind === 'command')
-    return json({ instruction: reply.instruction }, 200, usage.headers());
+    return json(
+      {
+        instruction: reply.instruction,
+        ...(reply.advisories.length ? { advisories: reply.advisories } : {}),
+      },
+      200,
+      usage.headers(),
+    );
   const words = (reply.kind === 'question' ? reply.answer : 'Say again')
     .replace(radioCallPattern(request.callsign), '')
     .replace(/\s+/g, ' ')

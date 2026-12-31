@@ -143,6 +143,7 @@ test('the voiced reply route rejects a different call and accepts the approved a
     kind: 'question',
     instruction: null,
     answer: 'Affirm',
+    advisories: [],
   });
   const data = Buffer.from(wav([Uint8Array.of(1, 2)], 2)).toString('base64');
   let transcript = 'Affirm, SIA33.';

@@ -585,6 +585,7 @@ console.log(
                 kind: 'question',
                 instruction: null,
                 answer: 'Affirm.',
+                advisories: [],
               }),
             },
           },

@@ -68,17 +68,63 @@ test('Ground sends proposals with complete routes and restrictions', async (t) =
     const context = JSON.parse(input.messages[1].content);
     assert.equal(context.station, 'ground');
     assert.equal(context.transmission, transmission);
-    return modelReply({ kind: 'command', instruction, answer: null });
+    return modelReply({
+      kind: 'command',
+      instruction,
+      answer: null,
+      advisories: [],
+    });
   });
   assert.deepEqual(await (await reply(transmission)).json(), { instruction });
   assert.equal(fetch.mock.callCount(), 1);
 });
 
+test('Ground returns advisory quotes alongside the complete instruction', async (t) => {
+  const advisories = [
+    'Caution, service lights  reflecting from Bravo',
+    'operations crews report amber marker boards near the ramp',
+  ];
+  const transmission =
+    `United 234, ${advisories[0]}, take Alpha to runway two eight left, ` +
+    `${advisories[1]}, hold short of runway one right.`;
+  const instruction = 'taxi to runway 28L via A, hold short runway 01R';
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    const input = JSON.parse(init.body);
+    const schema = input.response_format.json_schema.schema;
+    assert.deepEqual(schema.properties.advisories, {
+      type: 'array',
+      items: { type: 'string' },
+    });
+    assert.ok(schema.required.includes('advisories'));
+    assert.match(input.messages[0].content, /exact contiguous spans?/);
+    assert.match(
+      input.messages[0].content,
+      /caution glare from the ramp lights/,
+    );
+    return modelReply({
+      kind: 'command',
+      instruction,
+      answer: null,
+      advisories,
+    });
+  });
+  assert.deepEqual(await (await reply(transmission)).json(), {
+    instruction,
+    advisories,
+  });
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
 test('Ground clarifies provider questions and uncertain commands', async (t) => {
   const outputs = [
-    { kind: 'question', instruction: null, answer: 'Affirm' },
-    { kind: 'clarify', instruction: null, answer: null },
-    { kind: 'command', instruction: 'taxi to parking', answer: 'Affirm' },
+    { kind: 'question', instruction: null, answer: 'Affirm', advisories: [] },
+    { kind: 'clarify', instruction: null, answer: null, advisories: [] },
+    {
+      kind: 'command',
+      instruction: 'taxi to parking',
+      answer: 'Affirm',
+      advisories: [],
+    },
   ];
   const fetch = t.mock.method(globalThis, 'fetch', async () =>
     modelReply(outputs.shift()),

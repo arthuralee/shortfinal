@@ -63,19 +63,35 @@ function completion(content: string, finishReason = 'stop', refusal?: string) {
   });
 }
 
-const affirm = JSON.stringify({
+const affirm = {
   kind: 'question',
   instruction: null,
   answer: 'Affirm.',
-});
+  advisories: [],
+};
 
 test('returns a metered controller instruction without generating pilot speech', async (context) => {
   const logs = usageLogs(context);
   let instruction = '';
+  let advisories: readonly string[] = [];
   const fetch = context.mock.method(globalThis, 'fetch', async (_url, init) => {
-    assert.equal(JSON.parse(init.body).model, 'gpt-4.1-mini');
+    const input = JSON.parse(init.body);
+    assert.equal(input.model, 'gpt-4.1-mini');
+    const schema = input.response_format.json_schema.schema;
+    assert.deepEqual(schema.properties.kind.enum, [
+      'command',
+      'question',
+      'clarify',
+    ]);
+    assert.ok(schema.required.includes('advisories'));
+    assert.match(input.messages[0].content, /exact contiguous spans?/);
     return completion(
-      JSON.stringify({ kind: 'command', instruction, answer: null }),
+      JSON.stringify({
+        kind: 'command',
+        instruction,
+        answer: null,
+        advisories,
+      }),
     );
   });
   const turns = [
@@ -83,20 +99,30 @@ test('returns a metered controller instruction without generating pilot speech',
       'Singapore 32, go talk to departure on 120.9',
       'contact departure 120.9',
       false,
+      [],
     ],
     [
       'Singapore 32, you may cross the one left but stop short of one right',
       'cross runway 01L, hold short runway 01R',
       true,
+      [],
     ],
     [
       'Singapore 32, take Tango then switch to ground on point seven',
       'exit at Tango, contact ground .7',
       false,
+      [],
+    ],
+    [
+      'Singapore 32, wind 270 at 15, cleared to land runway 28R, Reports of Glare — far end.',
+      'runway 28R cleared to land',
+      false,
+      ['wind 270 at 15', 'Reports of Glare — far end'],
     ],
   ] as const;
-  for (const [words, expected, textOnly] of turns) {
+  for (const [words, expected, textOnly, quotes] of turns) {
     instruction = expected;
+    advisories = quotes;
     const response = await voiceAPI(
       reply(words, textOnly),
       env,
@@ -104,7 +130,10 @@ test('returns a metered controller instruction without generating pilot speech',
     );
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('X-Pilot-Reply'), null);
-    assert.deepEqual(await response.json(), { instruction: expected });
+    assert.deepEqual(await response.json(), {
+      instruction: expected,
+      ...(quotes.length ? { advisories: quotes } : {}),
+    });
     assert.deepEqual(usage(response), {
       dialogue: 1,
       inputTokens: 200,
@@ -120,43 +149,57 @@ test('returns a metered controller instruction without generating pilot speech',
 
 test('clarifies an ambiguous turn or unusable completion without returning an instruction', async (context) => {
   usageLogs(context);
-  const command = JSON.stringify({
+  const missingAdvisories = {
     kind: 'command',
     instruction: 'cleared to land',
     answer: null,
-  });
-  const clarification = completion(
-    JSON.stringify({ kind: 'clarify', instruction: null, answer: null }),
-  );
+  };
+  const proposal = { ...missingAdvisories, advisories: [] };
+  const command = JSON.stringify(proposal);
+  const clarify = {
+    kind: 'clarify',
+    instruction: null,
+    answer: null,
+    advisories: [],
+  };
+  const clarification = completion(JSON.stringify(clarify));
   const rejected = [
     completion(command, 'length'),
     completion(command, 'stop', 'Refused'),
     completion(command.slice(0, -1)),
     completion('Cleared to land.'),
-    completion(
-      JSON.stringify({ kind: 'command', instruction: '', answer: null }),
-    ),
-    completion(
-      JSON.stringify({
-        kind: 'command',
-        instruction: 'cleared to land',
-        answer: 'Affirm',
-      }),
-    ),
-    completion(
-      JSON.stringify({
-        kind: 'question',
-        instruction: null,
-        answer: 'Roger, will do.',
-      }),
-    ),
     ...[
+      missingAdvisories,
+      { ...proposal, instruction: '' },
+      { ...proposal, instruction: 'x'.repeat(241) },
+      { ...proposal, answer: 'Affirm' },
+      { ...proposal, additional: true },
+      ...[
+        null,
+        'wind 270 at 15',
+        ['wind 270 at 15', 1],
+        ['wind 270 at 15', ''],
+        ['wind 270 at 15', ' traffic'],
+        ['wind 270\nat 15'],
+        Array(9).fill('wind 270 at 15'),
+        ['x'.repeat(300), 'x'.repeat(301)],
+      ].map((advisories) => ({ ...proposal, advisories })),
+      { ...clarify, advisories: ['wind 270 at 15'] },
+      { ...affirm, advisories: ['wind 270 at 15'] },
+    ].map((output) => completion(JSON.stringify(output))),
+    ...[
+      'Roger, will do.',
       'Runway 28L, cleared to land.',
       'Cross runway 01L.',
       'Contact departure.',
     ].map((answer) =>
       completion(
-        JSON.stringify({ kind: 'question', instruction: null, answer }),
+        JSON.stringify({
+          kind: 'question',
+          instruction: null,
+          answer,
+          advisories: [],
+        }),
       ),
     ),
     new Response('{"choices":['),
@@ -190,7 +233,7 @@ test('records dialogue and generated audio, including rejected speech', async (c
   context.mock.method(globalThis, 'fetch', async (_url, init) => {
     calls++;
     if (JSON.parse(init.body).model === 'gpt-4.1-mini')
-      return completion(affirm);
+      return completion(JSON.stringify(affirm));
     const pcm = new Uint8Array(96000);
     return Response.json({
       usage: {
