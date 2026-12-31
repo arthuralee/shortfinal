@@ -46,7 +46,12 @@ async function main() {
             '--use-fake-device-for-media-stream',
             '--use-fake-ui-for-media-stream',
           ]
-        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+        : [
+            '--use-angle=swiftshader',
+            '--enable-unsafe-swiftshader',
+            // SwiftShader can stall the 2D airport plan before the page loads.
+            '--disable-accelerated-2d-canvas',
+          ];
     if (liveRadio) {
       tempDir = await mkdtemp(join(root, 'node_modules/.shortfinal-radio-'));
       const audio = join(tempDir, 'test-mic.wav');
