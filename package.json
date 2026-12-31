@@ -24,6 +24,7 @@
     "test:e2e:certification": "node e2e/certification.ts",
     "verify": "npm test && npm run test:smoke && npm run test:e2e:certification && npm run test:e2e && npm run build:cloudflare",
     "benchmark": "node scripts/benchmark.mjs",
+    "eval:controller": "node --test src/session/__tests__/ksfo-controller.test.ts",
     "test:quick": "node --test scripts/__tests__/architecture.test.mjs src/session/__tests__/readback-timing.test.ts src/simulation/__tests__/command-intents.test.ts src/radio/__tests__/playtest-callsigns.test.ts scripts/__tests__/play-log.test.mjs src/session/__tests__/instruction-lifecycle.test.ts",
     "test:e2e:gameplay": "node e2e/short-final.ts --gameplay",
     "test:e2e:mock-radio": "node e2e/short-final.ts --radio",

@@ -21,6 +21,8 @@ Try a one-minute SFO window at **10:30** as Ground. Select UAL573 after pushback
 
 While UAL573 taxis on Alpha, try “United five seventy three, hold short of taxiway Kilo.” Once stopped, say “United five seventy three, revised taxi instructions, taxi via Lima Foxtrot Charlie.” The pilot reads back the remaining route and stops for 28L. A single turn such as “turn right on Bravo” needs one unambiguous continuation. “Continue taxi” releases a taxi hold while preserving any traffic order. If the aircraft is already moving without a hold, it cancels the traffic order. Use “give way to” at a merge or “follow” on shared pavement, followed by the traffic’s full callsign.
 
+To include the first runway hold in a departure clearance, try **10:45** on Ground. Say “United twenty-three eighty, runway two eight left, taxi via Alpha Foxtrot, hold short runway one left.” The pilot includes Charlie, the default entry, in the readback. A later crossing cannot replace the first hold. To correct a route in one transmission, say “correction” and repeat the complete clearance. If the original contains a hold limit, issue fresh instructions separately.
+
 At a merge, combine a traffic order with a route by voice. For example, “United one, give way to United two, then continue via Alpha Alpha one.” Or say “United one, after United two, continue via Alpha Alpha one.” Use the actual callsigns and a complete available route. A unique carrier or CRJ description also works. For “the United coming from your right” or “the opposite-direction CRJ”, the view from the addressed cockpit and the other aircraft’s motion must match. The aircraft must meet within the 240-metre lookahead. The pilot waits until the named traffic passes before automatically continuing. After 35 seconds stopped, the crew reports the wait once. If the target changes route or leaves the expected phase, check the traffic and issue fresh instructions.
 
 To try this at SFO, open a seven-minute Ground window at **20:01**. In a simulation with immediate readbacks, issue these three calls at the elapsed times below. Watch LOT37 wait for SWR39, report the delay, then move. Voice playback can shift the timing. Check the actual traffic before issuing the condition.
@@ -32,6 +34,12 @@ To try this at SFO, open a seven-minute Ground window at **20:01**. In a simulat
 | 05:42 | LOT 37, after Swiss 39, continue via Bravo Delta Alpha Yankee Alpha Mike one Mike four. |
 
 “Disregard last transmission” cancels a pending instruction on the issuing frequency. It cannot undo a completed readback. “Cancel takeoff clearance” can also stop a departure on its roll if it has enough runway left. Both cancellations take effect immediately.
+
+To let a pilot approach a junction before waiting, say “United one, at Bravo, give way to United two.” Both routes must reach the named point. You can also append this condition to an initial taxi clearance. The pilot stops short if needed, then continues when the traffic clears. A change to the other aircraft’s plan keeps the limit in place.
+
+In **Practice** with **Tower + Ground**, send United 234 via Yankee Alpha Lima Foxtrot Charlie. Then say “United two thirty-four, passing Hotel, monitor Tower” or select **Monitor tower passing** and choose **H**. Ground retains the flight until Hotel. This option appears on the final departure taxi leg after any crossings. Tower still needs to issue a runway clearance.
+
+On rollout, try “turn left at Echo, contact Ground” after the callsign. The turn must match the exit geometry. When another runway intervenes, include the applicable crossing or hold instruction. “Turn left at Delta, hold short runway two eight left” keeps the aircraft on Tower.
 
 ## Tower conditions
 
