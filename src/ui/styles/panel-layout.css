@@ -91,7 +91,7 @@
   }
   .strips {
     flex: none;
-    height: clamp(184px, 22svh, 245px);
+    height: clamp(200px, 24svh, 261px);
     gap: 4px;
   }
   .game > .radio {
@@ -137,8 +137,10 @@
   .strip-group {
     min-height: 68px;
   }
-  .strip-upcoming {
-    min-height: 36px;
+  @media (min-height: 700px) {
+    .strip-upcoming {
+      min-height: 36px;
+    }
   }
 }
 @container (max-width:360px) {

@@ -167,11 +167,6 @@
     align-items: center;
     gap: 5px;
   }
-  .outside-controls .clock {
-    white-space: nowrap;
-    font-size: 9px;
-    padding-inline: 4px;
-  }
   .speed-controls {
     width: 100%;
   }
@@ -180,6 +175,8 @@
     min-height: 36px;
   }
   .outside-controls .clock {
+    font-size: 10px;
+    padding-inline: 4px;
     flex: 1 0 auto;
     text-align: center;
   }

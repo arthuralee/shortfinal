@@ -10,14 +10,17 @@
   padding: 0;
   color: #cad1c9;
 }
+.strip-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  min-height: 26px;
+}
 .board-date {
   color: #a0aaa1;
   font: 600 9px var(--mono);
   letter-spacing: 0.09em;
-  padding: 0 0 4px;
-}
-.board-date:empty {
-  display: none;
 }
 .strips {
   display: block;
@@ -332,14 +335,16 @@
 .strip-row {
   margin-top: 2px;
 }
+.strip-active:not(.show-upcoming) .scheduled-count,
 .strip-active:not(.show-upcoming) .strip-row:has([data-queued='true']),
 .show-upcoming .strip-empty:has(+ .strip-row) {
   display: none;
 }
 .strip-upcoming {
   flex: none;
-  min-height: 28px;
-  padding: 4px 8px;
+  margin-left: auto;
+  min-height: 26px;
+  padding: 3px 8px;
   color: #c5d6cf;
   font: 700 11px var(--mono);
   background: #1b2a29;

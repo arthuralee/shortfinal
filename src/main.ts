@@ -41,7 +41,6 @@ const renderFlightPanel = createFlightPanel(
     menu: $('flight-actions'),
     commands: $('commands'),
     selectedLabel: $('selectedlabel'),
-    boardDate: $('board-date'),
     trafficCount: $('trafficcount'),
   },
   {

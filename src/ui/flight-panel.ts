@@ -25,7 +25,6 @@ interface FlightPanelElements {
   strips: HTMLElement;
   commands: HTMLElement;
   selectedLabel: HTMLElement;
-  boardDate: HTMLElement;
   trafficCount: HTMLElement;
 }
 
@@ -121,14 +120,7 @@ function setupTaxiPreview(
 }
 
 export function createFlightPanel(
-  {
-    strips,
-    menu,
-    commands,
-    selectedLabel,
-    boardDate,
-    trafficCount,
-  }: FlightPanelElements,
+  { strips, menu, commands, selectedLabel, trafficCount }: FlightPanelElements,
   { onSelect, onIssue, onPreview }: FlightPanelActions,
 ) {
   requiredElement<HTMLButtonElement>('.close-actions', menu).onclick = (e) => {
@@ -147,13 +139,15 @@ export function createFlightPanel(
           ?.focus({ preventScroll: true });
     }
   });
+  const meta = append(strips, 'div', 'strip-meta');
+  const boardDate = append(meta, 'span', 'board-date');
   const active = append(strips, 'div', 'strip-active');
   const groups = {
     arrival: append(active, 'section', 'strip-group'),
     departure: append(active, 'section', 'strip-group'),
   };
   active.id = 'flight-groups';
-  const upcoming = append(strips, 'button', 'strip-upcoming');
+  const upcoming = append(meta, 'button', 'strip-upcoming');
   upcoming.type = 'button';
   upcoming.setAttribute('aria-controls', active.id);
   const count = (value: number) => String(value).padStart(2, '0');
@@ -191,7 +185,19 @@ export function createFlightPanel(
       group.replaceChildren();
       group.dataset.kind = kind;
       const heading = append(group, 'h3', 'strip-heading', title);
-      append(heading, 'span', 'strip-count', count(flights.length));
+      const totals = append(
+        heading,
+        'span',
+        'strip-count',
+        count(flights.length),
+      );
+      if (scheduled.length)
+        append(
+          totals,
+          'span',
+          'scheduled-count',
+          ' + ' + count(scheduled.length) + ' SCH',
+        );
       scheduledCount += scheduled.length;
       if (!flights.length) append(group, 'p', 'strip-empty', 'None');
       for (const row of [...flights, ...scheduled]) {
