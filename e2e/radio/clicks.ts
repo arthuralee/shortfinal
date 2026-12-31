@@ -90,8 +90,9 @@ export async function clickRadio(browser: Browser, url: string) {
       1,
     );
     assert.equal(await cleared.count(), 0, 'Pilot is still speaking');
-    await page.locator('#audio').click();
-    await caption.waitFor({ state: 'hidden', timeout: 500 });
+    assert.equal(await page.locator('#audio').count(), 0);
+    assert.ok(await page.locator('#resume-audio').isHidden());
+    await caption.waitFor({ state: 'hidden' });
     await cleared.waitFor();
     console.log(
       'PASS click radio captions and log follow tower and pilot playback.',
@@ -152,7 +153,6 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
   for (const fixture of [
     'unavailable',
     'provider failure',
-    'muted',
     'text',
     'pilot',
     'budget exhausted',
@@ -216,8 +216,6 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
       await log
         .getByText(/Tower, Singapore thirty two, visual for two eight right\./)
         .waitFor();
-      if (fixture === 'muted') await page.locator('#audio').click();
-      const beforeClearance = requests.length;
       const arrival = strip(page, 'SIA32');
       await arrival.click();
       await namedButton(page, 'Clear to land').click();
@@ -231,14 +229,6 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
         assert.deepEqual(requests, []);
       if (fixture === 'text') assert(await page.locator('#ptt').isDisabled());
       if (fixture === 'provider failure') assert(requests.length > 0);
-      if (fixture === 'muted') {
-        assert.equal(
-          await page.locator('#audio').getAttribute('aria-pressed'),
-          'false',
-        );
-        assert(beforeClearance > 0, 'The initial check-in requested audio');
-        assert.equal(requests.length, beforeClearance);
-      }
       if (fixture === 'pilot') {
         assert(requests.some(({ radio }) => radio === 'land'));
         assert(

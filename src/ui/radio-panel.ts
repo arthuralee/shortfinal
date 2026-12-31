@@ -29,8 +29,7 @@ export function bindRadio(
     return active;
   }
   const log = createRadioLog(host, () => stats.export());
-  let muted = false,
-    txAllowed = false,
+  let txAllowed = false,
     pressed = false,
     micMode = 'off',
     unseen = 0;
@@ -41,21 +40,9 @@ export function bindRadio(
     lastError = '';
   let stats = createRadioStats();
   const textOnly = () => mode === 'text' || exhausted || !serviceAvailable;
-  const audibleRadio = () => !textOnly() && !muted;
+  const audibleRadio = () => !textOnly();
+  const resumeAudio = $('resume-audio');
 
-  function audioButton(retry = false) {
-    const b = $<HTMLButtonElement>('audio');
-    b.disabled = textOnly();
-    b.dataset.resume = retry ? 'true' : 'false';
-    b.textContent = textOnly()
-      ? 'Text only'
-      : retry
-        ? 'Resume audio'
-        : muted
-          ? 'Audio off'
-          : 'Audio on';
-    b.setAttribute('aria-pressed', String(audibleRadio() && !retry));
-  }
   function canTransmit() {
     const shift = current();
     return !!shift?.playing && !textOnly() && radio.supported;
@@ -76,7 +63,7 @@ export function bindRadio(
         : 'VOICE';
     $<HTMLButtonElement>('ptt').disabled = !canTransmit();
     updateMicControl('idle');
-    audioButton();
+    resumeAudio.hidden = true;
   }
   function showRadioTiming(t: ReadbackTiming) {
     stats.timing(t.totalMs);
@@ -122,13 +109,11 @@ export function bindRadio(
       }
       if (textOnly()) return;
       if (reason === 'audio_needs_tap') {
-        if (!muted) {
-          audioButton(true);
-          logRadioError('Tap Resume audio to hear the radio.');
-        }
+        resumeAudio.hidden = false;
+        logRadioError('Tap Resume audio to hear the radio.');
         return;
       }
-      audioButton();
+      resumeAudio.hidden = true;
       if (source !== 'unavailable') lastError = '';
       else if (reason === 'radio_busy')
         logRadioError('Radio busy. Showing text.');
@@ -231,7 +216,6 @@ export function bindRadio(
     if (
       (mode === 'pilot' &&
         (cue.station === 'tower' || cue.station === 'ground')) ||
-      (muted && !cue.dialogue) ||
       textOnly() ||
       host().view.finished
     ) {
@@ -245,9 +229,7 @@ export function bindRadio(
             ? 'shift_finished'
             : mode === 'text'
               ? 'text_mode'
-              : muted
-                ? 'muted'
-                : 'pilot_only_mode';
+              : 'pilot_only_mode';
       return deliver(true);
     }
     radio.say(
@@ -306,16 +288,8 @@ export function bindRadio(
     pressed = false;
     if (txAllowed) radio.stop(audibleRadio());
   }
-  $('audio').onclick = () => {
-    if (textOnly()) return;
-    if (!muted && $('audio').dataset.resume === 'true') {
-      radio.unlock();
-      return;
-    }
-    muted = !muted;
-    audioButton();
+  resumeAudio.onclick = () => {
     if (audibleRadio()) radio.unlock();
-    else radio.silence('muted');
   };
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && current()?.playing && audibleRadio())
@@ -364,7 +338,6 @@ export function bindRadio(
     start,
     busy: () => pressed || txAllowed || radio.busy(),
     duckAmbient: () => pressed || log.speaking(),
-    muted: () => muted,
     closeLog: () => log.toggleLog(false),
     setSpeed: radio.setSpeed,
     audibleRadio,
@@ -381,7 +354,7 @@ export function bindRadio(
       log.clear();
       unseen = 0;
       mode = $<HTMLSelectElement>('radio-mode').value as RadioMode;
-      exhausted = pressed = muted = false;
+      exhausted = pressed = false;
       lastError = '';
       stats = createRadioStats();
 

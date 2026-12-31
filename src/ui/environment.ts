@@ -9,10 +9,7 @@ import { createSoundscape } from '../soundscape/index.ts';
 import { byId, requiredElement } from './dom.ts';
 import { rainGlass } from '../render/rain-glass.ts';
 
-export function bindEnvironment(radio: {
-  duckAmbient: () => boolean;
-  muted: () => boolean;
-}) {
+export function bindEnvironment(radio: { duckAmbient: () => boolean }) {
   const sound = byId<HTMLInputElement>('airport-sound');
   const guide = byId<HTMLInputElement>('guide-sound');
   const weather = byId<HTMLSelectElement>('weather');
@@ -90,8 +87,7 @@ export function bindEnvironment(radio: {
       }: { heading: number; listener?: { x: number; y: number; z: number } },
     ) {
       rain.paint(c, heading);
-      if (!sound.checked || radio.muted() || host.paused || host.view.finished)
-        mix?.silence();
+      if (!sound.checked || host.paused || host.view.finished) mix?.silence();
       else
         mix?.update(
           host.view,

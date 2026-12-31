@@ -55,7 +55,7 @@ Radio tone varies by aircraft, distance and intervening terminal buildings. The 
 
 ### Radio modes and limits
 
-**Full** plays tower instructions and pilots. **Pilot voices only** skips speech for clicked instructions. Both support push-to-talk. Muting silences output and still permits paid mic calls. **Text only** disables the mic and all paid requests. The Log shows recent messages, and the debrief includes the complete shift transcript and local radio diagnostics. Leaving the shift clears that transcript. Repeated, approved phrases can reuse audio held in the current page's memory. Conversational replies are never cached.
+**Full** plays tower instructions and pilots. **Pilot voices only** skips speech for clicked instructions. Both support push-to-talk. **Text only** disables the mic and all paid requests. The Log shows recent messages, and the debrief includes the complete shift transcript and local radio diagnostics. Leaving the shift clears that transcript. Repeated, approved phrases can reuse audio held in the current page's memory. Conversational replies are never cached.
 
 Each provider attempt consumes one unit, including an unsuccessful attempt. A spoken conversational reply can use three units for transcription, dialogue and synthesis. The default limits are 1,500 per player per UTC day, 15,000 across the application per UTC day and three concurrent operations per player. A busy radio skips the affected audio. Exhausting a daily allowance switches the rest of the shift to text. These limits control request counts. Actual cost depends on usage and provider rates.
 

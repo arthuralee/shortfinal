@@ -114,9 +114,6 @@
     max-width: 50%;
     pointer-events: none;
   }
-  .outside-controls {
-    justify-content: space-between;
-  }
   .statusbar {
     font-size: 8px;
   }

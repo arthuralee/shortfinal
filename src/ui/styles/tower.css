@@ -175,44 +175,36 @@
   gap: 8px;
   pointer-events: none;
 }
-.clock,
-.camera-buttons button {
-  background: #14201cd9;
+.speed-controls {
+  display: inline-flex;
+  align-items: stretch;
+  pointer-events: auto;
+  background: #14201cee;
   border: 1px solid #5c6858;
+  border-radius: 4px;
   box-shadow: 0 3px 6px #0004;
-  border-radius: 3px;
+  overflow: hidden;
+}
+.clock {
+  align-self: center;
   color: #e6ead8;
-  padding: 5px 7px;
-  font: 700 10px var(--mono);
+  padding-inline: 10px;
+  white-space: nowrap;
+  font: 700 11px var(--mono);
   letter-spacing: 0.045em;
 }
-.camera-buttons {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 4px;
-  max-width: 70%;
-  pointer-events: auto;
-}
-.camera-buttons button {
-  padding: 6px 7px;
-  font-size: 11px;
-}
-.camera-buttons button:hover {
-  background: #344439;
-}
-.speed-controls {
-  display: flex;
-  gap: 4px;
-  pointer-events: auto;
-}
 .speed-controls button {
-  min-width: 34px;
+  min-width: 37px;
   min-height: 34px;
   padding: 4px;
-  background: #14201cd9;
-  border-color: #5c6858;
-  font: 700 11px var(--mono);
+  background: transparent;
+  border: 0;
+  border-left: 1px solid #48574d;
+  border-radius: 0;
+  font: 700 12px var(--mono);
+}
+.speed-controls button:focus-visible {
+  outline-offset: -3px;
 }
 #advance-time {
   padding-inline: 8px;
@@ -220,11 +212,8 @@
   white-space: nowrap;
 }
 @media (max-width: 360px) {
-  .speed-controls {
-    gap: 2px;
-  }
   .speed-controls button {
-    min-width: 30px;
+    min-width: 32px;
   }
   #advance-time {
     padding-inline: 4px;

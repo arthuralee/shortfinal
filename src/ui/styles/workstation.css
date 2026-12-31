@@ -239,8 +239,10 @@
   font: 700 9px var(--mono);
   letter-spacing: 0.06em;
 }
-.radio-buttons #engine {
-  margin-left: auto;
+#resume-audio {
+  background: #eec281;
+  color: #201c12;
+  border-color: #ffd598;
 }
 .talk {
   margin-top: 8px;

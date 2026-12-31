@@ -31,8 +31,6 @@ export function bindWorkstation(
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else if ($('game').requestFullscreen) await $('game').requestFullscreen();
-      else
-        $('fullscreen').title = 'Fullscreen is not available in this browser.';
     } catch {}
   }
   $<HTMLButtonElement>('pause').onclick = () => pause(!host()?.paused);
@@ -91,13 +89,6 @@ export function bindWorkstation(
       if (e.detail) button.blur();
     };
   }
-  $('fullscreen').onclick = fullscreen;
-  document.addEventListener('fullscreenchange', () => {
-    $('fullscreen').setAttribute(
-      'aria-label',
-      document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen',
-    );
-  });
   let wasPaused = false;
   $('help').onclick = () => {
     wasPaused = !!host()?.paused;
