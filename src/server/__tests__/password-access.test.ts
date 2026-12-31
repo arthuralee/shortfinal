@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeWorker } from '../cloudflare.ts';
+import worker from '../cloudflare.ts';
 import type { CloudflareEnv } from '../env.ts';
 
 const origin = 'https://shortfinal.test';
 const password = 'fictional-shared-passphrase';
-const worker = makeWorker();
 const env: CloudflareEnv = {
   SHORTFINAL_PASSWORD: password,
   SHORTFINAL_SESSION_SECRET: 'test-only-signing-secret-that-is-long-enough',
@@ -141,6 +140,60 @@ test('sign-in is origin checked, rate limited, and disabled without its required
     ).status,
     503,
   );
+});
+
+test('missing or invalid passwords close every route even with an existing session', async () => {
+  const cookie = await signIn();
+  for (const password of [undefined, '', 'too short', 'x'.repeat(257)]) {
+    const config = { ...env, SHORTFINAL_PASSWORD: password };
+    for (const path of [
+      '/',
+      '/sign-in',
+      '/assets/game.js',
+      '/api/radio/status',
+      '/api/radio/live',
+    ]) {
+      const response = await worker.fetch(
+        request(path, { headers: { Cookie: cookie } }),
+        config,
+      );
+      assert.equal(response.status, 503, path);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+  }
+});
+
+test('only a signed password session grants access to the Worker routes', async () => {
+  const spoof = {
+    'oai-authenticated-user-id': 'spoof',
+    Cookie: '__Host-shortfinal-session=invalid',
+  };
+  for (const path of ['/assets/game.js', '/api/radio/status']) {
+    assert.equal(
+      (await worker.fetch(request(path, { headers: spoof }), env)).status,
+      401,
+    );
+  }
+  const headers = { Cookie: await signIn() };
+  assert.equal(
+    (await worker.fetch(request('/api/unknown', { headers }), env)).status,
+    404,
+  );
+  assert.equal(
+    (
+      await worker.fetch(
+        request('/assets/game.js', { headers, method: 'POST' }),
+        env,
+      )
+    ).status,
+    405,
+  );
+  const status = await worker.fetch(
+    request('/api/radio/status', { headers }),
+    env,
+  );
+  assert.equal((await status.json()).enabled, false);
 });
 
 test('sessions are host-bound, expire, and become invalid after password rotation', async (t) => {

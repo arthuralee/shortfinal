@@ -152,41 +152,26 @@ This is an unaffiliated simulation, not a training aid or navigation reference. 
 
 ## Cloudflare Worker hosting
 
-Short Final uses Cloudflare Access by default. Keep preview URLs disabled and
-keep the Worker first in asset routing so authentication also covers direct
-requests for game files. Cloudflare's Static Assets router does not pass
-`ctx.access` to the Worker.
+The Worker requires a shared password. Keep preview URLs disabled and run the
+Worker before static assets so that direct file requests also require a session.
 
-Use Node 24 and `npm ci`. `cloudflare.config.ts` supplies the production team
-hostname and Access application audience. For a separate deployment, configure
-an Access application for all traffic and set both `CF_ACCESS_TEAM_DOMAIN`
-(the bare team hostname) and `CF_ACCESS_AUD` (that application's audience) to
-override the defaults. Run `npm test && npm run build:cloudflare`, then
+Set these encrypted runtime secrets in **Settings → Variables and Secrets**.
+
+- `SHORTFINAL_PASSWORD` holds a strong shared password of 16–256 characters.
+- `SHORTFINAL_SESSION_SECRET` holds an independent random value of at least 32 characters.
+- `OPENAI_API_KEY` enables voice and is optional for on-screen controls.
+
+Keep secrets out of build variables, the repository and browser code.
+The Worker returns HTTP 503 if either sign-in secret is missing or invalid,
+or if the login rate limiter is missing. The limiter allows eight attempts
+per IP address per minute.
+
+Use Node 24 and `npm ci`. Run `npm test && npm run build:cloudflare`, then
 `npm run deploy:cloudflare` with an authorized Cloudflare CLI session.
-For Cloudflare Workers Builds, use the same build and deploy commands on
-`main` only.
+For Cloudflare Workers Builds, use the same commands on `main` only.
 
-Enable voice by adding `OPENAI_API_KEY` as an encrypted **runtime Worker
-secret** in **Settings → Variables and Secrets**, not as a build variable,
-repository file, or client setting. No key is necessary to sign in and play
-using on-screen controls. After setting the key, verify radio from an
-authenticated browser and repeat the signed-out checks.
-
-### Shared password
-
-To switch to shared-password sign-in, deploy the Worker with the login rate
-limiter while Cloudflare Access is still active. In the Worker's runtime secrets,
-set `SHORTFINAL_SESSION_SECRET` to a random value with at least 32 characters,
-then set `SHORTFINAL_PASSWORD` to a strong shared password of 16–256 characters.
-The password secret activates the sign-in form. The Worker blocks access if the
-session secret or rate limiter is missing.
-
-Test the form behind Access, then turn off Cloudflare Access protection for this
-Worker's hostname. In a signed-out browser, check the password prompt and
-confirm direct game assets, radio requests, and WebSocket upgrades require a
-session. Sign in and start a shift to check access. The browser session lasts
-eight hours. Changing the password ends existing sessions. Each login gets its
-own radio allowance, and the app-wide cap still applies.
-
-To return to email or Google sign-in, re-enable Cloudflare Access for the
-hostname before removing the `SHORTFINAL_PASSWORD` runtime secret.
+Check that a signed-out browser sees the password form and cannot load game
+assets or use HTTP or WebSocket radio routes. Sign in, start a shift and test
+radio if enabled. Sessions last eight hours. Changing the password or session
+secret invalidates existing sessions. Each login gets a separate radio
+allowance and the app-wide cap still applies.

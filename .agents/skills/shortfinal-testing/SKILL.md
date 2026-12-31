@@ -35,6 +35,6 @@ If the Cloud shell can reach OpenAI through its configured proxy and the Node se
 
 ## Worker builds
 
-Run `npm run build:cloudflare` for Worker, asset packaging, and deployment configuration changes. `npm test` also exercises signed, missing, invalid, and wrong-audience Access tokens with local test fixtures. For an authorized deployment, separately check signed-out access and sign in to verify gameplay and radio on the deployed URL as applicable.
+Run `npm run build:cloudflare` for Worker, asset packaging, and deployment configuration changes. Run `npm run test:access` for password sign-in, missing configuration, session expiry, rate limiting and protected assets and radio routes. These tests also run in `npm test`. For an authorized deployment, separately check signed-out access and sign in to verify gameplay and radio on the deployed URL as applicable.
 
 Summarize which end-to-end flows passed, any failures or unverified behavior, and the pushed commit.

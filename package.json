@@ -10,7 +10,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "test": "npm run check:architecture && npm run typecheck && npm run build && node --test --test-concurrency=4 \"src/**/__tests__/*.test.ts\" \"scripts/__tests__/*.test.mjs\"",
-    "test:access": "node --test src/server/__tests__/cloudflare.test.ts",
+    "test:access": "node --test src/server/__tests__/password-access.test.ts",
     "build:cloudflare": "cf build",
     "deploy:cloudflare": "cf deploy --prebuilt",
     "test:smoke": "node e2e/short-final.ts --smoke",
