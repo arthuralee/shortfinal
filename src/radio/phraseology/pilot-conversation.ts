@@ -13,14 +13,16 @@ import {
 import { spokenRunway } from './runways.ts';
 
 export type PilotQuery =
-  'sayAgain' | 'standby' | 'sayPosition' | 'readyImmediate';
+  'radioCheck' | 'sayAgain' | 'standby' | 'sayPosition' | 'readyImmediate';
 
 function pilotQuery(words: string): PilotQuery | undefined {
+  if (/^(?:are you (?:there|with me)|radio check)$/.test(words))
+    return 'radioCheck';
   if (/^say again$/.test(words)) return 'sayAgain';
   if (/^stand ?by$/.test(words)) return 'standby';
   if (/^say (?:your )?position$/.test(words)) return 'sayPosition';
   if (
-    /^(?:are you )?ready for immediate(?: (?:departure|take ?off))?$/.test(
+    /^(?:(?:are you )?ready for immediate|can you take (?:an )?immediate)(?: (?:departure|take ?off))?$/.test(
       words,
     )
   )
@@ -34,7 +36,7 @@ export function parsePilotQuery(
   ) => { p: { id: string }; rest: string } | { error: string },
 ): ParsedClearance | undefined {
   if (
-    !/\b(?:say +(?:again|(?:your +)?position)|stand[ -]?by|ready +for +immediate)\b/i.test(
+    !/\b(?:say +(?:again|(?:your +)?position)|stand[ -]?by|ready +for +immediate|can +you +take +(?:an +)?immediate|are +you +(?:there|with +me)|radio +check)\b/i.test(
       text,
     )
   )
@@ -152,9 +154,13 @@ export const pilotErrorCue = (key?: string) =>
 
 export const conversationCue = (key: string) =>
   pilotErrorCue(key) ||
-  ['standingBy', 'sayPosition', 'readyImmediate', 'unableImmediate'].includes(
-    key,
-  );
+  [
+    'radioCheck',
+    'standingBy',
+    'sayPosition',
+    'readyImmediate',
+    'unableImmediate',
+  ].includes(key);
 
 export function conversationMessage(
   mission: RadioMission,
@@ -183,6 +189,7 @@ export function conversationMessage(
     body = 'Missed the route, say again taxi instructions';
   if (radio === 'repeatTransfer')
     body = 'Missed the frequency, say again the handoff';
+  if (radio === 'radioCheck') body = 'Affirm';
   if (radio === 'standingBy') body = 'Standing by';
   if (radio === 'sayPosition')
     body = positionReport(mission, id, rwy, position);

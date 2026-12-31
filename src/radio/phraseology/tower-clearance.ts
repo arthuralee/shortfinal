@@ -399,7 +399,9 @@ export function pilotClarification(
   const command = commandNumbers(removeCallsigns(s, matches));
   if (!command) return { id, radio: 'goAhead' };
   if (
-    /^(?:(?:are )?you )?ready(?: for (?:departure|take ?off))?$/.test(command)
+    /^(?:(?:are )?you )?ready(?: to go| for (?:departure|take ?off))?$/.test(
+      command,
+    )
   )
     return { id, radio: 'readiness' };
   const approval =

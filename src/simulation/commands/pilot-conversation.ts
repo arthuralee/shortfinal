@@ -85,15 +85,17 @@ export function createPilotConversation(
     if (query === 'readyImmediate' && p.arrival)
       return { error: 'Immediate departure applies to departing aircraft.' };
     const radio =
-      query === 'standby'
-        ? 'standingBy'
-        : query === 'sayPosition'
-          ? 'sayPosition'
-          : !p.holdShortRunway &&
-              (p.phase === 'holding' || p.phase === 'lined') &&
-              p.readyAt === undefined
-            ? 'readyImmediate'
-            : 'unableImmediate';
+      query === 'radioCheck'
+        ? query
+        : query === 'standby'
+          ? 'standingBy'
+          : query === 'sayPosition'
+            ? 'sayPosition'
+            : !p.holdShortRunway &&
+                (p.phase === 'holding' || p.phase === 'lined') &&
+                p.readyAt === undefined
+              ? 'readyImmediate'
+              : 'unableImmediate';
     const message = conversationMessage(
       mission,
       p.id,

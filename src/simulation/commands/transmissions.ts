@@ -213,7 +213,11 @@ export function createTowerTransmissions(
     );
     if (clarification?.id !== p.id || !canRespond(p, 'tower')) return;
     if (clarification.radio === 'readiness') {
-      if (p.arrival || p.phase !== 'holding' || p.controller !== 'tower')
+      if (
+        p.arrival ||
+        !['holding', 'lined'].includes(p.phase) ||
+        p.controller !== 'tower'
+      )
         return;
       const reply =
         p.readyAt === undefined
@@ -298,6 +302,8 @@ export function createTowerTransmissions(
   } {
     if (parsed.pilotQuery && parsed.id) {
       const p = s.planes[parsed.id];
+      if (p && !canRespond(p, station) && parsed.pilotQuery === 'radioCheck')
+        return { parsed, id: p.id };
       const result =
         p && canRespond(p, station)
           ? respond(s, p, station, parsed.pilotQuery)
