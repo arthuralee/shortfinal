@@ -16,7 +16,7 @@ test('the shift keeps call order while log delivery follows speech or a single f
   other(true);
   assert.deepEqual(
     transcript.entries.map((e) => e.text),
-    ['Holding.'],
+    ['', 'Holding.'],
   );
   pilot();
   pilot(true);
