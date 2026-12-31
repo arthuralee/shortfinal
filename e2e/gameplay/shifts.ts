@@ -154,6 +154,7 @@ export async function rainstormShift(browser: Browser, url: string) {
     await page.getByRole('tab', { name: 'Custom', exact: true }).tap();
     assert(await weather.isVisible());
     assert.equal(await weather.inputValue(), 'fog');
+    await weather.selectOption('fair');
     await page.getByRole('tab', { name: 'Scenarios', exact: true }).tap();
     assert.equal(await storm.getAttribute('aria-pressed'), 'true');
     await page.locator('#start').tap();
@@ -168,6 +169,10 @@ export async function rainstormShift(browser: Browser, url: string) {
     await page.locator('[data-speed="8"]').tap();
     await advanceShift(page, 12000);
     assert.match(await strip(page, 'SKW5412').innerText(), /19R/);
+    assert.match(
+      (await page.locator('#log').textContent()) ?? '',
+      /SKW 5412 .*final runway one nine right/i,
+    );
     assert.deepEqual(errors, []);
     console.log('PASS Rainstorm opens with recorded weather and 19R traffic.');
   } finally {

@@ -33,18 +33,22 @@ export function bindEnvironment(radio: { duckAmbient: () => boolean }) {
   };
   return {
     unlock,
-    get weather() {
-      return weather.value as Weather;
-    },
-    prepare(mission: Mission) {
+    prepare(mission: Mission): Weather {
       last = -1;
       forecastDate = mission.date;
+      const preset = weather.value as Weather;
       forecast = localConditions(
         mission.airport,
         mission.date,
-        weather.value as Weather,
+        preset,
         mission.weatherReports,
       );
+      const { report } = forecast(mission.start);
+      if (!report) return preset;
+      if (report.rain > 0) return 'rain';
+      return report.visibilitySM <= 5 || report.ceiling <= 3000
+        ? 'fog'
+        : 'fair';
     },
     observe(host: ShiftHost) {
       const s = host.view;
