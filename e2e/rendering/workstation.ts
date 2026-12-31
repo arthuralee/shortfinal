@@ -11,6 +11,7 @@ import {
   namedButton,
   openGame,
   chooseWindow,
+  openSetupDetails,
   advanceShift,
   advanceToCheckIn,
   downloadLog,
@@ -98,10 +99,9 @@ export async function fullDay(
 ) {
   const { page, errors } = await openGame(browser, url, options, true);
   try {
-    const airport = page.getByRole('combobox', { name: 'Airport' });
-    assert.equal(await airport.inputValue(), 'SFO');
+    assert.equal(await page.locator('#setup-airport-code').innerText(), 'SFO');
     assert.equal(
-      (await airport.locator('option:checked').textContent()) ?? '',
+      await page.locator('#setup-airport-name').innerText(),
       'San Francisco International',
     );
     const presets = page.getByRole('group', { name: 'Traffic presets' });
@@ -118,6 +118,9 @@ export async function fullDay(
       await namedButton(page, 'SFO · Full Day').getAttribute('aria-pressed'),
       'true',
     );
+    assert(await page.locator('#shift-start-time').isHidden());
+    assert(await page.locator('#radio-mode').isHidden());
+    await openSetupDetails(page, 'custom-window');
     const traffic = page.getByRole('group', {
       name: 'Recorded traffic by half hour',
     });
@@ -165,6 +168,7 @@ export async function fullDay(
       /10:30–11:00 PDT · 47 recorded movements/,
     );
     if (checkPause) {
+      await openSetupDetails(page, 'shift-settings');
       await page.getByLabel('Weather').selectOption('rain');
       await page.locator('#airport-sound').uncheck();
     }

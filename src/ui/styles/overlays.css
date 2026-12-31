@@ -94,49 +94,10 @@
 .desk-off .caption {
   bottom: 48px;
 }
-.overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  padding: 58px 0 75px clamp(28px, 9vw, 150px);
-  background:
-    linear-gradient(90deg, #10191bec 0, #15201cdb 21%, #15201c20 70%),
-    linear-gradient(0deg, #151815b0, transparent 43%);
-}
-.brief {
-  max-width: min(440px, 82vw);
-  transform: translateY(-2vh);
-}
 .eyebrow {
   font: 800 11px var(--mono);
   letter-spacing: 0.2em;
   color: #d9e9c8;
-}
-.brief h1 {
-  font: 950 clamp(67px, 10.1vw, 162px)/0.76 var(--sans);
-  color: #f5f0dc;
-  letter-spacing: -0.085em;
-  margin: 17px 0 14px;
-  text-shadow: 0 5px 24px #131b166a;
-}
-.brief h1 span {
-  color: #edb86f;
-}
-.brief-rule {
-  height: 2px;
-  width: 43px;
-  background: #edb86f;
-  margin: 17px 0 12px;
-}
-.brief p {
-  font-size: 15px;
-  line-height: 1.45;
-  margin: 6px 0 17px;
-  max-width: 34ch;
-  color: #d8d9ca;
-  text-shadow: 0 1px 6px #161b12;
 }
 .primary {
   font-weight: 820;
@@ -151,26 +112,7 @@
   background: #f9d6a1;
   border-color: #fce6b5;
 }
-.brief .primary {
-  padding: 10px 13px;
-  font: 800 12px var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-.brief .primary span {
-  padding-left: 6px;
-}
-.preflight .desk {
-  opacity: 0.79;
-}
-.preflight .outside-controls,
-.preflight .hud .placard,
-.preflight #pause {
-  visibility: hidden;
-}
-.preflight .statusbar {
-  color: #b9c5b3;
-}
+
 .paused-banner {
   position: absolute;
   z-index: 5;

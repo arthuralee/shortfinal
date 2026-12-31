@@ -6,6 +6,7 @@ import {
   namedButton,
   openGame,
   chooseWindow,
+  openSetupDetails,
   advanceShift,
 } from '../helpers/game.ts';
 
@@ -19,8 +20,10 @@ export async function sessionChoices(browser: Browser, url: string) {
   try {
     const select = page.locator('#session-type');
     await select.selectOption('continuous');
+    await openSetupDetails(page, 'custom-window');
     assert(!(await page.locator('#shift-duration').isVisible()));
     await page.locator('#shift-start-time').fill('23:59');
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#start').tap();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -71,6 +74,7 @@ export async function quietTimeControls(browser: Browser, url: string) {
   );
   try {
     await chooseWindow(page, '13:33', 1);
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#scoring').check();
     await page.locator('#start').click();

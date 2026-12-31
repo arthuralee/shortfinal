@@ -7,6 +7,7 @@ import {
   namedButton,
   singaporeCheckIn,
   chooseWindow,
+  openSetupDetails,
   advanceShift,
   advanceToCheckIn,
   downloadLog,
@@ -201,8 +202,10 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
         });
       }
       await namedButton(page, 'Practice').click();
-      if (fixture === 'pilot' || fixture === 'text')
+      if (fixture === 'pilot' || fixture === 'text') {
+        await openSetupDetails(page, 'shift-settings');
         await page.locator('#radio-mode').selectOption(fixture);
+      }
       await page.locator('#start').click();
       await page.locator('#startscreen').waitFor({ state: 'hidden' });
       await page.locator('#log-toggle').click();

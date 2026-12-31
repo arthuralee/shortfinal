@@ -36,9 +36,6 @@
     font-size: 8px;
     padding-inline: 3px;
   }
-  .brief h1 {
-    font-size: clamp(64px, 14vw, 116px);
-  }
   .strip {
     padding-left: 6px;
   }
@@ -100,15 +97,6 @@
   .strips {
     min-height: 80px;
   }
-  .brief {
-    transform: translateY(-5vh);
-  }
-  .overlay {
-    align-items: center;
-  }
-  .brief h1 {
-    font-size: 64px;
-  }
   .caption {
     max-width: 94vw;
   }
@@ -120,26 +108,6 @@
     transition-duration: 0s !important;
     animation-duration: 0s !important;
   }
-}
-.airport-selector {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 7px;
-  color: #dbe5d3;
-  font: 700 10px var(--mono);
-  text-transform: uppercase;
-}
-.airport-selector select {
-  min-width: 0;
-  max-width: 100%;
-  background: #19251fe8;
-  color: #dbe5d3;
-  border: 1px solid #68766a;
-  border-radius: 2px;
-  font: inherit;
-  padding: 6px 7px;
-  color-scheme: dark;
 }
 
 /* On phones, the desk is part of the page, not a fixed-height overlay.
@@ -380,44 +348,7 @@
   .caption strong {
     font-size: 12px;
   }
-  .preflight .desk,
-  .preflight .outside-controls,
-  .preflight .statusbar,
-  .preflight .hud .placard,
-  .preflight #pause {
-    display: none;
-  }
-  .preflight .viewport {
-    grid-area: 1 / 1 / -1 / -1;
-  }
-  .preflight .game {
-    grid-template-rows: 1fr;
-  }
-  .preflight .overlay {
-    position: relative;
-    inset: auto;
-    grid-area: 1 / 1;
-    min-height: 100dvh;
-    padding: 55px 16px calc(18px + env(safe-area-inset-bottom));
-  }
-  .preflight .hud {
-    grid-area: 1 / 1;
-    align-self: start;
-    justify-self: end;
-  }
-  .brief {
-    width: 100%;
-    max-width: 380px;
-    transform: none;
-  }
-  .brief h1 {
-    font-size: clamp(56px, 16vw, 86px);
-  }
-  .airport-selector select,
-  .brief #start {
-    min-height: 42px;
-    font-size: 11px;
-  }
+
   .paused-banner {
     position: fixed;
     inset: 20% auto auto 50%;

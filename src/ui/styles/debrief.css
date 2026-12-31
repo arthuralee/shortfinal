@@ -33,13 +33,7 @@
 #end-session:hover {
   background: #32474b;
 }
-.brief #scoring-guide {
-  max-width: none;
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: #ecd99a;
-}
+
 #score-progress,
 .rating .stars {
   color: #f8d574;

@@ -17,6 +17,11 @@ const namedButton = (page, name) =>
   page.getByRole('button', { name, exact: true });
 const activeStrips = (page) => page.locator('#trafficcount');
 
+async function selectRadioMode(page, mode) {
+  await page.locator('#shift-settings summary').click();
+  await page.locator('#radio-mode').selectOption(mode);
+}
+
 async function resources(page, since = 0) {
   return page.evaluate((since) => {
     const summary = { downloadBytes: 0, requests: 0, meshes: 0, liveries: 0 };
@@ -74,7 +79,7 @@ async function benchmarkDownloadAndFrames(browser, url) {
     await page.waitForLoadState('networkidle');
     const hard = await resources(page, hardSelection);
     hard.startReadyMs = hardReadyMs;
-    await page.locator('#radio-mode').selectOption('text');
+    await selectRadioMode(page, 'text');
     const startClick = await start.evaluate((button) => {
       const now = performance.now();
       button.click();
@@ -264,7 +269,7 @@ async function benchmarkPaidRadio(browser, url) {
       window.cancelAnimationFrame = window.clearTimeout;
     });
     await namedButton(page, 'Practice').click();
-    await page.locator('#radio-mode').selectOption('full');
+    await selectRadioMode(page, 'full');
     await page.locator('#start').click();
     await page.locator('#log-toggle').click();
     await page.clock.resume();

@@ -12,6 +12,7 @@ import {
   namedButton,
   openGame,
   chooseWindow,
+  openSetupDetails,
   advanceShift,
 } from '../helpers/game.ts';
 
@@ -67,7 +68,8 @@ export async function eveningTaxi(browser: Browser, url: string) {
   );
   try {
     await chooseWindow(page, '20:00', 1);
-    await page.locator('#shift-role').selectOption('ground');
+    await page.getByRole('radio', { name: 'Ground', exact: true }).check();
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -103,7 +105,10 @@ export async function departureEntryChoice(browser: Browser, url: string) {
   );
   try {
     await namedButton(page, 'Practice').click();
-    await page.locator('#shift-role').selectOption('combined');
+    await page
+      .getByRole('radio', { name: 'Tower + Ground', exact: true })
+      .check();
+    await openSetupDetails(page, 'shift-settings');
     await page.locator('#radio-mode').selectOption('text');
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
@@ -188,7 +193,8 @@ export async function groundPositions(browser: Browser, url: string) {
     );
     try {
       await chooseWindow(page, '10:30', 1);
-      await page.locator('#shift-role').selectOption(role);
+      await page.locator(`#shift-role [value="${role}"]`).check();
+      await openSetupDetails(page, 'shift-settings');
       await page.locator('#radio-mode').selectOption('text');
       await page.locator('#start').click();
       await page.locator('#startscreen').waitFor({ state: 'hidden' });

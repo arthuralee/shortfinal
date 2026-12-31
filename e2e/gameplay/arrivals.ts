@@ -72,7 +72,9 @@ export async function practiceCrossing(browser: Browser, url: string) {
       await page.locator('#missionbrief').innerText(),
       /No recorded traffic/,
     );
+    await page.locator('#custom-window summary').click();
     await namedButton(page, 'Next traffic').click();
+    assert(await page.locator('#shift-start-time').isVisible());
     const next = await page.locator('#shift-start-time').inputValue();
     assert.notEqual(next, '02:00');
     await page.locator('#start:enabled').waitFor();

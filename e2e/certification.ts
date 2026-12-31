@@ -110,6 +110,7 @@ async function exerciseAirport(
     await page
       .getByRole('button', { name: 'Lake Practice', exact: true })
       .click();
+    await page.locator('#shift-settings summary').click();
     await page.locator('#radio-mode').selectOption('text');
     assert.equal(
       await page.locator('.frequency-box strong').innerText(),

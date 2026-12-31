@@ -56,7 +56,7 @@ export async function groundDialogue(browser: Browser, url: string) {
     });
     await page.goto(url);
     await chooseWindow(page, '10:30', 1);
-    await page.locator('#shift-role').selectOption('ground');
+    await page.getByRole('radio', { name: 'Ground', exact: true }).check();
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
@@ -162,7 +162,7 @@ export async function arrivalTaxiByVoice(browser: Browser, url: string) {
     });
     await page.goto(url);
     await namedButton(page, 'Practice').click();
-    await page.locator('#shift-role').selectOption('ground');
+    await page.getByRole('radio', { name: 'Ground', exact: true }).check();
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();

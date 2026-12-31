@@ -52,7 +52,17 @@ export async function openGame(
   return { page, errors, resources };
 }
 
+export async function openSetupDetails(
+  page: Page,
+  id: 'custom-window' | 'shift-settings',
+) {
+  const details = page.locator('#' + id);
+  if ((await details.getAttribute('open')) === null)
+    await details.locator('summary').click();
+}
+
 export async function chooseWindow(page: Page, start: string, minutes: number) {
+  await openSetupDetails(page, 'custom-window');
   await page.locator('#shift-start-time').fill(start);
   await page.locator('#shift-duration').fill(String(minutes));
 }
