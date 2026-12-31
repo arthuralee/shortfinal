@@ -36,27 +36,43 @@ interface PcmCallbacks {
   onFailure(): void;
 }
 
-export function createPcmCapture() {
+const modules = new WeakMap<AudioContext, Promise<boolean>>();
+export function preparePcmModule(context: AudioContext | null) {
+  if (!context?.audioWorklet || !window.AudioWorkletNode) return;
+  const pending = modules.get(context);
+  if (pending) return pending;
+  const loaded = context.audioWorklet
+    .addModule(new URL('./pcm-worklet.js?no-inline', import.meta.url).href)
+    .then(
+      () => true,
+      () => {
+        modules.delete(context);
+        return false;
+      },
+    );
+  modules.set(context, loaded);
+  return loaded;
+}
+
+export function createPcmCapture(shared: AudioContext | null = null) {
   const Context = window.AudioContext;
   const Worklet = window.AudioWorkletNode;
   if (!Context || !Worklet) return;
   let context: AudioContext;
   try {
-    context = new Context();
+    context = shared ?? new Context();
   } catch {
     return;
   }
-  if (!context.audioWorklet) {
-    void context.close().catch(() => {});
+  const module = preparePcmModule(context);
+  if (!module) {
+    if (!shared) void context.close().catch(() => {});
     return;
   }
   let loaded = false;
-  const module = context.audioWorklet
-    .addModule(new URL('./pcm-worklet.js?no-inline', import.meta.url).href)
-    .then(
-      () => (loaded = true),
-      () => false,
-    );
+  void module.then((ready) => {
+    loaded = ready;
+  });
   void context.resume().catch(() => {});
 
   let node: AudioWorkletNode | undefined;
@@ -69,7 +85,7 @@ export function createPcmCapture() {
   function prepare(stream: MediaStream) {
     // Start the recorder immediately on a cold hold while the worklet loads.
     if (loaded) attach(stream);
-    else void module.then((ready) => (ready ? attach(stream) : close()));
+    else void module?.then((ready) => (ready ? attach(stream) : close()));
   }
 
   function attach(stream: MediaStream) {
@@ -151,7 +167,7 @@ export function createPcmCapture() {
     node?.port.close();
     source = node = undefined;
     gate = undefined;
-    void context.close().catch(() => {});
+    if (!shared) void context.close().catch(() => {});
   }
 
   return { prepare, start, close };

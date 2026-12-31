@@ -150,12 +150,19 @@ async function setup(
     connect() {}
     disconnect() {}
   }
+  const setupEvents: string[] = [];
   class Context {
     state = 'running';
     sampleRate = 44100;
-    audioWorklet = { addModule: async () => workletReady };
+    audioWorklet = {
+      addModule: async () => {
+        setupEvents.push('module');
+        return workletReady;
+      },
+    };
     async resume() {}
     async close() {
+      setupEvents.push('close');
       this.state = 'closed';
     }
     createMediaStreamSource() {
@@ -209,6 +216,7 @@ async function setup(
     value: {
       mediaDevices: {
         async getUserMedia() {
+          setupEvents.push('permission');
           return { getTracks: () => [track], getAudioTracks: () => [track] };
         },
       },
@@ -227,10 +235,13 @@ async function setup(
   t.after(() => radio.resetShift());
   await available.promise;
   radio.unlock();
+  const beforeArm = [...setupEvents];
   await radio.arm();
   await advanceEvents();
   return {
     radio,
+    setupEvents,
+    beforeArm,
     sockets,
     states,
     transcripts,
@@ -252,6 +263,16 @@ async function setup(
     },
   };
 }
+
+test('unlock prepares the processor once before permission and closing the mic keeps playback alive', async (t) => {
+  const mic = await setup(t);
+  assert.deepEqual(mic.beforeArm, ['module']);
+  assert.deepEqual(mic.setupEvents, ['module', 'permission']);
+  mic.radio.disarm();
+  mic.radio.unlock();
+  await mic.radio.arm();
+  assert.deepEqual(mic.setupEvents, ['module', 'permission', 'permission']);
+});
 
 test('PTT sends live PCM, prepares one correction-safe readback, and applies the final after release', async (t) => {
   const mic = await setup(t);

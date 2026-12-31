@@ -141,13 +141,13 @@ export function createMicrophone({
     releaseMic();
     onSettled();
   }
-  async function arm() {
+  async function arm(context: AudioContext | null = null) {
     if (!enabled() || !capable || arming || mic) return;
     const epoch = ++micEpoch;
     arming = true;
     onMicState?.('arming');
     try {
-      if (liveEnabled()) pcm = createPcmCapture();
+      if (liveEnabled()) pcm = createPcmCapture(context);
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
