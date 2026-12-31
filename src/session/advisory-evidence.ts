@@ -18,7 +18,7 @@ const uncertain =
 const revision =
   /\b(?:correction|make that|expect|ignore|disregard|abort|abandon|discontinue|stand ?by|cancel|amend|revise|change|instructions?)\b/;
 const movement =
-  /\b(?:clear|cleared|clearance|land|take ?off|line ?up|hold|wait|stop|cross|taxi|taxiing|proceed|continue|resume|turn|exit|vacate|push|pushback|release|follow|yield|go|depart|fly|climb|descend|avoid|divert|backtrack|use|take|join|pass|via|route|direct)\b/;
+  /\b(?:clear|cleared|clearance|land|take ?off|line ?up|hold|wait|stop|cross|crossway|taxi|taxiing|proceed|continue|resume|turn|exit|vacate|push|pushback|release|follow|yield|go|depart|fly|climb|descend|avoid|divert|backtrack|use|take|join|pass|via|route|direct)\b/;
 const directive =
   /\b(?:contact|monitor|switch|report|advise|maintain|remain|stay|keep|expedite|expedited|immediate|immediately|delay|speed|slow|reduce|increase|assigned|request|require|restrict|limit|await|pause|defer|allow|let|give|make)\b/;
 const identifier =
@@ -27,7 +27,7 @@ const identifier =
 export function mayIncludeAdvisory(body: string) {
   return (
     topic.test(body) &&
-    /\b(?:taxi|taxiing|via|proceed|take|use|follow|give|yield|cross|pushback|stop|hold|contact|monitor|switch|tower|turn|resume|expedite)\b/.test(
+    /\b(?:taxi|taxiing|via|proceed|take|use|follow|give|yield|cross|crossway|pushback|stop|hold|contact|monitor|switch|tower|turn|resume|expedite)\b/.test(
       body,
     )
   );

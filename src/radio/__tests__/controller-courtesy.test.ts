@@ -75,6 +75,8 @@ test('Lake Tower, surface, correction and identity paths accept only endpoint co
     'Lake Tower, good afternoon, United 1243 runway 09 cleared to land, good night!',
     'United 1243, good evening, runway 09 cleared to land thanks',
     'United 1243, Lake Tower, good morning, runway 09 cleared to land.',
+    'Good day Lake Tower United 1243 runway 09 cleared to land.',
+    'United 1243 good day Lake Tower runway 09 cleared to land.',
     'Runway 09 cleared to land, thank you, United 1243. Have a good one.',
     'Runway 09 cleared to land United 1243 see ya',
     'United 1243 continue approach, correction, runway zero nine cleared to land, goodbye.',
@@ -100,6 +102,13 @@ test('Lake Tower, surface, correction and identity paths accept only endpoint co
       id,
       actions: [{ action: 'cross', runway: '09' }, { action: 'handoffGround' }],
     },
+  );
+  assert.deepEqual(
+    lakeTower.parse(
+      'United 1243 hold short runway 09, correction, crossway 09',
+      planes,
+    ),
+    { id, actions: [{ action: 'cross', runway: '09' }] },
   );
   assert.deepEqual(
     lakeTower.parse(
@@ -138,6 +147,9 @@ test('courtesy handling retains ambiguous wording, frequencies and full callsign
     'United 1244 runway 09 cleared to land, thank you.',
     'United 1243 runway 09 cleared to land, United 77, good day.',
     'United 1243, runway 09, thanks, cleared to land.',
+    'United 1243 good day San Francisco Tower runway 09 cleared to land.',
+    'United 1243 runway 09 good day Lake Tower cleared to land.',
+    'United 1243 good day Lake Tower United 77 runway 09 cleared to land.',
     'United 1243 runway 09 cleared to land? Thank you.',
     'United 1243 runway 09 cleared to land, have a good one?',
     'United 1243 runway 09 cleared to land or go around, good day.',

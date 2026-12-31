@@ -117,6 +117,29 @@ lifecycle({
 });
 lifecycle(
   {
+    scenario: 'sfoSchedule@shift-peak',
+    time: 15,
+    seat: 'tower',
+    id: 'SFO-46155209',
+    intent: { action: 'land', runway: '28L' },
+    spoken:
+      'American twenty three zero nine, good day San Francisco Tower runway two eight left cleared to land.',
+    invalid:
+      'American twenty three zero nine, good day Lake Tower runway two eight left cleared to land.',
+    reply: /two eight left, cleared to land/i,
+    proposal: {
+      transcript:
+        'American twenty three zero nine, good day San Francisco Tower runway two eight left you are cleared to land.',
+      correct: 'runway 28L cleared to land',
+      substitution: 'runway 28R cleared to land',
+    },
+    pending: (p) => assert.equal(p.clear, null),
+    executed: (p) => assert.equal(p.clear, 'land'),
+  },
+  ['tower'],
+);
+lifecycle(
+  {
     scenario: 'sfoSchedule@810+30',
     time: 296,
     seat: 'tower',
@@ -145,12 +168,12 @@ lifecycle({
   id: 'SFO-46156409',
   intent: { action: 'taxi', destination: 'A A1' },
   spoken:
-    'Delta nine seventy seven, runway zero one right taxi via Alpha Alpha one',
+    'Delta nine seventy seven, good day San Francisco Ground runway zero one right taxi via Alpha Alpha one',
   invalid: 'Delta nine seventy seven taxi via',
   reply: /taxi .*alfa alfa one/i,
   proposal: {
     transcript:
-      'Delta nine seventy-seven, San Francisco Ground, i would like you to taxi to runway zero one right via Alpha, Alpha one',
+      'Delta nine seventy-seven, good day San Francisco Ground, i would like you to taxi to runway zero one right via Alpha, Alpha one',
     correct: 'taxi to runway 01R via A A1',
     substitution: 'taxi to runway 01R via A',
   },

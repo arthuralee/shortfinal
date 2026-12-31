@@ -1,7 +1,7 @@
 import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import type { Aircraft, ParsedClearance } from '../../simulation/types.ts';
 import { isConfirmation, operationalInstruction } from './instruction.ts';
-import { normalizeRadioCourtesy } from './courtesy.ts';
+import { normalizeRadioCourtesy, stationSalutation } from './courtesy.ts';
 import {
   RADIO_DIGITS as N,
   radioCallPattern,
@@ -26,7 +26,7 @@ export function mostlyNonLatin(text: string) {
 export function normalizeTowerAddress(
   raw: string,
   planes: Planes,
-  airport?: string[],
+  airport: string[] = [],
 ) {
   const callsigns = Object.entries(planes).map(([id, p]) => p.callsign ?? id);
   const normalize = (text: string) => normalizeRadioCourtesy(text, callsigns);
@@ -36,18 +36,21 @@ export function normalizeTowerAddress(
       .replace(/\s+/g, ' ')
       .trim(),
   );
-  const name = airport?.length ? '(?:(?:' + airport.join('|') + ') )?' : '';
-  const station = new RegExp(
-    '^' + name + 'tower(?=$|[ ,.;:])(?:[ ,.;:]*)',
-    'i',
-  );
+  const station = stationSalutation('tower', airport);
   const leading = text.match(station);
-  if (leading) return normalize(text.slice(leading[0].length));
+  if (
+    leading &&
+    !callsigns.some((call) => {
+      const hit = radioCallPattern(call).exec(text);
+      return hit && hit.index < leading[0].length;
+    })
+  )
+    return normalize(text.slice(leading[0].length));
   for (const id of Object.keys(planes)) {
     if (!towerCanAddress(planes[id])) continue;
     const call = radioCallPattern(planes[id].callsign ?? id).exec(text);
     if (call?.index !== 0) continue;
-    const rest = text.slice(call[0].length).replace(/^[ ,.;:]+/, '');
+    const rest = text.slice(call[0].length).replace(/^[ ,.;:!]+/, '');
     const addressed = rest.match(station);
     if (addressed)
       return call[0] + ' ' + normalize(rest.slice(addressed[0].length));
@@ -57,7 +60,7 @@ export function normalizeTowerAddress(
 // Resolve a spoken correction before interpreting the clearance.
 // A replacement is a fresh instruction, not a command appended to the old one.
 const towerCorrectionStart =
-  /^(?:cross|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay)\b/i;
+  /^(?:cross|crossway|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay)\b/i;
 
 export function resolveRadioCorrection(
   raw: string,

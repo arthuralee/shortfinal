@@ -11,11 +11,11 @@ import {
   taxiwayPattern,
 } from './radio-performance.ts';
 import { operationalInstruction } from './instruction.ts';
-import { runwayId, runwayLexeme } from './runways.ts';
+import { crossingVerb, runwayId, runwayLexeme } from './runways.ts';
 
 const runway = '(?:(?:runway|rwy) )?' + runwayLexeme;
 const surfaceVerb =
-  /\b(?:cross|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
+  /\b(?:cross|crossway|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
 const exitName = new RegExp(
   '^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? ' +
     '(when able|' +
@@ -25,7 +25,7 @@ const exitName = new RegExp(
 const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
   [
     'cross',
-    new RegExp('^cross ' + runway),
+    new RegExp('^' + crossingVerb + ' ' + runway),
     (m) => ({ action: 'cross', runway: runwayId(m) }),
   ],
   [
@@ -52,7 +52,8 @@ const preposedRunway = new RegExp(
 const bareRunwayVerb =
   /^(hold short|cross)(?=$| +(?:and|then|expedite|without delay|contact ground|switch to ground|go over to ground|over to ground)\b)/;
 const join = /^(?:(?:and then|then|and) +)/;
-const expeditePrefix = /^expedite and (?=cross |exit |vacate |turn off )/;
+const expeditePrefix =
+  /^expedite and (?=cross |crossway |exit |vacate |turn off )/;
 const expediteSuffix = {
   cross: /^(?:and )?(?:expedite(?: (?:the )?crossing)?|without delay)(?= |$)/,
   exit: /^(?:and )?(?:expedite(?: vacating (?:the )?runway)?|without delay)(?= |$)/,

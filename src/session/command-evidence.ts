@@ -1,5 +1,9 @@
 import { operationalInstruction } from '../radio/phraseology/instruction.ts';
-import { runwayId, runwayLexeme } from '../radio/phraseology/runways.ts';
+import {
+  crossingVerb,
+  runwayId,
+  runwayLexeme,
+} from '../radio/phraseology/runways.ts';
 import {
   taxiwayId,
   taxiwayPattern,
@@ -50,8 +54,11 @@ function matchesClearance(
 
 const limit = new RegExp('^(?:(?:the )?(?:runway|rwy) )?' + runwayLexeme);
 const surface = {
-  cross:
-    /^(?:(?:you are |you re )?cleared to )?(?:cross|(?:go|proceed|make your way) across) /,
+  cross: new RegExp(
+    '^(?:(?:you are |you re )?cleared to )?(?:' +
+      crossingVerb +
+      '|(?:go|proceed|make your way) across) ',
+  ),
   hold: /^(?:hold|stop|remain) short (?:of )?/,
 };
 

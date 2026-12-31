@@ -212,9 +212,29 @@ test('Combined Ground may expedite an inactive crossing while Tower cannot clear
     ground.send({ transcript: 'United 55 expedite crossing runway 26' }).error,
   );
   assert.equal(p.phase, 'holdingCross');
-  const clearance = 'United 55 cross runway 26 expedite';
+  const clearance =
+    'United 55, good day Valley Ground, crossway two six expedite';
   assert.ok(local.send({ transcript: clearance }).error);
-  assert.ok(ground.send({ transcript: clearance }).text);
+  assert.equal(host.preview(clearance)?.radio, 'groundCrossInactiveExpedite');
+  const full = 'cross runway 26 expedite';
+  const conversational = clearance.replace(
+    'crossway',
+    'we need you to crossway',
+  );
+  for (const proposal of ['cross runway 26', 'cross runway 25 expedite']) {
+    const offer = ground.send({
+      transcript: conversational,
+    }).resolveInstruction;
+    assert(offer);
+    assert(offer(proposal).error);
+    assert.equal(p.phase, 'holdingCross');
+  }
+  assert.ok(
+    ground.send({ transcript: conversational + ' then cross runway 25' }).error,
+  );
+  const offer = ground.send({ transcript: conversational }).resolveInstruction;
+  assert(offer);
+  assert.ok(offer(full).text);
   const reply = authorizedReply(tower, state, state.events.at(-1));
   assert.equal(reply.frequency, 'ground');
   assert.match(reply.text, /expediting/i);
