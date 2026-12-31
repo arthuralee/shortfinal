@@ -22,7 +22,7 @@ export type Input = Clearance | { transcript: string };
 type Outcome = Omit<ReturnType<Tower['transmit']>, 'parsed'> & {
   parsed?: ReturnType<Tower['parse']>;
   sequence?: number;
-  resolveInstruction?: (instruction: string) => Outcome;
+  resolveInstruction?: (instruction: string, advisories?: string[]) => Outcome;
 };
 interface Entry {
   actor: string;
@@ -208,11 +208,11 @@ export function createShiftHost(
       );
       const token = Symbol();
       pendingVoice.set(seat, token);
-      result.resolveInstruction = (instruction) => {
+      result.resolveInstruction = (instruction, advisories) => {
         if (!current() || !playing() || pendingVoice.get(seat) !== token)
           return { error: inactive };
         pendingVoice.delete(seat);
-        const parsed = check(instruction);
+        const parsed = check(instruction, advisories);
         if (!parsed) return { error: 'Stale radio reply.' };
         return apply(
           { transcript: transmission },

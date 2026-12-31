@@ -23,6 +23,7 @@ import type {
   ParsedClearance,
   Shift,
 } from '../simulation/types.ts';
+import { mayIncludeAdvisory, operationalBody } from './advisory-evidence.ts';
 
 type Tower = ReturnType<typeof createTower>;
 
@@ -40,15 +41,16 @@ function operationalWords(text: string) {
 }
 
 const unsafe =
-  /[^a-z0-9 ,.;:!'’\s-]|\b(?:correction|make that|unless|if|after|until|before|behind|when|not|no|or|except|wind)\b|\b(?:and|then)[ ,.;:!]*$/i;
+  /[^a-z0-9 ,.;:!'’\s-]|\b(?:correction|make that|unless|if|after|until|before|behind|when|not|no|or|except)\b|\b(?:and|then)[ ,.;:!]*$/i;
 const frequency = /\b(?:point|decimal)\b|\.\d/i;
 
-function corroborate(
+function corroborateTower(
   tower: Tower,
-  planes: Shift['planes'],
+  { planes }: Shift,
   p: Aircraft,
   transcript: string,
   instruction: string,
+  advisories?: string[],
 ) {
   const { city, code } = tower.mission.airport;
   const source = normalizeTowerAddress(transcript, planes, [city, code])
@@ -63,11 +65,24 @@ function corroborate(
     /[a-z0-9]/.test(source.slice(hit.index + hit[0].length))
   )
     return;
-  const body = source.replace(address, '').trim();
+  const original = source.replace(address, '').trim();
+  if (advisories?.length) {
+    const words = groundWords(original);
+    if (
+      Object.values(planes).some((other) =>
+        radioCallPattern(other.callsign).test(words),
+      )
+    )
+      return;
+  }
+  if (unsafe.test(original)) return;
+  const body = operationalBody(transcript, original, advisories);
   if (
+    !body ||
     unsafe.test(body) ||
+    /\bwind\b/i.test(body) ||
     unsafe.test(instruction) ||
-    /\b(?:traffic|caution)\b/i.test(instruction) ||
+    /\b(?:traffic|caution|wind)\b/i.test(instruction) ||
     frequency.test(body) !== frequency.test(instruction)
   )
     return;
@@ -103,11 +118,15 @@ function taxiQualification(p: Aircraft, target: string | undefined) {
   return taxiwayId(name.replace(/^(?:gate|stand) /, '')) || name;
 }
 
-function groundEvidence(tower: Tower, state: Shift, p: Aircraft, text: string) {
+function groundBody(tower: Tower, state: Shift, p: Aircraft, text: string) {
   if (unsafe.test(text)) return;
   const address = groundAddress(text, state.planes, tower.mission);
-  if ('error' in address || address.p !== p) return;
-  const body = operationalWords(address.rest);
+  if ('p' in address && address.p === p) return address.rest;
+}
+
+function groundEvidence(tower: Tower, state: Shift, p: Aircraft, rest: string) {
+  if (/\bwind\b/.test(rest)) return;
+  const body = operationalWords(rest);
   if (!body || body === 'taxi') return;
   const choices = tower.actionOptions(p, state);
   const parts = taxiEvidence(body);
@@ -128,7 +147,13 @@ export function groundDialogue(
   text: string,
 ) {
   const p = state.planes[id];
-  if (!p || !groundEvidence(tower, state, p, text)) return;
+  if (!p) return;
+  const body = groundBody(tower, state, p, text);
+  if (
+    !body ||
+    (!mayIncludeAdvisory(body) && !groundEvidence(tower, state, p, body))
+  )
+    return;
   const situation = tower.pilotSituation(p, 'ground');
   if (situation) return { transmission: text, situation };
 }
@@ -139,8 +164,13 @@ function corroborateGround(
   p: Aircraft,
   text: string,
   instruction: string,
+  advisories?: string[],
 ) {
-  const evidence = groundEvidence(tower, state, p, text);
+  const original = groundBody(tower, state, p, text);
+  if (!original) return;
+  const rest = operationalBody(text, original, advisories);
+  if (!rest) return;
+  const evidence = groundEvidence(tower, state, p, rest);
   if (!evidence || unsafe.test(instruction)) return;
   const { body, heard, choices } = evidence;
   const words = groundWords(instruction);
@@ -217,7 +247,10 @@ export function pendingInterpretation(
   const p = state.planes[id]!;
   const initial = radioContext(p);
   const sentAt = state.t;
-  return (instruction: string): ParsedClearance | undefined => {
+  return (
+    instruction: string,
+    advisories?: string[],
+  ): ParsedClearance | undefined => {
     if (
       state.t - sentAt > 12 ||
       state.planes[id] !== p ||
@@ -227,10 +260,9 @@ export function pendingInterpretation(
       !tower.pilotSituation(p, seat)
     )
       return;
+    const check = seat === 'ground' ? corroborateGround : corroborateTower;
     return (
-      (seat === 'ground'
-        ? corroborateGround(tower, state, p, transcript, instruction)
-        : corroborate(tower, state.planes, p, transcript, instruction)) ?? {
+      check(tower, state, p, transcript, instruction, advisories) ?? {
         id,
         error: 'Say again the full instruction, including any restrictions.',
       }
