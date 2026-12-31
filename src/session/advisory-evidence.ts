@@ -1,6 +1,7 @@
 import { validAdvisories } from '../radio/advisories.ts';
 import {
   containsRadioNumber,
+  radioCarrierPattern,
   taxiwayId,
 } from '../radio/phraseology/radio-performance.ts';
 import { runwayLexeme } from '../radio/phraseology/runways.ts';
@@ -34,8 +35,14 @@ export function mayIncludeAdvisory(body: string) {
 
 // Numbers need their own context. An unqualified number might be another
 // flight, runway, taxiway, frequency or limit, even outside the live roster.
-const aircraft =
-  /\b(?:(?:boeing|airbus|(?:a|an) [a-z]+) (?:[ab]?[37]\d{2}|triple seven)|[ab][37]\d{2})\b/g;
+// "A Delta 737" describes traffic. "Delta 737" may address another
+// flight, and "Delta" alone may be part of the taxi route.
+const aircraft = new RegExp(
+  '\\b(?:(?:boeing|airbus|(?:a|an)(?: (?:' +
+    radioCarrierPattern +
+    '))?) (?:[ab]?[37]\\d{2}|triple seven)|[ab][37]\\d{2})\\b',
+  'g',
+);
 
 function windReport(words: string) {
   return (
@@ -54,21 +61,26 @@ function windReport(words: string) {
 
 function informational(words: string) {
   if (words.search(topic) !== 0 || !words.includes(' ')) return false;
+  const description = words
+    .replace(aircraft, 'aircraft')
+    .replace(/\bthe (?:parallel )?runway$/, 'the pavement');
   if (
     [conditional, uncertain, revision, movement, directive, identifier].some(
-      (pattern) => pattern.test(words),
+      (pattern) => pattern.test(description),
     )
   )
     return false;
   if (
-    words
+    description
       .split(' ')
-      .some((word) => word !== 'a' && taxiwayId(word).length === 1)
+      .some(
+        (word, index, all) =>
+          (word !== 'a' || index === all.length - 1) &&
+          taxiwayId(word).length === 1,
+      )
   )
     return false;
-  const rest = words
-    .replace(aircraft, '')
-    .replace(/\b(?:[0-9]{1,2}|[a-z]+) miles?\b/g, '');
+  const rest = description.replace(/\b(?:[0-9]{1,2}|[a-z]+) miles?\b/g, '');
   return !containsRadioNumber(rest) || windReport(words);
 }
 

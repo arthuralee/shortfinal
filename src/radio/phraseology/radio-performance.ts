@@ -287,9 +287,12 @@ const names = new Map(
     ),
   ),
 );
+export const radioCarrierPattern = [...names.keys()]
+  .sort((a, b) => b.length - a.length)
+  .join('|');
 const flightFragment = new RegExp(
   '\\b(' +
-    [...names.keys()].sort((a, b) => b.length - a.length).join('|') +
+    radioCarrierPattern +
     ')(?: +flight)?(?= +|[0-9]) *(.*?)(?=\\b(?:runway|rwy|cleared|clear|line|hold|taxi|contact|switch|continue|go|exit|wind)\\b|$)',
   'g',
 );

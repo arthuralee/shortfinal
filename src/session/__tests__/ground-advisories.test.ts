@@ -182,6 +182,11 @@ test('Ground cannot use claimed advisories to erase alternatives, restrictions, 
       `${address}caution birds reported between Alpha and Lima, ${spokenTaxi}.`,
       'caution birds reported between Alpha and Lima',
     ],
+    [
+      address + spokenTaxi + ', caution birds near Delta',
+      'caution birds near Delta',
+    ],
+    [address + spokenTaxi + ', caution birds on A', 'caution birds on A'],
     [transmission.replace('San Francisco Ground', 'Oakland Ground'), birds],
     [transmission.replace('United 573', 'United 574'), birds],
   ];

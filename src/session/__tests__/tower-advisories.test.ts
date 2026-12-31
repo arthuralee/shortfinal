@@ -22,6 +22,10 @@ function start() {
 
 for (const [transcript, quotes] of [
   [
+    'United 77 traffic is a Delta 737 departing the parallel runway, runway 09 cleared for takeoff',
+    ['traffic is a Delta 737 departing the parallel runway'],
+  ],
+  [
     'United 77 runway zero nine cleared for takeoff debris reported near the far end',
     ['debris reported near the far end'],
   ],
@@ -89,6 +93,9 @@ test('a model cannot hide operational words, ambiguity, an address or a second c
     'United 1243',
     'American fifteen oh six',
     'United 737',
+    'Delta 737',
+    'a heading 370',
+    'turn on Delta',
     'another call on 122.8',
     'expect an immediate departure',
     'discontinue approach',
