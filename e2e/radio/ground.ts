@@ -29,6 +29,7 @@ export async function groundDialogue(browser: Browser, url: string) {
     'taxi to runway 28R via A L F C',
     'taxi to runway 28R via A F C',
   ];
+  const advisory = 'caution birds reported near the ramp';
   let transcript = '';
   let attempts = 0;
   try {
@@ -52,7 +53,9 @@ export async function groundDialogue(browser: Browser, url: string) {
       const cue = route.request().postDataJSON();
       assert.equal(cue.dialogue.situation.station, 'ground');
       assert.equal(cue.dialogue.transmission, transcript);
-      return route.fulfill({ json: { instruction: proposals[attempts++] } });
+      return route.fulfill({
+        json: { instruction: proposals[attempts++], advisories: [advisory] },
+      });
     });
     await page.goto(url);
     await chooseWindow(page, '10:30', 1);
@@ -81,7 +84,9 @@ export async function groundDialogue(browser: Browser, url: string) {
     );
     await log.getByText(/route is unavailable or ambiguous/i).waitFor();
     assert.equal(attempts, 0);
-    const order = 'please take Alpha Foxtrot Charlie to runway two eight right';
+    const order =
+      'please take Alpha Foxtrot Charlie to runway two eight right, ' +
+      advisory;
     await transmit(order);
     await log.getByText(/United five seventy three, say again/i).waitFor();
     assert.equal(attempts, 1);
@@ -96,6 +101,7 @@ export async function groundDialogue(browser: Browser, url: string) {
       .filter({ hasText: /Holding position/i })
       .waitFor();
     assert.equal(await taxi.count(), 1);
+    assert.equal(await taxi.filter({ hasText: advisory }).count(), 0);
     assert.equal(attempts, 2);
     const exported = await downloadLog(page, page.locator('#communications'));
     const { turns } = JSON.parse(

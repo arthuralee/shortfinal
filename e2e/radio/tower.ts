@@ -104,6 +104,7 @@ export async function pilotDialogue(browser: Browser, url: string) {
   const requests: {
     dialogue: { transmission: string; situation: { clearance: string | null } };
   }[] = [];
+  const advisory = 'caution birds reported near the ramp';
   let transcript =
     'Singapore 32 runway 28 left cleared to land or still waiting';
   try {
@@ -119,7 +120,10 @@ export async function pilotDialogue(browser: Browser, url: string) {
       requests.push(route.request().postDataJSON());
       if (requests.length > 1)
         return route.fulfill({
-          json: { instruction: 'runway 28L cleared to land' },
+          json: {
+            instruction: 'runway 28L cleared to land',
+            ...(requests.length === 3 ? { advisories: [advisory] } : {}),
+          },
         });
       return route.fulfill({
         ...audio,
@@ -159,13 +163,15 @@ export async function pilotDialogue(browser: Browser, url: string) {
     await log.getByText(/Singapore thirty two, say again/i).waitFor();
     assert.equal(requests.length, 2);
     assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
-    transcript = 'Singapore 32 you are cleared to land runway 28 left';
+    transcript =
+      'Singapore 32 you are cleared to land runway 28 left, ' + advisory;
     await transmit();
     await plane.getByText('LAND', { exact: true }).waitFor();
-    await log
+    const landing = log
       .locator('.clearance')
-      .filter({ hasText: /cleared to land/i })
-      .waitFor();
+      .filter({ hasText: /cleared to land/i });
+    await landing.waitFor();
+    assert.equal(await landing.filter({ hasText: advisory }).count(), 0);
     assert.equal(
       await log.locator('.tx').filter({ hasText: transcript }).count(),
       1,
@@ -184,7 +190,7 @@ export async function pilotDialogue(browser: Browser, url: string) {
       'A standard clearance bypasses the dialogue model.',
     );
     console.log(
-      'PASS push-to-talk questions, rejected and accepted AI proposals, and direct clearances.',
+      'PASS push-to-talk questions, an AI proposal with a verified advisory, and direct clearances.',
     );
   } finally {
     await page.close();

@@ -541,10 +541,13 @@ test('a delayed traffic report is retired once if the runway clears before playb
 
 test('dialogue proposals are delivered once without speech, reuse, or a spurious playback failure', async () => {
   const instruction = 'contact departure';
+  const advisories = ['Traffic  near the ramp', 'CAUTION birds overhead.'];
   const requests = [];
   const { radio, ready, terminal, state, source } = makeRadio(async (path) => {
     requests.push(path);
-    return Response.json({ instruction });
+    return Response.json(
+      requests.length === 1 ? { instruction } : { instruction, advisories },
+    );
   });
   await ready;
   radio.unlock();
@@ -555,12 +558,15 @@ test('dialogue proposals are delivered once without speech, reuse, or a spurious
       () => assert.fail('unexpected speech'),
       {
         onState: state(String(textOnly)),
-        onInstruction: (words) => proposals.push(words),
+        onInstruction: (words, quotes) => proposals.push([words, quotes]),
       },
     );
     await flush();
   }
-  assert.deepEqual(proposals, [instruction, instruction]);
+  assert.deepEqual(proposals, [
+    [instruction, undefined],
+    [instruction, advisories],
+  ]);
   assert.deepEqual(terminal, [
     ['false', 'completed', 'instruction'],
     ['true', 'completed', 'instruction'],
@@ -570,16 +576,33 @@ test('dialogue proposals are delivered once without speech, reuse, or a spurious
   assert(!source.some(([name]) => name === 'unavailable'));
 });
 
-test('interrupted, expired and mixed-format dialogue results cannot submit commands', async () => {
-  for (const mode of [
-    'reset',
-    'silence',
-    'stale',
-    'mixed',
-    'empty',
-    'malformed',
-    'question',
-  ]) {
+test('stale or malformed dialogue results cannot submit commands', async () => {
+  const instruction = 'contact departure';
+  const advisories = ['Traffic near the ramp'];
+  const command = { instruction, advisories };
+  const invalid = ['unavailable', 'invalid_reply'];
+  for (const [mode, payload, expected] of [
+    ['reset', command, ['interrupted', 'shift_reset']],
+    ['silence', command, ['interrupted', 'silenced']],
+    ['stale', command, ['dropped', 'stale_report']],
+    ['mixed', { ...command, text: 'Affirm.' }, invalid],
+    ['empty', { instruction: '  ' }, invalid],
+    ['malformed', { instruction: [instruction] }, invalid],
+    ['null advisories', { instruction, advisories: null }, invalid],
+    ['string advisory', { instruction, advisories: advisories[0] }, invalid],
+    [
+      'numeric advisory',
+      { instruction, advisories: [...advisories, 5] },
+      invalid,
+    ],
+    [
+      'blank advisory',
+      { instruction, advisories: [...advisories, '  '] },
+      invalid,
+    ],
+    ['unpaired advisories', { advisories }, invalid],
+    ['question', { text: 'Affirm.' }, ['completed', undefined]],
+  ] as const) {
     const pending = deferred<Response>();
     const { radio, ready, terminal, state } = makeRadio(() => pending.promise);
     await ready;
@@ -593,22 +616,9 @@ test('interrupted, expired and mixed-format dialogue results cannot submit comma
     if (mode === 'reset') radio.resetShift();
     if (mode === 'silence') radio.silence();
     if (mode === 'stale') current = false;
-    const instruction = 'contact departure';
-    pending.resolve(
-      Response.json(
-        mode === 'mixed'
-          ? { instruction, text: 'Affirm.' }
-          : mode === 'empty'
-            ? { instruction: '  ' }
-            : mode === 'malformed'
-              ? { instruction: [instruction] }
-              : mode === 'question'
-                ? { text: 'Affirm.' }
-                : { instruction },
-      ),
-    );
+    pending.resolve(Response.json(payload));
     await flush();
     assert.deepEqual(proposals, [], mode);
-    assert.equal(terminal.length, 1, mode);
+    assert.deepEqual(terminal, [[mode, ...expected]], mode);
   }
 });

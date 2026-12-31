@@ -96,7 +96,7 @@ export function createRadioQueue({
         return;
       }
       if (cue.dialogue && result.instruction) {
-        resolveInstruction(work, result.instruction);
+        resolveInstruction(work, result.instruction, result.advisories);
         playNext();
         return;
       }
@@ -123,13 +123,17 @@ export function createRadioQueue({
     },
   });
 
-  function resolveInstruction(work: ReadbackWork, instruction: string) {
+  function resolveInstruction(
+    work: ReadbackWork,
+    instruction: string,
+    advisories?: string[],
+  ) {
     expireWaiting();
     const call = speechQueue.find((pending) => pending.work === work);
     if (!call) return;
     // Retire the dialogue before the host can enqueue an actual pilot readback.
     finish(call, 'completed', 'instruction');
-    const apply = () => call.onInstruction?.(instruction);
+    const apply = () => call.onInstruction?.(instruction, advisories);
     if (call.timing) finishTranscript(call.timing, apply);
     else apply();
   }

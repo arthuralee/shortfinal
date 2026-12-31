@@ -267,8 +267,10 @@ export function bindRadio(
       {
         measure,
         onInstruction: onInstruction
-          ? (instruction) =>
-              stats.duringTurn(turn, () => onInstruction(instruction))
+          ? (instruction, advisories) =>
+              stats.duringTurn(turn, () =>
+                onInstruction(instruction, advisories),
+              )
           : undefined,
         onTiming: (timing) => (record.timing = timing),
         onRetry,
@@ -418,7 +420,7 @@ export function bindRadio(
     dialogue(
       id: string,
       dialogue: PilotDialogue,
-      onInstruction: (instruction: string) => void,
+      onInstruction: NonNullable<RadioDeliveryOptions['onInstruction']>,
     ) {
       const s = host().view;
       playRadio(

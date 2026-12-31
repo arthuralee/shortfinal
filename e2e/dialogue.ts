@@ -27,6 +27,12 @@ const cases = [
     'land',
   ],
   [
+    'landing with advisory',
+    'Singapore 32, you are cleared to land on runway two eight right, caution birds reported near the ramp',
+    'land',
+    'caution birds reported near the ramp',
+  ],
+  [
     'departure',
     'American 1022, make the switch to NorCal Departure, thank you.',
     'departure',
@@ -36,6 +42,12 @@ const cases = [
     'United 901, you may cross runway 01L then cross runway 01R but stop short of runway 28L',
     'crossSequence',
   ],
+  [
+    'taxi with advisory',
+    'United 573, San Francisco Ground, please take Alpha Foxtrot Charlie to runway two eight right, caution birds reported near the ramp',
+    'groundTaxi',
+    'caution birds reported near the ramp',
+  ],
 ] as const;
 
 const { url, close } = await launchPreview(
@@ -43,13 +55,23 @@ const { url, close } = await launchPreview(
   true,
 );
 try {
-  for (const [name, transcript, expected] of cases) {
+  for (const [name, transcript, expected, advisory] of cases) {
     const scheduled = name === 'departure' || name === 'crossings';
+    const ground = name === 'taxi with advisory';
+    const controller = ground ? 'ground' : 'tower';
     const host = createShiftHost(
-      session(scheduled ? 'sfoSchedule@810+30' : 'sfoPacific'),
+      session(
+        ground
+          ? 'sfoSchedule@630+1'
+          : scheduled
+            ? 'sfoSchedule@810+30'
+            : 'sfoPacific',
+      ),
+      controller,
     );
-    const seat = host.connect('tower', 'local');
+    const seat = host.connect(controller, 'local');
     host.start();
+    if (ground) host.advance(38);
     if (name === 'departure') {
       host.advance(241);
       assert(
@@ -74,8 +96,9 @@ try {
     });
     assert.equal(response.status, 200, name);
     const result = await response.json();
+    if (advisory) assert.deepEqual(result.advisories, [advisory], name);
     const outcome = result.instruction
-      ? resolveInstruction(result.instruction)
+      ? resolveInstruction(result.instruction, result.advisories)
       : undefined;
     if (expected instanceof RegExp) {
       assert.equal(host.playerCommands, before, name);

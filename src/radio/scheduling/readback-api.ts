@@ -1,4 +1,5 @@
 import type { ShiftEvent } from '../../simulation/types.ts';
+import { validAdvisories } from '../advisories.ts';
 import { radioFailure } from '../http.ts';
 import type { RadioCue } from '../types.ts';
 import { readReadbackPcm, type ReadbackPcm } from './readback-pcm.ts';
@@ -9,6 +10,26 @@ export interface ReadbackResult {
   failure?: string;
   replyText?: string;
   instruction?: string;
+  advisories?: string[];
+}
+
+function commandResult({
+  instruction,
+  advisories = [],
+  ...other
+}: {
+  instruction?: unknown;
+  advisories?: unknown;
+}): ReadbackResult {
+  if (
+    Object.keys(other).length ||
+    typeof instruction !== 'string' ||
+    !instruction.trim() ||
+    instruction.length > 240 ||
+    !validAdvisories(advisories)
+  )
+    return { failure: 'invalid_reply' };
+  return advisories.length ? { instruction, advisories } : { instruction };
 }
 
 export function readbackCue(scenario: string, e: ShiftEvent): RadioCue {
@@ -58,15 +79,12 @@ export async function requestReadback(
   }
   if (cue.dialogue && contentType?.includes('application/json')) {
     const result = await response.json();
-    if (result && Object.hasOwn(result, 'instruction')) {
-      const { instruction } = result;
-      return Object.keys(result).length === 1 &&
-        typeof instruction === 'string' &&
-        instruction.trim() &&
-        instruction.length <= 240
-        ? { instruction }
-        : { failure: 'invalid_reply' };
-    }
+    if (
+      result &&
+      (Object.hasOwn(result, 'instruction') ||
+        Object.hasOwn(result, 'advisories'))
+    )
+      return commandResult(result);
     return { replyText: result.text, failure: result.code };
   }
   return {

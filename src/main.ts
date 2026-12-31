@@ -78,8 +78,8 @@ function transmit(transcript: string) {
   update();
   const { dialogue, id, resolveInstruction } = result;
   if (dialogue && id && resolveInstruction)
-    radio.dialogue(id, dialogue, (instruction) => {
-      const outcome = resolveInstruction(instruction);
+    radio.dialogue(id, dialogue, (instruction, advisories) => {
+      const outcome = resolveInstruction(instruction, advisories);
       radio.voiceOutcome(outcome, instruction);
       update();
     });
