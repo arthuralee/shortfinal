@@ -1,4 +1,10 @@
 import { controllerHint } from './controller-hint.ts';
+import {
+  applyShiftOptions,
+  type ShiftOptions,
+} from '../simulation/replay/recording.ts';
+import { createPilotErrors } from './pilot-errors.ts';
+import { pilotErrorCue } from '../radio/phraseology/pilot-conversation.ts';
 import { advanceQuietTime, quietTimeOption } from './quiet-time.ts';
 import { createTowerConfirmation } from './tower-confirmation.ts';
 import { createFrequencies } from './frequencies.ts';
@@ -45,14 +51,17 @@ export function createShiftHost(
   mode?: ControlMode,
   waitForReadback?: () => boolean,
   seed?: number,
+  options?: ShiftOptions,
 ) {
   const state = tower.fresh(mode, seed);
+  applyShiftOptions(state.recording, options);
   const channels = createFrequencies(
     tower,
     state,
     mode ?? 'tower',
     waitForReadback,
   );
+  const pilotErrors = createPilotErrors(tower, state);
   const confirmation = createTowerConfirmation(tower, state);
   const recording = state.recording;
   const history: Entry[] = [];
@@ -107,13 +116,15 @@ export function createShiftHost(
         (seat === 'ground' ? channels.ground(input.transcript) : undefined);
       if (seat === 'ground' && parsed?.error)
         return groundFailure(input.transcript, parsed, !!interpretation);
-      result = tower.transmit(state, input.transcript, parsed, wait, seat);
+      result =
+        pilotErrors.ask(input, parsed) ??
+        tower.transmit(state, input.transcript, parsed, wait, seat);
     } else {
       if (isGroundDispatch(input.intent) !== (seat === 'ground'))
         return { error: 'This instruction belongs to the other controller.' };
       if (!Object.hasOwn(state.planes, input.id))
         return { error: 'Unknown flight.' };
-      result = {
+      result = (source !== 'automation' && pilotErrors.ask(input)) || {
         id: input.id,
         ...tower.issue(state, input.id, input.intent, wait),
       };
@@ -309,6 +320,7 @@ export function createShiftHost(
     },
     currentReport(event: ShiftEvent) {
       if (event.repeated) return true;
+      if (pilotErrorCue(event.radio)) return pilotErrors.current(event);
       if (event.radio === 'confirmLineup' || event.exitRefusal?.alternative)
         return confirmation.current(event);
       if (event.kind !== 'clearance') return tower.currentReport(state, event);
@@ -322,9 +334,11 @@ export function createShiftHost(
     preview(text: string) {
       if (!playing()) return;
       const answer = confirmation.answer(text);
-      return answer && channels.transmitOn !== 'ground'
-        ? tower.previewReadback(state, text, answer)
-        : channels.preview(text);
+      return pilotErrors.preview(
+        answer && channels.transmitOn !== 'ground'
+          ? tower.previewReadback(state, text, answer)
+          : channels.preview(text),
+      );
     },
     get tick() {
       return recording.ticks;

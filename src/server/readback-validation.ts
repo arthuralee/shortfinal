@@ -151,7 +151,7 @@ function runwayAt(words: string[], index: number, entryWords = 0) {
     return;
   const number = choices([
     digitsPattern(value.padStart(2, '0')),
-    String(Number(value)),
+    digitsPattern(String(Number(value))),
   ]);
   return {
     pattern:

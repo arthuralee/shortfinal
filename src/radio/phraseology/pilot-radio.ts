@@ -8,7 +8,7 @@ import {
 } from '../../scenarios/crossings.ts';
 import type { ShiftEvent } from '../../simulation/types.ts';
 import { variantTemplate, type Phrasing } from './variations.ts';
-import { acknowledgements, reports } from './reports.ts';
+import { acknowledgements, identifiedCrossing, reports } from './reports.ts';
 import { pacedReadbacks, canUsePacedReadback } from './pace.ts';
 import { spokenRunway } from './runways.ts';
 import {
@@ -382,6 +382,7 @@ export function pilotMessage(
   phrasing?: Phrasing,
   crossingRunways?: string[],
   departureEntry?: string,
+  position?: unknown,
 ): PilotMessage | null {
   if (!mission || !key) return null;
   if (
@@ -391,14 +392,22 @@ export function pilotMessage(
   )
     return null;
   if (key === 'crossSequence')
-    return cause === undefined && phrasing === undefined
+    return cause === undefined &&
+      phrasing === undefined &&
+      position === undefined
       ? departureSequenceMessage(mission, id, rwy, crossingRunways, holdRunway)
       : null;
   if (crossingRunways !== undefined || !Object.hasOwn(approved, key))
     return null;
   if (!rwy || !authorizedRunway(mission, id, key, rwy, holdRunway)) return null;
   const entry = approved[key];
-  const template = phrasing ? variantTemplate(key, phrasing) : entry.template;
+  const template = phrasing
+    ? variantTemplate(
+        key,
+        phrasing,
+        mission.airport.directions[rwy]?.visualApproach,
+      )
+    : entry.template;
   if (!template) return null;
   const message = renderPilotPhrase(
     { ...entry, template },
@@ -411,6 +420,8 @@ export function pilotMessage(
     holdRunway,
     departureEntry,
   );
+  if (position !== undefined)
+    return identifiedCrossing(mission, message, position);
   return message && phrasing ? { ...message, phrasing } : message;
 }
 

@@ -138,7 +138,20 @@ function positionReport(
   );
 }
 
+export function parallelRunway(mission: RadioMission, rwy: string) {
+  if (!/^[0-9]{2}[LR]$/.test(rwy)) return;
+  const other = rwy.slice(0, 2) + (rwy.endsWith('L') ? 'R' : 'L');
+  if (Object.hasOwn(mission.airport.directions, other)) return other;
+}
+
+export const pilotErrorCue = (key?: string) =>
+  !!key &&
+  ['confirmParallel', 'callCutOff', 'repeatTaxi', 'repeatTransfer'].includes(
+    key,
+  );
+
 export const conversationCue = (key: string) =>
+  pilotErrorCue(key) ||
   ['standingBy', 'sayPosition', 'readyImmediate', 'unableImmediate'].includes(
     key,
   );
@@ -157,6 +170,19 @@ export function conversationMessage(
   )
     return null;
   let body: string | undefined;
+  if (radio === 'confirmParallel') {
+    const parallel = parallelRunway(mission, rwy);
+    if (parallel)
+      body =
+        'We copied runway ' +
+        spokenRunway(parallel) +
+        ', say again the clearance';
+  }
+  if (radio === 'callCutOff') body = 'You cut out after the runway, say again';
+  if (radio === 'repeatTaxi')
+    body = 'Missed the route, say again taxi instructions';
+  if (radio === 'repeatTransfer')
+    body = 'Missed the frequency, say again the handoff';
   if (radio === 'standingBy') body = 'Standing by';
   if (radio === 'sayPosition')
     body = positionReport(mission, id, rwy, position);

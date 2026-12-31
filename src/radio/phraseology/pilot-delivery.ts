@@ -6,12 +6,17 @@ import type { PilotMessage } from './pilot-radio.ts';
 
 const styles: Record<string, RadioStyle> = {
   groundTaxiRequest: 'checkIn',
+  groundWaiting: 'checkIn',
   groundBlockedTaxi: 'clarification',
   groundCrossingRequest: 'checkIn',
   groundTowerRequest: 'checkIn',
   visual: 'checkIn',
   departureCheckIn: 'checkIn',
   confirmLand: 'clarification',
+  confirmParallel: 'clarification',
+  callCutOff: 'clarification',
+  repeatTaxi: 'clarification',
+  repeatTransfer: 'clarification',
   needTime: 'unable',
   unableImmediate: 'unable',
   checksComplete: 'checkIn',

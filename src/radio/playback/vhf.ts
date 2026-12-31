@@ -27,6 +27,7 @@ export function createVhfRadio(
 ) {
   let audio: AudioContext | null = null,
     noise: AudioBuffer | null = null,
+    staticFilter: BiquadFilterNode | null = null,
     keys: Partial<Record<'down' | 'up', AudioBuffer>> = {};
   let overlapAudio: AudioBuffer | undefined;
   const bursts = new Set<{ stop(): void }>();
@@ -44,6 +45,7 @@ export function createVhfRadio(
       if ((!audio || audio.state === 'closed') && Context) {
         const context = (audio = new Context());
         noise = null;
+        staticFilter = null;
         keys = {};
         overlapAudio = undefined;
         if (typeof document !== 'undefined')
@@ -72,32 +74,50 @@ export function createVhfRadio(
   }
   function noiseBuffer(context: AudioContext) {
     if (!noise) {
-      noise = context.createBuffer(
-        1,
-        Math.ceil(context.sampleRate * 1.2),
-        context.sampleRate,
-      );
+      // Keep white-noise power per Hz independent of the output device.
+      const rate = 24000;
+      noise = context.createBuffer(1, Math.ceil(rate * 1.2), rate);
       const samples = noise.getChannelData(0);
       for (let i = 0; i < samples.length; i++)
         samples[i] = Math.random() * 2 - 1;
     }
     return noise;
   }
+  function noiseBand(context: AudioContext) {
+    const band = context.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 950;
+    band.Q.value = 0.55;
+    return band;
+  }
+  function staticOutput(context: AudioContext) {
+    if (!staticFilter) {
+      // Quiet, noise-like intervals on both KSFO feeds put about 95% of
+      // their energy below 2.1 kHz. The steeper edge may reflect encoding.
+      const first = context.createBiquadFilter(),
+        second = context.createBiquadFilter();
+      for (const filter of [first, second]) {
+        filter.type = 'lowpass';
+        filter.frequency.value = 2100;
+        filter.Q.value = -2; // Web Audio low-pass Q is in dB.
+      }
+      first.connect(second).connect(context.destination);
+      staticFilter = first;
+    }
+    return staticFilter;
+  }
   function squelch(duration = 0.05, at?: number, volume = 0.1) {
     if (audio?.state !== 'running') return;
     const start = at ?? audio.currentTime;
     const src = audio.createBufferSource(),
-      band = audio.createBiquadFilter(),
+      band = noiseBand(audio),
       gain = audio.createGain();
-    band.type = 'bandpass';
-    band.frequency.value = 1740;
-    band.Q.value = 0.74;
     src.buffer = noiseBuffer(audio);
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(volume, start + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration - 0.003);
     gain.gain.linearRampToValueAtTime(0, start + duration);
-    src.connect(band).connect(gain).connect(audio.destination);
+    src.connect(band).connect(gain).connect(staticOutput(audio));
     bursts.add(src);
     src.onended = () => {
       bursts.delete(src);
@@ -152,7 +172,10 @@ export function createVhfRadio(
     band.Q.value = 0.74;
     gain.gain.value = receive ? (down ? 0.34 : 0.28) : down ? 0.21 : 0.25;
     src.buffer = keys[kind];
-    src.connect(band).connect(gain).connect(audio.destination);
+    src
+      .connect(band)
+      .connect(gain)
+      .connect(receive ? staticOutput(audio) : audio.destination);
     bursts.add(src);
     src.onended = () => {
       bursts.delete(src);
@@ -244,16 +267,13 @@ export function createVhfRadio(
     receiver: Receiver,
   ) {
     const source = context.createBufferSource(),
-      band = context.createBiquadFilter(),
+      band = noiseBand(context),
       hiss = context.createGain();
-    band.type = 'bandpass';
-    band.frequency.value = 2050;
-    band.Q.value = 0.82;
     effect.push(source, band, hiss);
     source.buffer = noiseBuffer(context);
     source.loop = true;
     hiss.gain.value = 0;
-    source.connect(band).connect(hiss).connect(context.destination);
+    source.connect(band).connect(hiss).connect(staticOutput(context));
     if (receiver.cabin) {
       const cabin = context.createBiquadFilter(),
         mix = context.createGain();

@@ -71,6 +71,27 @@ export function createAirportGeometry(airport: Airport) {
   };
   const samePavement = (a: string, b: string) =>
     runway(a).pavement === runway(b).pavement;
+  // A traffic advisory requires a physical intersection. Overlapping protected
+  // areas and reciprocal names on the same pavement are insufficient.
+  function runwayIntersections() {
+    const names = Object.keys(directions);
+    const pairs = new Map<string, string[]>();
+    for (const id of names) {
+      const lane = runway(id);
+      const intersecting = names.filter((other) => {
+        if (samePavement(id, other)) return false;
+        const { start, end } = airport.pavements[runway(other).pavement];
+        const [x, z] = worldToLocal(lane, start);
+        const [u, v] = worldToLocal(lane, end);
+        if (z * v >= 0) return false;
+        const along = x + ((u - x) * z) / (z - v);
+        return along > 0 && along < lane.len;
+      });
+      if (intersecting.length) pairs.set(id, intersecting);
+    }
+    return pairs;
+  }
+
   // Intersect a local parametric line with the finite runway rectangle.
   function clip(
     r: ReturnType<typeof lane>,
@@ -411,6 +432,7 @@ export function createAirportGeometry(airport: Airport) {
     onRunway,
     pathUntilClear,
     samePavement,
+    runwayIntersections,
     segmentThrough,
     localToWorld,
     worldToLocal,

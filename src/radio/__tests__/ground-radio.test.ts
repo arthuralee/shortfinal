@@ -406,14 +406,14 @@ test('Ground synthesis accepts only scenario-scoped cue fields and equivalent re
   const pilot = authorizeCue(cue, registry);
   assert.ok(pilot);
   const valid = compileReadbackValidation(pilot.text, pilot.readbackContext);
-  assert.ok(valid('Taxi to runway 28 left via Y A Lima F F2, United 234.'));
-  assert.equal(valid('Taxi to runway 28 left via A Mike, United 234.'), false);
+  assert.ok(valid('Via Y A Lima F F2 for runway 28 left, United 234.'));
+  assert.equal(valid('Via A Mike for runway 28 left, United 234.'), false);
   assert.equal(
-    valid('Taxi to runway 28 right via Y A Lima F F2, United 234.'),
+    valid('Via Y A Lima F F2 for runway 28 right, United 234.'),
     false,
   );
   assert.equal(
-    valid('Taxi to runway 28 left via Y A Lima F F2, United 235.'),
+    valid('Via Y A Lima F F2 for runway 28 left, United 235.'),
     false,
   );
   for (const unauthorised of [
@@ -531,7 +531,7 @@ test('Recorded SFO Ground radio authorizes only complete spoken routes for each 
       '28L',
       'Y A L F C',
       'Y A L F F2',
-      'Taxi to runway 28 left via Yankee Alpha Lima Foxtrot Charlie, United 234.',
+      'Via Yankee Alpha Lima Foxtrot Charlie for runway 28 left, United 234.',
     ],
     [
       'sfoPacific',
@@ -540,7 +540,7 @@ test('Recorded SFO Ground radio authorizes only complete spoken routes for each 
       '28L',
       'Y A L F F2',
       'Y A L F C',
-      'Taxi to runway 28 left via Yankee Alpha Lima Foxtrot F2, United 234.',
+      'Via Yankee Alpha Lima Foxtrot F2 for runway 28 left, United 234.',
     ],
     [
       'sfoSchedule@630+1',
@@ -571,7 +571,8 @@ test('Recorded SFO Ground radio authorizes only complete spoken routes for each 
     );
     assert.ok(valid(event.text));
     assert.ok(valid(sample), sample);
-    const different = sample.replace(/ via .+,/, ' via ' + other + ',');
+    const different = sample.replace(/(?<=via ).+?(?= for runway|,)/i, other);
+    assert.notEqual(different, sample);
     assert.equal(valid(different), false, different);
     assert.equal(authorizeCue({ ...cue, destination: 'Z' }, registry), null);
     assert.equal(

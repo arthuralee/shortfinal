@@ -22,6 +22,7 @@ const initiators = new Set([
   'requestCrossing',
   'crossingReminder',
   'groundTaxiRequest',
+  'groundWaiting',
   'groundBlockedTaxi',
   'groundCrossingRequest',
   'groundTowerRequest',
@@ -54,8 +55,10 @@ export function superseded(pending: RadioCue, next: RadioCue) {
   )
     return 'superseded_by_go_around';
   const answers: Record<string, string[]> = {
-    groundTaxiRequest: ['taxi', 'groundTaxi'],
+    groundTaxiRequest: ['taxi', 'groundTaxi', 'taxiAfter', 'groundTaxiAfter'],
     groundBlockedTaxi: [
+      'taxiAfter',
+      'groundTaxiAfter',
       'reviseTaxi',
       'groundReviseTaxi',
       'holdTaxi',

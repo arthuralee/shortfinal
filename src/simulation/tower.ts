@@ -1,4 +1,5 @@
 import { createTowerCoordination } from './ground/tower-coordination.ts';
+import { reportWaiting } from './ground/waiting.ts';
 import { createBlockedTaxiReports } from './ground/blocked-taxi.ts';
 import { createRouteRequest } from './ground/route-request.ts';
 import { cancelPending } from './commands/amendments.ts';
@@ -161,6 +162,7 @@ export function createTower(mission: Mission) {
       );
       if (p.groundRequest && p.groundRequest !== snapshot[i].groundRequest)
         events.groundCheckIn(tick, p, snapshot);
+      reportWaiting(tick, p, mission);
       reports.observe(tick, p, snapshot[i], snapshot);
     }
     if (tick.lastPilotCallAt !== undefined)

@@ -16,6 +16,11 @@ import { runwayId, runwayLexeme } from './runways.ts';
 const runway = '(?:(?:runway|rwy) )?' + runwayLexeme;
 const surfaceVerb =
   /\b(?:cross|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
+// "On Tango, cross ..." still binds the clearance to Tango, including
+// when a pilot has already turned off during transcription.
+export const leadingExitLocation = new RegExp(
+  '^(?:at|on) (?:taxiway )?' + taxiwayPattern + ' (?=cross |hold short )',
+);
 const exitName = new RegExp(
   '^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? ' +
     '(when able|' +
@@ -100,7 +105,7 @@ export function parseSurface(
   if (!first && !last) return fail('Say again, with the full callsign.');
   let rest = operationalInstruction(
     s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
-  );
+  ).replace(leadingExitLocation, 'exit $&');
   const actions: SurfaceAction[] = [];
   // An optional frequency must match the local ground channel, including
   // the abbreviated decimal-only form used on the tower frequency.

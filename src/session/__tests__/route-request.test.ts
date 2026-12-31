@@ -26,6 +26,11 @@ for (const inbound of [true, false]) {
       assert.equal(event.destination, inbound ? 'B D A Y' : 'Y A A1');
       assert.equal(event.frequency, 'ground');
       const p = host.view.planes[event.id!];
+      if (inbound) {
+        assert.equal(p.exitName, 'E');
+        assert.deepEqual(event.position, { taxiway: p.exitName });
+        assert.match(event.text, /off Echo, request taxi/);
+      }
       assert.equal(p.taxiRoute, undefined);
       assert.equal(p.groundRequest, 'taxi');
       assert.equal(host.playerCommands, 0);
@@ -48,6 +53,18 @@ for (const inbound of [true, false]) {
         approved.readbackContext,
       );
       assert.ok(verify(event.text));
+      if (inbound) {
+        assert.ok(!verify(event.text.replace('Echo', 'Tango')));
+        for (const position of [
+          { taxiway: 'A' },
+          { taxiway: 'E', extra: true },
+          { runway: '28L' },
+          'ramp',
+          null,
+        ]) {
+          assert.equal(authorizeCue({ ...cue, position }), null);
+        }
+      }
       assert.ok(!verify(event.text.replace('Alfa', 'Kilo')));
       const transcript = inbound
         ? 'American twenty three zero nine taxi to the ramp via Bravo Delta Alpha Yankee'
@@ -71,3 +88,23 @@ for (const inbound of [true, false]) {
     },
   );
 }
+
+test('Ground accepts a spoken single-digit runway without guessing the side or changing the route', () => {
+  const host = createShiftHost(session('sfoSchedule@810+30'), 'ground');
+  const seat = host.connect('ground', 'local');
+  host.start();
+  host.advance(119);
+  const send = (runway: string) =>
+    seat.send({
+      transcript: 'Delta 977, runway ' + runway + ', taxi via Alpha Alpha one.',
+    });
+  for (const wrong of ['one left', 'one', 'one two right', 'one right two']) {
+    assert.ok(send(wrong).error, wrong);
+    assert.equal(host.playerCommands, 0);
+  }
+  assert.equal(send('one right').sequence, 1);
+  const reply = host.view.events.at(-1)!;
+  assert.equal(reply.radio, 'groundTaxi');
+  assert.equal(reply.rwy, '01R');
+  assert.equal(reply.destination, 'A A1');
+});

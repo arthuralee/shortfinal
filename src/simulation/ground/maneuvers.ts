@@ -247,7 +247,8 @@ export function createGroundManeuvers(
     const r = lane(p.rwy),
       q = p.motion;
 
-    spacing.releasePassedTraffic(p, planes);
+    if (spacing.releasePassedTraffic(p, planes) === 'unable')
+      radioCue(s, p, 'unablePlan', 'reply', 'plan-blocked');
     // Runway exits and authorized crossings retain their own occupancy rules.
     const sharesSurface =
       p.arrival && (p.phase === 'exiting' || p.phase === 'crossing')

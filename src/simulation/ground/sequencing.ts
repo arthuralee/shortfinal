@@ -112,6 +112,22 @@ export function createTrafficSequencing(corridorFor: CorridorFor) {
     const order = p.trafficSequence;
     if (!order) return;
     const target = planes.find((other) => other.id === order.target);
+    if (order.waitForPass) {
+      if (
+        !target ||
+        target.taxiRoute !== order.waitForPass.route ||
+        target.phase !== order.waitForPass.phase
+      ) {
+        // A different plan is not evidence the named traffic went past.
+        delete p.trafficSequence;
+        return 'unable';
+      }
+      if (findMerge(corridorFor(aircraftSnapshot(p)), corridorFor(target)))
+        return;
+      delete p.taxiHeld;
+      delete p.trafficSequence;
+      return;
+    }
     if (
       !target ||
       !(sequencingTaxi(target) || target.phase === 'crossing') ||
@@ -120,7 +136,28 @@ export function createTrafficSequencing(corridorFor: CorridorFor) {
       delete p.trafficSequence;
   }
 
-  return { trafficSequenceTargets, applyTrafficSequence, releasePassedTraffic };
+  function passingTraffic(
+    p: Aircraft,
+    planes: readonly AircraftSnapshot[],
+    id: string,
+  ) {
+    const target = trafficSequenceTargets(planes, p, 'giveWay').find(
+      (other) => other.id === id,
+    );
+    if (!target) return;
+    const entries = findMerge(
+      corridorFor(aircraftSnapshot(p)),
+      corridorFor(target),
+    );
+    const braking = p.motion.groundSpeed ** 2 / (2 * p.motion.perf.brake);
+    if (entries && entries[0] > braking + 0.05) return target;
+  }
+  return {
+    trafficSequenceTargets,
+    applyTrafficSequence,
+    releasePassedTraffic,
+    passingTraffic,
+  };
 }
 
 export function intersectionOrder(

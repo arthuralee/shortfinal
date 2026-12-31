@@ -10,6 +10,9 @@ import {
   unknownCallsign,
 } from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
+import { leadingExitLocation } from './surface-clearance.ts';
+import { separateIntersectionReport } from './intersection-traffic.ts';
+import type { RadioMission } from '../../scenarios/radio.ts';
 import { towerPace, validCommandPace } from './pace.ts';
 export { sayCall } from './radio-performance.ts';
 export function mostlyNonLatin(text: string) {
@@ -100,7 +103,14 @@ export function resolveRadioCorrection(
   if (explicit.some((x) => x.start || x.end)) return { text: after };
   // An omitted callsign is inherited only from a clearly addressed turn.
   // Require the replacement to start with an instruction, not another (unknown) address.
-  if (explicit.length || !towerCorrectionStart.test(after)) return { error };
+  if (
+    explicit.length ||
+    !(
+      towerCorrectionStart.test(after) ||
+      leadingExitLocation.test(cleanInstruction(after))
+    )
+  )
+    return { error };
   const previous = addresses(before),
     first = previous.find((x) => x.start);
   if (!first || previous.some((x) => x.id !== first.id)) return { error };
@@ -256,9 +266,22 @@ function towerInstruction(command: string) {
   };
 }
 
+function validEntry(
+  plane: Aircraft,
+  { entry, body, action }: ReturnType<typeof towerInstruction>,
+) {
+  return (
+    !entry ||
+    (entry === plane.departureEntry &&
+      !/\bat\b/.test(body) &&
+      (!action || action === 'lineup' || action === 'takeoff'))
+  );
+}
+
 export function parseTowerClearance(
   raw: string,
-  planes: Planes,
+  planes: Record<string, Aircraft>,
+  mission: RadioMission,
   departureFrequency?: string,
 ): ParsedClearance {
   if (mostlyNonLatin(raw))
@@ -281,14 +304,20 @@ export function parseTowerClearance(
       error: 'Say again with the callsign at either end.',
       dialogue: true,
     };
-  const command = commandNumbers(removeCallsigns(s, matches));
-  const { entry, body, action, pace } = towerInstruction(command);
-  if (
-    entry &&
-    (entry !== planes[id].departureEntry ||
-      /\bat\b/.test(body) ||
-      (action && action !== 'lineup' && action !== 'takeoff'))
-  )
+  const words = commandNumbers(removeCallsigns(s, matches));
+  const command = separateIntersectionReport(
+    words,
+    mission,
+    planes[id],
+    planes,
+  );
+  if (command === undefined)
+    return { id, error: 'Say again the intersecting traffic and clearance.' };
+  const instruction = towerInstruction(command);
+  const { entry, body, action, pace } = instruction;
+  if (words !== command && action !== 'land')
+    return { id, error: 'Say again the landing clearance.' };
+  if (!validEntry(planes[id], instruction))
     return { id, error: 'Say again the departure entry.' };
   if (!action) {
     if (/\b(?:runway|rwy) *(?:\d{3,}|$)/.test(command))

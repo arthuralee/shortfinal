@@ -9,6 +9,8 @@ import type {
 
 export interface Recording {
   seed?: number;
+  weather?: import('../../environment/conditions.ts').Weather;
+  pilotErrors?: boolean;
   controlMode?: ControlMode;
   mode: string;
   activated: boolean;
@@ -30,6 +32,12 @@ export interface Recording {
     // Omitted for immediate commands, null until the pilot's radio turn ends.
     readbackTick?: number | null;
   }[];
+}
+
+export type ShiftOptions = Pick<Recording, 'weather' | 'pilotErrors'>;
+export function applyShiftOptions(log: Recording, options?: ShiftOptions) {
+  if (options?.weather) log.weather = options.weather;
+  if (options?.pilotErrors !== undefined) log.pilotErrors = options.pilotErrors;
 }
 
 export function newRecording(mode: string): Recording {
@@ -59,6 +67,7 @@ export function replayShift(
   )
     throw new Error('Invalid replay tick');
   const s = tower.fresh(log.controlMode, log.seed);
+  applyShiftOptions(s.recording, log);
   if (log.activated) tower.activate(s);
   let command = 0;
   let promise = 0;

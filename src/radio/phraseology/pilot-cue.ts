@@ -1,4 +1,5 @@
 interface PilotCue {
+  trafficId?: string;
   exitRefusal?: unknown;
   id: string;
   position?: unknown;
@@ -18,8 +19,13 @@ interface PilotCue {
 function validConversationFields(cue: PilotCue) {
   return (
     (cue.repeated === undefined || cue.repeated === true) &&
+    (cue.trafficId === undefined || cue.radio === 'groundTaxiAfter') &&
     (cue.exitRefusal === undefined || cue.radio === 'unableExit') &&
-    (cue.position === undefined || cue.radio === 'sayPosition')
+    (cue.position === undefined ||
+      cue.radio === 'sayPosition' ||
+      cue.radio === 'requestCrossing' ||
+      cue.radio === 'crossingReminder' ||
+      cue.radio === 'groundTaxiRequest')
   );
 }
 
@@ -43,6 +49,7 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
           'crossingRunways',
           'actions',
           'destination',
+          'trafficId',
           'departureEntry',
           'scenario',
         ].includes(k),
@@ -61,12 +68,15 @@ export function pilotCuePayload(payload: unknown): PilotCue | null {
           (runway) => typeof runway === 'string',
         ))) ||
     (cue.phrasing !== undefined &&
-      !['brief', 'alternate', 'friendly'].includes(cue.phrasing)) ||
+      !['brief', 'alternate', 'friendly', 'namedVisual', 'final'].includes(
+        cue.phrasing,
+      )) ||
     [
       cue.cause,
       cue.rwy,
       cue.holdRunway,
       cue.destination,
+      cue.trafficId,
       cue.departureEntry,
     ].some((value) => value !== undefined && typeof value !== 'string')
   )

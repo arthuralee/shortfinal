@@ -33,12 +33,23 @@ test('compact radio records preserve authorized operations, crossings and vocabu
     for (const id of ids) {
       const expected = resolveScenario(missions, id);
       const compact = registry.get(id);
+      for (const [runway, direction] of Object.entries(
+        expected.airport.directions,
+      ))
+        assert.equal(
+          compact.airport.directions[runway].visualApproach,
+          direction.visualApproach,
+        );
       assert.equal(
         compact.airport.arrivalTaxiTarget,
         expected.airport.arrivalTaxiTarget,
       );
       assert.deepEqual(compact.assignments, expected.assignments);
       assert.deepEqual(compact.arrivalCrossings, expected.arrivalCrossings);
+      assert.deepEqual(
+        compact.runwayIntersections,
+        expected.runwayIntersections,
+      );
       assert.deepEqual(compact.groundRadio, expected.groundRadio);
       assert.equal(towerVocabulary(compact), towerVocabulary(expected));
       for (const [flight, { callsign, arrival }] of Object.entries(

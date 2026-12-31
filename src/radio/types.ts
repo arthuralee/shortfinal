@@ -20,6 +20,7 @@ export interface PilotDialogue {
 }
 
 export interface RadioCue {
+  trafficId?: string;
   exitRefusal?: import('../simulation/types.ts').ExitRefusal;
   repeated?: true;
   position?: import('./phraseology/pilot-conversation.ts').PilotPosition;

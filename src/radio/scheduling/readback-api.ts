@@ -43,6 +43,7 @@ export function readbackCue(scenario: string, e: ShiftEvent): RadioCue {
     ...(e.actions ? { actions: e.actions } : {}),
     ...(e.phrasing ? { phrasing: e.phrasing } : {}),
     ...(e.destination ? { destination: e.destination } : {}),
+    ...(e.trafficId ? { trafficId: e.trafficId } : {}),
     ...(e.departureEntry ? { departureEntry: e.departureEntry } : {}),
     ...(e.rwy ? { rwy: e.rwy } : {}),
     ...(e.holdRunway ? { holdRunway: e.holdRunway } : {}),

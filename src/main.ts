@@ -65,6 +65,10 @@ const shiftSetup = bindShiftSetup(async (entry, window, mode) => {
     mode,
     radio.audibleRadio,
     crypto.getRandomValues(new Uint32Array(1))[0],
+    {
+      weather: environment.weather,
+      pilotErrors: $<HTMLInputElement>('pilot-errors').checked,
+    },
   );
   environment.prepare(host.mission);
   await view.prepare();
@@ -92,7 +96,12 @@ function issue(id: string, intent: CommandIntent) {
   const seat = frequencyOf(intent);
   const controller = controllers[seat];
   if (!controller || !host.transmitsOn(seat)) return;
-  const tx = controllerIntentTransmission(aircraft, intent, host.mission);
+  const tx = controllerIntentTransmission(
+    aircraft,
+    intent,
+    host.mission,
+    host.view,
+  );
   const result = controller.send({ id, intent });
   if (tx && (!result.error || result.pilotRefusal))
     radio.controller(tx.cue, id, tx.text);
@@ -155,6 +164,7 @@ $('restart').onclick = () => {
       current().view.controlMode,
       radio.audibleRadio,
       current().view.recording.seed,
+      current().view.recording,
     ),
   );
 };
