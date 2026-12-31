@@ -17,9 +17,6 @@
     },
     "src/simulation/ground/maneuvers.ts": {
       "stepGround": 21
-    },
-    "src/ui/workstation.ts": {
-      "<anonymous>": 29
     }
   },
   "lines": {}

@@ -121,6 +121,7 @@ function update() {
     debrief(host, radio.finish);
 }
 
+const pauseMenu = $<HTMLDialogElement>('paused-banner');
 function activate(shift: ShiftHost) {
   host = shift;
   controllers = {};
@@ -137,9 +138,8 @@ function activate(shift: ShiftHost) {
   document.body.classList.remove('preflight', 'desk-off');
   requiredElement('.desk').inert = false;
   requiredElement('.radio').inert = false;
-  $('paused-banner').hidden = true;
+  pauseMenu.close();
   $<HTMLButtonElement>('pause').disabled = false;
-  $<HTMLButtonElement>('pause').textContent = 'Pause';
   update();
   $<HTMLButtonElement>('start').blur();
   last = performance.now();
@@ -172,7 +172,7 @@ $('choose-again').onclick = () => {
   document.body.classList.remove('desk-off');
   document.body.classList.add('preflight');
   requiredElement('.desk').inert = false;
-  $('paused-banner').hidden = true;
+  pauseMenu.close();
   $<HTMLButtonElement>('pause').disabled = true;
   $<HTMLButtonElement>('ptt').disabled = true;
   shiftSetup.choose();
@@ -181,16 +181,17 @@ $('choose-again').onclick = () => {
 $('end-session').onclick = () => {
   if (!host?.paused) return;
   host.endSession();
-  $('paused-banner').hidden = true;
+  pauseMenu.close();
   update();
 };
 function pause(v: boolean) {
   if (!host?.started || host.view.finished) return;
+  if (v) view.cancelGestures();
   host.pause(v);
   radio.pause(v);
   environment.pause(v);
-  $('paused-banner').hidden = !v;
-  $<HTMLButtonElement>('pause').textContent = v ? 'Resume' : 'Pause';
+  if (!v) pauseMenu.close();
+  else if (!$<HTMLDialogElement>('guide').open) pauseMenu.showModal();
   update();
 }
 let last = 0,

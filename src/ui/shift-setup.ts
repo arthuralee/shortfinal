@@ -121,7 +121,7 @@ export function bindShiftSetup(
     const { button, brief } = positions[mode()];
     byId('role-brief').textContent = brief;
     byId('start-position').textContent = button;
-    presets.dataset.position = mode();
+    presets.dataset.position = byId('guide').dataset.position = mode();
     if (schedule) adjustWindow();
   }
   roleChoices.addEventListener('change', showPosition);

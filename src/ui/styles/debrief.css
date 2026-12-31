@@ -63,26 +63,3 @@
     display: none;
   }
 }
-.paused-banner {
-  grid-template-columns: auto auto;
-  width: max-content;
-  max-width: calc(100vw - 16px);
-  align-items: center;
-}
-.paused-banner :is(span, strong) {
-  grid-column: 1/-1;
-}
-@media (max-width: 700px), (max-height: 700px) {
-  .paused-banner {
-    top: 86px;
-    padding: 9px 12px;
-    gap: 6px 9px;
-  }
-  .paused-banner strong {
-    display: none;
-  }
-  .paused-banner button {
-    font-size: 13px;
-    min-height: 38px;
-  }
-}

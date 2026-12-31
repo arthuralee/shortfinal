@@ -122,7 +122,7 @@ function bindScope(
     },
     { passive: false },
   );
-  bindSurfaceGestures(scope, {
+  const cancelGesture = bindSurfaceGestures(scope, {
     tap({ x, y }) {
       const b = scope.getBoundingClientRect();
       if (!b.width || !b.height) return;
@@ -203,6 +203,7 @@ function bindScope(
     height = h;
   }
   return {
+    cancelGesture,
     reset() {
       width = height = 0;
       marked = undefined;
@@ -303,6 +304,10 @@ export function bindRadarPanel(controls: RadarControls) {
     }
   };
   return {
+    cancelGestures() {
+      surface.cancelGesture();
+      air.cancelGesture();
+    },
     reset() {
       surface.reset();
       air.reset();

@@ -30,7 +30,6 @@ export async function checkMobileRadars(page: Page) {
       touchPoints: [],
     });
   }
-  await page.locator('#pause').tap();
   try {
     // Reproduce the post-drag touch sequence without a synthesized click.
     const surface = tab('surface');
@@ -91,7 +90,6 @@ export async function checkMobileRadars(page: Page) {
     await tab('air').tap();
   } finally {
     await client.detach();
-    await page.locator('#pause').tap();
   }
   console.log(
     'PASS mobile Air and Surface pinch, drag, tab persistence and reset.',

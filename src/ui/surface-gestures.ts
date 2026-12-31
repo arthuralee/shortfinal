@@ -137,6 +137,15 @@ export function bindSurfaceGestures(
     },
     { passive: false },
   );
+  // A drag can retain pointer capture even behind a modal dialog.
+  return function cancelGesture() {
+    const pointers = drag ? [drag.id] : [...touches.keys()];
+    touches.clear();
+    drag = candidate = null;
+    webKitScale = null;
+    for (const id of pointers)
+      if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+  };
 }
 
 export const wheelPixels = (e: WheelEvent, elt: HTMLElement) =>

@@ -260,7 +260,7 @@ export function createTowerView(
     cam.tracking = !cam.tracking;
     if (cam.tracking) cam.trackZoom = Math.max(cam.zoom, 1.55);
   }
-  bindSurfaceGestures($<HTMLCanvasElement>('cab'), {
+  const cancelCameraGesture = bindSurfaceGestures($<HTMLCanvasElement>('cab'), {
     pan(dx, dy) {
       if (!dx && !dy) return;
       cam.tracking = false;
@@ -277,6 +277,10 @@ export function createTowerView(
   return {
     prepare,
     fallback,
+    cancelGestures() {
+      cancelCameraGesture();
+      radars.cancelGestures();
+    },
     previewTaxi(route?: TaxiPreview) {
       taxiPreview = route;
     },

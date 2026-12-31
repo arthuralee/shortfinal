@@ -1,3 +1,4 @@
+import { checkMobileRadars } from '../radar-controls.ts';
 import assert from 'node:assert/strict';
 import {
   type Browser,
@@ -16,6 +17,53 @@ import {
   advanceToCheckIn,
   downloadLog,
 } from '../helpers/game.ts';
+
+async function checkPauseMenu(page: Page, mobile: boolean) {
+  const pause = page.locator('#pause');
+  const menu = page.locator('#paused-banner');
+  const speed = page.locator('#simulation-speed [data-speed="4"]');
+  assert.equal(await page.locator('#fullscreen').count(), 0);
+  assert.ok(await page.locator('#simulation-speed #viewclock').isVisible());
+  if (mobile) await pause.tap();
+  else {
+    await page.mouse.move(340, 195);
+    await page.mouse.down();
+    await page.mouse.move(385, 195);
+    await page.keyboard.press('Escape');
+    const bearing = await page.locator('#bearing').innerText();
+    await page.mouse.move(555, 195);
+    await page.mouse.up();
+    assert.equal(await page.locator('#bearing').innerText(), bearing);
+  }
+  await menu.waitFor();
+  assert.ok(await menu.evaluate((el) => el.matches(':modal')));
+  const clock = await page.locator('#viewclock').innerText();
+  const target = await speed.boundingBox();
+  assert.ok(target);
+  const x = target.x + target.width / 2,
+    y = target.y + target.height / 2;
+  if (mobile) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await page.keyboard.press('d');
+  await page.keyboard.press('f');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  assert.ok(await menu.evaluate((el) => el.contains(document.activeElement)));
+  assert.equal(await speed.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.evaluate(() => !!document.fullscreenElement), false);
+  assert.ok(
+    await page.locator('.desk').evaluate((el) => !el.hasAttribute('inert')),
+  );
+  await advanceShift(page, 1100);
+  assert.equal(await page.locator('#viewclock').innerText(), clock);
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  if (mobile) await speed.tap();
+  else await speed.click();
+  assert.equal(await speed.getAttribute('aria-pressed'), 'true');
+  await speed.click();
+  assert.equal(await speed.getAttribute('aria-pressed'), 'false');
+}
 
 async function checkWorkstationOverlays(
   page: Page,
@@ -211,6 +259,9 @@ export async function fullDay(
       (await page.locator('#shiftlabel').textContent()) ?? '',
       'SFO · FULL DAY',
     );
+    if (mobile || checkPause) await checkPauseMenu(page, mobile);
+    // Compare radar images before traffic moves across the scopes.
+    if (mobile) await checkMobileRadars(page);
     const arrival = strip(page, 'UAL1243');
     await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243');
     await arrival.getByText('FIN', { exact: true }).waitFor();
@@ -231,7 +282,7 @@ export async function fullDay(
         surface = page.locator('#radar');
       assert((await air.isVisible()) && (await surface.isHidden()));
       for (const group of await page
-        .locator('.strip-group:has(.strip)')
+        .locator('.strip-group:has(.strip[data-queued="false"])')
         .all()) {
         assert(
           await group.evaluate((el) => el.clientHeight >= 60),
@@ -296,6 +347,13 @@ export async function fullDay(
       );
       await page.locator('#help').click();
       await page.locator('#guide[open]').waitFor();
+      assert.ok(await page.locator('#paused-banner').isHidden());
+      const guide = page.locator('#guide');
+      await guide.getByText('What to say', { exact: true }).click();
+      assert.ok(await guide.getByText('Unsafe landing').isVisible());
+      await guide.getByText('Views & shortcuts', { exact: true }).click();
+      assert.ok(await guide.getByText('Unsafe landing').isHidden());
+      assert.ok(await guide.getByText('Reset radar').isVisible());
       assert.equal(await page.locator('#guide-sound').isChecked(), false);
       await page.locator('#guide-sound').check();
       assert(await page.locator('#airport-sound').isChecked());

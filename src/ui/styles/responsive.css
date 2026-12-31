@@ -339,11 +339,6 @@
   .caption strong {
     font-size: 12px;
   }
-
-  .paused-banner {
-    position: fixed;
-    inset: 20% auto auto 50%;
-  }
 }
 @media (max-width: 365px) {
   .radio-buttons button {

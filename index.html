@@ -172,9 +172,69 @@
    </div>
   </div>
  </section>
- <div id="paused-banner" class="paused-banner" hidden><span>SIMULATION PAUSED</span><strong>On hold</strong><button id="resume" class="primary" type="button">Resume shift</button><button type="button" id="end-session">End session</button></div>
+ <dialog id="paused-banner" aria-labelledby="pause-title">
+  <h2 id="pause-title" tabindex="-1" autofocus>Shift paused</h2>
+  <button id="resume" class="primary" type="button">Resume shift</button>
+  <button type="button" id="end-session">End session</button>
+ </dialog>
 </main>
-<dialog id="guide"><div class="dialog-body"><div class="eyebrow" id="guide-station">Tower</div><h2>Quick reference</h2><p>Choose Hint above the flight strips for a suggested call. Select a flight first to ask about that aircraft. You issue every instruction.</p><p>Hold <kbd>Space</kbd> or the radio button to transmit. Allow microphone access if prompted. Speak when you see Transmitting and release to send the call. If you released to grant permission, hold again to speak. The mic stays ready between calls. Only audio recorded during a hold is sent to OpenAI. Pause the shift to turn the mic off. If phone playback pauses, use Resume audio in the radio panel. The game does not store recordings. Drag the tower view to look around; scroll or pinch to zoom toward the pointer. Pan and zoom each radar independently. Double-click a map or press zero to reset. Select a flight and press Selected to frame it. Desktop shortcuts: R resets the camera, T tracks a selected flight, G toggles tags, and D hides the workstation. When your frequencies are quiet and no flight needs a controller action, Next call advances the clock to the next call or control decision. Finish shift runs out the remaining time once every flight has parked or transferred. On a flight strip, an amber underline marks an outstanding landing clearance or handoff. The lineup clock counts up from the clearance. The runway column shows the assigned runway. The status column shows the runway being held short of or crossed. Tap the diamond to mark a strip. Close clears the selection and keeps your marks. Open Upcoming to see scheduled flights. Flight strips and click controls work without a mic. Full radio voices both clicked clearances and pilot replies. Pilot voices only skips controller speech. Both modes support the mic even when muted. Text only disables voice requests and the mic. Airport sounds control engines, wind and rain independently of the radio mode. Weather changes the view and sound while clearance rules stay the same. The Log shows recent calls, including skipped audio. Choose Download full log in Log or at debrief to save the transcript and replay data on your device before starting another shift.</p><label class="ambient-switch"><input type="checkbox" id="guide-sound" checked>Airport sounds</label><p id="shift-guide"></p><p>This is a game, not an ATC training tool. <a href="/graphics-credits.html" target="_blank" rel="noopener">Graphics credits</a> · <a href="/radio-check.html" target="_blank" rel="noopener">Radio timing check</a> · <a href="/debug/">Debug workbench</a></p><button class="primary close">Back to tower</button></div></dialog>
+<dialog id="guide" aria-labelledby="guide-title">
+ <header>
+  <div class="eyebrow" id="guide-station"></div>
+  <h2 id="guide-title">Quick reference</h2>
+  <button type="button" class="close" aria-label="Close help" autofocus>×</button>
+ </header>
+ <div class="guide-content">
+  <dl class="guide-start">
+   <dt>Give a clearance</dt><dd>Tap a flight strip, then choose an instruction. Wait for the pilot’s readback.</dd>
+   <dt>Use your voice</dt><dd>Hold <kbd>Space</kbd> or the mic button. When you see <b>Transmitting</b>, say the full callsign and instruction. Release to send.</dd>
+   <dt>Need a hand?</dt><dd>Tap <b>Hint</b> for the next call. Select a flight first to ask about that one.</dd>
+  </dl>
+  <details name="reference">
+   <summary>Working this shift</summary>
+   <dl>
+    <dt data-role="tower">Tower</dt><dd data-role="tower">Clear landings, takeoffs and active runway crossings. A pilot monitoring Tower may wait silently at <b>HOLD</b>.</dd>
+    <dt data-role="ground">Ground</dt><dd data-role="ground">Route aircraft between the ramp and runway. Send pilots to Tower for active runway crossings.</dd>
+    <dt data-role="combined">Frequencies</dt><dd data-role="combined">Choose Tower, Ground or Both under Transmit. You’ll hear both frequencies.</dd>
+    <dt>Flight strips</dt><dd>Amber underlining flags a pending landing clearance or handoff. The lineup clock shows time since clearance. Show upcoming adds scheduled flights in dimmer text.</dd>
+    <dt>Time</dt><dd>Tap an active speed again for normal time. <b>Next call</b> skips quiet periods. <b>Finish shift</b> skips the remaining time when the work is done.</dd>
+   </dl>
+   <p id="shift-guide"></p>
+  </details>
+  <details name="reference">
+   <summary>What to say</summary>
+   <p>Start with the aircraft’s full callsign, then add one of these instructions.</p>
+   <dl>
+    <dt>Missed a call</dt><dd>“Say again” or “Say position”</dd>
+    <dt>Need time</dt><dd>“Stand by”</dd>
+    <dt>During readback</dt><dd>“Disregard last transmission”</dd>
+    <dt data-role="tower">Unsafe landing</dt><dd data-role="tower">“Go around”</dd>
+    <dt data-role="tower">On the runway</dt><dd data-role="tower">“Exit when able”</dd>
+    <dt data-role="ground">On a taxiway</dt><dd data-role="ground">“Hold short of taxiway Bravo” or “Continue taxi”</dd>
+   </dl>
+  </details>
+  <details name="reference">
+   <summary>Views &amp; shortcuts</summary>
+   <p>Drag to pan. Scroll or pinch to zoom. Each radar keeps its own view. Tap <b>Selected</b> to find a flight.</p>
+   <dl>
+    <dt>Reset radar</dt><dd>Double-click the map or press <kbd>0</kbd> with the radar focused.</dd>
+    <dt>Camera</dt><dd><kbd>R</kbd> Reset &nbsp; <kbd>T</kbd> Track selection</dd>
+    <dt>Display</dt><dd><kbd>G</kbd> Tags &nbsp; <kbd>D</kbd> Desk &nbsp; <kbd>F</kbd> Fullscreen</dd>
+    <dt>Pause / resume</dt><dd><kbd>Esc</kbd></dd>
+   </dl>
+  </details>
+  <details name="reference">
+   <summary>Microphone &amp; log</summary>
+   <p>Allow mic access on the first hold. If you released the button to grant permission, hold it again. Pause to turn off the mic.</p>
+   <p>Only speech captured during a hold goes to OpenAI. The game doesn’t save recordings. Choose <b>Text only</b> in shift settings to disable voice.</p>
+   <p>Open <b>Log</b> for recent calls. Download the full log there or in the debrief before starting another shift.</p>
+  </details>
+  <footer>
+   <label class="ambient-switch"><input type="checkbox" id="guide-sound" checked>Airport sounds</label>
+   <nav><a href="/graphics-credits.html" target="_blank" rel="noopener">Credits</a><a href="/radio-check.html" target="_blank" rel="noopener">Radio check</a><a href="/debug/" target="_blank" rel="noopener">Workbench</a></nav>
+  </footer>
+ </div>
+</dialog>
 <dialog id="debrief"><div class="dialog-body"><div class="eyebrow">SHIFT DEBRIEF</div><h2>Frequency closed</h2><div id="summary"></div><button type="button" id="debrief-download">Download full log</button> <button class="primary" id="restart">Play this shift again</button> <button id="choose-again">Choose a shift</button></div></dialog>
 <noscript>This game needs JavaScript.</noscript>
 <script type="module" src="/src/main.ts"></script></body></html>

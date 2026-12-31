@@ -152,7 +152,7 @@ export default buildScheduleWindow(
     brief: '',
     objective: 'Choose a scheduled shift or work the timetable continuously.',
     guide:
-      'Presets open at the first check-in. Custom shifts open four minutes before the selected window. Shifts stay open four minutes after it. If only automated parking remains, the simulation can run up to four more minutes. Arrivals check in at 6.5 NM and are spaced for the simulated rollout. Departures request runway crossings, then monitor Tower silently at their departure runway. Watch for HOLD on the strip. You can ask “ready for immediate?” before issuing a clearance. Arrivals handed off early return to Tower for a crossing clearance. Transfer them back to Ground after crossing.',
+      'SFO arrivals check in at 6.5 NM. After an early handoff to Ground, pilots return to Tower for a runway crossing. Transfer them back once they’re clear.',
     intro: 'SFO tower. Arrivals on the 28s. Departures on the 01s and 28s.',
     active: ['01L', '01R', '28L', '28R'],
     date: day.date,

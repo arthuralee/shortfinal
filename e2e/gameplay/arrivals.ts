@@ -1,4 +1,3 @@
-import { checkMobileRadars } from '../radar-controls.ts';
 import assert from 'node:assert/strict';
 import { devices, type Browser } from 'playwright';
 import { practice } from '../../src/airports/sfo/scenarios/practice.scenario.ts';
@@ -25,7 +24,7 @@ export async function lateGoAround(browser: Browser, url: string) {
       new Date((await page.evaluate(() => Date.now())) + 1000),
     );
     await page.locator('#start').tap();
-    await checkMobileRadars(page);
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
     const arrival = strip(page, 'SIA32');
     await arrival.tap();
     await namedButton(page, 'Clear to land').tap();

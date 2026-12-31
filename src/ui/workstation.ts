@@ -33,7 +33,11 @@ export function bindWorkstation(
       else if ($('game').requestFullscreen) await $('game').requestFullscreen();
     } catch {}
   }
-  $<HTMLButtonElement>('pause').onclick = () => pause(!host()?.paused);
+  $('pause').onclick = () => pause(true);
+  $('paused-banner').addEventListener('cancel', (event) => {
+    event.preventDefault();
+    pause(false);
+  });
   $('resume').onclick = () => pause(false);
   const speedControls = $('simulation-speed');
   const speedButtons =
@@ -89,64 +93,73 @@ export function bindWorkstation(
       if (e.detail) button.blur();
     };
   }
-  let wasPaused = false;
+  const guide = $<HTMLDialogElement>('guide');
   $('help').onclick = () => {
-    wasPaused = !!host()?.paused;
-    if (host()?.started && !host()?.paused) pause(true);
-    $<HTMLDialogElement>('guide').showModal();
+    guide.showModal();
+    pause(true);
   };
-  requiredElement<HTMLButtonElement>('.close', $('guide')).onclick = () =>
-    $<HTMLDialogElement>('guide').close();
-  $<HTMLDialogElement>('guide').addEventListener('close', () => {
-    if (host()?.started && !wasPaused && !host()?.view.finished) pause(false);
+  requiredElement<HTMLButtonElement>('.close', guide).onclick = () =>
+    guide.close();
+  guide.addEventListener('close', () => {
+    if (host()?.paused) pause(document.hidden);
   });
   $<HTMLDialogElement>('debrief').addEventListener('cancel', (e) =>
     e.preventDefault(),
   );
-  window.addEventListener('keydown', (e) => {
-    if (
-      $<HTMLDialogElement>('guide').open ||
-      $<HTMLDialogElement>('debrief').open ||
-      e.metaKey ||
-      e.ctrlKey ||
-      e.altKey ||
-      /INPUT|TEXTAREA|SELECT/.test(
-        e.target instanceof HTMLElement ? e.target.tagName : '',
-      )
-    )
-      return;
-    if (!host()?.started && e.code !== 'KeyF') return;
-    if (
-      e.code === 'Space' &&
+  function canUseShortcut(e: KeyboardEvent) {
+    return (
+      !document.querySelector('dialog:modal') &&
       !host()?.paused &&
-      !document.activeElement?.closest(
-        '#log-toggle, #hint, #hint-panel, #communications',
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !(
+        e.target instanceof HTMLElement &&
+        e.target.matches('input,textarea,select')
       ) &&
-      !speedControls.contains(document.activeElement)
-    ) {
+      (host()?.started || e.code === 'KeyF')
+    );
+  }
+  window.addEventListener('keydown', (e) => {
+    if (!canUseShortcut(e)) return;
+    if (e.code === 'Space') {
+      if (
+        document.activeElement?.closest(
+          '#log-toggle, #hint, #hint-panel, #communications, .strip-upcoming',
+        ) ||
+        speedControls.contains(document.activeElement)
+      )
+        return;
       e.preventDefault();
       if (!e.repeat) radio.start();
-    } else if (!e.repeat && e.code === 'KeyF') {
-      e.preventDefault();
-      void fullscreen();
-    } else if (!e.repeat && e.code === 'KeyD') {
-      toggleDesk();
-    } else if (!e.repeat && e.code === 'KeyR') {
-      view.centerView();
-    } else if (!e.repeat && e.code === 'KeyT') {
-      view.trackSelected();
-    } else if (!e.repeat && e.code === 'KeyG') {
-      view.toggleTags();
-    } else if (
-      !e.repeat &&
-      e.code === 'Escape' &&
-      !host()?.view.finished &&
-      !document.fullscreenElement &&
-      !document.querySelector(
-        '#flight-actions:popover-open, #hint-panel:popover-open',
-      )
-    ) {
-      pause(!host()?.paused);
+      return;
+    }
+    if (e.repeat) return;
+    switch (e.code) {
+      case 'KeyF':
+        e.preventDefault();
+        void fullscreen();
+        break;
+      case 'KeyD':
+        toggleDesk();
+        break;
+      case 'KeyR':
+        view.centerView();
+        break;
+      case 'KeyT':
+        view.trackSelected();
+        break;
+      case 'KeyG':
+        view.toggleTags();
+        break;
+      case 'Escape':
+        if (
+          document.fullscreenElement ||
+          document.querySelector(':popover-open')
+        )
+          return;
+        e.preventDefault();
+        pause(true);
     }
   });
   document.addEventListener('visibilitychange', () => {
