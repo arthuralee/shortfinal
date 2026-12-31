@@ -113,3 +113,29 @@ test('certification includes recorded movements outside the default window', () 
     /UNKNOWN: missing or invalid aircraft performance/,
   );
 });
+
+test('weather observations must cover opening and follow the local shift clock', () => {
+  const at = lakeExpansion.start;
+  const report = {
+    at,
+    windDirection: 90,
+    windSpeed: 8,
+    gust: 12,
+    cloud: 0.8,
+    ceiling: 1000,
+    visibilitySM: 4,
+    rain: 0.3,
+  };
+  certifyMission({ ...lakeExpansion, weatherReports: [report] });
+  for (const weatherReports of [
+    [],
+    [{ ...report, at: at + 1 }],
+    [report, report],
+    [{ ...report, gust: 6 }],
+    [{ ...report, visibilitySM: 0 }],
+  ])
+    assert.throws(
+      () => certifyMission({ ...lakeExpansion, weatherReports }),
+      /weather/,
+    );
+});

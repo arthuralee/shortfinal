@@ -131,3 +131,46 @@ export async function quietTimeControls(browser: Browser, url: string) {
     await page.close();
   }
 }
+
+export async function rainstormShift(browser: Browser, url: string) {
+  const { page, errors } = await openGame(
+    browser,
+    url,
+    { viewport: { width: 390, height: 844 }, hasTouch: true },
+    true,
+  );
+  try {
+    await openSettings(page);
+    await page.locator('#radio-mode').selectOption('text');
+    const weather = page.locator('#weather');
+    await weather.selectOption('fog');
+    const storm = namedButton(page, 'Rainstorm');
+    await storm.tap();
+    assert(await weather.isHidden());
+    assert.match(
+      await page.locator('#missionbrief').innerText(),
+      /26 recorded movements/,
+    );
+    await page.getByRole('tab', { name: 'Custom', exact: true }).tap();
+    assert(await weather.isVisible());
+    assert.equal(await weather.inputValue(), 'fog');
+    await page.getByRole('tab', { name: 'Scenarios', exact: true }).tap();
+    assert.equal(await storm.getAttribute('aria-pressed'), 'true');
+    await page.locator('#start').tap();
+    await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    await advanceShift(page, 1000);
+    assert.equal(await page.locator('.wind').textContent(), '160°T / 11 KT');
+    assert.equal(
+      await page.locator('.visibility').textContent(),
+      'MVFR · 6 SM',
+    );
+    assert(await page.locator('#rain-glass').isVisible());
+    await page.locator('[data-speed="8"]').tap();
+    await advanceShift(page, 12000);
+    assert.match(await strip(page, 'SKW5412').innerText(), /19R/);
+    assert.deepEqual(errors, []);
+    console.log('PASS Rainstorm opens with recorded weather and 19R traffic.');
+  } finally {
+    await page.close();
+  }
+}

@@ -146,6 +146,44 @@ export function certifyAirport(airport: Airport) {
   }
 }
 
+function validWeather(r: import('../environment/conditions.ts').WeatherReport) {
+  return (
+    r.windDirection >= 0 &&
+    r.windDirection <= 360 &&
+    Number.isFinite(r.windSpeed) &&
+    r.windSpeed >= 0 &&
+    (r.gust === undefined ||
+      (Number.isFinite(r.gust) && r.gust >= r.windSpeed)) &&
+    Number.isFinite(r.visibilitySM) &&
+    r.visibilitySM > 0 &&
+    Number.isFinite(r.ceiling) &&
+    r.ceiling >= 0 &&
+    r.cloud >= 0 &&
+    r.cloud <= 1 &&
+    r.rain >= 0 &&
+    r.rain <= 1
+  );
+}
+function certifyWeather(mission: Mission) {
+  const { id, start, duration, recordedSchedule } = mission;
+  if (mission.weatherReports) {
+    assert(
+      !recordedSchedule && mission.weatherReports[0]?.at <= start,
+      id + ' needs opening weather for a fixed shift',
+    );
+    let previous = -Infinity;
+    for (const r of mission.weatherReports) {
+      assert(
+        Number.isFinite(r.at) &&
+          r.at > previous &&
+          r.at < start + duration &&
+          validWeather(r),
+        id + ' invalid weather report',
+      );
+      previous = r.at;
+    }
+  }
+}
 export function certifyMission(mission: Mission) {
   const { id, duration, start, checkIn, bounds, recordedSchedule } = mission;
   assert(
@@ -163,6 +201,7 @@ export function certifyMission(mission: Mission) {
     `${id}: invalid radar bounds`,
   );
 
+  certifyWeather(mission);
   const allFlights = recordedSchedule
     ? buildScheduleWindow(mission, 0, MINUTES_PER_DAY)
     : mission;

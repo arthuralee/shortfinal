@@ -20,7 +20,11 @@ import {
   departureEntryChoice,
   groundPositions,
 } from './gameplay/ground.ts';
-import { sessionChoices, quietTimeControls } from './gameplay/shifts.ts';
+import {
+  sessionChoices,
+  quietTimeControls,
+  rainstormShift,
+} from './gameplay/shifts.ts';
 import { clickRadio, practiceRadioFallbacks } from './radio/clicks.ts';
 import { radio } from './radio/live.ts';
 import { groundDialogue, arrivalTaxiByVoice } from './radio/ground.ts';
@@ -88,6 +92,7 @@ async function main() {
         await practiceCrossing(browser, url);
         await lateGoAround(browser, url);
         await sessionChoices(browser, url);
+        await rainstormShift(browser, url);
         await quietTimeControls(browser, url);
         await departureCrossing(browser, url);
         await eveningTaxi(browser, url);

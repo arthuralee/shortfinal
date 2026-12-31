@@ -40,6 +40,7 @@ export function bindEnvironment(radio: { duckAmbient: () => boolean }) {
         mission.airport,
         mission.date,
         weather.value as Weather,
+        mission.weatherReports,
       );
     },
     observe(host: ShiftHost) {
@@ -50,6 +51,7 @@ export function bindEnvironment(radio: { duckAmbient: () => boolean }) {
           host.mission.airport,
           forecastDate,
           weather.value as Weather,
+          host.mission.weatherReports,
         );
       }
       const seconds = s.clockStart + s.t;
@@ -58,23 +60,36 @@ export function bindEnvironment(radio: { duckAmbient: () => boolean }) {
       const second = Math.floor(c.seconds);
       if (last !== second) {
         last = second;
+        const { report } = c;
+        const speed = report?.windSpeed ?? c.windSpeed;
+        const direction =
+          String(c.windDirection).padStart(3, '0') + (report ? '°T' : '°');
+        const gust = report?.gust;
         wind.textContent =
-          String(c.windDirection).padStart(3, '0') +
-          '° / ' +
-          String(c.windSpeed).padStart(2, '0') +
+          direction +
+          ' / ' +
+          String(speed).padStart(2, '0') +
+          (gust ? 'G' + gust : '') +
           ' KT';
         wind.title =
           'Wind from ' +
-          c.windDirection +
-          ' degrees at ' +
-          c.windSpeed +
-          ' knots';
-        const miles = Math.round(c.visibility / 1609.344);
-        info.textContent =
-          (miles < 3 ? 'IFR' : miles <= 5 ? 'MVFR' : 'VFR') +
-          ' · ' +
-          miles +
-          ' SM';
+          direction +
+          ' at ' +
+          speed +
+          ' knots' +
+          (gust ? ', gusting to ' + gust + ' knots' : '');
+        const miles =
+          report?.visibilitySM ?? Math.round(c.visibility / 1609.344);
+        const ceiling = report?.ceiling ?? Infinity;
+        const category =
+          miles < 1 || ceiling < 500
+            ? 'LIFR'
+            : miles < 3 || ceiling < 1000
+              ? 'IFR'
+              : miles <= 5 || ceiling <= 3000
+                ? 'MVFR'
+                : 'VFR';
+        info.textContent = category + ' · ' + miles + ' SM';
       }
       return c;
     },

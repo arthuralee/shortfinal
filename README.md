@@ -4,7 +4,7 @@ A voice-first airport control game. SFO offers 1,068 recorded jet and regional m
 
 ## Choose a session
 
-- **Scenarios** includes four-aircraft Practice and three 30-minute windows of recorded traffic. Try Early morning (06:30) for light traffic, Afternoon operations (13:30) for moderate traffic or Morning rush (10:30) for heavy traffic. Ramp release uses the afternoon traffic with a six-minute outbound hold.
+- **Scenarios** includes four-aircraft Practice and three 30-minute windows of recorded traffic. Try Early morning (06:30) for light traffic, Afternoon operations (13:30) for moderate traffic or Morning rush (10:30) for heavy traffic. Ramp release uses the afternoon traffic with a six-minute outbound hold. [Rainstorm](src/airports/sfo/scenarios/SFO-RAINSTORM.md) puts you in southeast flow on December 27, 2023 (14:15–14:45 PST). Land 11 arrivals on the 19s and release 15 departures on the 10s. Arrivals exiting 19L at Mike need clearance across 19R.
 - **Custom** lets you select a time range on the traffic chart or enter a local start time and duration. Choose **Set minutes…** for an exact length ending by midnight. Choose **Continuous** to repeat the recorded day with active aircraft still under control at midnight. Use **Next call** during a lull and **Pause → End session** to debrief.
 
 Recorded windows that match a scenario open at the first check-in. Other timed windows open four minutes early. Both stay open four minutes after the selected period and can run up to four more minutes to finish automated parking.
@@ -27,7 +27,7 @@ While UAL573 taxis on Alpha, try “United five seventy three, hold short of tax
 
 The shift clock drives the light. For a daybreak shift at SFO, select Custom and enter **07:06** for 40 minutes. For night operations, try **22:15**. Press **D** to hide the desk and drag to look across the field.
 
-Choose **Fair**, **Fog**, or **Rain** in setup. Wind and visibility are simulated. The selected conditions change sightlines, light, surface appearance and sound while the traffic and clearance rules stay the same. WebGL renders the full airport. Canvas uses simplified daylight, haze and rain.
+Choose **Fair**, **Fog**, or **Rain** in setup for simulated wind and visibility. **Rainstorm** uses recorded weather instead. At 14:31, visibility drops from 6 to 2½ miles in light rain. Winds shift from 160° true at 11 knots to 140° true at 13 knots, gusting to 21. The selected conditions change sightlines, light, surface appearance and sound while the traffic and clearance rules stay the same. WebGL renders the full airport. Canvas uses simplified daylight, haze and rain.
 
 **Airport sounds** controls local engine and weather audio. Toggle it in setup or Quick reference. It works in Text only mode without a microphone or a provider account. Radio speech and push-to-talk lower the background level automatically.
 

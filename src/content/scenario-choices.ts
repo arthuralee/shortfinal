@@ -1,5 +1,5 @@
 import { windowPreview, type MenuEntry, type Timetable } from './menu.ts';
-import { MINUTES_PER_DAY } from '../scenarios/window.ts';
+import { MINUTES_PER_DAY, scheduleTime } from '../scenarios/window.ts';
 
 export interface ScenarioChoice {
   entry: MenuEntry;
@@ -27,7 +27,16 @@ export function scenarioChoices(
 ): ScenarioChoice[] {
   if (!schedule) {
     const { title, flights, duration } = entry;
-    return [{ entry, title, flights, duration }];
+    const period = entry.scheduleWindow;
+    return [
+      {
+        entry,
+        title,
+        flights,
+        duration: period ? period.minutes * 60 : duration,
+        description: period ? scheduleTime(period.start) : undefined,
+      },
+    ];
   }
   const assignments = new Map(schedule.assignments?.map((a) => [a.id, a]));
   const choices: ScenarioChoice[] = [];
