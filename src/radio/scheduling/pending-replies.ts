@@ -51,3 +51,33 @@ export function redundantClarifications(queue: QueuedReadback[]) {
   const repeats = pilots.filter(clarification);
   return repeats.length === pilots.length ? repeats.slice(0, -1) : repeats;
 }
+
+const transientFailures = new Set([
+  'provider_connection_failed',
+  'provider_timeout',
+  'http_502',
+  'http_503',
+  'http_504',
+]);
+
+// Retry only fresh operational readbacks. Keep the original queue deadline,
+// and never retry dialogue, rate limits, or exhausted budgets.
+export function retryClearance(
+  call: QueuedReadback,
+  failure: string,
+  release: (work?: ReadbackWork) => void,
+) {
+  if (
+    !call.clearance ||
+    call.retries ||
+    !transientFailures.has(failure) ||
+    !pilotCall(call.cue) ||
+    !call.current?.()
+  )
+    return false;
+  release(call.work);
+  call.work = undefined;
+  call.decoded = undefined;
+  call.retries = 1;
+  return true;
+}

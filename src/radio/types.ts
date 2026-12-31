@@ -73,6 +73,7 @@ export type RadioTerminal =
   'unavailable' | 'interrupted' | 'expired' | 'dropped' | 'completed';
 
 export interface RadioDeliveryOptions {
+  clearance?: boolean;
   onInstruction?: (instruction: string, advisories?: string[]) => void;
   measure?: boolean;
   current?: () => boolean;

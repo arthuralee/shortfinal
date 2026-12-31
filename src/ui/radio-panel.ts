@@ -261,6 +261,7 @@ export function bindRadio(
         onRetry,
         priority: radioPriority(cue),
         onFrequency: () => shift.transmitsOn(e.frequency),
+        clearance: e.kind === 'clearance',
         current: deliveryGuard(shift, cue, e),
         onState(state, reason) {
           if (state !== 'generating')

@@ -25,6 +25,7 @@ import {
 
 import {
   redundantClarifications,
+  retryClearance,
   type QueuedReadback,
   type Prediction,
 } from './pending-replies.ts';
@@ -95,13 +96,18 @@ export function createRadioQueue({
           : undefined);
       const calls = speechQueue.filter((call) => call.work === work);
       for (const call of calls) {
+        if (
+          responseFailure &&
+          retryClearance(call, responseFailure, readbacks.release)
+        )
+          continue;
         if (responseFailure) finish(call, 'unavailable', responseFailure);
         else if (textOnly) finish(call, 'completed');
       }
       if (streaming?.work === work) {
         if (responseFailure) playback.stop(responseFailure);
         else streaming.update();
-      } else if (calls.length && responseFailure)
+      } else if (calls.some((call) => call.terminal) && responseFailure)
         onVoiceSource?.('unavailable', responseFailure);
       if (prepared?.work === work) decodePrediction(prepared);
       playNext();
@@ -401,6 +407,11 @@ export function createRadioQueue({
         const failure =
           source.work.result?.failure ??
           (reason === 'playback_failed' ? reason : undefined);
+        if (failure && retryClearance(call, failure, readbacks.release)) {
+          speechQueue.unshift(call);
+          trimQueue();
+          return;
+        }
         if (failure) {
           finish(call, call.heard ? 'interrupted' : 'unavailable', failure);
           onVoiceSource?.('unavailable', failure);

@@ -779,3 +779,57 @@ test('a late acknowledgement cancels an unheard say again during synthesis', asy
   );
   radio.silence();
 });
+
+test('a current clearance survives one transient failure without an early terminal event', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const outcome of ['ok', 'offline', 'limited']) {
+    let attempts = 0;
+    const { radio, ready, state, terminal, metrics } = makeRadio(async () => {
+      attempts++;
+      if (outcome === 'limited') return new Response(null, { status: 429 });
+      if (outcome === 'offline' || attempts === 1) throw Error('network');
+      return wav();
+    });
+    await ready;
+    radio.unlock();
+    radio.say(cue('a', 'pilot'), undefined, {
+      clearance: true,
+      current: () => true,
+      onState: state('a'),
+    });
+    await flush();
+    assert.equal(attempts, outcome === 'limited' ? 1 : 2);
+    if (outcome === 'ok') {
+      assert.deepEqual(terminal, []);
+      assert.ok(metrics.some(([name]) => name === 'radio_retry'));
+      Audio.context.voices[0].onended();
+      await flush();
+      t.mock.timers.tick(120);
+      assert.deepEqual(terminal, [['a', 'completed', undefined]]);
+    } else {
+      assert.equal(terminal.length, 1);
+      assert.equal(terminal[0][1], 'unavailable');
+    }
+    radio.silence();
+  }
+});
+test('a later lone say again reuses audio only for the same pilot', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let requests = 0;
+  const { radio, ready } = makeRadio(async () => wav(++requests));
+  await ready;
+  radio.unlock();
+  for (const id of ['a', 'b', 'a']) {
+    radio.say({ scenario: 'valley', id, radio: 'again' });
+    t.mock.timers.tick(400);
+    await flush();
+    Audio.context.voices.at(-1).onended();
+    await flush();
+    t.mock.timers.tick(120);
+  }
+  assert.deepEqual(
+    Audio.context.voices.map((v) => v.buffer.marker),
+    [1, 2, 1],
+  );
+  radio.silence();
+});
