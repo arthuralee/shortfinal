@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { type Browser } from 'playwright';
+import { checkMobileRadars } from '../radar-controls.ts';
 
 import {
   strip,
@@ -79,6 +80,8 @@ export async function quietTimeControls(browser: Browser, url: string) {
     await page.locator('#scoring').check();
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
+    // Compare the maps while the scopes are live and no aircraft are moving.
+    await checkMobileRadars(page);
     const flight = strip(page, 'DAL977');
     const next = namedButton(page, 'Next call');
     await next.tap();

@@ -1,4 +1,3 @@
-import { checkMobileRadars } from '../radar-controls.ts';
 import assert from 'node:assert/strict';
 import {
   type Browser,
@@ -260,8 +259,6 @@ export async function fullDay(
       'SFO · FULL DAY',
     );
     if (mobile || checkPause) await checkPauseMenu(page, mobile);
-    // Compare radar images before traffic moves across the scopes.
-    if (mobile) await checkMobileRadars(page);
     const arrival = strip(page, 'UAL1243');
     await advanceToCheckIn(page, 'sfoSchedule@1020+5', 'UAL1243');
     await arrival.getByText('FIN', { exact: true }).waitFor();
