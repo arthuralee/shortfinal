@@ -122,7 +122,7 @@ export function createTowerTransmissions(
     );
     if (corrected.text === undefined) return { error: corrected.error };
     text = normalizeTowerAddress(corrected.text, planes, address);
-    const surface = parseSurface(text, planes, airport.groundFrequency);
+    const surface = parseSurface(text, planes, airport);
     if (surface) return surface;
     const c = parseTowerClearance(
       text.replace(handoff, '$1 departure'),

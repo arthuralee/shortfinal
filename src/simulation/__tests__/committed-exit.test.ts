@@ -136,6 +136,117 @@ test('Tower keeps a leading taxiway in the hold, crossing and transfer readbacks
   );
 });
 
+test('a directional exit fixes the side and taxiway before accepting the hold or crossing', () => {
+  const { host, seat, p, preview } = rollout();
+  const hold = 'Alaska 570, turn left at Tango, hold short of runway 28L.';
+  const cross = transcript.replace('exit', 'turn left to');
+  const duplicate = { ...p, id: 'duplicate' };
+  assert(sfo.parse(hold, { ...host.view.planes, duplicate }).error);
+  assert.deepEqual(
+    host.preview(hold),
+    host.preview(hold.replace('turn left', 'exit')),
+  );
+  assert.equal(seat.send({ transcript: hold }).sequence, 2);
+  const reply = host.view.events.at(-1);
+  assert.equal(
+    reply.text,
+    'Tango, hold short two eight left, Alaska five seventy.',
+  );
+  for (const rejected of [
+    cross.replace('left to', 'right to'),
+    cross.replace('left to Tango', 'left when able'),
+    cross.replace('Tango', 'Quebec'),
+    cross.replace('left to', 'left after traffic at'),
+    hold.replace('28L', '28R'),
+    hold + ' Cross 28L.',
+    'Alaska 570, turn left at Tango, contact Ground 121.9.',
+  ]) {
+    assert.equal(host.preview(rejected), undefined, rejected);
+    const result = seat.send({ transcript: rejected });
+    assert.equal(result.sequence, undefined, rejected);
+    assert.equal(
+      result.resolveInstruction?.('exit Tango cross 28L contact ground')
+        .sequence,
+      undefined,
+    );
+    assert.equal(host.playerCommands, 2);
+  }
+  host.finishReadback(reply);
+  host.advance(5.4);
+  assert.equal(p.exitName, 'T');
+  assert.deepEqual(p.surfacePlan, [{ action: 'hold', runway: '28L' }]);
+  assert.equal(host.preview(cross.replace('Tango', 'Delta')), undefined);
+  assert.deepEqual(host.preview(cross)?.actions, preview.actions);
+});
+
+test('an explicit hold correction withdraws a crossing but never releases a hold', () => {
+  const { host, seat, p } = rollout();
+  host.advance(25.4);
+  const corrected =
+    'Cross runway two, actually hold short runway 28L, Alaska 570';
+  const stop = host.preview('Alaska 570 hold short 28L');
+  assert.equal(stop?.radio, 'hold');
+  assert.deepEqual(host.preview(corrected), stop);
+  for (const rejected of [
+    'Alaska 570, hold short 28L, actually cross 28L',
+    'Alaska 570, cross runway 28L, actually hold short 28L and contact ground',
+    'Alaska 570, cross runway 28L, actually hold short 28R',
+  ])
+    assert.equal(host.preview(rejected), undefined, rejected);
+  assert.equal(seat.send({ transcript: corrected }).sequence, 2);
+  host.finishReadback(host.view.events.at(-1));
+  host.advance(2);
+  assert.equal(p.acknowledgedHold, '28L');
+  assert.equal(p.crossingRunway, undefined);
+});
+
+test('a correction to the left exit at Echo preserves the Ground transfer through readback and replay', () => {
+  const tower = session('sfoSchedule@570+30');
+  const host = createShiftHost(tower, 'tower', () => true);
+  const seat = host.connect('tower', 'local');
+  host.start();
+  host.advance(84);
+  const p = host.view.planes['SFO-46154699'];
+  assert.equal(seat.send({ id: p.id, intent: { action: 'land' } }).sequence, 1);
+  host.finishReadback(host.view.events.at(-1));
+  host.advance(185);
+  assert.equal(p.phase, 'rolling');
+  const plain = 'Southwest 3169, exit Echo, contact Ground';
+  const turn =
+    'turn left at taxiway Echo and then contact Ground on point eight';
+  const corrected =
+    'Southwest 3169, turn right at Tango, correction, ' + turn + ', thanks.';
+  const baseline = host.preview(plain);
+  assert.equal(
+    baseline?.text,
+    'Echo, over to ground, Southwest thirty one sixty nine.',
+  );
+  assert.deepEqual(host.preview(corrected), baseline);
+  assert.deepEqual(host.preview(turn + ', Southwest 3169'), baseline);
+  for (const wrong of [
+    corrected.replace('point eight', 'point nine'),
+    corrected.replace('left', 'right'),
+    corrected.replace('3169', '3169 Heavy'),
+  ])
+    assert.equal(host.preview(wrong), undefined, wrong);
+  assert.equal(seat.send({ transcript: corrected }).sequence, 2);
+  const reply = host.view.events.at(-1);
+  assert.deepEqual(reply, baseline);
+  host.advance(1);
+  assert.equal(p.requestedExit, undefined);
+  host.finishReadback(reply);
+  host.advance(1);
+  assert.equal(p.requestedExit, 'E');
+  assert.equal(p.controller, 'tower');
+  host.advance(120);
+  assert.equal(p.exitName, 'E');
+  assert.equal(p.controller, 'ground');
+  assert.deepEqual(
+    replayShift(tower, host.view.recording).planes,
+    host.view.planes,
+  );
+});
+
 test('a matching exit cannot bypass opposing traffic in preview or execution', () => {
   const { host, p } = rollout();
   host.advance(5.4);
@@ -184,6 +295,13 @@ test('Valley keeps the actual exit and crossing order at the hold point and reje
   assert(tower.command(s, p.id, 'land').text);
   until('holdingCross');
   const start = 'United 55 exit Zulu seven ';
+  const turn =
+    'United 55, turn right at Zulu seven, cross 26 only, hold short 25';
+  assert.deepEqual(
+    tower.previewReadback(s, turn),
+    tower.previewReadback(s, start + 'cross 26 hold short 25'),
+  );
+  assert(tower.transmit(s, turn.replace('right', 'left')).error);
   assert(tower.transmit(s, start + 'cross 25 contact ground').error);
   assert.deepEqual(
     tower.previewReadback(
@@ -192,7 +310,7 @@ test('Valley keeps the actual exit and crossing order at the hold point and reje
     ),
     tower.previewReadback(s, start + 'cross 26 hold short 25'),
   );
-  assert(tower.transmit(s, start + 'cross 26 hold short 25').text);
+  assert(tower.transmit(s, turn).text);
   assert.equal(p.crossingRunway, '26');
   until('holdingCross');
   assert.equal(p.nextCrossingRunway, '25');

@@ -108,6 +108,26 @@ test('a single nineer at 09:17 clears United 901 across 01L only', () => {
     preview.text,
     'Cross zero one left, hold short zero one right, United nine zero one.',
   );
+  const only = 'United 901 Heavy, cross 1L only and hold short of runway 1R';
+  assert.deepEqual(host.preview(only), preview);
+  for (const instruction of [
+    'cross 1L only',
+    'cross 1L only cross 1R',
+    'cross 1L only hold short 1R then cross 1R',
+    'cross 1L only hold short 28L',
+    'cross 1L only hold short 1R contact ground',
+    'cross 1L cross 1R only hold short 28L',
+  ]) {
+    const wrong = 'United 901, ' + instruction;
+    assert.equal(host.preview(wrong), undefined, wrong);
+    const rejected = seat.send({ transcript: wrong });
+    assert.equal(rejected.sequence, undefined);
+    assert.equal(
+      rejected.resolveInstruction?.('cross 1L hold short 1R').sequence,
+      undefined,
+    );
+    assert.equal(host.playerCommands, 0);
+  }
   const result = seat.send({ transcript });
   assert.equal(result.sequence, 1);
   assert.equal(result.text, preview.text);

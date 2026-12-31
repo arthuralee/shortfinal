@@ -3,9 +3,6 @@
     "src/debug/airport-plan.ts": {
       "draw": 26
     },
-    "src/radio/phraseology/surface-clearance.ts": {
-      "parseSurface": 24
-    },
     "src/render/aircraft-art.ts": {
       "drawAircraft": 25
     },
