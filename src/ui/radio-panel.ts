@@ -212,6 +212,7 @@ export function bindRadio(
         kind: cue.dialogue ? 'dialogue' : (e.radio ?? e.kind),
       },
       !!cue.dialogue || measure || e.kind === 'reply',
+      e,
     );
     if (
       (mode === 'pilot' &&

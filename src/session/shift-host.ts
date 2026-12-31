@@ -1,3 +1,7 @@
+import {
+  createCrossingTransfer,
+  type TransferListener,
+} from './crossing-transfer.ts';
 import { controllerHint } from './controller-hint.ts';
 import { advanceQuietTime, quietTimeOption } from './quiet-time.ts';
 import { createTowerConfirmation } from './tower-confirmation.ts';
@@ -23,6 +27,7 @@ export type Input = Clearance | { transcript: string };
 type Outcome = Omit<ReturnType<Tower['transmit']>, 'parsed'> & {
   parsed?: ReturnType<Tower['parse']>;
   sequence?: number;
+  onTransfer?: (listener: TransferListener) => void;
   resolveInstruction?: (instruction: string, advisories?: string[]) => Outcome;
 };
 interface Entry {
@@ -53,6 +58,7 @@ export function createShiftHost(
     mode ?? 'tower',
     waitForReadback,
   );
+  const transfer = createCrossingTransfer(tower, state);
   const confirmation = createTowerConfirmation(tower, state);
   const recording = state.recording;
   const history: Entry[] = [];
@@ -104,7 +110,15 @@ export function createShiftHost(
       const parsed =
         interpretation ??
         answer ??
-        (seat === 'ground' ? channels.ground(input.transcript) : undefined);
+        (seat === 'ground'
+          ? channels.ground(input.transcript)
+          : tower.parse(input.transcript, state.planes));
+      if (seat === 'tower' && !interpretation && !answer) {
+        const pending = transfer.offer(input.transcript, parsed, (current) =>
+          apply(input, actor, seat, commandId, source, current),
+        );
+        if (pending) return pending;
+      }
       if (seat === 'ground' && parsed?.error)
         return groundFailure(input.transcript, parsed, !!interpretation);
       result = tower.transmit(state, input.transcript, parsed, wait, seat);
@@ -170,6 +184,10 @@ export function createShiftHost(
     return { id, parsed, error };
   }
 
+  function resetTower() {
+    confirmation.clear();
+    transfer.cancel();
+  }
   function connect(seat: Seat, actor: string) {
     if (!actor.trim() || !['tower', 'ground'].includes(seat))
       throw new Error('Invalid controller');
@@ -179,7 +197,7 @@ export function createShiftHost(
     if (existing && existing.actor !== actor)
       throw new Error('Seat already occupied');
     const connection = { actor, lastId: lastIds[seat].get(actor) ?? 0 };
-    if (seat === 'tower') confirmation.clear();
+    if (seat === 'tower') resetTower();
     seats.set(seat, connection);
     const current = () => seats.get(seat) === connection;
     function submit(commandId: number, tick: number, input: Input): Outcome {
@@ -191,6 +209,7 @@ export function createShiftHost(
       pendingVoice.delete(seat);
       if (!playing()) return { error: inactive };
       if (tick !== recording.ticks) return { error: 'Stale shift tick.' };
+      if (seat === 'tower') transfer.cancel();
       const result = apply(
         input,
         actor,
@@ -251,7 +270,7 @@ export function createShiftHost(
       disconnect() {
         if (!current()) return;
         seats.delete(seat);
-        if (seat === 'tower') confirmation.clear();
+        if (seat === 'tower') resetTower();
         if (seat !== 'ground' || state.finished) return;
         for (const id of Object.keys(state.planes).sort()) {
           if (state.planes[id]?.pushbackHeld)
@@ -304,7 +323,7 @@ export function createShiftHost(
     },
     setTransmitOn(next: TransmitOn) {
       channels.setTransmitOn(next);
-      confirmation.clear();
+      resetTower();
       pendingVoice.clear();
     },
     currentReport(event: ShiftEvent) {
@@ -366,17 +385,24 @@ export function createShiftHost(
     pause(value: boolean) {
       if (value) {
         pendingVoice.clear();
-        confirmation.clear();
+        resetTower();
       }
       if (recording.activated && !state.finished) paused = value;
     },
     get quietTime() {
-      return playing() ? quietTimeOption(tower, state) : undefined;
+      return playing() && !transfer.pending
+        ? quietTimeOption(tower, state)
+        : undefined;
     },
     advanceQuietTime(option: 'next' | 'finish') {
-      if (!playing() || quietTimeOption(tower, state) !== option) return false;
+      if (
+        !playing() ||
+        transfer.pending ||
+        quietTimeOption(tower, state) !== option
+      )
+        return false;
       pendingVoice.clear();
-      confirmation.clear();
+      resetTower();
       return advanceQuietTime(tower, state, stepSeconds, option);
     },
     advance(seconds: number) {
@@ -385,8 +411,10 @@ export function createShiftHost(
       const elapsed = remaining + seconds;
       const steps = Math.floor((elapsed + 1e-10) / stepSeconds);
       remaining = elapsed - steps * stepSeconds;
-      for (let i = 0; i < steps && !state.finished; i++)
+      for (let i = 0; i < steps && !state.finished; i++) {
         tower.step(state, stepSeconds);
+        transfer.check();
+      }
     },
   };
 }
