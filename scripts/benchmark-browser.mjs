@@ -192,6 +192,7 @@ function mockProvider(totals, expectedTranscripts, unexpected) {
             kind: 'question',
             instruction: null,
             answer: 'Affirm',
+            advisories: [],
           }),
         };
       }
