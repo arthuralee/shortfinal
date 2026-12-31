@@ -7,6 +7,7 @@ import { performanceFor } from '../../aircraft/performance.ts';
 import { certifyAirport, certifyContent, certifyMission } from '../content.ts';
 import { lakeExpansion } from '../fixtures/lake.ts';
 import {
+  airport,
   scenario,
   valleyExpansion,
   valleyFlights,
@@ -24,6 +25,21 @@ test('fictional expansion airports exercise the same contracts outside the catal
     certifyAirport(mission.airport);
     certifyMission(mission);
   }
+});
+
+test('a generated fallback crossing hold meets the same contract as a traced hold', () => {
+  const field = airport();
+  field.directions['27'].cross = '26';
+  certifyAirport(field);
+});
+
+test('certification rejects an arrival hold within an intersecting runway’s protection', () => {
+  const field = structuredClone(valleyExpansion.airport);
+  field.pavements.perpendicular = { start: [435, -250], end: [435, 165] };
+  assert.throws(
+    () => certifyAirport(field),
+    /27 exit Z7 crossing 26 enters a protected runway/,
+  );
 });
 
 test('the expansion scenarios retain actual aircraft types with a substitute mesh', () => {

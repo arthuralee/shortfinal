@@ -6,7 +6,14 @@ export function createAirportGeometry(airport: Airport) {
   const { layout, directions, taxi } = airport;
   function lane(rwy: string) {
     const direction = directions[rwy];
-    const { reverse, pavement: id, side = 1, exitSide = 1, routes } = direction;
+    const {
+      reverse,
+      pavement: id,
+      side = 1,
+      exitSide = 1,
+      routes,
+      taxiIn,
+    } = direction;
     const offsets = { ...layout, ...direction.layout };
     const pavement = airport.pavements[id];
     const [[x, z], [ex, ez]] = reverse
@@ -23,6 +30,7 @@ export function createAirportGeometry(airport: Airport) {
       clear: offsets.clear,
       rwy,
       routes,
+      taxiIn,
       x,
       z,
       ux: dx / len,
@@ -71,6 +79,11 @@ export function createAirportGeometry(airport: Airport) {
   };
   const samePavement = (a: string, b: string) =>
     runway(a).pavement === runway(b).pavement;
+  function clearOfRunways(point: Point) {
+    for (const area of pavements.values())
+      if (onRunway(area, point)) return false;
+    return true;
+  }
   // Intersect a local parametric line with the finite runway rectangle.
   function clip(
     r: ReturnType<typeof lane>,
@@ -152,12 +165,23 @@ export function createAirportGeometry(airport: Airport) {
       `Unknown departure entry ${entry} for ${id} at ${airport.code}`,
     );
   }
+  function departureHold(
+    r: ReturnType<typeof lane>,
+    name?: string,
+    slot?: number,
+  ): Point {
+    const entry = departureEntry(r.rwy, name);
+    return (
+      entry?.queue[slot ?? -1] ??
+      entry?.feed.at(-1) ?? [r.entry, r.side * taxi.hold]
+    );
+  }
   function departureQueue(id: string, name?: string): Point[] {
     const r = runway(id);
     const entry = departureEntry(id, name);
     const queue: Point[] = entry
       ? [...entry.queue.slice().reverse(), ...entry.feed]
-      : [[r.entry, r.side * taxi.hold]];
+      : [departureHold(r)];
     return queue.map((point) => localToWorld(r, point));
   }
   function validateGroundPath(path: Point[], crossing?: string) {
@@ -212,7 +236,12 @@ export function createAirportGeometry(airport: Airport) {
     name?: string;
     resource?: string;
     exit: Point[];
-    crossings: { runway: string; points: Point[]; after: Point[] }[];
+    crossings: {
+      runway: string;
+      hold: Point;
+      points: Point[];
+      after: Point[];
+    }[];
     ground: Point[];
   };
   const tracedExits = Object.fromEntries(
@@ -288,6 +317,7 @@ export function createAirportGeometry(airport: Airport) {
             approach.push(...points.slice(0, index), hold);
             const leg = {
               runway: target,
+              hold,
               points: points.slice(index),
               after: [],
             };
@@ -324,9 +354,7 @@ export function createAirportGeometry(airport: Airport) {
         z === 0 ? 0 : z * r.side,
       ]);
     const feed =
-      departureSlot !== undefined &&
-      departureSlot >= 0 &&
-      !directions[r.rwy].taxiIn
+      departureSlot !== undefined && departureSlot >= 0 && !r.taxiIn
         ? tracedFeed(r, departureSlot, name)
         : [];
     return [...feed, ...entry.line];
@@ -362,11 +390,12 @@ export function createAirportGeometry(airport: Airport) {
       merge[0],
       merge[1] + distance * r.exitSide,
     ];
-    exit.push(point(corridor.near));
+    const hold = point(corridor.near);
+    exit.push(hold);
     const clear = point(corridor.far + 6);
     return {
       exit,
-      crossings: [{ runway: target, points: [clear], after: [] }],
+      crossings: [{ runway: target, hold, points: [clear], after: [] }],
       ground: ground.map(([x, z]) => [
         x,
         r.exitSide * Math.max(Math.abs(z), Math.abs(clear[1]) + 17),
@@ -382,9 +411,7 @@ export function createAirportGeometry(airport: Airport) {
   function taxiPaths(): Point[][] {
     return [...lanes.values()].flatMap((r) => {
       const entry = r.routes?.entry;
-      const queueDistance = directions[r.rwy].taxiIn
-        ? taxi.queue
-        : taxi.hold + 16;
+      const queueDistance = r.taxiIn ? taxi.queue : taxi.hold + 16;
       const entryPaths: Point[][] = entry
         ? [entry, ...Object.values(r.routes?.alternateEntries ?? {})].map(
             (trace) => [
@@ -411,6 +438,7 @@ export function createAirportGeometry(airport: Airport) {
     onRunway,
     pathUntilClear,
     samePavement,
+    clearOfRunways,
     segmentThrough,
     localToWorld,
     worldToLocal,
@@ -421,6 +449,7 @@ export function createAirportGeometry(airport: Airport) {
     taxiPaths,
     departureEntries,
     departureEntry,
+    departureHold,
     departureQueue,
     groundDeparture,
     groundDepartureOptions,

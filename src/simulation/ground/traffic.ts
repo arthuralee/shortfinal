@@ -52,8 +52,14 @@ export function createTraffic(
 ) {
   const { airport, fleet, seeds: source } = mission;
   const { directions, taxi } = airport;
-  const { lane, localToWorld, departureEntry, departureEntries, tracedFeed } =
-    geometry;
+  const {
+    lane,
+    localToWorld,
+    departureEntry,
+    departureEntries,
+    departureHold,
+    tracedFeed,
+  } = geometry;
   const groundDepartures = departurePaths(mission, geometry);
   const activeRunway = taxiCrossingActivity(mission);
 
@@ -102,9 +108,7 @@ export function createTraffic(
   ) {
     const entry = ground?.entry ?? departureEntries(r.rwy)[0];
     const trace = departureEntry(r.rwy, entry);
-    const position = ground?.parkedAt ??
-      trace?.queue[slot] ??
-      trace?.feed.at(-1) ?? [r.entry, r.side * taxi.hold];
+    const position = ground?.parkedAt ?? departureHold(r, entry, slot);
     const next =
       ground?.reverse[0] ??
       ground?.legs[0].points[0] ??
@@ -218,7 +222,7 @@ export function createTraffic(
             taxi.queue,
             ...waiting.map((o) => Math.abs(o.motion.z) + 100),
           );
-        p.motion.route = [[r.entry, taxi.hold * r.side]];
+        p.motion.route = [departureHold(r)];
         sync(p);
       }
     }

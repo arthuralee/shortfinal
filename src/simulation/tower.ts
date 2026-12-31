@@ -44,6 +44,7 @@ export function createTower(mission: Mission) {
     mission,
     geometry,
     exits,
+    groundDepartures,
     physicallyOccupies,
     info,
   );

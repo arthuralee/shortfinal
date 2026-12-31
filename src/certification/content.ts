@@ -3,6 +3,7 @@ import aircraftDefinitions from '#content/aircraft';
 import { airports } from '../airports/catalog.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
+import type { Point } from '../simulation/types.ts';
 import { equipment, resolveAppearance } from '../aircraft/catalog.ts';
 import { performanceFor } from '../aircraft/performance.ts';
 import { missions } from '../scenarios/missions.ts';
@@ -40,6 +41,40 @@ export function certifyAircraftType(type: string) {
   return performance;
 }
 
+function certifyRunwayHolds(
+  airport: Airport,
+  geometry: ReturnType<typeof createAirportGeometry>,
+) {
+  const check = (point: Point, location: string) =>
+    assert(
+      geometry.clearOfRunways(point),
+      `Airport ${airport.code}: hold at ${location} enters a protected runway`,
+    );
+  for (const { taxi, crossings, segments } of geometry.groundPaths()) {
+    for (const { runway, from } of crossings)
+      check(taxi[from], `crossing ${runway}`);
+    check(taxi.at(-1)!, `departure taxi endpoint via ${segments.at(-1)}`);
+  }
+  for (const [segment, points] of Object.entries(
+    airport.ground?.segments ?? {},
+  )) {
+    const runway = airport.ground?.crossings?.[segment];
+    if (runway) check(points[0], `${segment} crossing ${runway}`);
+  }
+  for (const runway of Object.keys(airport.directions)) {
+    const entries = geometry.departureEntries(runway);
+    for (const entry of entries.length ? entries : [undefined])
+      for (const point of geometry.departureQueue(runway, entry))
+        check(point, `departure ${runway}${entry ? ' via ' + entry : ''}`);
+    for (const exit of geometry.arrivalExits(runway))
+      for (const { runway: target, hold } of exit.crossings)
+        check(
+          geometry.localToWorld(geometry.lane(runway), hold),
+          `${runway} exit ${exit.name ?? exit.exit[0][0]} crossing ${target}`,
+        );
+  }
+}
+
 export function certifyAirport(airport: Airport) {
   const { code, name, city, frequency, departure, directions, ground, view } =
     airport;
@@ -75,7 +110,6 @@ export function certifyAirport(airport: Airport) {
   });
 
   const geometry = createAirportGeometry(airport);
-  geometry.groundPaths();
   for (const path of geometry.taxiPaths())
     assert(
       path.flat().every(Number.isFinite),
@@ -129,6 +163,7 @@ export function certifyAirport(airport: Airport) {
         `${station}: unsupported taxiway ${exit}`,
       );
   }
+  certifyRunwayHolds(airport, geometry);
   if (!ground) return;
   for (const [runway, exits] of Object.entries(ground.arrivals ?? {}))
     for (const exit of Object.keys(exits))
