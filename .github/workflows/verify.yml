@@ -25,10 +25,7 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci --prefer-offline --no-audit
-      - run: npm run verify:build
-      - run: npx playwright install --only-shell chromium
-      - run: npm run verify:browser
+      - run: npm run ci
       - name: Measure simulation, rendering and radio cost
         if: github.event_name == 'workflow_dispatch'
         run: npm run benchmark

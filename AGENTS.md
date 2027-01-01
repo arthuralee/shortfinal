@@ -10,7 +10,7 @@ For commits made on Arthur Lee’s behalf, set `git config --local user.email 19
 
 ## Testing and deployment
 
-Before every push, follow the [Short Final testing skill](.agents/skills/shortfinal-testing/SKILL.md). Run `npm test` and `npm run test:smoke` against the final changes. Verify the user-facing flows affected by the change through their normal entry points. Use `npm run test:e2e` when the change needs broader browser coverage.
+Before committing changes covered by CI, run `npm run ci` on the final working tree with the Node version in `.node-version`. This is the command GitHub Actions runs. Verify the affected flows through their normal entry points. Before pushing, follow the [Short Final testing skill](.agents/skills/shortfinal-testing/SKILL.md). Reuse a passing run for the same tree. Repeat after integrating changes.
 
 Run the live radio end-to-end check for changes to radio, the shift controller, or shared build and hosting code. Run the Cloudflare build for Worker, asset packaging, and deployment configuration changes. Fix failures and rerun the affected checks before pushing. If a required check is blocked, leave the changes local and report the blocker.
 
@@ -26,7 +26,7 @@ Keep the browser entry point responsible for wiring. UI, rendering and radio sub
 
 Production code and browser tests must pass strict TypeScript. Keep partial test doubles in unit tests and check them with `npm run typecheck:tests`. Lower complexity allowances in `scripts/architecture-baseline.json` as branches disappear. Do not raise a limit, disable a rule or change a benchmark to silence a regression. Include a failing fixture when changing a guard.
 
-Run `npm run verify` for structural or cross-layer changes. Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
+Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
 
 ## Loading and performance
 

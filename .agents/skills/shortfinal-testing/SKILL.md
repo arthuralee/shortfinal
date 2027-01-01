@@ -5,21 +5,19 @@ description: Verify Short Final before pushing. Use for simulation changes, brow
 
 # Short Final testing
 
-Run from the repository root on the revision you intend to push. Use the Node version in `.node-version`.
+Use the Node version in `.node-version`. From the repository root, run the GitHub Actions suite on the final changes before committing.
 
 ```sh
-npm ci
-npm test
-npm run test:smoke
+npm run ci
 ```
 
-`npm run verify` covers all offline checks here, including `npm run test:e2e:certification` with a disposable airport, missing aircraft assets, the broader WebGL suite and Cloudflare packaging. Run live radio separately when applicable.
+`npm run ci` reinstalls locked dependencies and runs `npm run verify` with the Playwright browser and without local radio overrides. This includes smoke, gameplay, mocked radio, rendering, the disposable airport check and Cloudflare packaging. A passing run covers the pre-push offline checks for the same tree. Repeat if integration changes it. Run live radio separately when applicable.
 
 `npm test` checks architectural boundaries, checks strict application and browser types plus unit fixture types, builds the Sites Worker, and runs the tests in `src/**/__tests__/` and `scripts/__tests__/`. Those tests use fixtures and mocked provider responses.
 
 Use `npm run test:quick` during development. The smoke suite covers startup, an arrival clearance, radio presentation and mocked mic capture in Chromium. The smoke scenario also checks desktop layout at three widths. Run `npm run test:e2e` for gameplay, radio, touch coverage, WebGL, camera controls and the debug aircraft viewer. Use real pointer actions when checking for overlap or clipping. Check that speculative speech stays silent until the final transcript. These offline suites need no API key.
 
-Install the browser with `npx playwright install --only-shell chromium` if needed. If the environment already supplies a compatible Chromium, set `CHROMIUM_PATH` to its executable. In Codex Cloud, use `CHROMIUM_PATH=/usr/bin/chromium` when that path exists. The full suite uses software WebGL in Chromium.
+For standalone browser checks, install the browser with `npx playwright install --only-shell chromium` or use `CHROMIUM_PATH` to select a compatible Chromium. The full suite uses software WebGL in Chromium.
 
 ## Live radio
 
