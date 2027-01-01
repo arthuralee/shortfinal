@@ -106,6 +106,7 @@ export async function clickRadio(browser: Browser, url: string) {
 
 async function finishPracticeWithClicks(page: Page) {
   await namedButton(page, '8×').click();
+  const readbacks = page.locator('#log .clearance');
   for (const [seconds, callsign, clearance] of practiceClearances) {
     if (seconds) await advanceShift(page, (seconds * 1000) / 8);
     await strip(page, callsign).click();
@@ -113,14 +114,20 @@ async function finishPracticeWithClicks(page: Page) {
       await page.locator('#commands summary').click();
     const command = namedButton(page, clearance);
     assert(await command.isVisible(), `${callsign} can ${clearance}`);
+    // HTTP retries run outside the virtual clock. In these two silent modes,
+    // the new log line releases the clearance. With audio it marks speech onset.
+    const reply = readbacks
+      .nth(await readbacks.count())
+      .describe(`${callsign} fallback readback for ${clearance}`);
     await command.click();
     assert.ok(await page.locator('#flight-actions').isHidden(), clearance);
+    await reply.waitFor();
     if (clearance.startsWith('Exit at')) {
       const expected =
         callsign === 'SIA32'
           ? /Tango, cross two eight left, over to ground, Singapore/i
           : /Delta, cross two eight left, over to ground, United/i;
-      await page.locator('#log .clearance').getByText(expected).waitFor();
+      assert.match(await reply.innerText(), expected);
     }
   }
   await advanceShift(page, 500);
@@ -209,9 +216,10 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
       const challenge = fixture === 'text' || fixture === 'pilot';
       const option = page.locator('#pilot-errors');
       assert.equal(await option.isChecked(), false);
-      if (challenge) {
-        await option.check();
-        // Seed the first Practice arrival's runway clarification.
+      if (challenge) await option.check();
+      if (challenge || complete) {
+        // Hold crew timing constant across the scripted shifts. With pilot
+        // errors enabled this also triggers the first arrival's clarification.
         await page.evaluate(() => {
           const random = crypto.getRandomValues.bind(crypto);
           crypto.getRandomValues = (values) => {
@@ -263,7 +271,15 @@ export async function practiceRadioFallbacks(browser: Browser, url: string) {
       if (fixture === 'unavailable' || fixture === 'text')
         assert.deepEqual(requests, []);
       if (fixture === 'text') assert(await page.locator('#ptt').isDisabled());
-      if (fixture === 'provider failure') assert(requests.length > 0);
+      if (fixture === 'provider failure') {
+        for (const radio of ['cross', 'departure']) {
+          assert.equal(
+            requests.filter((r) => !r.station && r.radio === radio).length,
+            4,
+            `Two ${radio} readbacks should each retry once before text fallback`,
+          );
+        }
+      }
       if (fixture === 'pilot') {
         assert(requests.some(({ radio }) => radio === 'land'));
         assert(
