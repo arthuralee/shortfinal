@@ -310,6 +310,32 @@ test('a conversational clearance needs matching action, runway, and no unresolve
   assert.equal(host.view.planes['UAL 77'].clear, 'takeoff');
 });
 
+test('a model cannot invent immediate takeoff or remove a condition from one', () => {
+  const { host, seat } = start(lake);
+  const takeoff = 'United 77, runway zero nine, you are cleared for takeoff';
+  const immediate = 'runway 09 cleared for immediate takeoff';
+  assert(offer(seat, takeoff)(immediate).error);
+  for (const transcript of [
+    takeoff + ' without delay after traffic',
+    takeoff + ' without delay if able',
+    takeoff + ' without delay or hold position',
+    takeoff + ' without delay then contact departure',
+    takeoff + ' without delay?',
+    'Without delay United 77 runway 09 cleared for takeoff',
+    'United 77 runway zero without delay nine cleared for takeoff',
+    'United 77 without delay runway 09 line up and wait',
+  ]) {
+    const result = seat.send({ transcript });
+    assert(
+      (result.resolveInstruction?.(immediate) ?? result).error,
+      transcript,
+    );
+    assert.equal(host.playerCommands, 0, transcript);
+  }
+  assert.equal(offer(seat, takeoff + ', without delay')(immediate).sequence, 1);
+  assert.equal(host.view.events.at(-1)?.radio, 'immediateTakeoff');
+});
+
 test('a model must account for every limit in a conversational crossing sequence', () => {
   const { host, seat } = start(session('sfoSchedule@810+30'));
   host.advance(542);
@@ -328,3 +354,93 @@ test('a model must account for every limit in a conversational crossing sequence
   assert.equal(offer(seat, raw)(full).sequence, 1);
   assert.equal(host.view.events.at(-1)?.radio, 'crossSequence');
 });
+
+for (const input of ['direct', 'proposal'] as const) {
+  test(`SFO Tower preserves the Charlie crossing and hold through a ${input} clearance`, () => {
+    const tower = session('sfoSchedule@shift-peak');
+    const host = createShiftHost(tower, 'tower', () => true);
+    const seat = host.connect('tower', 'local');
+    host.start();
+    host.advance(154);
+    const p = host.view.planes['SFO-46155078'];
+    assert.equal(p.holdShortRunway, '01L');
+    assert.equal(
+      seat.send({
+        transcript: 'United 573 cross 01L cross 01R hold short 28L',
+      }).sequence,
+      1,
+    );
+    host.finishReadback(host.view.events.at(-1)!);
+    host.advance(237);
+    assert.equal(p.holdShortRunway, '28L');
+
+    const call = 'United five seven three ';
+    const clearance =
+      'crossway two eight left, hold short runway two eight right.';
+    const transcript = call + clearance;
+    const conversational = call + 'we need you to ' + clearance;
+    const full = 'cross runway 28L, hold short runway 28R';
+    for (const rejected of [
+      'United 574 ' + clearance,
+      'United 573, do not ' + clearance,
+      'United 573, ' + clearance.replace('.', ' after traffic'),
+      'United 573, ' + clearance.replace(',', ' or'),
+      'United 573, ' + clearance + ' United 2192',
+    ]) {
+      const result = seat.send({ transcript: rejected });
+      assert((result.resolveInstruction?.(full) ?? result).error, rejected);
+    }
+    for (const proposal of [
+      'cross runway 28L',
+      'cross runway 28R hold short runway 28L',
+      'cross runway 28L cross runway 28R',
+      'hold short runway 28R cross runway 28L',
+      'expedite and ' + full,
+    ]) {
+      assert(offer(seat, conversational)(proposal).error, proposal);
+    }
+    const stale = offer(seat, conversational);
+    host.advance(13);
+    assert(stale(full).error);
+    assert.equal(host.playerCommands, 1);
+    const position = [p.x, p.z];
+    const sent =
+      input === 'proposal'
+        ? offer(seat, conversational)(full)
+        : seat.send({ transcript });
+    assert.equal(sent.sequence, 2, sent.error);
+    const reply = host.view.events.at(-1)!;
+    assert.equal(reply.radio, 'crossHold');
+    assert.match(
+      reply.text!,
+      /Cross two eight left, hold short two eight right/i,
+    );
+    host.advance(2);
+    assert.deepEqual([p.x, p.z], position);
+    assert.equal(p.holdShortRunway, '28L');
+    host.finishReadback(reply);
+    host.advance(50);
+    assert.equal(p.rwy, '28R');
+    assert.equal(p.phase, 'holding');
+    assert.notDeepEqual([p.x, p.z], position);
+    assert.equal(
+      host.view.events.filter(
+        (event) => event.id === p.id && event.radio === 'crossHold',
+      ).length,
+      1,
+    );
+    assert.deepEqual(
+      host.view.events
+        .filter(
+          (event) =>
+            event.id === p.id && /Runway 28[LR] crossed/.test(event.text!),
+        )
+        .map((event) => event.text),
+      ['Runway 28L crossed and clear.'],
+    );
+    assert.deepEqual(
+      replayShift(tower, host.view.recording).planes,
+      host.view.planes,
+    );
+  });
+}

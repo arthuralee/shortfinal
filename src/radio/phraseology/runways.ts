@@ -11,7 +11,9 @@ export function spokenRunway(rwy: string) {
     .join(' ');
 }
 
-const digit = '(?:[0-9]|' + [...RADIO_DIGITS, 'oh', 'niner'].join('|') + ')';
+// A suffix can touch digits (19R), but the R in "niner" belongs to the number.
+const digit =
+  '(?:[0-9]|(?:' + [...RADIO_DIGITS, 'oh', 'niner'].join('|') + ')\\b)';
 export const runwayLexeme =
   '(' +
   digit +
@@ -22,6 +24,7 @@ export const runwayLexeme =
   '|[0-9]{2}|' +
   digit +
   '|ten|twenty|thirty) *(left|right|center|l|r|c)?\\b';
+export const crossingVerb = '(?:cross|crossway)';
 const spokenNumbers: Record<string, string> = {
   oh: '0',
   niner: '9',

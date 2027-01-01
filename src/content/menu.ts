@@ -30,6 +30,7 @@ export type MenuEntry = Pick<
     Mission['airport'],
     'code' | 'name' | 'city' | 'frequency' | 'menuImage'
   >;
+  fixedWeather?: boolean;
   flights: number;
   timing?: () => Promise<Timetable>;
   load: () => Promise<Scenario>;

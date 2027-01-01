@@ -146,6 +146,11 @@ test('crossings, lineup, takeoff and transfer only start after the relevant pilo
   host.advance(3);
   assert.equal(p.controller, 'tower');
   assert.equal(host.view.score, score);
+  const repeated = say('American 2358 contact departure');
+  assert.ifError(repeated.error);
+  assert.equal(repeated.sequence, undefined);
+  assert.ok(host.currentReport(contact));
+  assert.equal(host.playerCommands, 4);
   host.finishReadback(contact);
   host.advance(1);
   assert.equal(p.controller, 'departure');

@@ -139,6 +139,19 @@ test('Tower reports actual distance on final and the departure crew’s readines
   assert.equal(p.readyAt, state.t + 20);
   delete p.readyAt;
   assert.match(ask().text ?? '', /^Ready for immediate departure/);
+  assert.match(
+    tower.transmit(state, 'United 77, can you take an immediate?').text ?? '',
+    /^Ready for immediate departure/,
+  );
+  assert.match(
+    tower.transmit(state, 'United 77 are you with me?').text ?? '',
+    /^Affirm/,
+  );
+  const check = state.events.at(-1)!;
+  assert.equal(
+    authorizeCue(readbackCue(lake.id, check), registry)?.text,
+    check.text.replaceAll(',', ''),
+  );
   assert.equal(p.phase, 'holding');
   assert.equal(state.recording.commands.length, 0);
 });
@@ -160,6 +173,7 @@ test('Ground reports the Valley taxiway using the live position and its scoped c
   const p = host.view.planes[flight.id];
   while (host.view.t < 120 && p.groundRequest !== 'taxi') host.advance(1);
   assert.equal(p.groundRequest, 'taxi');
+  assert.match(send('are you there?').text ?? '', /^Affirm/);
   assert.match(
     send('ready for immediate?').text ?? '',
     /^Unable immediate departure/,

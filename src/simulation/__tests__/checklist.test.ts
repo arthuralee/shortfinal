@@ -174,6 +174,7 @@ test('Tower can ask about readiness and a late interpretation cannot use the new
     pending.resolveInstruction!('runway 01R cleared for takeoff').error!,
     /Stale/,
   );
+  assert.match(send('are you ready to go?').text!, /ready for departure/);
   assert.match(send('ready for takeoff?').text!, /ready for departure/);
   assert.equal(p.phase, 'holding');
   assert.equal(host.playerCommands, 0);

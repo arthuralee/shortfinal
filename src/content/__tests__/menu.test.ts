@@ -60,6 +60,9 @@ test('menu timing, serialized shifts and eager certification agree for each scen
           direction.visualApproach,
         );
       assert.equal(loaded.id, id);
+      assert.deepEqual(loaded.weatherReports, expected.weatherReports);
+      assert.equal(entry.fixedWeather, !!expected.weatherReports);
+      assert.ok(!('weatherReports' in entry));
       assert.equal(loaded.parkingGrace, expected.parkingGrace);
       assert.deepEqual(loaded.seeds, expected.seeds);
       assert.equal(

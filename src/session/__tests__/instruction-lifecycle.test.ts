@@ -30,6 +30,8 @@ function lifecycle(c: Case, modes: ControlMode[] = [c.seat, 'combined']) {
         mode +
         ' ' +
         c.seat +
+        ' ' +
+        ('action' in c.intent ? c.intent.action : 'surface') +
         ' clearance has the same outcome through every input',
       () => {
         const tower = session(c.scenario);
@@ -117,6 +119,52 @@ lifecycle({
 });
 lifecycle(
   {
+    scenario: 'sfoSchedule@shift-peak',
+    time: 15,
+    seat: 'tower',
+    id: 'SFO-46155209',
+    intent: { action: 'land', runway: '28L' },
+    spoken:
+      'American twenty three zero nine, good day San Francisco Tower runway two eight left cleared to land.',
+    invalid:
+      'American twenty three zero nine, good day Lake Tower runway two eight left cleared to land.',
+    reply: /two eight left, cleared to land/i,
+    proposal: {
+      transcript:
+        'American twenty three zero nine, good day San Francisco Tower runway two eight left you are cleared to land.',
+      correct: 'runway 28L cleared to land',
+      substitution: 'runway 28R cleared to land',
+    },
+    pending: (p) => assert.equal(p.clear, null),
+    executed: (p) => assert.equal(p.clear, 'land'),
+  },
+  ['tower'],
+);
+lifecycle(
+  {
+    scenario: 'sfoSchedule@shift-peak',
+    time: 327,
+    seat: 'tower',
+    id: 'SFO-46155156',
+    intent: { action: 'takeoff', runway: '01L', pace: 'immediate' },
+    spoken:
+      'United six four three without delay, runway zero one left, cleared for takeoff.',
+    invalid:
+      'United six four three without delay runway zero one right cleared for takeoff.',
+    reply: /zero one left, cleared for immediate takeoff/i,
+    proposal: {
+      transcript:
+        'United six four three without delay, runway zero one left, you are cleared for takeoff.',
+      correct: 'runway 01L cleared for immediate takeoff',
+      substitution: 'runway 01L cleared for takeoff',
+    },
+    pending: (p) => assert.equal(p.clear, null),
+    executed: (p) => assert.equal(p.clear, 'takeoff'),
+  },
+  ['tower'],
+);
+lifecycle(
+  {
     scenario: 'sfoSchedule@810+30',
     time: 296,
     seat: 'tower',
@@ -167,12 +215,12 @@ lifecycle({
   id: 'SFO-46156409',
   intent: { action: 'taxi', destination: 'A A1' },
   spoken:
-    'Delta nine seventy seven, runway zero one right taxi via Alpha Alpha one',
+    'Delta nine seventy seven, good day San Francisco Ground runway zero one right taxi via Alpha Alpha one',
   invalid: 'Delta nine seventy seven taxi via',
   reply: /taxi .*alfa alfa one/i,
   proposal: {
     transcript:
-      'Delta nine seventy-seven, San Francisco Ground, i would like you to taxi to runway zero one right via Alpha, Alpha one',
+      'Delta nine seventy-seven, good day San Francisco Ground, i would like you to taxi to runway zero one right via Alpha, Alpha one',
     correct: 'taxi to runway 01R via A A1',
     substitution: 'taxi to runway 01R via A',
   },

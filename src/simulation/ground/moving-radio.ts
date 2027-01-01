@@ -180,6 +180,20 @@ export function taxiTurn(rest: string) {
   if (turn) return { direction: turn[1], via: turn[2] };
 }
 
+export const groundVerbs: [RegExp, string][] = [
+  [
+    /^disregard (?:(?:my|the) )?last (?:transmission|instruction|clearance)$/,
+    'disregardGround',
+  ],
+  [/^(?:hold(?: taxi| position)|stop(?: taxi| taxiing))$/, 'holdTaxi'],
+  [/^(?:(?:continue|resume) taxi(?:ing)?)$/, 'resumeTaxi'],
+  [/^hold pushback$/, 'holdPushback'],
+  [
+    /^(?:release pushback|pushback approved|(?:approved|cleared) (?:for )?pushback)$/,
+    'releasePushback',
+  ],
+];
+
 export const trafficVerb = /^(follow|give way to|yield to|pass behind) (.+)$/;
 
 export function matchesTurn(

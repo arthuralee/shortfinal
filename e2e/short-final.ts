@@ -20,7 +20,11 @@ import {
   departureEntryChoice,
   groundPositions,
 } from './gameplay/ground.ts';
-import { sessionChoices, quietTimeControls } from './gameplay/shifts.ts';
+import {
+  sessionChoices,
+  quietTimeControls,
+  rainstormShift,
+} from './gameplay/shifts.ts';
 import { clickRadio, practiceRadioFallbacks } from './radio/clicks.ts';
 import { radio } from './radio/live.ts';
 import { groundDialogue, arrivalTaxiByVoice } from './radio/ground.ts';
@@ -31,7 +35,10 @@ import { sfo, workbench } from './rendering/tower.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 async function main() {
-  const { url, close } = await launchPreview(root, liveRadio);
+  const { url, close } = await launchPreview(root, {
+    liveRadio,
+    prebuilt: process.argv.includes('--prebuilt'),
+  });
   let browser;
   let tempDir;
   try {
@@ -43,7 +50,12 @@ async function main() {
             '--use-fake-device-for-media-stream',
             '--use-fake-ui-for-media-stream',
           ]
-        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+        : [
+            '--use-angle=swiftshader',
+            '--enable-unsafe-swiftshader',
+            // SwiftShader can stall the 2D airport plan before the page loads.
+            '--disable-accelerated-2d-canvas',
+          ];
     if (liveRadio) {
       tempDir = await mkdtemp(join(root, 'node_modules/.shortfinal-radio-'));
       const audio = join(tempDir, 'test-mic.wav');
@@ -74,12 +86,7 @@ async function main() {
       await radio(browser, url);
     } else if (canvasMode) {
       if (process.argv.includes('--smoke')) {
-        await fullDay(
-          browser,
-          url,
-          { viewport: { width: 1440, height: 900 } },
-          { checkPause: true },
-        );
+        await fullDay(browser, url, { viewport: { width: 1440, height: 900 } });
         await clickRadio(browser, url);
         await exerciseLiveMic(browser, url);
       }
@@ -88,6 +95,7 @@ async function main() {
         await practiceCrossing(browser, url);
         await lateGoAround(browser, url);
         await sessionChoices(browser, url);
+        await rainstormShift(browser, url);
         await quietTimeControls(browser, url);
         await departureCrossing(browser, url);
         await eveningTaxi(browser, url);
@@ -106,19 +114,7 @@ async function main() {
         await radioWorkbench(browser, url);
       }
     } else {
-      for (const [width, height] of [
-        [1280, 720],
-        [1440, 900],
-        [1920, 1080],
-      ]) {
-        await fullDay(
-          browser,
-          url,
-          { viewport: { width, height } },
-          { checkPause: width === 1440 },
-        );
-      }
-      await fullDay(browser, url, devices['iPhone 13'], { mobile: true });
+      await fullDay(browser, url, devices['iPhone 13']);
       await sfo(browser, url);
       console.log(
         'PASS SFO custom hour fleet, UAL1243 landing clearance, WebGL tower, camera controls, and strip clearances.',

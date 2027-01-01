@@ -59,6 +59,7 @@ export function closePass(
   b: Aircraft,
   squared: number,
   active: Encounter[],
+  protectedPass?: (a: Aircraft, b: Aircraft) => boolean,
 ) {
   if (squared >= 90 ** 2 || squared < MIN_SEPARATION ** 2) return;
   const pair = JSON.stringify([a.id, b.id].sort());
@@ -68,6 +69,7 @@ export function closePass(
     return;
   }
   if (squared >= 65 ** 2 || Math.max(speed(a), speed(b)) < 15) return;
+  if (protectedPass?.(a, b)) return;
   active.push({
     pair,
     scored: playerInvolved(s, a, b),

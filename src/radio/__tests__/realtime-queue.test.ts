@@ -264,6 +264,100 @@ test('expires routine calls during acceleration and other pending calls even wit
   assert.equal(terminal.length, 2);
 });
 
+test('current check-ins survive the routine deadline and get the next gap after urgent traffic', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const { scenario, radio: report, rwy } of [
+    { scenario: 'sfoSchedule@shift-peak', radio: 'visual', rwy: '28L' },
+    { scenario: 'lake', radio: 'groundTaxiRequest', rwy: '09' },
+  ]) {
+    const requests = [];
+    const heard = [];
+    const { radio, ready, terminal, state } = makeRadio(async (_, options) => {
+      requests.push(JSON.parse(String(options.body)).id);
+      return wav(requests.length);
+    });
+    await ready;
+    radio.setSpeed(8);
+    radio.say(
+      { scenario, id: 'arrival', radio: report, rwy },
+      (audible) => {
+        if (audible) heard.push('arrival');
+      },
+      { priority: 'routine', current: () => true, onState: state('arrival') },
+    );
+    t.mock.timers.tick(2600);
+    radio.say(cue('normal'), undefined, { onState: state('normal') });
+    radio.say(cue('urgent'), undefined, {
+      priority: 'urgent',
+      onState: state('urgent'),
+    });
+    assert.deepEqual(terminal, []);
+    radio.unlock();
+    for (let i = 0; i < 3; i++) {
+      await flush();
+      const voice = Audio.context.voices[i];
+      assert(voice);
+      Audio.context.currentTime += 0.1;
+      t.mock.timers.tick(100);
+      Audio.context.currentTime += 2;
+      voice.onended();
+      t.mock.timers.tick(200);
+      await flush();
+      t.mock.timers.tick(200);
+    }
+    assert.deepEqual(requests, ['urgent', 'arrival', 'normal']);
+    assert.deepEqual(
+      terminal.map(([id, delivery]) => [id, delivery]),
+      [
+        ['urgent', 'completed'],
+        ['arrival', 'completed'],
+        ['normal', 'completed'],
+      ],
+    );
+    assert.deepEqual(heard, ['arrival']);
+    radio.silence();
+  }
+});
+
+test('retires a recovered check-in when stale, answered, or past its absolute deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const [mode, terminalState, reason] of [
+    ['answer', 'dropped', 'answered'],
+    ['gone', 'dropped', 'stale_report'],
+    ['locked', 'expired', 'queue_timeout'],
+  ]) {
+    const requests = [];
+    const { radio, ready, terminal, state } = makeRadio(async (_, options) => {
+      requests.push(JSON.parse(String(options.body)).radio);
+      return wav();
+    });
+    await ready;
+    radio.setSpeed(4);
+    let current = true;
+    const checkIn = {
+      scenario: 'valley',
+      id: 'departure',
+      radio: 'departureCheckIn',
+      rwy: '22',
+    };
+    radio.say(checkIn, () => assert.fail('obsolete check-in playback'), {
+      priority: 'routine',
+      current: () => current,
+      onState: state('check-in'),
+    });
+    t.mock.timers.tick(5100);
+    assert.deepEqual(terminal, []);
+    if (mode === 'gone') current = false;
+    if (mode === 'answer') radio.say({ ...checkIn, radio: 'takeoff' });
+    if (mode === 'locked') t.mock.timers.tick(24900);
+    radio.unlock();
+    await flush();
+    assert.deepEqual(requests, mode === 'answer' ? ['takeoff'] : []);
+    assert.deepEqual(terminal, [['check-in', terminalState, reason]]);
+    radio.silence();
+  }
+});
+
 test('drops superseded landing clearances before a go-around is read', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const requests = [];
@@ -621,4 +715,123 @@ test('stale or malformed dialogue results cannot submit commands', async () => {
     assert.deepEqual(proposals, [], mode);
     assert.deepEqual(terminal, [[mode, ...expected]], mode);
   }
+});
+
+test('say again yields to other pilot calls in either order and only the last lone clarification plays', async () => {
+  for (const [calls, expected] of [
+    [['again', 'again', 'departure'], ['departure']],
+    [['land', 'again'], ['land']],
+    [['again', 'visual'], ['visual']],
+    [['again', 'again'], ['again']],
+    [['again'], ['again']],
+    [['verifyTaxiRoute', 'groundTaxi'], ['groundTaxi']],
+    [['repeatTransfer', 'departure'], ['departure']],
+    [['callCutOff', 'land'], ['land']],
+  ]) {
+    const requests = [];
+    const { radio, ready, state, terminal } = makeRadio(async (_, options) => {
+      requests.push(JSON.parse(String(options.body)).radio);
+      return wav();
+    });
+    await ready;
+    for (const [index, key] of calls.entries()) {
+      radio.say(
+        { scenario: 'valley', id: String(index), radio: key },
+        undefined,
+        { onState: state(String(index)) },
+      );
+    }
+    radio.unlock();
+    await flush();
+    assert.deepEqual(requests, expected);
+    assert.equal(terminal.length, calls.length - 1);
+    assert.ok(
+      terminal.every(
+        ([, delivery, reason]) =>
+          delivery === 'dropped' && reason === 'superseded_clarification',
+      ),
+    );
+    if (calls.join() === 'again,again') assert.equal(terminal[0][0], '0');
+    radio.silence();
+  }
+});
+test('a late acknowledgement cancels an unheard say again during synthesis', async () => {
+  const response = deferred<Response>();
+  const { radio, ready, state, terminal } = makeRadio(async (_, options) =>
+    JSON.parse(String(options.body)).radio === 'again'
+      ? response.promise
+      : wav(2),
+  );
+  await ready;
+  radio.unlock();
+  radio.say(
+    { scenario: 'valley', id: 'a', radio: 'again' },
+    () => assert.fail('stale clarification'),
+    { onState: state('again') },
+  );
+  radio.say({ scenario: 'valley', id: 'b', radio: 'groundTaxi' });
+  response.resolve(wav(1));
+  await flush();
+  assert.deepEqual(terminal, [
+    ['again', 'dropped', 'superseded_clarification'],
+  ]);
+  assert.deepEqual(
+    Audio.context.voices.map((source) => source.buffer.marker),
+    [2],
+  );
+  radio.silence();
+});
+
+test('a current clearance survives one transient failure without an early terminal event', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  for (const outcome of ['ok', 'offline', 'limited']) {
+    let attempts = 0;
+    const { radio, ready, state, terminal, metrics } = makeRadio(async () => {
+      attempts++;
+      if (outcome === 'limited') return new Response(null, { status: 429 });
+      if (outcome === 'offline' || attempts === 1) throw Error('network');
+      return wav();
+    });
+    await ready;
+    radio.unlock();
+    radio.say(cue('a', 'pilot'), undefined, {
+      clearance: true,
+      current: () => true,
+      onState: state('a'),
+    });
+    await flush();
+    assert.equal(attempts, outcome === 'limited' ? 1 : 2);
+    if (outcome === 'ok') {
+      assert.deepEqual(terminal, []);
+      assert.ok(metrics.some(([name]) => name === 'radio_retry'));
+      Audio.context.voices[0].onended();
+      await flush();
+      t.mock.timers.tick(120);
+      assert.deepEqual(terminal, [['a', 'completed', undefined]]);
+    } else {
+      assert.equal(terminal.length, 1);
+      assert.equal(terminal[0][1], 'unavailable');
+    }
+    radio.silence();
+  }
+});
+test('a later lone say again reuses audio only for the same pilot', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let requests = 0;
+  const { radio, ready } = makeRadio(async () => wav(++requests));
+  await ready;
+  radio.unlock();
+  for (const id of ['a', 'b', 'a']) {
+    radio.say({ scenario: 'valley', id, radio: 'again' });
+    t.mock.timers.tick(400);
+    await flush();
+    Audio.context.voices.at(-1).onended();
+    await flush();
+    t.mock.timers.tick(120);
+  }
+  assert.deepEqual(
+    Audio.context.voices.map((v) => v.buffer.marker),
+    [1, 2, 1],
+  );
+  radio.silence();
 });

@@ -8,6 +8,8 @@ import {
   chooseWindow,
   advanceShift,
   advanceToCheckIn,
+  singaporeCheckIn,
+  waitForPilotTurn,
 } from '../helpers/game.ts';
 
 export async function confirmLineupByVoice(browser: Browser, url: string) {
@@ -44,6 +46,8 @@ export async function confirmLineupByVoice(browser: Browser, url: string) {
     await advanceShift(page, 61000);
     await page.locator('#log-toggle').click();
     const log = page.locator('#log');
+    const waitForSilence = () =>
+      page.locator('#caption').waitFor({ state: 'hidden' });
     const say = async (text: string) => {
       transcript = 'Delta nine seventy seven, ' + text;
       await page.keyboard.down('Space');
@@ -58,7 +62,7 @@ export async function confirmLineupByVoice(browser: Browser, url: string) {
     await log
       .getByText(/holding short of runway zero one right, Delta/i)
       .waitFor();
-    await delay(1250);
+    await waitForSilence();
     await say('are you guys ready for departure?');
     await log
       .getByText(
@@ -66,32 +70,32 @@ export async function confirmLineupByVoice(browser: Browser, url: string) {
       )
       .waitFor();
     assert.equal(await flight.locator('[data-state="HOLD"]').count(), 1);
-    await delay(1250);
+    await waitForSilence();
     await say('ready for immediate?');
     await log.getByText(/Ready for immediate departure, Delta/i).waitFor();
-    await delay(1250);
+    await waitForSilence();
     await say('say again');
     await log
       .getByText(/Ready for immediate departure, Delta/i)
       .nth(1)
       .waitFor();
-    await delay(1250);
+    await waitForSilence();
     await say('stand by');
     await log.getByText(/Standing by, Delta/i).waitFor();
-    await delay(1250);
+    await waitForSilence();
     console.log(
       'PASS DAL977 position, immediate readiness, repeat and standby via browser push-to-talk.',
     );
     await say('runway zero one right land and wait');
     await log.getByText(/Confirm line up and wait/i).waitFor();
-    await delay(1200);
+    await waitForSilence();
     assert.equal(await flight.locator('[data-state="HOLD"]').count(), 1);
     await say('affirmative');
     await log
       .locator('.clearance')
       .filter({ hasText: /line up and wait/i })
       .waitFor();
-    await delay(1000);
+    await waitForSilence();
     await advanceShift(page, 24000);
     await flight.locator('[data-state="LUW"]').waitFor();
     assert.equal(proposals, 0);
@@ -151,6 +155,8 @@ export async function pilotDialogue(browser: Browser, url: string) {
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
+    const log = page.locator('#log');
+    await waitForPilotTurn(log.getByText(singaporeCheckIn));
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     const transmit = async () => {
       await page.keyboard.down('Space');
@@ -162,10 +168,7 @@ export async function pilotDialogue(browser: Browser, url: string) {
       await page.keyboard.up('Space');
     };
     await transmit();
-    await page
-      .locator('#log')
-      .getByText('Negative, Singapore thirty two.')
-      .waitFor();
+    await waitForPilotTurn(log.getByText('Negative, Singapore thirty two.'));
     assert.equal(requests.length, 1);
     assert.equal(requests[0].dialogue.situation.clearance, null);
     assert.equal(requests[0].dialogue.transmission, transcript);
@@ -173,8 +176,7 @@ export async function pilotDialogue(browser: Browser, url: string) {
     assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
     transcript = 'Singapore 32 are you cleared to land runway 28 left?';
     await transmit();
-    const log = page.locator('#log');
-    await log.getByText(/Singapore thirty two, say again/i).waitFor();
+    await waitForPilotTurn(log.getByText(/Singapore thirty two, say again/i));
     assert.equal(requests.length, 2);
     assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
     transcript =

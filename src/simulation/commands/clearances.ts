@@ -34,7 +34,7 @@ import {
   pendingCancellationOptions,
   restoreHeldTaxi,
 } from './amendments.ts';
-import { normalizeIntent, validGroundQualifiers } from './normalize-intent.ts';
+import { normalizeIntent, pendingRepeat } from './normalize-intent.ts';
 import { createSurfacePlans, crossingTarget } from './surface-plans.ts';
 
 // Allow time to change frequencies even when handed off at the hold line.
@@ -174,6 +174,8 @@ export function createClearances(
     intent: CommandIntent,
     waitForReadback = false,
   ): CommandResult {
+    const repeat = waitForReadback && pendingRepeat(s, id, intent);
+    if (repeat) return repeat;
     const result = execute(s, id, intent, waitForReadback ? null : undefined);
     if (result.error) return events.refusal(s, id, intent, result);
     return result;
@@ -186,13 +188,10 @@ export function createClearances(
   ): CommandResult {
     const p = s.planes[id];
     if (!p || s.finished) return { error: 'Unable in our current position.' };
-    if (!validGroundQualifiers(intent))
-      return { error: 'Say again the full instruction.' };
-    if (isCancellation(intent) && !intent.pace)
-      return applyCancellation(s, p, intent, events);
     const normalized = normalizeIntent(s, p, intent);
     if ('error' in normalized) return normalized;
     intent = normalized;
+    if (isCancellation(intent)) return applyCancellation(s, p, intent, events);
     const log = s.recording;
     const command = { tick: log.ticks, id, intent: structuredClone(intent) };
     if (readbackTick !== undefined) {

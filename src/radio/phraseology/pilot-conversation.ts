@@ -13,6 +13,7 @@ import {
 import { spokenRunway } from './runways.ts';
 
 export type PilotQuery =
+  | 'radioCheck'
   | 'sayAgain'
   | 'standby'
   | 'sayPosition'
@@ -24,11 +25,13 @@ export type PilotQuery =
   | 'reportDeparture';
 
 function pilotQuery(words: string): PilotQuery | undefined {
+  if (/^(?:are you (?:there|with me)|radio check)$/.test(words))
+    return 'radioCheck';
   if (/^say again$/.test(words)) return 'sayAgain';
   if (/^stand ?by$/.test(words)) return 'standby';
   if (/^say (?:your )?position$/.test(words)) return 'sayPosition';
   if (
-    /^(?:(?:are )?you (?:guys )?)?ready for immediate(?: (?:departure|take ?off))?$/.test(
+    /^(?:(?:(?:are )?you (?:guys )?)?ready for immediate|can you take (?:an )?immediate)(?: (?:departure|take ?off))?$/.test(
       words,
     )
   )
@@ -38,7 +41,7 @@ function pilotQuery(words: string): PilotQuery | undefined {
       words,
     );
   const question =
-    /^(?:(?:(?:are|were) )?you (?:guys )?)?ready(?: (for departure|for take ?off|for taxi|to taxi))?(?: now)?$/.exec(
+    /^(?:(?:(?:are|were) )?you (?:guys )?)?ready(?: (for departure|for take ?off|for taxi|to taxi|to go))?(?: now)?$/.exec(
       words,
     );
   if (!request && !question) return;
@@ -55,7 +58,9 @@ export function parsePilotQuery(
   ) => { p: { id: string }; rest: string } | { error: string },
 ): ParsedClearance | undefined {
   if (
-    !/\b(?:say +(?:again|(?:your +)?position)|stand[ -]?by|ready)\b/i.test(text)
+    !/\b(?:say +(?:again|(?:your +)?position)|stand[ -]?by|ready|can +you +take +(?:an +)?immediate|are +you +(?:there|with +me)|radio +check)\b/i.test(
+      text,
+    )
   )
     return;
   const readiness =
@@ -182,6 +187,7 @@ export const pilotErrorCue = (key?: string) =>
 export const conversationCue = (key: string) =>
   pilotErrorCue(key) ||
   [
+    'radioCheck',
     'standingBy',
     'sayPosition',
     'readyImmediate',
@@ -220,6 +226,7 @@ export function conversationMessage(
     body = 'Missed the route, say again taxi instructions';
   if (radio === 'repeatTransfer')
     body = 'Missed the frequency, say again the handoff';
+  if (radio === 'radioCheck') body = 'Affirm';
   if (radio === 'standingBy') body = 'Standing by';
   if (radio === 'sayPosition')
     body = positionReport(mission, id, rwy, position);

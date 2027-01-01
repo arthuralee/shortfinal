@@ -127,9 +127,14 @@ export function createPilotConversation(
           event.radio &&
           !event.repeated &&
           (event.frequency ?? 'tower') === station &&
-          !['again', 'goAhead', 'confirmLineup', 'dialogue'].includes(
-            event.radio,
-          ),
+          ![
+            'again',
+            'goAhead',
+            'confirmLineup',
+            'verifyRunway',
+            'verifyTaxiRoute',
+            'dialogue',
+          ].includes(event.radio),
       );
       if (prior) {
         const event: ShiftEvent = {
@@ -144,6 +149,7 @@ export function createPilotConversation(
       return { error: 'No previous pilot transmission on this frequency.' };
     }
     if (
+      query !== 'radioCheck' &&
       query !== 'readyImmediate' &&
       query !== 'sayPosition' &&
       query !== 'standby'
@@ -152,11 +158,13 @@ export function createPilotConversation(
     if (query === 'readyImmediate' && p.arrival)
       return { error: 'Immediate departure applies to departing aircraft.' };
     const radio =
-      query === 'standby'
-        ? 'standingBy'
-        : query === 'sayPosition'
-          ? 'sayPosition'
-          : immediateReadiness(p);
+      query === 'radioCheck'
+        ? query
+        : query === 'standby'
+          ? 'standingBy'
+          : query === 'sayPosition'
+            ? 'sayPosition'
+            : immediateReadiness(p);
     const message = conversationMessage(
       mission,
       p.id,

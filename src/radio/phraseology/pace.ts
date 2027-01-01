@@ -21,6 +21,7 @@ export const paceReadbacks = {
 
 const minimumDelay = / (?:and )?minimum delay on (?:the )?runway$/;
 const keepSpeed = / (?:and )?keep (?:your )?speed up$/;
+const withoutDelay = /^without delay | (?:and )?without delay$/;
 
 export function towerPace(words: string): {
   words: string;
@@ -30,6 +31,8 @@ export function towerPace(words: string): {
     return { words: words.replace(minimumDelay, ''), pace: 'minimumDelay' };
   if (keepSpeed.test(words))
     return { words: words.replace(keepSpeed, ''), pace: 'keepSpeedUp' };
+  if (withoutDelay.test(words))
+    return { words: words.replace(withoutDelay, ''), pace: 'immediate' };
   return { words };
 }
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { responseUsage } from '../src/radio/http.ts';
 import { session } from '../src/session/registry.ts';
 import { createShiftHost } from '../src/session/shift-host.ts';
 import { launchPreview } from './preview.ts';
@@ -52,7 +53,7 @@ const cases = [
 
 const { url, close } = await launchPreview(
   fileURLToPath(new URL('../', import.meta.url)),
-  true,
+  { liveRadio: true },
 );
 try {
   for (const [name, transcript, expected, advisory] of cases) {
@@ -83,7 +84,19 @@ try {
     }
     if (name === 'crossings') host.advance(542);
     const before = host.playerCommands;
-    const { id, dialogue, resolveInstruction } = seat.send({ transcript });
+    const { id, dialogue, resolveInstruction, text, error } = seat.send({
+      transcript,
+    });
+    if (name === 'radio check') {
+      assert.ifError(error);
+      assert.equal(dialogue, undefined, name);
+      assert.equal(resolveInstruction, undefined, name);
+      assert.equal(host.playerCommands, before, name);
+      assert.equal(host.view.events.at(-1)?.radio, 'radioCheck', name);
+      assert.match(text ?? '', expected, name);
+      console.log('PASS local pilot reply', name);
+      continue;
+    }
     assert(dialogue && resolveInstruction, name);
     const response = await fetch(url + '/api/radio/reply', {
       method: 'POST',
@@ -95,6 +108,9 @@ try {
       }),
     });
     assert.equal(response.status, 200, name);
+    const usage = responseUsage(response.headers);
+    assert.equal(usage.dialogue ?? 0, name === 'question' ? 0 : 1, name);
+    assert.equal(usage.synthesis ?? 0, 0, name);
     const result = await response.json();
     if (advisory) assert.deepEqual(result.advisories, [advisory], name);
     const outcome = result.instruction

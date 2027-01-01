@@ -110,6 +110,7 @@ test('a single nineer at 09:17 clears United 901 across 01L only', () => {
   );
   const only = 'United 901 Heavy, cross 1L only and hold short of runway 1R';
   assert.deepEqual(host.preview(only), preview);
+  assert.deepEqual(host.preview(only.replace('cross', 'crossway')), preview);
   for (const instruction of [
     'cross 1L only',
     'cross 1L only cross 1R',
@@ -117,6 +118,7 @@ test('a single nineer at 09:17 clears United 901 across 01L only', () => {
     'cross 1L only hold short 28L',
     'cross 1L only hold short 1R contact ground',
     'cross 1L cross 1R only hold short 28L',
+    'cross 1L crossway 1R only hold short 28L',
   ]) {
     const wrong = 'United 901, ' + instruction;
     assert.equal(host.preview(wrong), undefined, wrong);

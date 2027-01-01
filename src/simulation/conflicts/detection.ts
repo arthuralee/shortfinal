@@ -10,19 +10,27 @@ import type { Mission } from '../../scenarios/scenario.ts';
 import type { createTowerEvents } from '../tower-events.ts';
 import type { createRunwayOccupancy } from '../runway-operations/occupancy.ts';
 import type { createRunwayExits } from '../runway-operations/exits.ts';
+import type { createTraffic } from '../ground/traffic.ts';
 import { pathsConflict } from '../ground/spacing.ts';
 import { MIN_SEPARATION } from '../movement/aircraft-dynamics.ts';
+import { createRunwayHoldProtection } from './runway-holds.ts';
 
 export function createConflictDetection(
   mission: Mission,
   geometry: ReturnType<typeof createAirportGeometry>,
   exits: ReturnType<typeof createRunwayExits>,
+  groundDepartures: ReturnType<typeof createTraffic>['groundDepartures'],
   physicallyOccupies: ReturnType<
     typeof createRunwayOccupancy
   >['physicallyOccupies'],
   info: ReturnType<typeof createTowerEvents>['info'],
 ) {
   const { lane, protectedArea, localToWorld, pathUntilClear } = geometry;
+  const protectedPass = createRunwayHoldProtection(
+    geometry,
+    exits,
+    groundDepartures,
+  );
   const {
     airport: { directions },
     active,
@@ -33,6 +41,10 @@ export function createConflictDetection(
       ...[...mission.arrivalCrossings.values()].flat(2),
       ...Object.values(mission.airport.ground?.crossings ?? {}),
     ].map((runway) => [directions[runway].pavement, protectedArea(runway)]),
+  );
+  // The wider protected strip may belong to the inactive reciprocal.
+  const activeNames = new Map(
+    active.map((id) => [directions[id].pavement, id]),
   );
   const pairKey = (a: Aircraft, b: Aircraft) =>
     JSON.stringify([a.id, b.id].sort());
@@ -84,7 +96,7 @@ export function createConflictDetection(
             info(
               s,
               'Runway ' +
-                r.rwy +
+                (activeNames.get(pavement) ?? r.rwy) +
                 ' conflict: ' +
                 pairNames(a, b) +
                 ' have overlapping paths.',
@@ -108,7 +120,7 @@ export function createConflictDetection(
       for (let j = i + 1; j < planes.length; j++) {
         const b = planes[j];
         const squared = (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
-        closePass(s, a, b, squared, active);
+        closePass(s, a, b, squared, active, protectedPass);
         if (squared < minSquared) {
           closest = [a, b];
           minSquared = squared;

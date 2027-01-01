@@ -14,7 +14,7 @@ export const transcribeModel = 'gpt-4o-transcribe';
 // same hints on upload retries, and never cut a list between similar calls.
 const promptLimit = 1024;
 const instruction =
-  'Transcribe US ATC verbatim in English. Keep every digit, zero and repeated taxiway. Never guess or correct numbers.';
+  'Transcribe US ATC verbatim in English from the first word. Keep callsigns, every digit, zero and repeated taxiway as spoken. Never fill in missing words or correct numbers.';
 const phraseology =
   'Juliett, Papa, niner, runway, correction, hold short, taxi via, hold position, continue taxi, hold pushback, pushback approved, contact tower, line up and wait, cleared to land, cleared for takeoff';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import worker from '../cloudflare.ts';
+import worker, { LoginBudget } from '../cloudflare.ts';
 import type { CloudflareEnv } from '../env.ts';
 
 const origin = 'https://shortfinal.test';
@@ -8,6 +8,11 @@ const password = 'fictional-shared-passphrase';
 const env: CloudflareEnv = {
   SHORTFINAL_PASSWORD: password,
   SHORTFINAL_SESSION_SECRET: 'test-only-signing-secret-that-is-long-enough',
+  LOGIN_BUDGET: {
+    getByName: () => ({
+      fetch: async () => new Response(null, { status: 204 }),
+    }),
+  },
   LOGIN_RATE_LIMIT: { limit: async () => ({ success: true }) },
   ASSETS: {
     fetch: () =>
@@ -172,6 +177,7 @@ test('sign-in diagnostics identify only invalid bindings and keep them out of th
       'SHORTFINAL_SESSION_SECRET',
     ],
     [{ LOGIN_RATE_LIMIT: undefined }, 'LOGIN_RATE_LIMIT'],
+    [{ LOGIN_BUDGET: undefined }, 'LOGIN_BUDGET'],
     [
       { SHORTFINAL_PASSWORD: undefined, SHORTFINAL_SESSION_SECRET: '' },
       'SHORTFINAL_PASSWORD,SHORTFINAL_SESSION_SECRET',
@@ -190,7 +196,7 @@ test('sign-in diagnostics identify only invalid bindings and keep them out of th
     ]);
     await worker.fetch(request('/assets/game.js'), config);
   }
-  assert.equal(log.mock.callCount(), 4);
+  assert.equal(log.mock.callCount(), 5);
 });
 
 test('missing or invalid passwords close every route even with an existing session', async () => {
@@ -268,4 +274,110 @@ test('sessions are host-bound, expire, and become invalid after password rotatio
   assert.equal((await worker.fetch(otherHost, env)).status, 401);
   t.mock.timers.tick(8 * 60 * 60 * 1000);
   assert.equal((await worker.fetch(status(), env)).status, 401);
+});
+
+function withBudget() {
+  const entries = new Map();
+  const storage = {
+    kv: {
+      get: (key: string) => structuredClone(entries.get(key)),
+      put: (key: string, value: unknown) =>
+        entries.set(key, structuredClone(value)),
+    },
+  };
+  const names = new Set<string>();
+  const config = {
+    ...env,
+    LOGIN_BUDGET: {
+      getByName(name: string) {
+        names.add(name);
+        // Recreate the object to exercise persistence across cold starts.
+        return new LoginBudget({ storage });
+      },
+    },
+  };
+  return {
+    names,
+    storage,
+    submit(ip: string, candidate = 'incorrect') {
+      const req = login(candidate);
+      req.headers.set('CF-Connecting-IP', ip);
+      req.headers.set('X-Forwarded-For', crypto.randomUUID());
+      return worker.fetch(req, config);
+    },
+  };
+}
+
+test('parallel sign-ins share a source budget and blocked requests never extend the wait', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { submit, storage } = withBudget();
+  const ip = '192.0.2.10';
+  const responses = await Promise.all(
+    Array.from({ length: 7 }, () => submit(ip)),
+  );
+  assert.deepEqual(
+    responses.map((r) => r.status).sort(),
+    [401, 401, 401, 401, 401, 429, 429],
+  );
+  const blocked = await submit(ip, password);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('retry-after'), '300');
+  assert.equal(blocked.headers.get('set-cookie'), null);
+  assert.match(await blocked.text(), /300 seconds/);
+  assert.equal((await submit('192.0.2.11', password)).status, 303);
+  assert.doesNotMatch(
+    JSON.stringify(storage.kv.get('budget')),
+    /192\.0\.2|fictional|incorrect/,
+  );
+  t.mock.timers.tick(299_999);
+  assert.equal((await submit(ip)).headers.get('retry-after'), '1');
+  t.mock.timers.tick(1);
+  assert.equal((await submit(ip, password)).status, 303);
+  assert.equal((await submit(ip, password)).status, 429);
+});
+
+test('the shared budget protects one password across sources and refills gradually', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { submit, names, storage } = withBudget();
+  const replies = await Promise.all(
+    Array.from({ length: 22 }, (_, index) => submit('192.0.2.' + (index + 1))),
+  );
+  assert.equal(replies.filter((r) => r.status === 401).length, 20);
+  assert.equal(replies.filter((r) => r.status === 429).length, 2);
+  assert.equal(names.size, 1);
+  const blocked = await submit('2001:db8::1', password);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get('retry-after'), '60');
+  assert.equal(blocked.headers.get('set-cookie'), null);
+  t.mock.timers.tick(60_000);
+  assert.equal((await submit('2001:db8::1', password)).status, 303);
+  assert.equal((await submit('2001:db8::2')).status, 429);
+  t.mock.timers.tick(25 * 60_000);
+  assert.equal((await submit('2001:db8::2', password)).status, 303);
+  assert.equal(Object.keys(storage.kv.get('budget').sources).length, 1);
+});
+
+test('a missing or unavailable shared budget refuses new logins without breaking existing sessions', async () => {
+  const cookie = await signIn();
+  for (const fetch of [
+    undefined,
+    async () => {
+      throw new Error('unavailable');
+    },
+    async () => new Response(null, { status: 429 }),
+    async () => new Response(null, { status: 200 }),
+  ]) {
+    const config = {
+      ...env,
+      LOGIN_BUDGET: fetch && { getByName: () => ({ fetch }) },
+    };
+    const denied = await worker.fetch(login(), config);
+    assert.equal(denied.status, 503);
+    assert.equal(denied.headers.get('set-cookie'), null);
+    const asset = await worker.fetch(
+      request('/', { headers: { Cookie: cookie } }),
+      config,
+    );
+    assert.equal(asset.status, 200);
+  }
 });

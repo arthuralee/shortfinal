@@ -325,7 +325,11 @@ async function benchmarkPaidRadio(browser, url) {
       .waitFor();
     assert.deepEqual(unexpected, []);
     assert.equal(provider.transcription, 2);
-    assert.equal(provider.dialogue, 1);
+    assert.equal(
+      provider.dialogue,
+      0,
+      'The radio check and landing clearance should both resolve locally',
+    );
     assert(provider.synthesis > 0, 'Expected metered readback synthesis');
     return {
       ...provider,

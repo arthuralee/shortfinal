@@ -1,16 +1,18 @@
 import {
   canRepeat,
   createFrequency,
+  expiresWaiting,
   initiatesCall,
+  isCheckIn,
   pilotCall,
   superseded,
+  waitingDeadline,
 } from './frequency.ts';
-import type { createRadioPlayback, DecodeAttempt } from '../playback/audio.ts';
+import type { createRadioPlayback } from '../playback/audio.ts';
 import { canPlayPcm } from '../playback/pcm.ts';
 import type {
   RadioCue,
   RadioDeliveryOptions,
-  RadioPriority,
   RadioTerminal,
   TowerRadioCallbacks,
   TransmissionTiming,
@@ -21,30 +23,14 @@ import {
   type ReadbackWork,
 } from './readbacks.ts';
 
+import {
+  redundantClarifications,
+  retryClearance,
+  type QueuedReadback,
+  type Prediction,
+} from './pending-replies.ts';
+
 type Timer = ReturnType<typeof setTimeout> | number;
-
-interface PreparedReadback {
-  work?: ReadbackWork;
-  decoded?: DecodeAttempt;
-}
-
-interface Prediction extends PreparedReadback {
-  key: string;
-  startedAt: number;
-}
-
-interface QueuedReadback extends PreparedReadback, RadioDeliveryOptions {
-  cue: RadioCue;
-  key: string | null;
-  priority: RadioPriority;
-  queuedAt: number;
-  prediction?: { startedAt: number; matchedAt: number };
-  onSpeech?: (audible: boolean, replyText?: string) => void;
-  timing?: TransmissionTiming;
-  terminal?: RadioTerminal;
-  heard?: boolean;
-  retries?: number;
-}
 
 interface QueueOptions {
   api: string;
@@ -59,7 +45,6 @@ interface QueueOptions {
 }
 
 const maxWaiting = 8;
-const maxQueueAge = 20_000;
 
 export function createRadioQueue({
   api,
@@ -100,6 +85,7 @@ export function createRadioQueue({
         playNext();
         return;
       }
+      if (result.replyText) discardClarifications();
       const textOnly = cue.dialogue?.textOnly;
       const responseFailure =
         result.failure ??
@@ -110,13 +96,18 @@ export function createRadioQueue({
           : undefined);
       const calls = speechQueue.filter((call) => call.work === work);
       for (const call of calls) {
+        if (
+          responseFailure &&
+          retryClearance(call, responseFailure, readbacks.release)
+        )
+          continue;
         if (responseFailure) finish(call, 'unavailable', responseFailure);
         else if (textOnly) finish(call, 'completed');
       }
       if (streaming?.work === work) {
         if (responseFailure) playback.stop(responseFailure);
         else streaming.update();
-      } else if (calls.length && responseFailure)
+      } else if (calls.some((call) => call.terminal) && responseFailure)
         onVoiceSource?.('unavailable', responseFailure);
       if (prepared?.work === work) decodePrediction(prepared);
       playNext();
@@ -167,7 +158,8 @@ export function createRadioQueue({
     call.work = undefined;
     if (state === 'expired' || state === 'dropped' || state === 'interrupted')
       onMetric?.('radio_' + state);
-    if (replyText && !call.heard) call.onSpeech?.(false, replyText);
+    if (state !== 'dropped' && replyText && !call.heard)
+      call.onSpeech?.(false, replyText);
     call.onState?.(state, reason);
   }
   function clearWaiting(state: RadioTerminal, reason: string) {
@@ -190,11 +182,6 @@ export function createRadioQueue({
     playback.stop('radio_budget_exhausted');
   }
 
-  function deadline(call: QueuedReadback) {
-    return (
-      call.queuedAt + maxQueueAge / (call.priority === 'routine' ? speed : 1)
-    );
-  }
   function expireWaiting() {
     clearTimeout(queueTimer);
     if (keyed && (capturing() || applyingFinal)) return;
@@ -202,17 +189,21 @@ export function createRadioQueue({
     if (keyed) {
       keyed = false;
       frequency.release();
-      for (const call of speechQueue) call.queuedAt = now;
+      for (const call of speechQueue) {
+        if (!call.recoverCheckIn) call.queuedAt = now;
+      }
     }
     for (const call of [...speechQueue]) {
       if (call.current && !call.current())
         finish(call, 'dropped', 'stale_report');
-      else if (now >= deadline(call)) finish(call, 'expired', 'queue_timeout');
+      else if (expiresWaiting(call, now, speed))
+        finish(call, 'expired', 'queue_timeout');
     }
     if (speechQueue.length)
       queueTimer = setTimeout(
         playNext,
-        Math.min(...speechQueue.map(deadline)) - now,
+        Math.min(...speechQueue.map((call) => waitingDeadline(call, speed))) -
+          now,
       );
   }
   function setSpeed(n: number) {
@@ -253,6 +244,8 @@ export function createRadioQueue({
       timing,
       priority: options.priority ?? 'normal',
       queuedAt: Date.now(),
+      recoverCheckIn:
+        options.priority === 'routine' && !!options.current && isCheckIn(cue),
     };
     const reason = unavailable();
     if (reason) {
@@ -284,6 +277,7 @@ export function createRadioQueue({
     speechQueue.push(call);
     call.onState?.('generating');
     expireWaiting();
+    discardClarifications();
     trimQueue();
     playNext();
     return true;
@@ -324,9 +318,14 @@ export function createRadioQueue({
       if (initiatesCall(call.cue)) break;
     }
   }
+  function discardClarifications() {
+    for (const call of redundantClarifications(speechQueue))
+      finish(call, 'dropped', 'superseded_clarification');
+  }
   function playNext() {
     clearTimeout(listenTimer);
     expireWaiting();
+    discardClarifications();
     if (applyingFinal || capturing() || !speechQueue.length || !enabled())
       return;
     const context = playback.context,
@@ -408,6 +407,11 @@ export function createRadioQueue({
         const failure =
           source.work.result?.failure ??
           (reason === 'playback_failed' ? reason : undefined);
+        if (failure && retryClearance(call, failure, readbacks.release)) {
+          speechQueue.unshift(call);
+          trimQueue();
+          return;
+        }
         if (failure) {
           finish(call, call.heard ? 'interrupted' : 'unavailable', failure);
           onVoiceSource?.('unavailable', failure);

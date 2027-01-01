@@ -121,6 +121,10 @@ test('Tower keeps a leading taxiway in the hold, crossing and transfer readbacks
     assert.deepEqual(p.surfacePlan, plan);
   }
   assert.deepEqual(host.preview(cross)?.actions, preview.actions);
+  assert.deepEqual(
+    host.preview(cross.replace('cross runway', 'crossway'))?.actions,
+    preview.actions,
+  );
   assert.equal(seat.send({ transcript: cross }).sequence, 3);
   const transfer = host.view.events.at(-1);
   assert.equal(transfer.text, preview.text);

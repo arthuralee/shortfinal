@@ -80,3 +80,23 @@ test('transcript clues work without a recording and do not echo player text', ()
   assert(!JSON.stringify(analyze(log)).includes('Test 42'));
   assert.throws(() => inspectReplay(log), /No simulation/);
 });
+
+test('a superseded clearance is no longer waiting for a readback', () => {
+  const host = createShiftHost(session('sfoPacific'), 'tower', () => true, 7);
+  const tower = host.connect('tower', 'local');
+  host.start();
+  assert.equal(
+    tower.send({ transcript: 'Singapore 32 runway 28R cleared to land' })
+      .sequence,
+    1,
+  );
+  host.advance(2);
+  assert.equal(
+    tower.send({ transcript: 'Singapore 32 go around' }).sequence,
+    2,
+  );
+  host.finishReadback(host.view.events.at(-1));
+  host.advance(16);
+  const log = parseLog(shiftLog(host, host.view.events, {}).text);
+  assert.equal(inspectReplay(log).issues.length, 0);
+});

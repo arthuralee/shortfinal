@@ -13,13 +13,17 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
     const parkedAt = worldToLocal(r, start);
     const reverse = paths.pushback.slice(1).map((p) => worldToLocal(r, p));
     const taxi = paths.taxi.map((p) => worldToLocal(r, p));
-    const legs: { points: Point[]; runway?: string }[] = [];
+    const legs: (
+      | { points: Point[]; runway?: undefined }
+      | { points: Point[]; runway: string; hold: Point }
+    )[] = [];
     let last = 0;
     for (const crossing of paths.crossings) {
       legs.push({ points: taxi.slice(last + 1, crossing.from + 1) });
       legs.push({
         points: taxi.slice(crossing.from + 1, crossing.to + 1),
         runway: crossing.runway,
+        hold: taxi[crossing.from],
       });
       last = crossing.to;
     }
@@ -34,6 +38,7 @@ export function departurePaths(mission: Mission, geometry: Geometry) {
       parkedAt,
       reverse,
       legs,
+      hold: taxi.at(-1)!,
       get firstTaxiPath() {
         return (first ??= [
           spawnArea.at(-1)!,

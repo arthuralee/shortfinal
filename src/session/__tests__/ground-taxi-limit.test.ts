@@ -157,6 +157,14 @@ test('a rejected amendment keeps the original hold and a late readback cannot ov
   const { host, ground, p } = start('combined', true);
   assert.equal(ground.send({ transcript }).sequence, 1);
   const first = host.view.events.at(-1)!;
+  const repeat = ground.send({ transcript });
+  assert.ifError(repeat.error);
+  assert.equal(repeat.sequence, undefined);
+  assert.equal(repeat.text, first.text);
+  assert.deepEqual(
+    host.view.events.filter((event) => event.radio === 'groundTaxi'),
+    [first],
+  );
   assert.ok(ground.send({ transcript: transcript.replace('1L', '1R') }).error);
   assert.ok(
     ground.send({

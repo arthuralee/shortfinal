@@ -138,11 +138,7 @@ export interface Aircraft
   trafficReported?: boolean;
   pilotWait?: {
     call:
-      | 'readyAgain'
-      | 'stillLined'
-      | 'requestDeparture'
-      | 'requestGround'
-      | 'crossingReminder';
+      'readyAgain' | 'requestDeparture' | 'requestGround' | 'crossingReminder';
     at?: number;
   };
   crossedRunway?: string;
@@ -242,6 +238,7 @@ export type CommandOption = CommandIntent & {
 export interface ParsedClearance {
   yieldAt?: string;
   holdRunway?: string;
+  clarification?: 'verifyRunway' | 'verifyTaxiRoute';
   trafficId?: string;
   pilotQuery?: import('../radio/phraseology/pilot-conversation.ts').PilotQuery;
   pace?: CommandPace;

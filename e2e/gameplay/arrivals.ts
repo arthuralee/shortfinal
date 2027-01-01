@@ -83,13 +83,19 @@ export async function practiceCrossing(browser: Browser, url: string) {
     assert.equal(await page.locator('#shift-start-time').inputValue(), next);
     await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
     await practice.click();
+    await page.clock.pauseAt(
+      new Date((await page.evaluate(() => Date.now())) + 1000),
+    );
     await start.click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#strips .strip').count(), 4);
     const arrival = strip(page, 'SIA32');
+    await namedButton(page, '8×').click();
+    const advance = (seconds: number) =>
+      advanceShift(page, (seconds * 1000) / 8);
     await arrival.click();
     await namedButton(page, 'Clear to land').click();
-    await advanceShift(page, 62_000);
+    await advance(62);
     await arrival.click();
     const menu = page.locator('#commands summary');
     await menu.click();
@@ -104,7 +110,7 @@ export async function practiceCrossing(browser: Browser, url: string) {
       (await page.locator('#log').textContent()) ?? '',
       /Tango, Singapore thirty two\./i,
     );
-    await advanceShift(page, 52_000);
+    await advance(52);
     await arrival.click();
     await namedButton(page, 'Contact ground').click();
     await arrival.click();
@@ -112,7 +118,7 @@ export async function practiceCrossing(browser: Browser, url: string) {
       .getByText('With Ground · Will return to Tower for runway 28L')
       .waitFor();
     await strip(page, 'UAL876').click();
-    await advanceShift(page, 25_000);
+    await advance(25);
     assert.match(
       (await page.locator('#log').textContent()) ?? '',
       /Singapore thirty two, back with you, holding short of runway two eight left, request crossing/i,
@@ -128,19 +134,19 @@ export async function practiceCrossing(browser: Browser, url: string) {
       '28L',
     );
     await arrival.getByText('Back on Tower · Request crossing 28L').waitFor();
+    await namedButton(page, 'Close').click();
     await arrival.click();
     assert.equal(await page.locator('#moves').innerText(), '00');
     await namedButton(page, 'Cross runway 28L').click();
     await arrival.getByText('XING', { exact: true }).waitFor();
     assert.equal(await arrival.locator('.strip-request').count(), 0);
-    await advanceShift(page, 20_000);
+    await advance(20);
     await arrival.click();
     await namedButton(page, 'Contact ground').click();
-    await advanceShift(page, 25_000);
+    await advance(25);
     assert.equal(await arrival.count(), 0);
     assert.equal(await page.locator('#moves').innerText(), '00');
-    await namedButton(page, '8×').click();
-    await advanceShift(page, 310_000 / 8);
+    await advance(310);
     assert.equal(await page.locator('#moves').innerText(), '01');
     assert.deepEqual(errors, []);
     console.log(

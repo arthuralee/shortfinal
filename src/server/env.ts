@@ -1,5 +1,5 @@
 import type { RealtimeSocket } from './providers/openai/request.ts';
-export interface RadioBudgetNamespace {
+export interface BudgetNamespace {
   getByName(name: string): {
     fetch(request: Request): Promise<Response>;
   };
@@ -21,7 +21,7 @@ export interface RadioEnv {
   ): Promise<RealtimeSocket>;
   acceptRealtime?(start: (socket: RealtimeSocket) => void): Response;
   RADIO_PRICE_USD?: string;
-  RADIO_BUDGET?: RadioBudgetNamespace;
+  RADIO_BUDGET?: BudgetNamespace;
   radioBudgetRequired?: boolean;
   waitForRadioRelease?: (release: Promise<void>) => void;
 }
@@ -30,6 +30,7 @@ export interface CloudflareEnv extends RadioEnv {
   ASSETS: { fetch(request: Request): Promise<Response> | Response };
   SHORTFINAL_PASSWORD?: string;
   SHORTFINAL_SESSION_SECRET?: string;
+  LOGIN_BUDGET?: BudgetNamespace;
   LOGIN_RATE_LIMIT?: {
     limit(input: { key: string }): Promise<{ success: boolean }>;
   };

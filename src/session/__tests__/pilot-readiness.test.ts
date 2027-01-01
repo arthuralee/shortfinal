@@ -318,6 +318,10 @@ for (const early of [true, false])
           (e) => e.id === 'alpha' && e.radio === 'checksComplete',
         );
       assert.equal(ready().length, 0);
+      assert.match(
+        say('can you take an immediate?').text!,
+        /unable immediate departure, we'll call ready/i,
+      );
       const ask = say('are you guys ready for immediate departure?');
       assert.match(ask.text!, /unable immediate departure, we'll call ready/i);
       const wait = host.view.events.at(-1)!;

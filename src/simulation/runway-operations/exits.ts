@@ -63,6 +63,40 @@ export function createRunwayExits(
   const feasibleExits = (runway: string, motion: ExitMotion) =>
     (exits.get(runway) ?? []).filter((route) => canMakeExit(motion, route));
 
+  // In runway coordinates arrivals travel toward decreasing x, so negative
+  // lateral displacement is to the pilot's right, independent of heading.
+  function directionalExit(
+    p: Aircraft,
+    side: 'left' | 'right',
+    next: boolean,
+    name?: string,
+  ) {
+    if (!p.arrival || p.controller !== 'tower' || p.arrivalCrossingIndex)
+      return;
+    const committed = ['exiting', 'vacated', 'holdingCross'].includes(p.phase)
+      ? usedExit(p)
+      : undefined;
+    const routes = committed
+      ? [committed]
+      : p.phase === 'rolling'
+        ? feasibleExits(p.rwy, p.motion)
+        : [];
+    const choices = routes
+      .filter((route) => {
+        if (!next && name !== undefined && route.name !== name) return false;
+        const offset = route.exit.find(([, z]) => Math.abs(z) > 1)?.[1];
+        return offset !== undefined && (offset < 0 ? 'right' : 'left') === side;
+      })
+      .sort((a, b) => b.exit[0][0] - a.exit[0][0]);
+    const [first, second] = choices;
+    if (!first || (second && (!next || first.exit[0][0] === second.exit[0][0])))
+      return;
+    if (name !== undefined && first.name !== name) return;
+    if (first.name) return first.name;
+    // Unnamed fallback turnoffs can only be delegated when all turn the same way.
+    if (!committed && choices.length === routes.length) return 'when able';
+  }
+
   const exitResource = (route: RunwayExit) => route.resource ?? route;
   function allocateExits(planes: readonly AircraftSnapshot[]) {
     const requests = planes.flatMap((p) => {
@@ -146,6 +180,7 @@ export function createRunwayExits(
     arrivalLeg,
     namedExit,
     feasibleExits,
+    directionalExit,
     allocateExits,
   };
 }

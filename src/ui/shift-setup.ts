@@ -128,6 +128,11 @@ export function bindShiftSetup(
     nextStart = undefined;
     const choice = picker.current();
     selected = choice?.entry ?? source;
+    byId('weather-field').hidden = !!selected.fixedWeather;
+    byId('settings-summary').textContent =
+      !choice || selected.fixedWeather
+        ? 'Radio, sound & scoring'
+        : 'Radio, weather, sound & scoring';
     if (choice && !choice.window) {
       window = undefined;
       goal(choice.flights);

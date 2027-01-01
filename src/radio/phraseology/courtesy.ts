@@ -32,6 +32,35 @@ const beforeCallsign = new RegExp(punctuation + separator + '*$');
 const incompleteExit =
   /\b(?:exit|vacate|turn +off)(?:[ ,.;:!]+(?:the|runway|at|via|on|taxiway))*$/i;
 
+export function stationSalutation(
+  frequency: string,
+  airport: readonly string[],
+) {
+  const stations = [
+    ...airport.map((name) => name + ' ' + frequency),
+    frequency,
+  ];
+  const names = stations.map((name) =>
+    name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+  );
+  return new RegExp(
+    '^(?:(?:' +
+      courtesy +
+      ')' +
+      separator +
+      '+)?' +
+      '(?:' +
+      names.join('|') +
+      ')' +
+      '(?=$|' +
+      separator +
+      ')' +
+      separator +
+      '*',
+    'i',
+  );
+}
+
 function stripClosingCourtesy(text: string, pattern: RegExp) {
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
     const kept = text.slice(0, match.index);

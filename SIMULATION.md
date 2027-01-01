@@ -4,7 +4,17 @@ The world, pilot, and motion modules share one clock. Keep aircraft observations
 
 ## Reproducing a shift
 
-For the same mission and simulation revision, `replayShift(tower, shift.recording)` reconstructs a playable Tower shift from its opening state. An optional third argument stops after the commands at a specified tick. The recording holds the scenario or window ID, changes to the simulation step size and accepted commands in order. It omits microphone audio, transcripts and rejected calls. Tests that directly alter aircraft positions or remove queued traffic must reproduce those edits separately.
+For the same mission and simulation revision, `replayShift(tower, shift.recording)` reconstructs a shift from its opening state. An optional third argument stops after the commands at a specified tick. The recording preserves the position, seed, shift options, changes to the simulation step size, accepted commands and relevant pilot exchanges. It omits microphone audio and the controller's original words. Use the separate transcript and radio diagnostics to investigate rejected calls or what the player heard. Tests that directly alter aircraft positions or remove queued traffic must reproduce those edits separately.
+
+## From clearance to movement
+
+Consider “Exit at Delta, cross runway 28 left, contact Ground.” The player needs to know immediately that the pilot understood all three parts. The aircraft may still be rolling when the pilot finishes speaking.
+
+1. **Acceptance.** Validate the whole instruction against the current aircraft and traffic. Record one command and queue one complete readback. Repeating the same instruction while the readback is pending leaves that reply in place. An accepted revision replaces it. A rejected revision leaves it intact.
+2. **Delivery.** With pilot audio enabled, the aircraft continues under its previous clearance until the readback finishes or the radio falls back to text. Recheck feasibility before applying the change. The aircraft may already have turned onto Delta, missed the exit or encountered a blockage. Only a matching turn can satisfy the exit clause. Report an inability to comply if needed. Text-only play can apply the command immediately. “Disregard last transmission” and “cancel takeoff clearance” take effect immediately when accepted.
+3. **Execution.** Start the crossing at the appropriate hold point and transfer after clearing the runway. Keep the remaining actions available for amendment. A later step never adds a player command or repeats the original readback.
+
+For replay, `tick` records acceptance and `readbackTick` records when a deferred instruction can take effect. An omitted readback tick means immediate execution. A null value can also belong to a superseded command. Check `pendingReadbacks` at the tick in question before diagnosing a stuck aircraft. Replay reproduces the timing of movement without replaying sound.
 
 ## Continuous traffic
 

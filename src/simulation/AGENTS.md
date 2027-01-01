@@ -6,4 +6,6 @@ Read other aircraft from the tick snapshot when choosing movement or resolving c
 
 Preserve player agency. Distinguish invalid instructions from valid but unsafe clearances. Exercise the consequences of the latter, including replay and debrief. For command changes follow the add-instruction skill.
 
-Read back the complete accepted instruction once on the acceptance tick. Keep pending actions separate from that readback. Test a revised clearance before execution, a rejected revision, and a later inability to comply. A new frequency check-in belongs at the actual transfer.
+Follow the [clearance lifecycle](../../SIMULATION.md#from-clearance-to-movement). Test movement before and after readback, including an identical repeat, an accepted amendment, a rejected revision and a later inability to comply. Check that an older reply cannot release a replacement command. A new frequency check-in belongs at the actual transfer.
+
+Base pilot calls on what the crew can hear and what it needs. A pilot still on Ground may miss a Tower hail. A departure lined up for intersecting traffic can wait quietly for minutes. Keep the elapsed timer on the strip and distinguish this wait from an unanswered initial check-in or an overdue handoff.

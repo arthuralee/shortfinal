@@ -60,17 +60,17 @@ const shiftSetup = bindShiftSetup(async (entry, window, mode) => {
   ]);
   setScenery(config.airport, scene);
   tower = loadShift(config, window);
+  const weather = environment.prepare(tower.mission);
   host = createShiftHost(
     tower,
     mode,
     radio.audibleRadio,
     crypto.getRandomValues(new Uint32Array(1))[0],
     {
-      weather: environment.weather,
+      weather,
       pilotErrors: $<HTMLInputElement>('pilot-errors').checked,
     },
   );
-  environment.prepare(host.mission);
   await view.prepare();
   activate(host);
 });

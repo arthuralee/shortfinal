@@ -69,9 +69,7 @@ export function sessionPicker(
     byId(custom ? 'custom-fields' : 'settings-fields').append(
       byId('weather-field'),
     );
-    byId('settings-summary').textContent = custom
-      ? 'Radio, sound & scoring'
-      : 'Radio, weather, sound & scoring';
+
     update();
   }
   scenarioTab.onclick = () => switchTab(false);
@@ -110,9 +108,12 @@ export function sessionPicker(
     byId('schedule-source').hidden = sources.length < 2;
     if (schedules.has(preferred)) source.value = preferred.id;
     if (sources.length) changeSource(sources[source.selectedIndex]!);
-    options = [...entries.filter((entry) => !entry.timing), ...sources].flatMap(
-      (entry) => scenarioChoices(entry, schedules.get(entry)),
-    );
+    const standalone = entries.filter((entry) => !entry.timing);
+    options = [
+      ...standalone.filter((entry) => !entry.scheduleWindow),
+      ...sources,
+      ...standalone.filter((entry) => entry.scheduleWindow),
+    ].flatMap((entry) => scenarioChoices(entry, schedules.get(entry)));
     scenarios.replaceChildren();
     options.forEach((option, index) => {
       const button = scenarioButton(scenarios, option, index);

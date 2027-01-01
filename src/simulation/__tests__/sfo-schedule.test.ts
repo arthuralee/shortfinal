@@ -102,6 +102,12 @@ test('pilot dialogue addresses the actual flight and uses its tower-frequency st
   runUntil(tower, shift, due);
   assert.equal(tower.addressedPilot(reception, shift.planes), id);
   assert.equal(tower.pilotSituation(shift.planes[id]), null);
+  const count = shift.events.length;
+  const silent = tower.transmit(shift, reception);
+  assert.ifError(silent.error);
+  assert.equal(silent.dialogue, undefined);
+  assert.equal(silent.text, undefined);
+  assert.equal(shift.events.length, count);
   while (
     shift.t < due + 180 &&
     !shift.finished &&
@@ -119,8 +125,12 @@ test('pilot dialogue addresses the actual flight and uses its tower-frequency st
     ),
     id,
   );
+  for (const hail of [reception, 'American 1022 are you with me?']) {
+    const result = tower.transmit(shift, hail);
+    assert.match(result.text ?? '', /^Affirm/);
+    assert.equal(result.dialogue, undefined);
+  }
   for (const line of [
-    reception,
     'American 1022, are you cleared for takeoff on runway 01L',
     'American 1022, can you cross runway 01L',
     'American 1022, report where you are holding',

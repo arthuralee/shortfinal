@@ -2,11 +2,14 @@ import type { GroundNetwork } from '../types.ts';
 import { sfoArrivals, sfoArrivalSegments } from './arrival-routes.ts';
 import { sfoDepartureLinks } from './departure-links.ts';
 import { sfoSegments } from './ground-segments.ts';
+import { southeastSegments } from './southeast-ground.ts';
 import { sfoTurns } from './ground-turns.ts';
 
 // Entry segments end on a traced queue. A segment may also continue past
 // that junction, e.g. aircraft pass the 28L queue en route to Charlie.
 const departures = {
+  '10L': ['Z-to-S'],
+  '10R': ['Z-to-Z1'],
   '01L': ['G-to-M', 'apron-to-M', 'M-to-01L', 'B-F-to-01L-queue'],
   '01R': ['A1'],
   '28L': ['F-to-C', 'F-to-hold'],
@@ -118,6 +121,25 @@ const taxiways: GroundNetwork['taxiways'] = {
   'Y-to-B-north': ['Y'],
   'A-join-to-A-west': ['A', 'M1'],
   'M1-to-M4': ['M1', 'M4'],
+
+  'M-to-alpha': [],
+  'M-to-A-join': [],
+  'M-to-A-north': ['A'],
+  'A-north-to-H': ['A'],
+  'A-to-C-ramp': ['A'],
+  'A-to-C-fork': ['A'],
+  'C-to-D': ['A'],
+  'C-ramp-to-A': [],
+  'D-to-E-ramp': ['A'],
+  'E-to-K': ['A'],
+  'K-to-F-long': ['A'],
+  'F-to-G': ['A'],
+  'Y-to-north-park': ['Y'],
+  'F-to-Z': ['B1'],
+  'A-north-to-Y': ['A'],
+  'B1-to-Z': ['Z'],
+  'Z-to-S': ['Z', 'S'],
+  'Z-to-Z1': ['Z', 'Z1'],
   'park-A': [],
   'park-B-north': [],
   'park-B-south': [],
@@ -137,12 +159,28 @@ const taxiways: GroundNetwork['taxiways'] = {
   'A-C-to-G': ['A'],
 };
 export const SFO_GROUND: GroundNetwork = {
-  segments: { ...sfoSegments, ...sfoArrivalSegments, ...sfoDepartureLinks },
+  segments: {
+    ...sfoSegments,
+    ...sfoArrivalSegments,
+    ...sfoDepartureLinks,
+    ...southeastSegments,
+  },
   turns: sfoTurns,
   taxiways,
-  queueTaxiways: { '01L': 'M', '01R': 'A1' },
+  queueTaxiways: {
+    '10L': 'S1',
+    '10R': 'Z1',
+    '19L': 'L',
+    '19R': 'E',
+    '01L': 'M',
+    '01R': 'A1',
+  },
   departureEntries: { '28L': { 'F-to-hold': 'F2' } },
-  arrivals: sfoArrivals,
+  arrivals: {
+    ...sfoArrivals,
+    '19L': { M: ['M-to-alpha'] },
+    '19R': { M: ['M-to-alpha'] },
+  },
   crossings: {
     g01L: '01L',
     g01R: '01R',

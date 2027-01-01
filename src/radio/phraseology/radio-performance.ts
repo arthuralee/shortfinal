@@ -100,6 +100,9 @@ const taxiwayNumber =
   ')*)';
 const taxiwaySuffix = '(?: *[0-9]+| ' + taxiwayNumber + ')?';
 export const taxiwayPattern = taxiwayLetters + taxiwaySuffix + '\\b';
+// Without "at" or "on", an arbitrary word can start the next instruction.
+export const spokenTaxiwayPattern =
+  taxiwayLetter + '(?: ' + taxiwayLetter + ')*' + taxiwaySuffix + '\\b';
 const taxiwayParts = new RegExp(
   '^(' + taxiwayLetters + ')(?: *([0-9]+)| (' + taxiwayNumber + '))?$',
 );

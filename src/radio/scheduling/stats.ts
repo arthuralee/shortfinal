@@ -20,6 +20,10 @@ export interface RadioTurn {
   at: number;
   capture: 'started' | 'failed' | 'final';
   captureReason?: string;
+  heldMs?: number;
+  liveAudioMs?: number;
+  initialQuietMs?: number;
+  liveQuiet?: boolean;
   transport?: 'live' | 'upload';
   liveFallback?: string;
   partial?: boolean;
@@ -60,6 +64,7 @@ export function createRadioStats(now = performance.now()) {
   const timings: number[] = [];
   const turns: RadioTurn[] = [];
   const deliveries: RadioDeliveryRecord[] = [];
+  const delayed = new WeakMap<object, RadioTurn>();
   let capturing: RadioTurn | undefined;
   let applying: RadioTurn | undefined;
   let resumed: number | null = now;
@@ -94,6 +99,12 @@ export function createRadioStats(now = performance.now()) {
       result: {
         id?: string;
         sequence?: number;
+        onTransfer?: (
+          listener: (
+            outcome: { id?: string; sequence?: number; error?: string },
+            reply?: object,
+          ) => void,
+        ) => void;
         dialogue?: object;
         error?: string;
       },
@@ -103,6 +114,15 @@ export function createRadioStats(now = performance.now()) {
       applying.id = result.id ?? applying.id;
       applying.reason = result.error;
       applying.proposal = proposal;
+      if (result.onTransfer) {
+        const turn = applying;
+        turn.outcome = 'awaiting_transfer';
+        result.onTransfer((outcome, event) => {
+          if (event) delayed.set(event, turn);
+          this.duringTurn(turn, () => this.voiceOutcome(outcome));
+        });
+        return;
+      }
       applying.outcome =
         proposal !== undefined
           ? result.sequence
@@ -119,8 +139,11 @@ export function createRadioStats(now = performance.now()) {
     delivery(
       e: Omit<RadioDeliveryRecord, 'state' | 'heard'>,
       associate: boolean,
+      event?: object,
     ) {
-      const turn = associate ? applying : undefined;
+      const turn = associate
+        ? (applying ?? (event && delayed.get(event)))
+        : undefined;
       const record: RadioDeliveryRecord = {
         ...e,
         state: 'generating',
@@ -148,8 +171,13 @@ export function createRadioStats(now = performance.now()) {
       };
     },
     add(name: string, value = 1) {
-      if (Number.isFinite(value) && value >= 0)
-        counters.set(name, count(name) + value);
+      if (!Number.isFinite(value) || value < 0) return;
+      counters.set(name, count(name) + value);
+      if (!capturing) return;
+      if (name === 'capture_held_ms') capturing.heldMs = value;
+      if (name === 'capture_live_ms') capturing.liveAudioMs = value;
+      if (name === 'capture_initial_quiet_ms') capturing.initialQuietMs = value;
+      if (name === 'capture_live_quiet') capturing.liveQuiet = true;
     },
     timing(ms: number) {
       if (Number.isFinite(ms) && ms >= 0) timings.push(ms);

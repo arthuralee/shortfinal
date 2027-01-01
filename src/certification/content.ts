@@ -3,6 +3,7 @@ import aircraftDefinitions from '#content/aircraft';
 import { airports } from '../airports/catalog.ts';
 import { createAirportGeometry } from '../airports/geometry.ts';
 import type { Airport } from '../airports/types.ts';
+import type { Point } from '../simulation/types.ts';
 import { equipment, resolveAppearance } from '../aircraft/catalog.ts';
 import { performanceFor } from '../aircraft/performance.ts';
 import { missions } from '../scenarios/missions.ts';
@@ -13,6 +14,7 @@ import {
   MINUTES_PER_DAY,
   type Mission,
 } from '../scenarios/scenario.ts';
+import { scheduleWindowTraffic } from '../scenarios/window.ts';
 import { certifyTraffic } from './traffic.ts';
 
 export function certifyAircraftType(type: string) {
@@ -38,6 +40,40 @@ export function certifyAircraftType(type: string) {
   );
   assert(Object.isFrozen(performance), `${type}: mutable aircraft performance`);
   return performance;
+}
+
+function certifyRunwayHolds(
+  airport: Airport,
+  geometry: ReturnType<typeof createAirportGeometry>,
+) {
+  const check = (point: Point, location: string) =>
+    assert(
+      geometry.clearOfRunways(point),
+      `Airport ${airport.code}: hold at ${location} enters a protected runway`,
+    );
+  for (const { taxi, crossings, segments } of geometry.groundPaths()) {
+    for (const { runway, from } of crossings)
+      check(taxi[from], `crossing ${runway}`);
+    check(taxi.at(-1)!, `departure taxi endpoint via ${segments.at(-1)}`);
+  }
+  for (const [segment, points] of Object.entries(
+    airport.ground?.segments ?? {},
+  )) {
+    const runway = airport.ground?.crossings?.[segment];
+    if (runway) check(points[0], `${segment} crossing ${runway}`);
+  }
+  for (const runway of Object.keys(airport.directions)) {
+    const entries = geometry.departureEntries(runway);
+    for (const entry of entries.length ? entries : [undefined])
+      for (const point of geometry.departureQueue(runway, entry))
+        check(point, `departure ${runway}${entry ? ' via ' + entry : ''}`);
+    for (const exit of geometry.arrivalExits(runway))
+      for (const { runway: target, hold } of exit.crossings)
+        check(
+          geometry.localToWorld(geometry.lane(runway), hold),
+          `${runway} exit ${exit.name ?? exit.exit[0][0]} crossing ${target}`,
+        );
+  }
 }
 
 export function certifyAirport(airport: Airport) {
@@ -75,7 +111,6 @@ export function certifyAirport(airport: Airport) {
   });
 
   const geometry = createAirportGeometry(airport);
-  geometry.groundPaths();
   for (const path of geometry.taxiPaths())
     assert(
       path.flat().every(Number.isFinite),
@@ -134,6 +169,7 @@ export function certifyAirport(airport: Airport) {
         `${station}: unsupported taxiway ${exit}`,
       );
   }
+  certifyRunwayHolds(airport, geometry);
   if (!ground) return;
   for (const [runway, exits] of Object.entries(ground.arrivals ?? {}))
     for (const exit of Object.keys(exits))
@@ -151,6 +187,44 @@ export function certifyAirport(airport: Airport) {
   }
 }
 
+function validWeather(r: import('../environment/conditions.ts').WeatherReport) {
+  return (
+    r.windDirection >= 0 &&
+    r.windDirection <= 360 &&
+    Number.isFinite(r.windSpeed) &&
+    r.windSpeed >= 0 &&
+    (r.gust === undefined ||
+      (Number.isFinite(r.gust) && r.gust >= r.windSpeed)) &&
+    Number.isFinite(r.visibilitySM) &&
+    r.visibilitySM > 0 &&
+    Number.isFinite(r.ceiling) &&
+    r.ceiling >= 0 &&
+    r.cloud >= 0 &&
+    r.cloud <= 1 &&
+    r.rain >= 0 &&
+    r.rain <= 1
+  );
+}
+function certifyWeather(mission: Mission) {
+  const { id, start, duration, recordedSchedule } = mission;
+  if (mission.weatherReports) {
+    assert(
+      !recordedSchedule && mission.weatherReports[0]?.at <= start,
+      id + ' needs opening weather for a fixed shift',
+    );
+    let previous = -Infinity;
+    for (const r of mission.weatherReports) {
+      assert(
+        Number.isFinite(r.at) &&
+          r.at > previous &&
+          r.at < start + duration &&
+          validWeather(r),
+        id + ' invalid weather report',
+      );
+      previous = r.at;
+    }
+  }
+}
 export function certifyMission(mission: Mission) {
   const { id, duration, start, checkIn, bounds, recordedSchedule } = mission;
   assert(
@@ -168,6 +242,7 @@ export function certifyMission(mission: Mission) {
     `${id}: invalid radar bounds`,
   );
 
+  certifyWeather(mission);
   const allFlights = recordedSchedule
     ? buildScheduleWindow(mission, 0, MINUTES_PER_DAY)
     : mission;
@@ -177,7 +252,7 @@ export function certifyMission(mission: Mission) {
       recordedSchedule.flights.length > 0,
       `${id}: empty recorded schedule`,
     );
-    const occupiedMinutes = new Set<number>();
+    const occupiedMinutes = new Map<number, string[]>();
     for (const flight of recordedSchedule.flights) {
       assert(
         Number.isFinite(flight.second) &&
@@ -189,7 +264,10 @@ export function certifyMission(mission: Mission) {
         Number.isFinite(flight.due),
         `${id}: invalid spawn time for ${flight.id}`,
       );
-      occupiedMinutes.add(Math.floor(flight.second / 60));
+      const minute = Math.floor(flight.second / 60);
+      const ids = occupiedMinutes.get(minute) ?? [];
+      ids.push(flight.id);
+      occupiedMinutes.set(minute, ids);
     }
     for (const preset of recordedSchedule.presets) {
       assert(
@@ -201,8 +279,25 @@ export function certifyMission(mission: Mission) {
         `${id}: empty schedule preset ${preset.label}`,
       );
     }
-    for (const minute of occupiedMinutes)
-      buildScheduleWindow(mission, minute, 1);
+    // The full day already validates every aircraft and route. Each shorter
+    // window changes which flights appear and when they spawn.
+    for (const [minute, expected] of occupiedMinutes) {
+      const { traffic, duration } = scheduleWindowTraffic(
+        recordedSchedule,
+        minute,
+        1,
+      );
+      assert.deepEqual(
+        traffic.map((f) => f.id).sort(),
+        expected.sort(),
+        `${id}: wrong flights at minute ${minute}`,
+      );
+      for (const flight of traffic)
+        assert(
+          flight.due >= 0 && flight.due < duration,
+          `${id}: ${flight.id} spawns outside minute ${minute}'s window`,
+        );
+    }
     assert.equal(
       allFlights.seeds.length,
       recordedSchedule.flights.length,

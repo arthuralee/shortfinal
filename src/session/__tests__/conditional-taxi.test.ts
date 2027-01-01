@@ -39,6 +39,11 @@ test('conditional taxi holds through the entire conflict and automatically conti
   const preview = host.preview(order);
   assert.ok(preview);
   assert.deepEqual(host.preview(after), preview);
+  assert.deepEqual(host.preview('Good day Lake Ground, ' + order), preview);
+  assert.deepEqual(
+    host.preview(after.replace('after', 'good day Lake Ground, after')),
+    preview,
+  );
   assert.deepEqual(
     host.preview('United one, after the United, continue via Alpha Alpha one'),
     preview,

@@ -641,3 +641,36 @@ test('repeated overlaps have a bounded retry budget and settle once without resy
   assert.equal(queue.pending(), false);
   queue.silence();
 });
+
+test('keying across the recovery deadline cannot bring a stepped-on check-in back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const data = waveform(3);
+  const { queue, requests, metrics, capture, release } = setup([
+    String(data.length),
+  ]);
+  const states = [];
+  queue.say(southwest, undefined, {
+    priority: 'routine',
+    current: () => true,
+    onState: (state, reason) => states.push([state, reason]),
+  });
+  requests[0].send(data);
+  requests[0].close();
+  await flush();
+  capture();
+  queue.takeFrequency();
+  t.mock.timers.tick(16_000);
+  release();
+  t.mock.timers.tick(100);
+  capture();
+  queue.takeFrequency();
+  t.mock.timers.tick(14_000);
+  release();
+  assert.deepEqual(states, [
+    ['generating', undefined],
+    ['expired', 'queue_timeout'],
+  ]);
+  assert.equal(requests.length, 1);
+  assert.ok(!metrics.some(([metric]) => metric === 'radio_retry'));
+  queue.silence();
+});

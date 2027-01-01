@@ -119,7 +119,7 @@ test('each SFO exit connects to all concourse stands on paved routes with a Ramp
       }
     }
   }
-  assert.equal(checked, 45);
+  assert.equal(checked, 63);
   for (const segment of pavedSegments)
     assertPaved(ground.segments[segment], segment);
 });

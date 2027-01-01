@@ -1,4 +1,3 @@
-import type { Airport } from '../../airports/types.ts';
 import { towerCanAddress } from '../../simulation/commands/authority.ts';
 import type {
   Aircraft,
@@ -8,33 +7,24 @@ import type {
 import {
   radioCallPattern,
   radioDigitWords,
+  spokenTaxiwayPattern,
   taxiwayId,
   taxiwayPattern,
 } from './radio-performance.ts';
 import { operationalInstruction } from './instruction.ts';
-import { runwayId, runwayLexeme } from './runways.ts';
+import { crossingVerb, runwayId, runwayLexeme } from './runways.ts';
 
 const runway = '(?:(?:runway|rwy) )?' + runwayLexeme;
 const surfaceVerb =
-  /\b(?:cross|hold short|exit|vacate|turn (?:off|left|right)|contact ground|switch to ground|over to ground)\b/;
-const directionalExit = new RegExp(
-  '^(?:turn|exit) (left|right)(?: (?:at|on|via|to))?(?: taxiway)? (' +
-    taxiwayPattern +
-    ')',
-);
-
-function exitDirection(airport: Airport, rwy: string, name: string) {
-  const exits = airport.directions[rwy]?.routes?.exits;
-  if (!exits || !Object.hasOwn(exits, name)) return;
-  // Rollout follows decreasing local x. The first displacement from the
-  // centerline fixes the turn, even if the route bends back later.
-  const turn = exits[name].exit.find(([, z]) => z !== 0);
-  if (turn) return turn[1] > 0 ? 'left' : 'right';
-}
+  /\b(?:cross|crossway|hold short|exit|vacate|turn off|contact ground|switch to ground|over to ground)\b/;
 // "On Tango, cross ..." still binds the clearance to Tango, including
 // when a pilot has already turned off during transcription.
 export const leadingExitLocation = new RegExp(
-  '^(?:at|on) (?:taxiway )?' + taxiwayPattern + ' (?=cross |hold short )',
+  '^(?:at|on) (?:taxiway )?' +
+    taxiwayPattern +
+    ' (?=' +
+    crossingVerb +
+    ' |hold short )',
 );
 const exitName = new RegExp(
   '^(?:exit|vacate|turn off)(?: (?:the )?runway)?(?: (?:at|via|on))?(?: taxiway)? ' +
@@ -44,7 +34,13 @@ const exitName = new RegExp(
 );
 // "Only" binds one crossing to an explicit terminal hold limit.
 const singleCross = new RegExp(
-  '^cross ' + runway + ' only (?:and )?hold short (?:of )?' + runway + '$',
+  '^' +
+    crossingVerb +
+    ' ' +
+    runway +
+    ' only (?:and )?hold short (?:of )?' +
+    runway +
+    '$',
 );
 // "Actually" can withdraw a crossing for a complete hold instruction,
 // never release a hold or discard the first clause of a longer plan.
@@ -58,7 +54,7 @@ const withdrawnCrossing = new RegExp(
 const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
   [
     'cross',
-    new RegExp('^cross ' + runway),
+    new RegExp('^' + crossingVerb + ' ' + runway),
     (m) => ({ action: 'cross', runway: runwayId(m) }),
   ],
   [
@@ -85,7 +81,8 @@ const preposedRunway = new RegExp(
 const bareRunwayVerb =
   /^(hold short|cross)(?=$| +(?:and|then|expedite|without delay|contact ground|switch to ground|go over to ground|over to ground)\b)/;
 const join = /^(?:(?:and then|then|and) +)/;
-const expeditePrefix = /^expedite and (?=cross |exit |vacate |turn off )/;
+const expeditePrefix =
+  /^expedite and (?=cross |crossway |exit |vacate |turn off )/;
 const expediteSuffix = {
   cross: /^(?:and )?(?:expedite(?: (?:the )?crossing)?|without delay)(?= |$)/,
   exit: /^(?:and )?(?:expedite(?: vacating (?:the )?runway)?|without delay)(?= |$)/,
@@ -100,68 +97,8 @@ function withPace(step: SurfaceAction, rest: string, prefix: boolean) {
   };
 }
 
-export function parseSurface(
-  raw: string,
-  planes: Record<string, Aircraft>,
-  airport: Airport,
-): ParsedClearance | null {
-  const s = raw
-    .toLowerCase()
-    .replace(/(\d)\.(?=\d)/g, '$1 point ')
-    .replace(/(?<!\d)\.(?=\d)/g, ' point ')
-    .replace(/[^a-z0-9 ?？]/g, ' ')
-    .replace(/ +/g, ' ')
-    .trim();
-  if (!surfaceVerb.test(s)) return null;
-  // Only remove an exact addressed callsign at an endpoint. Do not use route
-  // eligibility to select a callsign, or ignore other language mid-clearance.
-  const hits = Object.values(planes)
-    .filter(towerCanAddress)
-    .flatMap((p) =>
-      [...s.matchAll(radioCallPattern(p.callsign ?? p.id))].map((hit) => ({
-        id: p.id,
-        at: hit.index,
-        end: hit.index + hit[0].length,
-      })),
-    );
-  if (!hits.length) return null; // Preserve the established callsign diagnostic.
-  if (new Set(hits.map((h) => h.id)).size !== 1)
-    return { error: 'Say again. More than one callsign was heard.' };
-  const first = hits.find((h) => h.at === 0),
-    last = hits.find((h) => h.end === s.length);
-  if (!first && !last) return { error: 'Say again, with the full callsign.' };
-  const { id } = hits[0];
-  let rest = operationalInstruction(
-    s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
-  )
-    .replace(withdrawnCrossing, '')
-    .replace(leadingExitLocation, 'exit $&');
-  const actions: SurfaceAction[] = [];
-  const turn = rest.match(directionalExit);
-  if (turn) {
-    const exit = taxiwayId(turn[2]);
-    if (exitDirection(airport, planes[id].rwy, exit) !== turn[1])
-      return { id, error: 'Unable. Check the exit and turn direction.' };
-    const paced = withPace(
-      { action: 'exit', exit },
-      rest.slice(turn[0].length).trim(),
-      false,
-    );
-    actions.push(paced.step);
-    rest = paced.rest.replace(join, '');
-  }
-  if (singleCross.test(rest)) rest = rest.replace(' only ', ' ');
-  return surfaceSteps(id, actions, rest, airport.groundFrequency);
-}
-
-function surfaceSteps(
-  id: string,
-  actions: SurfaceAction[],
-  rest: string,
-  groundFrequency?: string,
-): ParsedClearance {
-  // An optional frequency must match the local ground channel, including
-  // the abbreviated decimal-only form used on the tower frequency.
+// Tower can abbreviate the Ground frequency to its decimal part.
+function groundContact(groundFrequency?: string) {
   const [whole, fraction] = groundFrequency?.split('.') ?? [];
   const frequency =
     whole && fraction
@@ -175,14 +112,107 @@ function surfaceSteps(
         fraction +
         '0{0,2}))?'
       : '';
-  const ground = new RegExp(
+  return new RegExp(
     '^(?:contact|switch to|go over to|over to) ground' + frequency + '(?= |$)',
   );
+}
+
+const turnWords =
+  /\b(?:next (?:available )?(?:left|right)|turn (?:left|right)|(?:left|right) (?:turn|on|at|via))\b/;
+const turn = new RegExp(
+  '^(?:take (?:the )?|turn |exit |vacate )?(next (?:available )?)?(left|right)(?: turn)?' +
+    '(?: (?:(?:(?:on|at|via|to) (?:taxiway )?|taxiway )(' +
+    taxiwayPattern +
+    ')|(' +
+    spokenTaxiwayPattern +
+    ')))?(?= |$)',
+);
+const fail = (error: string) => ({ error });
+
+export function parseSurface(
+  raw: string,
+  planes: Record<string, Aircraft>,
+  groundFrequency?: string,
+  directionalExit?: (
+    p: Aircraft,
+    side: 'left' | 'right',
+    next: boolean,
+    name?: string,
+  ) => string | undefined,
+): ParsedClearance | null {
+  const s = raw
+    .toLowerCase()
+    .replace(/(\d)\.(?=\d)/g, '$1 point ')
+    .replace(/(?<!\d)\.(?=\d)/g, ' point ')
+    .replace(/[^a-z0-9 ?？]/g, ' ')
+    .replace(/ +/g, ' ')
+    .trim();
+  if (!surfaceVerb.test(s) && !(directionalExit && turnWords.test(s)))
+    return null;
+  // Only remove an exact addressed callsign at an endpoint. Do not use route
+  // eligibility to select a callsign, or ignore other language mid-clearance.
+  const hits = Object.values(planes)
+    .filter(towerCanAddress)
+    .flatMap((p) =>
+      [...s.matchAll(radioCallPattern(p.callsign ?? p.id))].map((hit) => ({
+        id: p.id,
+        at: hit.index,
+        end: hit.index + hit[0].length,
+      })),
+    );
+  if (!hits.length) return null; // Preserve the established callsign diagnostic.
+  if (new Set(hits.map((h) => h.id)).size !== 1)
+    return fail('Say again. More than one callsign was heard.');
+  const first = hits.find((h) => h.at === 0),
+    last = hits.find((h) => h.end === s.length);
+  if (!first && !last) return fail('Say again, with the full callsign.');
+  let rest = operationalInstruction(
+    s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
+  )
+    .replace(withdrawnCrossing, '')
+    .replace(leadingExitLocation, 'exit $&');
+  const id = hits[0].id;
+  const direction = rest.match(turn);
+  if (direction && directionalExit && direction[0] !== direction[2]) {
+    const [prefix, next, side, named, spoken] = direction;
+    const name = named ?? spoken;
+    const exit = directionalExit(
+      planes[id],
+      side === 'left' ? 'left' : 'right',
+      !!next,
+      name && taxiwayId(name),
+    );
+    if (!exit)
+      return {
+        id,
+        error:
+          'Unable to identify a suitable exit on that side. Specify the taxiway.',
+      };
+    // Only replace the turn clause. The usual grammar must consume all
+    // crossings, hold limits, frequencies and any additional restrictions.
+    rest = 'exit at ' + exit.toLowerCase() + rest.slice(prefix.length);
+  }
+  if (!surfaceVerb.test(rest)) return null;
+  return surfaceActions(rest, id, groundFrequency);
+}
+
+function surfaceActions(
+  rest: string,
+  id: string,
+  groundFrequency?: string,
+): ParsedClearance {
+  const actions: SurfaceAction[] = [];
   const clauses: typeof verbs = [
     ...verbs,
-    ['handoffGround', ground, () => ({ action: 'handoffGround' })],
+    [
+      'handoffGround',
+      groundContact(groundFrequency),
+      () => ({ action: 'handoffGround' }),
+    ],
   ];
   while (rest) {
+    if (singleCross.test(rest) && actions.every((a) => a.action === 'exit'))
+      rest = rest.replace(' only ', ' ');
     const prefix = rest.match(preposedRunway),
       qualified = prefix ? runwayId(prefix) : null;
     if (prefix) rest = rest.slice(prefix[0].length);
@@ -194,10 +224,9 @@ function surfaceSteps(
       if (!m) continue;
       const a = make(m);
       if (qualified && a.runway !== qualified)
-        return {
-          error:
-            'Say again which runway: ' + qualified + ' or ' + a.runway + '.',
-        };
+        return fail(
+          'Say again which runway: ' + qualified + ' or ' + a.runway + '.',
+        );
       const paced = withPace(a, rest.slice(m[0].length).trim(), urgency);
       actions.push(paced.step);
       rest = paced.rest;
@@ -225,6 +254,6 @@ function surfaceSteps(
       };
     if (rest) rest = rest.replace(join, '');
   }
-  if (!actions.length) return { error: 'Say again the instruction.' };
+  if (!actions.length) return fail('Say again the instruction.');
   return { id, actions };
 }

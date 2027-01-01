@@ -10,7 +10,7 @@ For commits made on Arthur Lee’s behalf, set `git config --local user.email 19
 
 ## Testing and deployment
 
-Before every push, follow the [Short Final testing skill](.agents/skills/shortfinal-testing/SKILL.md). Run `npm test` and `npm run test:smoke` against the final changes. Verify the user-facing flows affected by the change through their normal entry points. Use `npm run test:e2e` when the change needs broader browser coverage.
+Before committing changes covered by CI, run `npm run ci` on the final working tree with the Node version in `.node-version`. This is the command GitHub Actions runs. Verify the affected flows through their normal entry points. Before pushing, follow the [Short Final testing skill](.agents/skills/shortfinal-testing/SKILL.md). Reuse a passing run for the same tree. Repeat after integrating changes.
 
 Run the live radio end-to-end check for changes to radio, the shift controller, or shared build and hosting code. Run the Cloudflare build for Worker, asset packaging, and deployment configuration changes. Fix failures and rerun the affected checks before pushing. If a required check is blocked, leave the changes local and report the blocker.
 
@@ -18,13 +18,15 @@ Keep application code in `src/`, tests beside their modules in `__tests__/`, and
 
 ## Design and acceptance
 
+For gameplay and workstation decisions, start with [game design](GAME-DESIGN.md). It explains which decisions belong to the controller and where the game deliberately simplifies real operations.
+
 Before changing a rule, identify who owns the data and which layer can change it. Ask what happens at a different airport, with a different aircraft using the same artwork, with two live flights sharing a callsign, and with a second controller or late radio result. For each relevant assumption, add a counterexample that would fail under the shortcut. Use the Lake and Valley fixtures in `src/certification/fixtures/` for geometry variants. Extend discovery-based certification when introducing a new content contract.
 
 Keep the browser entry point responsible for wiring. UI, rendering and radio submit inputs through a seat on the shift host. Only the host advances live time. Never mutate live aircraft from a view, preview, async callback or provider. Keep airport and scenario registries outside the simulation. Inject a resolved mission, use simulation time, and keep art out of motion decisions. When retiring a feature, port its reusable regressions to current scenarios or certification fixtures. Delete the old engine, obsolete shared fields, compatibility flags and unused branches together. Keep historical evidence in test fixtures and keep production imports independent of it.
 
 Production code and browser tests must pass strict TypeScript. Keep partial test doubles in unit tests and check them with `npm run typecheck:tests`. Lower complexity allowances in `scripts/architecture-baseline.json` as branches disappear. Do not raise a limit, disable a rule or change a benchmark to silence a regression. Include a failing fixture when changing a guard.
 
-Run `npm run verify` for structural or cross-layer changes. Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
+Run `npm run benchmark` for timing, traffic volume, asset loading or paid-request changes. Inspect warnings against the prior revision under comparable conditions. Report the scenario, checks, regressions and any unverified paths. Keep live radio checks separate from CI.
 
 ## Loading and performance
 

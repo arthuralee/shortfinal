@@ -24,6 +24,13 @@ export const namedButton = (page: Page, name: string) =>
 export const singaporeCheckIn =
   /Tower, Singapore thirty two, visual two eight left\./;
 
+// Starting the next transmission at log insertion steps on the previous
+// pilot. Its retry can correctly suppress a subsequent clarification.
+export async function waitForPilotTurn(message: Locator) {
+  await message.waitFor();
+  await message.page().locator('#caption').waitFor({ state: 'hidden' });
+}
+
 export async function openGame(
   browser: Browser,
   url: string,
@@ -99,12 +106,16 @@ export async function advanceToCheckIn(
   page: Page,
   scenario: string,
   flight: string,
+  speed: 1 | 8 = 1,
 ) {
   const arrival = session(scenario)
     .fresh()
     .schedule.find((row) => row.flight === flight);
   assert(arrival?.arrival && arrival.due !== undefined);
-  await advanceShift(page, Math.ceil((arrival.due + 2) * 1000));
+  const fast = namedButton(page, '8×');
+  if (speed === 8) await fast.click();
+  await advanceShift(page, Math.ceil(((arrival.due + 2) * 1000) / speed));
+  if (speed === 8) await fast.click();
 }
 
 export async function advanceToButton(page: Page, name: string, seconds = 420) {

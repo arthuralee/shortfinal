@@ -214,6 +214,7 @@ export function bindRadio(
         kind: cue.dialogue ? 'dialogue' : (e.radio ?? e.kind),
       },
       !!cue.dialogue || measure || e.kind === 'reply',
+      e,
     );
     if (
       (mode === 'pilot' &&
@@ -260,6 +261,7 @@ export function bindRadio(
         onRetry,
         priority: radioPriority(cue),
         onFrequency: () => shift.transmitsOn(e.frequency),
+        clearance: e.kind === 'clearance',
         current: deliveryGuard(shift, cue, e),
         onState(state, reason) {
           if (state !== 'generating')
@@ -271,16 +273,16 @@ export function bindRadio(
               ? 'dialogue_text_only'
               : undefined);
           if (
+            (state === 'dropped' && reason !== 'queue_full') ||
             reason === 'instruction' ||
-            (cue.dialogue && reason === 'push_to_talk')
+            ((cue.dialogue ||
+              cue.radio === 'again' ||
+              cue.radio === 'verifyTaxiRoute') &&
+              reason === 'push_to_talk')
           )
             return deliver.cancel();
           if (current() === shift && shift.started && state !== 'generating')
-            deliver(
-              reason !== 'stale_report' &&
-                reason !== 'answered' &&
-                reason !== 'superseded_by_go_around',
-            );
+            deliver(true);
         },
       },
     );

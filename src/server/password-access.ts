@@ -1,5 +1,6 @@
 import { jwtVerify, SignJWT } from 'jose';
 import type { CloudflareEnv } from './env.ts';
+import { loginRetryAfter } from './login-budget.ts';
 import { readLimited } from './radio-input.ts';
 
 const signInPath = '/sign-in';
@@ -10,7 +11,7 @@ const sessionSeconds = 8 * 60 * 60;
 const noStore = 'no-store';
 const encoder = new TextEncoder();
 
-function signInPage(status = 200, message = '', retry = false) {
+function signInPage(status = 200, message = '', retry = 0) {
   return new Response(
     `<!doctype html>
 <html lang="en">
@@ -59,7 +60,7 @@ function signInPage(status = 200, message = '', retry = false) {
           "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         'Referrer-Policy': 'same-origin',
         'X-Content-Type-Options': 'nosniff',
-        ...(retry ? { 'Retry-After': '60' } : {}),
+        ...(retry ? { 'Retry-After': String(retry) } : {}),
       },
     },
   );
@@ -107,6 +108,7 @@ async function signIn(
   password: string,
   secret: string,
   limiter: NonNullable<CloudflareEnv['LOGIN_RATE_LIMIT']>,
+  budget: CloudflareEnv['LOGIN_BUDGET'],
 ) {
   if (request.method === 'GET') return signInPage();
   if (request.method !== 'POST')
@@ -117,15 +119,14 @@ async function signIn(
   if (request.headers.get('Origin') !== url.origin)
     return signInPage(403, 'Open Short Final directly to sign in.');
 
-  let allowed: boolean;
+  const source = request.headers.get('CF-Connecting-IP') || 'unknown';
   try {
-    const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    allowed = (await limiter.limit({ key })).success;
+    const { success } = await limiter.limit({ key: source });
+    if (!success)
+      return signInPage(429, 'Too many attempts. Try again in a minute.', 60);
   } catch {
     return signInPage(503, 'Sign-in is temporarily unavailable.');
   }
-  if (!allowed)
-    return signInPage(429, 'Too many attempts. Try again in a minute.', true);
 
   if (
     request.headers.get('Content-Type')?.split(';')[0] !==
@@ -139,6 +140,17 @@ async function signIn(
     );
   } catch {
     return signInPage(400, 'Use the password form to sign in.');
+  }
+  try {
+    const wait = await loginRetryAfter(budget, source, secret);
+    if (wait)
+      return signInPage(
+        429,
+        `Too many attempts. Try again in ${wait} second${wait === 1 ? '' : 's'}.`,
+        wait,
+      );
+  } catch {
+    return signInPage(503, 'Sign-in is temporarily unavailable.');
   }
   if (
     !candidate ||
@@ -166,31 +178,12 @@ async function signIn(
   });
 }
 
-export async function passwordAccess(
+async function sessionUser(
   request: Request,
   url: URL,
-  env: CloudflareEnv,
-): Promise<string | Response> {
-  const password = env.SHORTFINAL_PASSWORD;
-  const secret = env.SHORTFINAL_SESSION_SECRET;
-  const limiter = env.LOGIN_RATE_LIMIT;
-  const invalidPassword =
-    !password || password.trim().length === 0 || password.length > 256;
-  const invalidSecret = !secret || secret.length < 32;
-  if (invalidPassword || invalidSecret || !limiter) {
-    if (url.pathname === signInPath && request.method === 'GET') {
-      const invalid = [];
-      if (invalidPassword) invalid.push('SHORTFINAL_PASSWORD');
-      if (invalidSecret) invalid.push('SHORTFINAL_SESSION_SECRET');
-      if (!limiter) invalid.push('LOGIN_RATE_LIMIT');
-      console.error('sign_in_configuration_invalid', invalid.join(','));
-    }
-    return signInPage(503, 'Sign-in is temporarily unavailable.');
-  }
-
-  if (url.pathname === signInPath)
-    return signIn(request, url, password, secret, limiter);
-
+  password: string,
+  secret: string,
+) {
   const prefix = cookieName + '=';
   const cookie = request.headers
     .get('Cookie')
@@ -213,6 +206,41 @@ export async function passwordAccess(
       // Expired or invalid sessions use the same signed-out response.
     }
   }
+}
+
+export async function passwordAccess(
+  request: Request,
+  url: URL,
+  env: CloudflareEnv,
+): Promise<string | Response> {
+  const password = env.SHORTFINAL_PASSWORD;
+  const secret = env.SHORTFINAL_SESSION_SECRET;
+  const limiter = env.LOGIN_RATE_LIMIT;
+  const invalidPassword =
+    !password || password.trim().length === 0 || password.length > 256;
+  const invalidSecret = !secret || secret.length < 32;
+  if (
+    invalidPassword ||
+    invalidSecret ||
+    !limiter ||
+    (url.pathname === signInPath && !env.LOGIN_BUDGET)
+  ) {
+    if (url.pathname === signInPath && request.method === 'GET') {
+      const invalid = [];
+      if (invalidPassword) invalid.push('SHORTFINAL_PASSWORD');
+      if (invalidSecret) invalid.push('SHORTFINAL_SESSION_SECRET');
+      if (!limiter) invalid.push('LOGIN_RATE_LIMIT');
+      if (!env.LOGIN_BUDGET) invalid.push('LOGIN_BUDGET');
+      console.error('sign_in_configuration_invalid', invalid.join(','));
+    }
+    return signInPage(503, 'Sign-in is temporarily unavailable.');
+  }
+
+  if (url.pathname === signInPath)
+    return signIn(request, url, password, secret, limiter, env.LOGIN_BUDGET);
+
+  const user = await sessionUser(request, url, password, secret);
+  if (user) return user;
 
   if (
     request.method === 'GET' &&
