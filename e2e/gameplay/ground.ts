@@ -13,6 +13,7 @@ import {
   openGame,
   chooseWindow,
   openSettings,
+  seedShift,
   advanceShift,
 } from '../helpers/game.ts';
 
@@ -68,6 +69,7 @@ export async function eveningTaxi(browser: Browser, url: string) {
   );
   try {
     await chooseWindow(page, '20:00', 1);
+    await seedShift(page, 1);
     await page.getByRole('radio', { name: 'Ground', exact: true }).check();
     await openSettings(page);
     await page.locator('#radio-mode').selectOption('text');
@@ -210,6 +212,7 @@ export async function groundPositions(browser: Browser, url: string) {
     );
     try {
       await chooseWindow(page, '10:30', 1);
+      await seedShift(page, role === 'ground' ? 24 : 1);
       await page.locator(`#shift-role [value="${role}"]`).check();
       await openSettings(page);
       await page.locator('#radio-mode').selectOption('text');
@@ -255,6 +258,23 @@ export async function groundPositions(browser: Browser, url: string) {
         page,
         'Taxi to runway 28R via A F C Crossings · 01L / 01R / 28L',
       );
+      if (role === 'ground') {
+        const crew = strip(page, 'UAL573');
+        await crew
+          .getByText('Waiting for final weights', { exact: true })
+          .waitFor();
+        assert.equal(await taxi.count(), 0);
+        assert.match(
+          (await page.locator('#log').textContent()) ?? '',
+          /waiting for final weights/i,
+        );
+        await advanceShift(page, 26_000);
+        await crew.getByText('Requests taxi', { exact: true }).waitFor();
+        assert.equal(
+          await crew.getByText('Waiting for final weights').count(),
+          0,
+        );
+      }
       await taxi.waitFor();
       assert.equal(await page.locator('.taxi-crossings').count(), 3);
       await namedButton(

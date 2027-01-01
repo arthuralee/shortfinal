@@ -59,6 +59,14 @@ export async function confirmLineupByVoice(browser: Browser, url: string) {
       .getByText(/holding short of runway zero one right, Delta/i)
       .waitFor();
     await delay(1250);
+    await say('are you guys ready for departure?');
+    await log
+      .getByText(
+        /Delta nine seventy seven, ready for departure, runway zero one right/i,
+      )
+      .waitFor();
+    assert.equal(await flight.locator('[data-state="HOLD"]').count(), 1);
+    await delay(1250);
     await say('ready for immediate?');
     await log.getByText(/Ready for immediate departure, Delta/i).waitFor();
     await delay(1250);

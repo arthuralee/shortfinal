@@ -13,6 +13,7 @@ import {
   strip,
   namedButton,
   chooseWindow,
+  seedShift,
   advanceShift,
   downloadLog,
 } from '../helpers/game.ts';
@@ -59,6 +60,7 @@ export async function groundDialogue(browser: Browser, url: string) {
     });
     await page.goto(url);
     await chooseWindow(page, '10:30', 1);
+    await seedShift(page, 1);
     await page.getByRole('radio', { name: 'Ground', exact: true }).check();
     await page.locator('#start').click();
     await page.locator('#startscreen').waitFor({ state: 'hidden' });

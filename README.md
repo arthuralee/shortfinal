@@ -41,6 +41,12 @@ In **Practice** with **Tower + Ground**, send United 234 via Yankee Alpha Lima F
 
 On rollout, try “turn left at Echo, contact Ground” after the callsign. The turn must match the exit geometry. When another runway intervenes, include the applicable crossing or hold instruction. “Turn left at Delta, hold short runway two eight left” keeps the aircraft on Tower.
 
+## Pilot readiness
+
+On recorded Ground and combined shifts, a departure can finish pushback while the crew is waiting for final weights. Its strip shows **WAIT**. Ask “United five seventy-three, are you ready to taxi?” or use **Next call** when available. The pilot declines an early taxi instruction, calls once when ready and waits for a fresh clearance. Practice keeps its usual timing.
+
+Try the **Practice** handoff at Hotel described above. Once United 234 is monitoring Tower, ask “United two thirty-four, are you ready for departure?” to check the crew’s current status. To request a later call, say “United two thirty-four, report when ready for departure.” The pilot calls when the flight reaches the runway and the crew has finished its checks. You still control when it enters the runway. A crew still completing checks also calls back after declining an immediate departure.
+
 ## Tower conditions
 
 The shift clock drives the light. For a daybreak shift at SFO, select Custom and enter **07:06** for 40 minutes. For night operations, try **22:15**. Press **D** to hide the desk and drag to look across the field.

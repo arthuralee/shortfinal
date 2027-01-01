@@ -16,6 +16,12 @@ The examples adapt machine transcripts to known game states. Callsigns, route na
 
 Keep the 0100Z and 0130Z files from December 28 together as one blind session. Before opening it, freeze the game revision and scoring rules. Independently label controller calls by channel, time, aircraft, instruction, sequence and restrictions. Flag uncertain audio and missing traffic context separately. Score a reviewed text pass and a speech-to-command pass against the same labels. A dropped restriction or wrong aircraft counts as an incorrect acceptance. Report coverage and exclusions alongside scores. Keep audio, transcripts and model output outside the repository.
 
+## Readiness examples
+
+Development transcripts include a crew waiting for final weights (`2030-ground-0074700`), a request to report ready again (`1800-ground-3046860`), coordination with Tower (`1800-ground-3566120`) and direct readiness checks (`1800-tower-1717240`, `1800-tower-3160020`). These are machine-transcribed examples. The game uses its own wording and controls the point at which a pilot can act. The 2.5% chance of a final-weights delay and its 30–75 second duration are gameplay estimates. The selected clips cannot establish a population rate or the total wait.
+
+Run `node --test src/session/__tests__/pilot-readiness.test.ts` for the seeded scenarios. In the SFO 10:30 Ground window, seed 24 delays UAL573 and seed 1 provides the ordinary case. Existing recordings without the taxi delay flag keep their previous pushback behavior.
+
 ## Retired scenario sources
 
 - **Field Check** drew on routine ground vehicle traffic in the Anchorage transcript.
