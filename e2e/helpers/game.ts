@@ -24,6 +24,13 @@ export const namedButton = (page: Page, name: string) =>
 export const singaporeCheckIn =
   /Tower, Singapore thirty two, visual two eight left\./;
 
+// Starting the next transmission at log insertion steps on the previous
+// pilot. Its retry can correctly suppress a subsequent clarification.
+export async function waitForPilotTurn(message: Locator) {
+  await message.waitFor();
+  await message.page().locator('#caption').waitFor({ state: 'hidden' });
+}
+
 export async function openGame(
   browser: Browser,
   url: string,

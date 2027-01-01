@@ -8,6 +8,8 @@ import {
   chooseWindow,
   advanceShift,
   advanceToCheckIn,
+  singaporeCheckIn,
+  waitForPilotTurn,
 } from '../helpers/game.ts';
 
 export async function confirmLineupByVoice(browser: Browser, url: string) {
@@ -145,6 +147,8 @@ export async function pilotDialogue(browser: Browser, url: string) {
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceToCheckIn(page, 'sfoSchedule@552+1', 'SIA32');
+    const log = page.locator('#log');
+    await waitForPilotTurn(log.getByText(singaporeCheckIn));
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     const transmit = async () => {
       await page.keyboard.down('Space');
@@ -156,10 +160,7 @@ export async function pilotDialogue(browser: Browser, url: string) {
       await page.keyboard.up('Space');
     };
     await transmit();
-    await page
-      .locator('#log')
-      .getByText('Negative, Singapore thirty two.')
-      .waitFor();
+    await waitForPilotTurn(log.getByText('Negative, Singapore thirty two.'));
     assert.equal(requests.length, 1);
     assert.equal(requests[0].dialogue.situation.clearance, null);
     assert.equal(requests[0].dialogue.transmission, transcript);
@@ -167,8 +168,7 @@ export async function pilotDialogue(browser: Browser, url: string) {
     assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
     transcript = 'Singapore 32 are you cleared to land runway 28 left?';
     await transmit();
-    const log = page.locator('#log');
-    await log.getByText(/Singapore thirty two, say again/i).waitFor();
+    await waitForPilotTurn(log.getByText(/Singapore thirty two, say again/i));
     assert.equal(requests.length, 2);
     assert.equal(await plane.getByText('LAND', { exact: true }).count(), 0);
     transcript =

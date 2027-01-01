@@ -15,6 +15,7 @@ import {
   chooseWindow,
   advanceShift,
   downloadLog,
+  waitForPilotTurn,
 } from '../helpers/game.ts';
 
 export async function groundDialogue(browser: Browser, url: string) {
@@ -64,6 +65,10 @@ export async function groundDialogue(browser: Browser, url: string) {
     await page.locator('#startscreen').waitFor({ state: 'hidden' });
     await page.locator('#log-toggle').click();
     await advanceShift(page, 38000);
+    const log = page.locator('#log');
+    await waitForPilotTurn(
+      log.getByText(/United five seventy three, .*request taxi/i),
+    );
     await page.getByText('Hold to transmit', { exact: true }).waitFor();
     const transmit = async (instruction: string, restart = '') => {
       transcript =
@@ -78,28 +83,29 @@ export async function groundDialogue(browser: Browser, url: string) {
       await delay(500);
       await page.keyboard.up('Space');
     };
-    const log = page.locator('#log');
     const taxi = log
       .locator('.clearance')
       .filter({ hasText: /Taxi to runway two eight right/i });
     await transmit(
       'runway 28R taxi via Alpha Foxtrot Charlie or Alpha Lima Foxtrot Charlie',
     );
-    await log
-      .getByText(/United five seventy three, say again the taxi route/i)
-      .waitFor();
+    await waitForPilotTurn(
+      log.getByText(/United five seventy three, say again the taxi route/i),
+    );
     assert.equal(attempts, 0);
     const order =
       'please take Alpha Foxtrot Charlie to runway two eight right, ' +
       advisory;
     await transmit(order);
-    await log.getByText(/United five seventy three, say again\.$/i).waitFor();
+    await waitForPilotTurn(
+      log.getByText(/United five seventy three, say again\.$/i),
+    );
     assert.equal(attempts, 1);
     assert.equal(await taxi.count(), 0);
     await transmit(order);
-    await taxi
-      .filter({ hasText: /via Al(?:f|ph)a Foxtrot Charlie/i })
-      .waitFor();
+    await waitForPilotTurn(
+      taxi.filter({ hasText: /via Al(?:f|ph)a Foxtrot Charlie/i }),
+    );
     await transmit('hold position', 'Okay, um, ');
     await log
       .locator('.clearance')
