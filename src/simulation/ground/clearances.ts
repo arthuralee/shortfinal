@@ -101,7 +101,7 @@ export function createGroundClearances(
   }
 
   function options(p: Aircraft, s?: Shift): (GroundIntent & CommandOption)[] {
-    if (!p.manualGround) return [];
+    if (!p.manualGround || p.taxiReadyAt !== undefined) return [];
     if (p.controller === 'ramp' && p.phase === 'gate')
       return [{ action: p.pushbackHeld ? 'releasePushback' : 'holdPushback' }];
     if (p.controller !== 'ground') return [];
@@ -194,6 +194,10 @@ export function createGroundClearances(
     intent: GroundIntent,
   ): CommandResult {
     const { action, runway, destination } = intent;
+    if (p.taxiReadyAt !== undefined)
+      return {
+        error: 'Crew waiting for final weights. Wait for the taxi request.',
+      };
     if (action === 'taxiAfter')
       return applyConditionalTaxi(
         s,

@@ -160,7 +160,11 @@ export function createTower(mission: Mission) {
         mergeLimits.get(p.id),
         exitDecisions.get(p.id),
       );
-      if (p.groundRequest && p.groundRequest !== snapshot[i].groundRequest)
+      if (
+        p.groundRequest &&
+        (p.groundRequest !== snapshot[i].groundRequest ||
+          p.taxiReadyAt !== snapshot[i].taxiReadyAt)
+      )
         events.groundCheckIn(tick, p, snapshot);
       reportWaiting(tick, p, mission);
       reports.observe(tick, p, snapshot[i], snapshot);

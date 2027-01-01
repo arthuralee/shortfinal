@@ -119,6 +119,7 @@ export interface Aircraft
   pushbackHeld?: boolean;
   airframe?: string;
   departureEntry?: string;
+  taxiReadyAt?: number;
   readyAt?: number;
   willCallReady?: boolean;
   lineupAt?: number;

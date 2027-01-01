@@ -74,11 +74,16 @@ for (const mode of ['ground', 'combined'] as const)
         host.view.events.filter((e) => e.radio === 'groundWaiting').length,
         1,
       );
+      const waiting = host.view.events.find(
+        (e) => e.radio === 'groundWaiting',
+      )!;
+      assert.ok(host.currentReport(waiting));
       assert.equal(send('United two continue taxi').sequence, 4);
       host.advance(18);
       assert.equal(alpha.x, stopped);
       host.advance(20);
       assert.ok(bravo.z < -630 && alpha.x > 600);
+      assert.equal(host.currentReport(waiting), false);
       assert.equal(alpha.taxiwayHold, undefined);
       assert.equal(alpha.trafficSequence, undefined);
       assert.equal(host.view.conflicts, 0);

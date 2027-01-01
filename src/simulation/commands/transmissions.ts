@@ -40,7 +40,7 @@ export function createTowerTransmissions(
 ) {
   const { airport } = mission;
   const { info, radioCue } = events;
-  const respond = createPilotConversation(mission, lane);
+  const respond = createPilotConversation(mission, lane, radioCue);
   function canRespond(p: Aircraft, station: Frequency) {
     if (station === 'ground')
       return (
@@ -106,7 +106,12 @@ export function createTowerTransmissions(
     directAddress(text, planes) ?? recover(text, planes)?.id;
   function parse(text: string, planes: Record<string, Aircraft>) {
     const conversation = parsePilotQuery(text, (line) =>
-      groundAddress(line, planes, mission, 'tower'),
+      groundAddress(
+        normalizeTowerAddress(line, planes, address),
+        planes,
+        mission,
+        'tower',
+      ),
     );
     if (conversation) return conversation;
     const result = parseWhole(text, planes);
@@ -206,16 +211,6 @@ export function createTowerTransmissions(
       s.planes,
     );
     if (clarification?.id !== p.id || !canRespond(p, 'tower')) return;
-    if (clarification.radio === 'readiness') {
-      if (p.arrival || p.phase !== 'holding' || p.controller !== 'tower')
-        return;
-      const reply =
-        p.readyAt === undefined
-          ? radioCue(s, p, 'checksComplete', 'reply', 'checks-complete')
-          : radioCue(s, p, 'needTime', 'reply', 'finishing-checks');
-      if (reply) return { text: reply.text };
-      return;
-    }
     if (clarification.radio === 'confirmLineup') {
       if (
         p.arrival ||

@@ -39,7 +39,13 @@ const phases: Record<string, [string, string]> = {
 
 function stripPhase(aircraft: FlightStrip, live?: Aircraft): [string, string] {
   if (!live) return ['Scheduled', 'SCH'];
-  if (live.controller === 'tower' && live.willCallReady)
+  if (live.taxiReadyAt !== undefined)
+    return ['Waiting for final weights', 'WAIT'];
+  if (
+    live.controller === 'tower' &&
+    live.willCallReady &&
+    live.phase === 'holding'
+  )
     return ['Not ready for departure', 'WAIT'];
   if (aircraft.phase === 'crossing') return phases.crossing;
   if (aircraft.holdShortRunway) return phases.holding;
@@ -54,6 +60,9 @@ function stripPhase(aircraft: FlightStrip, live?: Aircraft): [string, string] {
 }
 
 export function groundStatus(aircraft: Aircraft) {
+  if (aircraft.taxiReadyAt !== undefined) return 'Waiting for final weights';
+  if (aircraft.willCallReady && aircraft.phase === 'taxiIn')
+    return 'Will report ready';
   if (aircraft.pushbackHeld) return 'Pushback held';
   if (aircraft.taxiwayHold) return 'Hold short ' + aircraft.taxiwayHold.taxiway;
   if (aircraft.taxiHeld) return 'Taxi held';

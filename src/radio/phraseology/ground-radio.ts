@@ -9,7 +9,7 @@ import { firstTaxiCrossing } from './taxi-match.ts';
 import {
   spokenGroundRoute,
   taxiInstruction,
-  taxiRequest,
+  taxiCheckIn,
   taxiPosition,
 } from './taxi-request.ts';
 export { spokenGroundRoute } from './taxi-request.ts';
@@ -339,26 +339,6 @@ function groundRadioRoute(
   );
 }
 
-function waitingReport(
-  mission: RadioMission,
-  id: string,
-  callsign: string,
-  destination?: string,
-) {
-  if (
-    !destination ||
-    destination === id ||
-    !mission.assignments.has(destination)
-  )
-    return;
-  return (
-    callsign +
-    ', still holding for ' +
-    sayCall(mission.fleet[destination].callsign) +
-    '.'
-  );
-}
-
 function groundRequest(
   { id, radio, rwy, destination }: GroundCue & { radio: string },
   position: { taxiway: string } | undefined,
@@ -369,12 +349,19 @@ function groundRequest(
 ) {
   if (!rwy) return;
   let text;
-  if (radio === 'groundWaiting' && rwy === assigned) {
-    return waitingReport(mission, id, callsign, destination);
-  }
-  if (radio === 'groundTaxiRequest' && rwy === assigned) {
-    text = taxiRequest(mission, id, assigned, callsign, destination, position);
-  } else if (radio === 'groundBlockedTaxi' && rwy === assigned) {
+  if (['groundWeights', 'groundWaiting', 'groundTaxiRequest'].includes(radio))
+    return rwy === assigned
+      ? taxiCheckIn(
+          mission,
+          id,
+          radio,
+          assigned,
+          callsign,
+          destination,
+          position,
+        )
+      : undefined;
+  if (radio === 'groundBlockedTaxi' && rwy === assigned) {
     const route =
       destination === undefined
         ? undefined

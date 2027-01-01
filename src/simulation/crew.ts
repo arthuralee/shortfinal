@@ -37,6 +37,16 @@ export function exitTaxiSpeed(s: Shift, p: Aircraft) {
     : speed;
 }
 
+export function finishPushback(s: Shift, p: Aircraft) {
+  p.controller = 'ground';
+  p.phase = 'taxiIn';
+  p.groundRequest = 'taxi';
+  // A gameplay estimate. The sampled calls establish the reason, not a rate.
+  if (s.recording.taxiDelays && crewRequests(s, p, 'final-weights', 0.025))
+    p.taxiReadyAt =
+      s.t + 30 + Math.round(45 * crewSample(s, p, 'weights-time'));
+}
+
 export function finishDepartureTaxi(s: Shift, p: Aircraft) {
   p.phase = 'holding';
   p.departureHoldAt = s.t;

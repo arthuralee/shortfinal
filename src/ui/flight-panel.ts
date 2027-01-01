@@ -310,6 +310,7 @@ export function createFlightPanel(
         p.clear,
         p.lineupAt,
         p.willCallReady,
+        p.taxiReadyAt,
         !!p.surfacePlan,
         p.controller,
         p.holdShortRunway,

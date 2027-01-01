@@ -25,6 +25,7 @@ const routine = new Set([
   'requestCrossing',
   'crossingReminder',
   'requestGround',
+  'groundWeights',
   'groundTaxiRequest',
   'groundCrossingRequest',
   'groundTowerRequest',

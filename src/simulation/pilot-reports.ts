@@ -79,29 +79,50 @@ export function createPilotReports(
     );
   }
 
+  function currentBlockage(p: Aircraft, event: ShiftEvent) {
+    return (
+      !p.taxiHeld &&
+      !p.taxiwayHold &&
+      !p.groundRequest &&
+      !!p.blockedTaxi &&
+      event.t === p.blockedTaxi.reportedAt &&
+      event.rwy === p.rwy &&
+      event.destination === p.blockedTaxi.via
+    );
+  }
   function currentGroundRequest(p: Aircraft, event: ShiftEvent) {
     if (p.controller !== 'ground') return false;
+    if (event.radio === 'groundWeights' || event.radio === 'waitingWeights')
+      return p.taxiReadyAt !== undefined;
     if (event.radio === 'groundWaiting')
       return (
-        !!p.taxiHeld &&
+        (!!p.taxiHeld || !!p.trafficSequence?.waitForPass?.junction) &&
         p.trafficSequence?.target === event.destination &&
         p.trafficSequence?.waitForPass?.reportedAt === event.t
       );
-    if (event.radio === 'groundTaxiRequest') return p.groundRequest === 'taxi';
-    if (event.radio === 'groundBlockedTaxi')
-      return (
-        !p.taxiHeld &&
-        !p.taxiwayHold &&
-        !p.groundRequest &&
-        !!p.blockedTaxi &&
-        event.t === p.blockedTaxi.reportedAt &&
-        event.rwy === p.rwy &&
-        event.destination === p.blockedTaxi.via
-      );
+    if (event.radio === 'groundTaxiRequest' || event.radio === 'readyTaxi')
+      return p.groundRequest === 'taxi' && p.taxiReadyAt === undefined;
+    if (event.radio === 'groundBlockedTaxi') return currentBlockage(p, event);
     return (
       (p.groundRequest === 'tower' || p.groundRequest === 'crossing') &&
       (p.holdShortRunway ?? p.nextCrossingRunway ?? p.rwy) === event.rwy
     );
+  }
+  function currentReadiness(p: Aircraft, event: ShiftEvent) {
+    switch (event.radio) {
+      case 'stillTaxiing':
+      case 'willReportReady':
+        return p.controller === 'tower' && p.phase === 'taxiIn';
+      case 'unableImmediateChecks':
+      case 'needTime':
+      case 'checksComplete':
+        return (
+          (p.phase === 'holding' ||
+            (event.kind === 'reply' && p.phase === 'lined')) &&
+          p.controller === 'tower' &&
+          (p.readyAt !== undefined) === (event.radio !== 'checksComplete')
+        );
+    }
   }
   function currentPositionReport(p: Aircraft, event: ShiftEvent) {
     switch (event.radio) {
@@ -110,13 +131,6 @@ export function createPilotReports(
           p.controller === 'tower' &&
           p.phase === 'holdingCross' &&
           p.crossingRequest === event.rwy
-        );
-      case 'needTime':
-      case 'checksComplete':
-        return (
-          p.phase === 'holding' &&
-          p.controller === 'tower' &&
-          (p.readyAt !== undefined) === (event.radio === 'needTime')
         );
       case 'departureCheckIn':
         return !p.arrival && p.controller === 'tower' && p.phase === 'holding';
@@ -140,7 +154,8 @@ export function createPilotReports(
     const p = s.planes[event.id];
     if (!p) return false;
     if (event.frequency === 'ground') return currentGroundRequest(p, event);
-    const positionReport = currentPositionReport(p, event);
+    const positionReport =
+      currentReadiness(p, event) ?? currentPositionReport(p, event);
     if (positionReport !== undefined) return positionReport;
     switch (event.radio) {
       case 'runwayTraffic':
@@ -163,26 +178,29 @@ export function createPilotReports(
     }
   }
 
+  function checkReadiness(s: Shift, p: Aircraft) {
+    if (p.readyAt === undefined && !(p.willCallReady && p.phase === 'holding'))
+      return false;
+    if (p.readyAt !== undefined && s.t < p.readyAt) return true;
+    delete p.readyAt;
+    const promised = p.willCallReady;
+    delete p.willCallReady;
+    if (
+      promised &&
+      s.recording.activated &&
+      p.controller === 'tower' &&
+      p.phase === 'holding'
+    )
+      radioCue(s, p, 'checksComplete', 'request', 'checks-complete');
+    return true;
+  }
   function observe(
     s: Shift,
     p: Aircraft,
     before: AircraftSnapshot,
     traffic: readonly AircraftSnapshot[],
   ) {
-    if (p.readyAt !== undefined) {
-      if (s.t < p.readyAt) return;
-      delete p.readyAt;
-      const promised = p.willCallReady;
-      delete p.willCallReady;
-      if (
-        promised &&
-        s.recording.activated &&
-        p.controller === 'tower' &&
-        p.phase === 'holding'
-      )
-        radioCue(s, p, 'checksComplete', 'request', 'checks-complete');
-      return;
-    }
+    if (checkReadiness(s, p)) return;
     if (!s.recording.activated || p.controller !== 'tower') return;
     if (p.phase === 'final' && p.clear === 'land' && !p.trafficReported) {
       const remaining = p.motion.x - geometry.lane(p.rwy).threshold;

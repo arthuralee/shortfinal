@@ -439,10 +439,6 @@ export function pilotClarification(
   if (hit.index !== 0 && hit.index + hit[0].length !== s.length) return;
   const command = commandNumbers(removeCallsigns(s, matches));
   if (!command) return { id, radio: 'goAhead' };
-  if (
-    /^(?:(?:are )?you )?ready(?: for (?:departure|take ?off))?$/.test(command)
-  )
-    return { id, radio: 'readiness' };
   const approval =
     command.match(/^(?:taxiway )?(.+) approved$/) ??
     command.match(/^approved (?:taxiway )?(.+)$/);

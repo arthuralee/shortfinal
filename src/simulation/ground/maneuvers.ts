@@ -1,7 +1,7 @@
 import { creditMovement } from '../evaluation.ts';
 import { explicitHold } from '../pilot-reports.ts';
 import { surfacePaceSpeed } from '../movement/pace.ts';
-import { exitTaxiSpeed, finishDepartureTaxi } from '../crew.ts';
+import { exitTaxiSpeed, finishDepartureTaxi, finishPushback } from '../crew.ts';
 import type { createAirportGeometry } from '../../airports/geometry.ts';
 import type { Aircraft, Shift } from '../types.ts';
 import type { createTowerEvents } from '../tower-events.ts';
@@ -305,15 +305,16 @@ export function createGroundManeuvers(
         break;
       case 'pushing':
         if (taxi(true).routeDone) {
-          if (p.manualGround) {
-            p.controller = 'ground';
-            p.phase = 'taxiIn';
-            p.groundRequest = 'taxi';
-          } else continueGroundTaxi(p, 0);
+          if (p.manualGround) finishPushback(s, p);
+          else continueGroundTaxi(p, 0);
         }
         break;
       case 'taxiIn':
-        if (p.groundRequest === 'taxi') break;
+        if (p.groundRequest === 'taxi') {
+          if (p.taxiReadyAt !== undefined && s.t >= p.taxiReadyAt)
+            delete p.taxiReadyAt;
+          break;
+        }
         if (taxi().routeDone) {
           delete p.taxiHeld;
           finishTaxiLeg(s, p, resumeSurfacePlan);

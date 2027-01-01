@@ -165,6 +165,17 @@ export function parseGround(
     const address = groundAddress(line, planes, mission);
     if ('error' in address) return address;
     const { p, rest } = address;
+    // Recognize a valid early taxi clearance for a pilot refusal. Keep
+    // non-executable routes out of the menu and controller hints.
+    if (p.taxiReadyAt !== undefined) {
+      const routes = mission.groundRadio.get(p.id)?.routes ?? [];
+      return groundInstruction(
+        rest,
+        p,
+        mission,
+        routes.map((destination) => ({ action: 'taxi', destination })),
+      );
+    }
     const choices = options(p);
     return (
       correctedTaxi(rest, (clause) =>
@@ -332,6 +343,13 @@ export function groundCheckIn(
     return call ? { ...call, frequency: 'tower' } : undefined;
   }
   if (p.controller !== 'ground' || !p.groundRequest) return;
+  if (p.taxiReadyAt !== undefined)
+    return (
+      groundPilotMessage(
+        { id: p.id, radio: 'groundWeights', rwy: p.rwy },
+        mission,
+      ) ?? undefined
+    );
   const inactive = mission.groundRadio.get(p.id)?.inactive.includes(target);
   const keys = {
     taxi: 'groundTaxiRequest',

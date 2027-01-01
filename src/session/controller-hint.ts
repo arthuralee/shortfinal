@@ -93,6 +93,11 @@ const suggest = (
   reason: string,
 ): Decision => ({ aircraft, priority, action, title, reason });
 function groundOrCrossing(tower: Tower, p: Aircraft, check: Check) {
+  if (p.taxiReadyAt !== undefined)
+    return wait(
+      p,
+      'The crew is waiting for final weights. Wait for their taxi request.',
+    );
   if (p.groundRequest === 'taxi' && !p.pendingTaxi)
     return suggest(
       p,
