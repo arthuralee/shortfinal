@@ -18,6 +18,8 @@ Keep application code in `src/`, tests beside their modules in `__tests__/`, and
 
 ## Design and acceptance
 
+For gameplay and workstation decisions, start with [game design](GAME-DESIGN.md). It explains which decisions belong to the controller and where the game deliberately simplifies real operations.
+
 Before changing a rule, identify who owns the data and which layer can change it. Ask what happens at a different airport, with a different aircraft using the same artwork, with two live flights sharing a callsign, and with a second controller or late radio result. For each relevant assumption, add a counterexample that would fail under the shortcut. Use the Lake and Valley fixtures in `src/certification/fixtures/` for geometry variants. Extend discovery-based certification when introducing a new content contract.
 
 Keep the browser entry point responsible for wiring. UI, rendering and radio submit inputs through a seat on the shift host. Only the host advances live time. Never mutate live aircraft from a view, preview, async callback or provider. Keep airport and scenario registries outside the simulation. Inject a resolved mission, use simulation time, and keep art out of motion decisions. When retiring a feature, port its reusable regressions to current scenarios or certification fixtures. Delete the old engine, obsolete shared fields, compatibility flags and unused branches together. Keep historical evidence in test fixtures and keep production imports independent of it.

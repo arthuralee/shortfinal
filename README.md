@@ -2,6 +2,8 @@
 
 A voice-first airport control game. SFO offers 1,068 recorded jet and regional movements from September 30, 2026. See the [full-day source notes](src/airports/sfo/scenarios/SFO-FULL-DAY.md).
 
+See [game design](GAME-DESIGN.md) for the decisions players control, how scenarios use recorded traffic and why hints and scoring are optional.
+
 ## Choose a session
 
 - **Scenarios** includes four-aircraft Practice and three 30-minute windows of recorded traffic. Try Early morning (06:30) for light traffic, Afternoon operations (13:30) for moderate traffic or Morning rush (10:30) for heavy traffic. Ramp release uses the afternoon traffic with a six-minute outbound hold. [Rainstorm](src/airports/sfo/scenarios/SFO-RAINSTORM.md) puts you in southeast flow on December 27, 2023 (14:15–14:45 PST). Land 11 arrivals on the 19s and release 15 departures on the 10s. Arrivals exiting 19L at Mike need clearance across 19R.
