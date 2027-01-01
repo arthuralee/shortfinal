@@ -20,6 +20,10 @@ export default defineConfig({
         namespace: '1904616071',
         simple: { limit: 8, period: 60 },
       }),
+      LOGIN_BUDGET: bindings.durableObject({
+        worker: workerName,
+        exportName: 'LoginBudget',
+      }),
       RADIO_BUDGET: bindings.durableObject({
         worker: workerName,
         exportName: 'RadioBudget',
@@ -34,6 +38,7 @@ export default defineConfig({
       RADIO_PRICE_USD: radioSetting('RADIO_PRICE_USD'),
     },
     exports: {
+      LoginBudget: workerExports.durableObject({ storage: 'sqlite' }),
       RadioBudget: workerExports.durableObject({ storage: 'sqlite' }),
     },
     observability: {

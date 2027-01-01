@@ -2,6 +2,7 @@ import type { CloudflareEnv } from './env.ts';
 import { passwordAccess } from './password-access.ts';
 import { voiceAPI } from './voice.ts';
 
+export { LoginBudget } from './login-budget.ts';
 export { RadioBudget } from './radio-budget-object.ts';
 
 function reject(body: string, status: number) {

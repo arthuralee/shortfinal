@@ -126,9 +126,21 @@ Set these encrypted runtime secrets in **Settings → Variables and Secrets**.
 - `OPENAI_API_KEY` enables voice and is optional for on-screen controls.
 
 Keep secrets out of build variables, the repository and browser code.
-The Worker returns HTTP 503 if either sign-in secret is missing or invalid,
-or if the login rate limiter is missing. The limiter allows eight attempts
-per IP address per minute.
+Sign-in requires both secrets, the Cloudflare edge limiter and the SQLite-backed
+`LoginBudget` Durable Object. A missing or unavailable check returns HTTP 503.
+
+The edge filters bursts above eight submissions per IP per minute per location.
+Before checking the password, the Worker reserves a slot in both shared limits.
+
+| Scope | Initial attempts | Refill |
+| --- | ---: | --- |
+| Per IP across locations | 5 | One every five minutes |
+| All sign-ins combined | 20 | One per minute |
+
+Successful and failed checks both count. A blocked request gets HTTP 429 and
+`Retry-After` without extending the wait. Heavy traffic can delay new sign-ins.
+Existing sessions consume no slots. The object stores refill times keyed by a
+secret-derived tag for each source and drops refilled entries on the next admission.
 
 Use Node 24 and `npm ci`. Run `npm test && npm run build:cloudflare`, then
 `npm run deploy:cloudflare` with an authorized Cloudflare CLI session.
