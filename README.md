@@ -62,9 +62,13 @@ node --env-file=.env.local scripts/dev.mjs
 
 The key stays on the local server. The game never sends it to the browser. Voice-enabled development only binds to loopback. Hold **Space** or the radio button to transmit. The first hold requests microphone access. Speak when **Transmitting** appears and release when done. If you released to grant permission, hold again to speak. The browser streams audio through the server to OpenAI only during a hold. Pausing the shift releases the mic. If live capture or transport is unavailable, the browser can upload the completed recording instead. The app does not save recordings. The Radio Log shows key-up-to-playback timing; the quick reference links to a prerecorded timing check.
 
-The simulator parses standard clearances locally, including common greetings and sign-offs. Pilots answer direct landing and takeoff clearance checks from the simulated clearance and assigned runway. On Tower, for a question or unfamiliar wording addressed to one pilot, the radio can send the final transcript and simulated aircraft state to OpenAI. The model can answer a question, ask for clarification, or suggest a standard instruction. The simulator checks the suggestion against the original words, including runway order and restrictions, before applying its usual clearance rules. If it cannot verify the instruction, the pilot asks you to repeat it.
+The simulator parses standard clearances locally, including common greetings and sign-offs. A pilot still on Ground can miss a Tower call of “Are you there?” Once on frequency, the pilot can answer that check without a dialogue request. Direct landing and takeoff clearance checks use the simulated clearance and assigned runway.
 
-Pilots listen for a gap before checking in. An unanswered departure may call again after about 100 seconds of simulation time. An explicit hold silences that reminder. Expect a position report after an extended lineup, a request for an overdue handoff, or a traffic report on short final if the runway is still occupied. These calls leave control with you.
+On Tower and Ground, unfamiliar wording addressed to one pilot can send the final transcript and simulated aircraft state to OpenAI. The model can answer a question, ask for clarification or suggest a standard instruction. The simulator checks the suggestion against the original words, including taxiway and runway order and restrictions, before applying its usual clearance rules.
+
+Pilots listen for a gap before checking in. A departure waiting short of the runway may call again after about 100 seconds of simulation time. An explicit hold silences that reminder. Once the aircraft lines up, its strip shows elapsed time. The pilot waits quietly for takeoff clearance, even during a long gap for intersecting traffic. Pilots can still request an overdue handoff or report runway traffic on short final.
+
+A queued “say again” yields to other pilot responses. If only repeat requests are waiting, you hear the latest one. A pilot whose transmission gets stepped on can retry if the call is still relevant.
 
 Ground check-ins can name the arrival exit or a departure’s current taxiway when the game can locate it. The route requested by a pilot is a proposal. You can assign another available route.
 
@@ -109,7 +113,7 @@ Unit fixtures use a separate non-strict TypeScript pass to accommodate partial b
 
 The [offline KSFO speech benchmark](scripts/atc-asr.md) scores short ATC phrases on independent Ground and Tower channels using a local copy of the recording.
 
-With `OPENAI_API_KEY` set, `npm run test:e2e:dialogue` exercises seven synthetic transcripts through the local Worker and shift host. This optional check makes six paid dialogue requests without recording or synthesizing speech. The offline suite uses fixed model responses, including deliberately wrong commands.
+With `OPENAI_API_KEY` set, `npm run test:e2e:dialogue` exercises nine synthetic transcripts. The shift host answers one radio check locally and the Worker answers one clearance-status question from simulation state. The remaining seven cases each make one paid dialogue request. This optional test neither records nor synthesizes speech. The offline suite uses fixed model responses, including deliberately wrong commands.
 
 A standalone Sites Worker deployment requires static routes for `/models/equipment/`,
 `/models/liveries/`, and `/models/previews/` under the same access protection.
