@@ -43,6 +43,11 @@
       "uv": "b38m-v1",
       "recipe": "AMX"
     },
+    "aca-b38m": {
+      "scheme": "ACA",
+      "uv": "b38m-v1",
+      "recipe": "ACA"
+    },
     "rou-b38m": {
       "scheme": "ROU",
       "uv": "b38m-v1",

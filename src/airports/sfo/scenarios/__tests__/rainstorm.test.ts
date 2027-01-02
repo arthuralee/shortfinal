@@ -6,6 +6,20 @@ import { createTower } from '../../../../simulation/tower.ts';
 import { replayShift } from '../../../../simulation/replay/recording.ts';
 import rainstorm from '../rainstorm.scenario.ts';
 
+test('Rainstorm uses each operator’s paint on the shared 737 MAX 8 model', () => {
+  const flights = Object.values(rainstorm.fleet);
+  const appearance = (flight: string) =>
+    flights.find((row) => row.flight === flight)?.appearance;
+  assert.deepEqual(appearance('ACA563'), {
+    equipment: 'b38m',
+    livery: 'aca-b38m',
+  });
+  assert.deepEqual(appearance('UAL1827'), {
+    equipment: 'b38m',
+    livery: 'ual-b38m',
+  });
+});
+
 test('December 27 traffic keeps its runway assignments and the reported drop in visibility', () => {
   const { airport, date, start, seeds, weatherReports, fleet } = rainstorm;
   const counts = new Map<string, number>();
