@@ -16,6 +16,7 @@ import { reception } from '../radio/playback/reception.ts';
 import { radioPriority } from '../radio/scheduling/priority.ts';
 import { createTowerRadio, readbackCue } from '../radio/realtime.ts';
 import { radioDebrief } from './radio-debrief.ts';
+import { shiftLog } from './shift-log.ts';
 import { createRadioLog } from './radio-log.ts';
 import { bindRadioFrequency } from './radio-frequency.ts';
 
@@ -343,6 +344,7 @@ export function bindRadio(
     busy: () => pressed || txAllowed || radio.busy(),
     duckAmbient: () => pressed || log.speaking(),
     closeLog: () => log.toggleLog(false),
+    fullLog: () => shiftLog(host(), log.entries, stats.export()).text,
     setSpeed: radio.setSpeed,
     audibleRadio,
     unlock() {

@@ -63,6 +63,10 @@ Radio tone varies by aircraft, distance and intervening terminal buildings. The 
 
 ### Radio modes
 
-**Full** plays tower instructions and pilots. **Pilot voices only** skips speech for clicked instructions. Both support push-to-talk. **Text only** disables the mic and all paid requests. The Log shows recent messages, and the debrief includes the complete shift transcript and local radio diagnostics. Leaving the shift clears that transcript. Repeated, approved phrases can reuse audio held in the current page's memory. Conversational replies are never cached.
+**Full** plays tower instructions and pilots. **Pilot voices only** skips speech for clicked instructions. Both support push-to-talk. **Text only** disables the mic and all paid requests. The Log shows recent messages, and the debrief includes the complete shift transcript and local radio diagnostics. Leaving the shift clears that transcript from the browser. Repeated, approved phrases can reuse audio held in the current page's memory. Conversational replies are never cached.
+
+### Sharing shift logs
+
+On the hosted game, the checked option above Start automatically sends the developer the same text as **Download full log**. This includes transcribed push-to-talk calls, pilot replies, diagnostics and simulation replay. The archive keeps logs for up to 14 days and contains no microphone audio. Clear the checkbox before starting to keep that shift out of the archive. You can still download your own copy.
 
 See [voice costs and limits](DEVELOPING.md#voice-costs-and-limits) for provider settings and usage.

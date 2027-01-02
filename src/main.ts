@@ -9,6 +9,7 @@ import { bindHints } from './ui/hint.ts';
 import { createFlightPanel } from './ui/flight-panel.ts';
 import { hasFlightStrip } from './ui/flight-board.ts';
 import { createTowerView } from './ui/tower-view.ts';
+import { bindPlaySessions } from './ui/play-sessions.ts';
 import { bindRadio } from './ui/radio-panel.ts';
 import { bindWorkstation } from './ui/workstation.ts';
 import { bindShiftSetup } from './ui/shift-setup.ts';
@@ -32,6 +33,7 @@ function selectAircraft(id: string | null) {
 }
 const view = createTowerView(current, () => selected, selectAircraft);
 const radio = bindRadio(() => host, transmit, update);
+const sessions = bindPlaySessions(radio.fullLog);
 const environment = bindEnvironment(radio);
 const controls = bindWorkstation(() => host, view, radio, pause);
 const updateHint = bindHints(current, () => selected);
@@ -126,8 +128,10 @@ function update() {
   updateHint(host);
   controls.updateTimeControl(host);
   hud(host);
-  if (s.finished && !$<HTMLDialogElement>('debrief').open)
+  if (s.finished && !$<HTMLDialogElement>('debrief').open) {
     debrief(host, radio.finish);
+    sessions.finish();
+  }
 }
 
 const pauseMenu = $<HTMLDialogElement>('paused-banner');
@@ -150,6 +154,7 @@ function activate(shift: ShiftHost) {
   pauseMenu.close();
   $<HTMLButtonElement>('pause').disabled = false;
   update();
+  sessions.start(host);
   $<HTMLButtonElement>('start').blur();
   last = performance.now();
   cancelAnimationFrame(animation);
@@ -200,6 +205,7 @@ function pause(v: boolean) {
   host.pause(v);
   radio.pause(v);
   environment.pause(v);
+  if (v) sessions.checkpoint();
   if (!v) pauseMenu.close();
   else if (!$<HTMLDialogElement>('guide').open) pauseMenu.showModal();
   update();
