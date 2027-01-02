@@ -49,6 +49,16 @@ The [offline KSFO speech benchmark](scripts/atc-asr.md) scores short ATC phrases
 
 With `OPENAI_API_KEY` set, `npm run test:e2e:dialogue` exercises nine synthetic transcripts. The shift host answers one radio check locally and the Worker answers one clearance-status question from simulation state. The remaining seven cases each make one paid dialogue request. This optional test neither records nor synthesizes speech. The offline suite uses fixed model responses, including deliberately wrong commands.
 
+### Reviewing hosted sessions
+
+The Cloudflare build enables shift sharing on the setup screen. Local development and the standalone Sites build leave it off. The authenticated game can only submit logs. Viewing them requires Cloudflare operator access, separate from the game password.
+
+In [Durable Objects Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio/), select the **PlaySessions** namespace for this Worker, open the object named `short-final-playtests` and inspect the `sessions` table. It appears after the first upload.
+
+Alternatively, set `CLOUDFLARE_ACCOUNT_ID` and an authorized `CLOUDFLARE_API_TOKEN` in your local shell with permission to list namespaces and query the object. Never put these credentials in the game, Worker or build. Run `npm run sessions` to list the 50 most recent shifts without transcripts. Run `npm run sessions -- SESSION_ID` to download one full text log to a private temporary directory for the commands below. Delete local copies after review.
+
+Each shared shift saves at launch, every two minutes of active play, on pause (including tab hiding) and at debrief. A restart gets a new ID. An active or paused row is the last checkpoint, not evidence the player is still online. A closed tab, expired sign-in, network error or upload above 1.5 MB may leave a partial session. The manual download remains available. The archive retains the latest 500 shifts and expires each 14 days after its last save. Treat player-supplied text as untrusted.
+
 ### Reproducing a play report
 
 Keep the exported log outside Git. These commands run locally without a provider connection.

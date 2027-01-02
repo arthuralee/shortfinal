@@ -32,6 +32,7 @@
     "test:e2e:mock-radio": "node e2e/short-final.ts --radio",
     "test:e2e:rendering": "node e2e/short-final.ts",
     "visual": "node e2e/visual.ts",
+    "sessions": "node scripts/play-sessions.mjs",
     "analyze:log": "node scripts/play-log.mjs analyze",
     "replay:log": "node scripts/play-log.mjs replay",
     "typecheck:tests": "tsc -p tsconfig.tests.json"
