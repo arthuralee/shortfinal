@@ -108,6 +108,8 @@ test('landing traffic advisory requires an actual lineup on an intersecting runw
     controllerIntentTransmission(p, { action: 'land' }, tower.mission, s);
   const ordinary = land();
   assert.doesNotMatch(ordinary.text, /traffic/);
+  const groupReport = ordinary.text + ' Traffic is holding on runway one.';
+  assert.equal(host.preview(groupReport), undefined);
   assert.equal(
     seat.send({ id: other.id, intent: { action: 'lineup' } }).sequence,
     1,
@@ -146,6 +148,8 @@ test('landing traffic advisory requires an actual lineup on an intersecting runw
     tx.text,
     tx.text.replace(report, 'traffic holding on runway one left'),
     ordinary.text + ' Traffic holding on runways one.',
+    tx.text.replace(report, 'traffic is holding runway 1'),
+    groupReport,
   ])
     assert.deepEqual(host.preview(transcript), baseline, transcript);
   for (const transcript of [
@@ -169,4 +173,5 @@ test('landing traffic advisory requires an actual lineup on an intersecting runw
   );
   assert.deepEqual(land(), ordinary);
   assert(tower.parse(tx.text, host.view.planes).error);
+  assert.equal(host.preview(groupReport), undefined);
 });

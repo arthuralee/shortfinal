@@ -29,6 +29,7 @@ const initiators = new Set([
   'requestGround',
   'requestCrossing',
   'crossingReminder',
+  'groundWeights',
   'groundTaxiRequest',
   'groundWaiting',
   'groundBlockedTaxi',
@@ -74,6 +75,20 @@ export function superseded(pending: RadioCue, next: RadioCue) {
   )
     return 'superseded_by_go_around';
   const answers: Record<string, string[]> = {
+    groundWeights: [
+      'waitingWeights',
+      'groundTaxiRequest',
+      'groundTaxi',
+      'groundTaxiAfter',
+    ],
+    waitingWeights: [
+      'groundTaxiRequest',
+      'readyTaxi',
+      'groundTaxi',
+      'groundTaxiAfter',
+    ],
+    readyTaxi: ['groundTaxi', 'groundTaxiAfter'],
+    willReportReady: ['checksComplete', 'needTime', 'lineup', 'takeoff'],
     groundTaxiRequest: ['taxi', 'groundTaxi', 'taxiAfter', 'groundTaxiAfter'],
     groundBlockedTaxi: [
       'taxiAfter',
@@ -105,6 +120,7 @@ export function superseded(pending: RadioCue, next: RadioCue) {
     alreadyLined: ['takeoff'],
     departureCheckIn: [
       'needTime',
+      'unableImmediateChecks',
       'checksComplete',
       'hold',
       'cross',
@@ -121,6 +137,7 @@ export function superseded(pending: RadioCue, next: RadioCue) {
       'crossGround',
       'hold',
     ],
+    unableImmediateChecks: ['checksComplete', 'lineup', 'takeoff', 'needTime'],
     needTime: ['checksComplete', 'lineup', 'takeoff', 'needTime'],
     checksComplete: ['lineup', 'takeoff', 'readyAgain'],
     readyAgain: ['hold', 'lineup', 'takeoff'],

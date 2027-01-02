@@ -188,11 +188,10 @@ export function createClearances(
   ): CommandResult {
     const p = s.planes[id];
     if (!p || s.finished) return { error: 'Unable in our current position.' };
-    if (isCancellation(intent) && !intent.pace)
-      return applyCancellation(s, p, intent, events);
     const normalized = normalizeIntent(s, p, intent);
     if ('error' in normalized) return normalized;
     intent = normalized;
+    if (isCancellation(intent)) return applyCancellation(s, p, intent, events);
     const log = s.recording;
     const command = { tick: log.ticks, id, intent: structuredClone(intent) };
     if (readbackTick !== undefined) {
@@ -236,6 +235,7 @@ export function createClearances(
         p.pendingTaxi = {
           runway: intent.runway,
           destination: intent.destination,
+          ...(intent.holdRunway ? { holdRunway: intent.holdRunway } : {}),
         };
       (s.pendingReadbacks ??= []).push({
         command: log.commands.length,

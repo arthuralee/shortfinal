@@ -186,6 +186,28 @@ lifecycle(
   },
   ['tower'],
 );
+lifecycle(
+  {
+    scenario: 'sfoSchedule@819+30',
+    time: 205,
+    seat: 'tower',
+    id: 'SFO-46156487',
+    intent: {
+      actions: [
+        { action: 'cross', runway: '01L' },
+        { action: 'hold', runway: '01R' },
+      ],
+    },
+    spoken:
+      'United nine zero one Heavy, cross runway one left only, hold short runway one right.',
+    invalid: 'United 901 cross 1L only, hold short 28L',
+    reply:
+      /Cross zero one left, hold short zero one right, United nine zero one\./,
+    pending: (p) => assert.equal(p.phase, 'holdingCross'),
+    executed: (p) => assert.equal(p.crossingRunway, '01L'),
+  },
+  ['tower'],
+);
 lifecycle({
   scenario: 'sfoSchedule@810+30',
   time: 119,

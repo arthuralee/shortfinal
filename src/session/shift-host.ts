@@ -61,6 +61,12 @@ export function createShiftHost(
   const state = tower.fresh(mode, seed);
   const automaticGround = !mode || mode === 'tower';
   applyShiftOptions(state.recording, options);
+  if (
+    state.rollingBoard &&
+    state.recording.seed !== undefined &&
+    (mode === 'ground' || mode === 'combined')
+  )
+    state.recording.taxiDelays = true;
   const channels = createFrequencies(
     tower,
     state,

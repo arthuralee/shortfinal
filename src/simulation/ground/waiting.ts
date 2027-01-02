@@ -1,3 +1,4 @@
+import { taxiwayHoldDistance } from './taxi-amendments.ts';
 import type { Mission } from '../../scenarios/scenario.ts';
 import { groundPilotMessage } from '../../radio/phraseology/ground-radio.ts';
 import type { Aircraft, Shift } from '../types.ts';
@@ -11,7 +12,7 @@ export function reportWaiting(s: Shift, p: Aircraft, mission: Mission) {
     !order ||
     !wait ||
     wait.reportedAt !== undefined ||
-    !p.taxiHeld ||
+    !(p.taxiHeld || (wait.junction && taxiwayHoldDistance(p) < 0.1)) ||
     p.controller !== 'ground' ||
     p.motion.groundSpeed > 0.1 ||
     !s.recording.activated

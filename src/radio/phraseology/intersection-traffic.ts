@@ -37,29 +37,60 @@ export function linedTraffic(
 }
 
 const holdingTraffic = new RegExp(
-  '\\btraffic (?:is )?holding (?:in position )?on (?:the )?(?:intersecting runway\\b|runways? ' +
+  '\\btraffic (?:(?:is|s) )?holding (?:in position )?(?:on )?(?:the )?(?:intersecting runway\\b|runways? ' +
     runwayLexeme +
     ')',
 );
 
-// Keep the other aircraft's runway out of the landing clearance. Only a
+export const onFinal =
+  '(?:on )?(?:(?:a )?(?:[0-9]{1,2}|ten|eleven|twelve)(?: and a half)? miles? |short )?final';
+const finalTraffic = new RegExp(
+  '\\btraffic (?:(?:is|s) )?' +
+    onFinal +
+    ' for (?:the )?intersecting runway\\b',
+);
+
+// Keep the other aircraft's runway out of the clearance. Only a
 // separate leading or trailing advisory may name an intersecting runway.
 export function separateIntersectionReport(
   words: string,
   mission: RadioMission,
-  arrival: Aircraft,
+  plane: Aircraft,
   planes: Record<string, Aircraft>,
 ) {
+  const final = finalTraffic.exec(words);
+  if (final) {
+    if (final.index && final.index + final[0].length !== words.length) return;
+    if (
+      !Object.values(planes).some(
+        (p) =>
+          p.controller === 'tower' &&
+          p.phase === 'final' &&
+          mayReportIntersection(mission, p.id, plane.id),
+      )
+    )
+      return;
+    return words.replace(finalTraffic, '').trim();
+  }
   const match = holdingTraffic.exec(words);
   if (!match) return words;
   if (match.index && match.index + match[0].length !== words.length) return;
   const runway = match[1] && runwayId(match);
-  const group = !match[2] && match[0].includes('runways ');
+  // "Runway one" may describe the parallel pair only if there is no
+  // separate unsuffixed runway. An explicit left/right is always binding.
+  const group =
+    runway && !match[2] && !Object.hasOwn(mission.airport.directions, runway);
   if (
-    !linedTraffic(mission, arrival, planes).some(
+    !linedTraffic(mission, plane, planes).some(
       (p) => !runway || (group ? p.rwy.slice(0, 2) : p.rwy) === runway,
     )
   )
     return;
   return words.replace(holdingTraffic, '').trim();
+}
+
+export function validIntersectionAction(plane: Aircraft, action?: string) {
+  return plane.arrival
+    ? action === 'land'
+    : action === 'lineup' || action === 'takeoff';
 }

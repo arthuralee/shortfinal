@@ -34,6 +34,7 @@ test('a right turn at Mike keeps the Ground handoff through rollout and readback
   for (const phrase of [
     body,
     'Right on Mike contact ground',
+    'Turn right Mike contact ground',
     'Turn right at taxiway Mike and contact ground',
   ]) {
     assert.deepEqual(parse(phrase).actions, actions);
@@ -45,6 +46,7 @@ test('a right turn at Mike keeps the Ground handoff through rollout and readback
   for (const phrase of [
     'next left contact ground',
     'right on Delta contact ground',
+    'turn right Delta contact ground',
     'right turn when clear contact ground',
     'right turn hold short of runway 19L contact ground',
   ]) {

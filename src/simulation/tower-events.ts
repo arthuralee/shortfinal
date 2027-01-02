@@ -1,4 +1,6 @@
 import { describeExitRefusal } from '../radio/phraseology/exit-refusal.ts';
+import { conversationMessage } from '../radio/phraseology/pilot-conversation.ts';
+import { applyPilotExchange } from './commands/pilot-conversation.ts';
 import { explicitHold } from './pilot-reports.ts';
 import type { createRouteRequest } from './ground/route-request.ts';
 import { awaitingChecks } from './commands/authority.ts';
@@ -80,6 +82,17 @@ export function createTowerEvents(
     result: CommandResult,
   ) {
     const p = s.planes[id];
+    if (
+      p?.taxiReadyAt !== undefined &&
+      'action' in intent &&
+      intent.action === 'taxi'
+    ) {
+      const message = conversationMessage(mission, id, 'waitingWeights', p.rwy);
+      if (message) {
+        applyPilotExchange(s, { ...message, frequency: 'ground', t: s.t });
+        return { ...result, pilotRefusal: true };
+      }
+    }
     if (
       'action' in intent &&
       awaitingChecks(p, intent.action) &&

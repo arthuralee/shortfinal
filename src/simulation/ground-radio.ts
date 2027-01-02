@@ -1,16 +1,22 @@
 import type { Mission } from '../scenarios/scenario.ts';
 import { parsePilotQuery } from '../radio/phraseology/pilot-conversation.ts';
+import { groundPhrase, correctedTaxi } from './ground/ground-phrase.ts';
 import { stationSalutation } from '../radio/phraseology/courtesy.ts';
-import { operationalInstruction } from '../radio/phraseology/instruction.ts';
 import { embeddedInstruction } from '../radio/phraseology/embedded-instruction.ts';
 import {
   groundPilotMessage,
   groundReadbackKey,
-  matchGroundRoute,
 } from '../radio/phraseology/ground-radio.ts';
 import { towerTransfer } from '../radio/phraseology/tower-transfer.ts';
 import { pilotMessage } from '../radio/phraseology/pilot-radio.ts';
 import { crossingPosition } from '../radio/phraseology/reports.ts';
+import {
+  taxiParts,
+  resolveTaxi,
+  runwayFirstTaxi,
+  revisionIntent,
+} from './ground/taxi-radio.ts';
+export { taxiParts, resolveTaxi, taxiRouteMatch } from './ground/taxi-radio.ts';
 import { taxiCheckInPosition } from './ground/taxi-position.ts';
 import { groundPaceOrder } from './ground/pace-radio.ts';
 import {
@@ -44,7 +50,6 @@ import type {
 
 const runway = new RegExp('^(?:runway |rwy )?' + runwayLexeme + '$');
 const crossingStart = new RegExp('^(?:expedite and )?' + crossingVerb + ' ');
-const runwayFirstTaxi = /^((?:runway|rwy) .+?) taxi(?: via (.+))?$/;
 const words = (value: string) =>
   value
     .toLowerCase()
@@ -59,170 +64,6 @@ export const groundWords = (text: string) =>
   );
 const isLive = (p: Aircraft) =>
   !['parked', 'departed'].includes(p.phase) && p.controller !== 'departure';
-
-export function taxiParts(rest: string) {
-  const trailingTarget = rest.match(/^taxi via (.+?) to (.+)$/);
-  const match = trailingTarget
-    ? [rest, trailingTarget[2], trailingTarget[1]]
-    : (rest.match(runwayFirstTaxi) ??
-      rest.match(
-        /^taxi(?: (?:to )?(?!(?:to|via)(?: |$))(.+?))?(?: via (.+))?$/,
-      ));
-  if (!match) return;
-  const [, target, via] = match;
-  const entryAtTarget = target?.match(/^(?:(.*?) )?at (.+)$/);
-  const entryAfterVia = via?.match(/^(.+?) at (.+)$/);
-  if (entryAtTarget && entryAfterVia) return;
-  const namedEntry = entryAtTarget?.[2] ?? entryAfterVia?.[2];
-  const entry = namedEntry && taxiwayId(namedEntry);
-  if (entry === '') return;
-  const route = entryAfterVia ? entryAfterVia[1] : via;
-  return {
-    target: entryAtTarget ? entryAtTarget[1] : target,
-    // Preserve the boundary between designators, including Alpha and Alpha One.
-    via: route?.replace(/ (?:and then|(?:and )?let ?s go) /g, ' then '),
-    entry,
-  };
-}
-
-export function taxiRouteMatch(
-  p: Aircraft,
-  mission: Mission,
-  route: string,
-  via: string,
-  entry?: string,
-) {
-  const permission = mission.groundRadio.get(p.id);
-  const routeIndex = permission?.routes.indexOf(route) ?? -1;
-  const defaultEntry = permission?.defaultEntry;
-  const routeEntry = defaultEntry && route.split(' ').at(-1);
-  if (entry && entry !== routeEntry) return;
-  // Arrival crossing permissions belong to runway exits, before ramp routing.
-  const crossings = p.arrival ? [] : permission?.crossings[routeIndex];
-  const queueTaxiway = defaultEntry
-    ? (entry ?? defaultEntry)
-    : mission.airport.ground?.queueTaxiways?.[p.rwy];
-  const match = matchGroundRoute(
-    route,
-    via,
-    p.arrival ? undefined : queueTaxiway,
-    crossings !== undefined,
-    entry !== undefined,
-  );
-  // An inferred crossing route still competes with other partial matches.
-  if (
-    match &&
-    !match.exact &&
-    crossings?.length &&
-    !(defaultEntry && match.omittedQueueOnly)
-  )
-    return { exact: false, spoken: undefined };
-  return match;
-}
-
-function taxiTargetError(
-  p: Aircraft,
-  target: string,
-): ParsedClearance['clarification'] {
-  if (!p.arrival) {
-    const matches = target.match(runway);
-    if (!matches) return 'verifyTaxiRoute';
-    return runwayId(matches) === p.rwy ? undefined : 'verifyRunway';
-  }
-  if (/^(?:the )?(?:gate|stand|parking|ramp)$/.test(target)) return;
-  const gate = target.replace(/^(?:the )?(?:gate|stand) /, '');
-  const assignedGate = p.arrivalGate?.gate;
-  if (!assignedGate || taxiwayId(gate) !== assignedGate.toUpperCase())
-    return 'verifyTaxiRoute';
-}
-
-export function resolveTaxi(
-  parts: ReturnType<typeof taxiParts>,
-  p: Aircraft,
-  choices: CommandOption[],
-  mission: Mission,
-): ParsedClearance {
-  if (!parts) return { error: 'Say again the full taxi instruction.' };
-  const { target, via, entry } = parts;
-  const clarification = target && taxiTargetError(p, target);
-  if (clarification)
-    return {
-      clarification,
-      error: 'Unable. That is not my assigned taxi destination.',
-    };
-  const revisions = choices
-    .filter((c) => 'action' in c)
-    .filter((c) => c.action === 'reviseTaxi');
-  if (revisions.length) {
-    const matching = revisions.filter((option) => {
-      if (!via || !option.destination || !option.via) return false;
-      const entryName =
-        mission.groundRadio.get(p.id)?.defaultEntry &&
-        option.destination.split(' ').at(-1);
-      if (entry && entryName !== entry) return false;
-      return [option.destination, option.via].some((route) => {
-        const match = matchGroundRoute(
-          route,
-          via,
-          entry || undefined,
-          false,
-          !!entry,
-        );
-        return match?.exact;
-      });
-    });
-    return revisionIntent(matching);
-  }
-  const routes = choices
-    .filter((intent) => 'action' in intent)
-    .filter((intent) => intent.action === 'taxi');
-  if (!via) {
-    const defaultEntry = mission.groundRadio.get(p.id)?.defaultEntry;
-    if (entry && !defaultEntry)
-      return { error: 'Unable. That runway entry is unavailable.' };
-    const selectedEntry = entry ?? defaultEntry;
-    const candidates = selectedEntry
-      ? routes.filter(
-          ({ destination }) => destination?.split(' ').at(-1) === selectedEntry,
-        )
-      : routes;
-    if (!p.arrival && candidates.length > 1)
-      return {
-        clarification: 'verifyTaxiRoute',
-        error: 'Say again the taxi route. More than one route is available.',
-      };
-    if (selectedEntry)
-      return (
-        candidates[0] ?? { error: 'Unable. That runway entry is unavailable.' }
-      );
-    return { action: 'taxi' };
-  }
-  const matched = routes.flatMap((intent) => {
-    const match =
-      intent.destination &&
-      taxiRouteMatch(p, mission, intent.destination, via, entry);
-    return match ? [{ intent, ...match }] : [];
-  });
-  const exact = matched.filter((match) => match.exact);
-  const preferred = exact.length ? exact : matched;
-  if (preferred.length !== 1 || preferred[0].spoken === undefined)
-    return {
-      clarification: 'verifyTaxiRoute',
-      error:
-        'Say again the taxi route. That route is unavailable or ambiguous.',
-    };
-  return preferred[0].intent;
-}
-
-function revisionIntent(matches: { destination?: string }[]): ParsedClearance {
-  if (matches.length !== 1)
-    return {
-      clarification: 'verifyTaxiRoute',
-      error:
-        'Say again the revised taxi route. That route is unavailable or ambiguous.',
-    };
-  return { action: 'reviseTaxi', destination: matches[0].destination };
-}
 
 export function groundAddress(
   text: string,
@@ -256,7 +97,7 @@ export function groundAddress(
     const [first, second] = hits.toSorted((a, b) => a.start - b.start);
     const body = s.slice(first.end).trimStart();
     const name = !start && stationPrefix(body);
-    const rest = operationalInstruction(
+    const rest = groundPhrase(
       name ? body.slice(name.length).trimStart() : body,
     );
     if (
@@ -291,7 +132,7 @@ export function groundAddress(
     !start && hit.start === 0 ? stationPrefix(instruction) : undefined;
   return {
     p,
-    rest: operationalInstruction(
+    rest: groundPhrase(
       followingStation
         ? instruction.slice(followingStation.length).trimStart()
         : instruction,
@@ -313,8 +154,22 @@ export function parseGround(
     const address = groundAddress(line, planes, mission);
     if ('error' in address) return address;
     const { p, rest } = address;
+    // Recognize a valid early taxi clearance for a pilot refusal. Keep
+    // non-executable routes out of the menu and controller hints.
+    if (p.taxiReadyAt !== undefined) {
+      const routes = mission.groundRadio.get(p.id)?.routes ?? [];
+      return groundInstruction(
+        rest,
+        p,
+        mission,
+        routes.map((destination) => ({ action: 'taxi', destination })),
+      );
+    }
     const choices = options(p);
     return (
+      correctedTaxi(rest, (clause) =>
+        groundInstruction(clause, p, mission, choices),
+      ) ??
       parseConditionalTaxi(rest, p, planes, mission, choices) ??
       groundInstruction(rest, p, mission, choices)
     );
@@ -386,7 +241,7 @@ export function groundInstruction(
       ...(expedite ? { pace: 'expedite' } : {}),
     };
   } else if (transfer) {
-    intent = { action: transfer };
+    intent = transfer;
   } else {
     const verb = groundVerbs.find(([pattern]) => pattern.test(rest));
     if (verb) intent = { action: verb[1] };
@@ -434,7 +289,9 @@ export function groundReadback(
               ? p.crossingRunway
               : p.rwy),
           destination: intent.destination,
+          holdRunway: intent.holdRunway,
           trafficId: intent.trafficId,
+          yieldAt: intent.yieldAt,
         },
         mission,
       ) ?? undefined
@@ -475,6 +332,13 @@ export function groundCheckIn(
     return call ? { ...call, frequency: 'tower' } : undefined;
   }
   if (p.controller !== 'ground' || !p.groundRequest) return;
+  if (p.taxiReadyAt !== undefined)
+    return (
+      groundPilotMessage(
+        { id: p.id, radio: 'groundWeights', rwy: p.rwy },
+        mission,
+      ) ?? undefined
+    );
   const inactive = mission.groundRadio.get(p.id)?.inactive.includes(target);
   const keys = {
     taxi: 'groundTaxiRequest',

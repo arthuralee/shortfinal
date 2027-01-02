@@ -59,6 +59,21 @@ export async function openGame(
   return { page, errors, resources };
 }
 
+// Pin only the next shift seed on an offline page.
+export async function seedShift(page: Page, seed: number) {
+  await page.evaluate((value) => {
+    const random = crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues = (values) => {
+      if (values instanceof Uint32Array && values.length === 1) {
+        crypto.getRandomValues = random;
+        values[0] = value;
+        return values;
+      }
+      return random(values);
+    };
+  }, seed);
+}
+
 export async function openSettings(page: Page) {
   const details = page.locator('#shift-settings');
   if ((await details.getAttribute('open')) === null)

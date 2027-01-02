@@ -11,7 +11,11 @@ import {
 } from './radio-performance.ts';
 import { runwayId, runwayLexeme } from './runways.ts';
 import { leadingExitLocation } from './surface-clearance.ts';
-import { separateIntersectionReport } from './intersection-traffic.ts';
+import {
+  onFinal,
+  separateIntersectionReport,
+  validIntersectionAction,
+} from './intersection-traffic.ts';
 import type { RadioMission } from '../../scenarios/radio.ts';
 import { towerPace, validCommandPace } from './pace.ts';
 export { sayCall } from './radio-performance.ts';
@@ -23,6 +27,36 @@ export function mostlyNonLatin(text: string) {
       letters.length / 3
   );
 }
+
+// Wake designators belong only to the addressed flight. A trailing
+// "heavy" in a traffic report must stay with the described aircraft.
+function normalizeWake(text: string, planes: Planes) {
+  if (!/\b(?:heavy|super)\b/i.test(text)) return text;
+  for (const [id, p] of Object.entries(planes)) {
+    if (!towerCanAddress(p)) continue;
+    const wake = p.motion.perf.wake;
+    if (wake !== 'H' && wake !== 'J') continue;
+    const call = radioCallPattern(p.callsign ?? id);
+    for (const hit of text.matchAll(call)) {
+      const end = hit.index + hit[0].length;
+      const suffix = /^[ ,]+(heavy|super)\b(?![ ,]+(?:heavy|super)\b)/i.exec(
+        text.slice(end),
+      );
+      if (suffix?.[1].toLowerCase() !== (wake === 'H' ? 'heavy' : 'super'))
+        continue;
+      const rest = text.slice(end + suffix[0].length);
+      const candidate = text.slice(0, end) + rest;
+      // Removing "Heavy" must not join a following letter or digit to
+      // the flight number and retarget a different live callsign.
+      if (!hit.index)
+        return call.exec(cleanInstruction(candidate))?.index === 0
+          ? candidate
+          : text;
+      if (/^[ ,.;:!]*$/.test(rest)) return candidate;
+    }
+  }
+  return text;
+}
 // The transcription service can render grouped digits with literal hyphens.
 // Treat the local station as a salutation before or just after the callsign,
 // never as arbitrary filler inside the command or a contact instruction.
@@ -33,11 +67,14 @@ export function normalizeTowerAddress(
 ) {
   const callsigns = Object.entries(planes).map(([id, p]) => p.callsign ?? id);
   const normalize = (text: string) => normalizeRadioCourtesy(text, callsigns);
-  const text = normalize(
-    raw
-      .replace(/[-‐‑‒–—−]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
+  const text = normalizeWake(
+    normalize(
+      raw
+        .replace(/[-‐‑‒–—−]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    ),
+    planes,
   );
   const station = stationSalutation('tower', airport);
   const leading = text.match(station);
@@ -48,7 +85,7 @@ export function normalizeTowerAddress(
       return hit && hit.index < leading[0].length;
     })
   )
-    return normalize(text.slice(leading[0].length));
+    return normalizeWake(normalize(text.slice(leading[0].length)), planes);
   for (const id of Object.keys(planes)) {
     if (!towerCanAddress(planes[id])) continue;
     const call = radioCallPattern(planes[id].callsign ?? id).exec(text);
@@ -63,7 +100,7 @@ export function normalizeTowerAddress(
 // Resolve a spoken correction before interpreting the clearance.
 // A replacement is a fresh instruction, not a command appended to the old one.
 const towerCorrectionStart =
-  /^(?:cross|crossway|hold|exit|vacate|turn off|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay|without delay)\b/i;
+  /^(?:cross|crossway|hold|exit|vacate|turn (?:off|left|right)|contact|switch to|go over to|go around|continue|runway|rwy|clear(?:ed)?|line up|cancel|disregard|expedite|keep|minimum delay|without delay)\b/i;
 
 export function resolveRadioCorrection(
   raw: string,
@@ -98,6 +135,11 @@ export function resolveRadioCorrection(
             id,
             start: hit.index === 0,
             end: hit.index + hit[0].length === words.length,
+            // A matching wake suffix was already normalized. Do not
+            // inherit an address that still has a conflicting suffix.
+            wrongWake: /^ (?:heavy|super)\b/.test(
+              words.slice(hit.index + hit[0].length),
+            ),
           }),
         ),
       );
@@ -116,7 +158,8 @@ export function resolveRadioCorrection(
     return { error };
   const previous = addresses(before),
     first = previous.find((x) => x.start);
-  if (!first || previous.some((x) => x.id !== first.id)) return { error };
+  if (!first || previous.some((x) => x.wrongWake || x.id !== first.id))
+    return { error };
   return { text: (planes[first.id].callsign ?? first.id) + ' ' + after };
 }
 
@@ -143,6 +186,7 @@ type Planes = Record<
     | 'callsign'
     | 'phase'
     | 'controller'
+    | 'motion'
     | 'groundHandoff'
     | 'nextCrossingRunway'
     | 'departureEntry'
@@ -202,7 +246,7 @@ const entryQualifier = new RegExp(
   '\\b(?<runway>' + runwayQualifier + ') at (?<entry>' + taxiwayPattern + ')',
 );
 const windReport =
-  'wind (?:calm|(?:[0-9]{3}|variable) at [0-9]{1,2}(?: (?:gusts?|gusting) [0-9]{1,2})?(?: knots)?)';
+  '(?:wind(?: is)?|winds(?: are)?) (?:calm|(?:[0-9]{3}|variable) at [0-9]{1,2}(?: (?:gusts?|gusting) [0-9]{1,2})?(?: knots)?)';
 // After commandNumbers, "triple seven" is "triple 7". Keep the type and
 // position bounded so a report cannot swallow a callsign or restriction.
 const aircraftType =
@@ -213,10 +257,9 @@ const parallel = `(?:the )?parallel(?: (?!${runwayQualifier})runway)?`;
 const direction =
   '(?:to )?(?:the )?(?:north|south|(?:north ?|south ?)?(?:east|west))';
 const departure = `(?:departing ${direction}|(?:departing(?: on)?|departure on) ${parallel})`;
-const onFinal =
-  '(?:on )?(?:(?:a )?(?:[0-9]{1,2}|ten|eleven|twelve) miles? |short )?final';
 const position = '(?:' + departure + '|' + onFinal + ')';
-const trafficReport = 'traffic (?:' + aircraftType + ' )?(?:is )?' + position;
+const trafficDirection = `(?:lands|landing|departs?|will (?:land|depart)) ${direction}`;
+const trafficReport = `traffic (?:${aircraftType} )?(?:(?:is|s) )?(?:${position}|${trafficDirection})`;
 const wakeReport = `caution wake turbulence(?: (?:${aircraftType} (?:is )?${position}|${departure}))?`;
 const advisory = '(?:' + trafficReport + '|' + wakeReport + ')';
 const qualifier = '(?:' + runwayQualifier + '|' + windReport + ')';
@@ -318,8 +361,8 @@ export function parseTowerClearance(
     return { id, error: 'Say again the intersecting traffic and clearance.' };
   const instruction = towerInstruction(command);
   const { entry, body, action, pace } = instruction;
-  if (words !== command && action !== 'land')
-    return { id, error: 'Say again the landing clearance.' };
+  if (words !== command && !validIntersectionAction(planes[id], action))
+    return { id, error: 'Say again the intersecting traffic and clearance.' };
   if (!validEntry(planes[id], instruction))
     return { id, error: 'Say again the departure entry.' };
   if (!action) {
@@ -398,12 +441,6 @@ export function pilotClarification(
   if (hit.index !== 0 && hit.index + hit[0].length !== s.length) return;
   const command = commandNumbers(removeCallsigns(s, matches));
   if (!command) return { id, radio: 'goAhead' };
-  if (
-    /^(?:(?:are )?you )?ready(?: to go| for (?:departure|take ?off))?$/.test(
-      command,
-    )
-  )
-    return { id, radio: 'readiness' };
   const approval =
     command.match(/^(?:taxiway )?(.+) approved$/) ??
     command.match(/^approved (?:taxiway )?(.+)$/);

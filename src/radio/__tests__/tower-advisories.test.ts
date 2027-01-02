@@ -64,6 +64,99 @@ for (const [scenario, flight, transcript, plain, action] of [
 
 const lake = createTower(defineScenario(sampleDefinition));
 
+test('directional traffic and wake suffixes keep the addressed runway and airline flight', () => {
+  const tower = session('sfoPacific');
+  const host = createShiftHost(tower);
+  host.start();
+  const clear = 'runway 28R cleared to land';
+  const plain = 'Singapore 32 ' + clear;
+  const baseline = host.preview(plain);
+  assert.equal(baseline?.radio, 'land');
+  for (const transcript of [
+    'Singapore 32 Heavy, San Francisco Tower, traffic depart north, ' + clear,
+    'San Francisco Tower, Singapore 32 Heavy, traffic departs north, winds are zero three zero at six, ' +
+      clear,
+    clear + ', traffic will depart north, Singapore 32 Heavy',
+  ])
+    assert.deepEqual(host.preview(transcript), baseline, transcript);
+  for (const transcript of [
+    'Singapore 32 Super, ' + clear,
+    'Singapore 32 Heavy Heavy, ' + clear,
+    'Singapore 32, traffic will depart, ' + clear,
+    'Singapore 32, after traffic departs north, ' + clear,
+    'Singapore 32, traffic departs north runway 1L, ' + clear,
+    'Singapore 32, cleared to land, traffic departs north runway 28R',
+    'Singapore 32, traffic will depart north, United 234, ' + clear,
+  ])
+    assert.equal(host.preview(transcript), undefined, transcript);
+  const p = structuredClone(host.view.planes['SINGAPORE 32']);
+  const other = { ...p, id: 'other', callsign: 'SINGAPORE 32T' };
+  const flights = { [p.id]: p, other };
+  assert.equal(
+    tower.parse('Singapore 32 Tango, ' + clear, flights).id,
+    other.id,
+  );
+  assert(tower.parse('Singapore 32 Heavy, Tango, ' + clear, flights).error);
+  p.motion.perf = { ...p.motion.perf, wake: 'J' };
+  const roster = { [p.id]: p };
+  assert.deepEqual(
+    tower.parse('Singapore 32 Super ' + clear, roster),
+    tower.parse(plain, roster),
+  );
+  assert(tower.parse('Singapore 32 Heavy ' + clear, roster).error);
+});
+
+test('an intersecting final requires a real arrival and a separate departure clearance', () => {
+  const tower = session('sfoSchedule@833+30');
+  const host = createShiftHost(tower, 'tower', undefined, 42);
+  const seat = host.connect('tower', 'local');
+  host.start();
+  host.advance(316);
+  const call = 'SkyWest 5920, ';
+  const takeoff = 'runway 01L cleared for takeoff';
+  const lineup = 'runway 1 left, line up and wait';
+  const report =
+    "traffic's on a two and a half-mile final for the intersecting runway";
+  const baseline = host.preview(call + takeoff);
+  assert.equal(baseline?.radio, 'takeoff');
+  const transcript = call + report + ', ' + takeoff;
+  assert.deepEqual(host.preview(transcript), baseline);
+  assert.deepEqual(
+    host.preview(
+      call +
+        takeoff +
+        ', traffic on a four mile final for the intersecting runway',
+    ),
+    baseline,
+  );
+  const line = host.preview(call + lineup);
+  assert.equal(line?.radio, 'lineup');
+  for (const traffic of ['traffic lands west', 'traffic landing west', report])
+    assert.deepEqual(host.preview(call + lineup + ', ' + traffic), line);
+  const planes = host.view.planes;
+  const p = planes[baseline.id];
+  assert(tower.parse(transcript, { [p.id]: p }).error);
+  for (const command of [
+    report + ' cleared for takeoff',
+    report + ' runway 01R cleared for takeoff',
+    'after ' + report + ' ' + takeoff,
+    takeoff + ' ' + report + ' runway 01L',
+    takeoff + ' ' + report + ' hold short 28R',
+    report + ' go around',
+    report + ' runway 01L cleared to land',
+    report + ' runway 01L cleared for takeoff if able',
+  ]) {
+    const rejected = call + command;
+    assert.equal(host.preview(rejected), undefined, rejected);
+    const result = seat.send({ transcript: rejected });
+    assert.equal(result.sequence, undefined);
+    assert.equal(result.resolveInstruction?.(takeoff).sequence, undefined);
+    assert.equal(host.playerCommands, 0);
+  }
+  assert.equal(seat.send({ transcript }).sequence, 1);
+  assert.equal(p.clear, 'takeoff');
+});
+
 test('Tower accepts complete traffic and wake reports alongside wind, entry, and runway qualifiers', () => {
   const { planes } = lake.fresh();
   const id = 'UAL 77';

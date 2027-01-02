@@ -4,7 +4,7 @@ import {
   aircraftSnapshot,
   type AircraftSnapshot,
 } from '../movement/snapshot.ts';
-import type { Aircraft, CommandResult } from '../types.ts';
+import type { Aircraft, CommandResult, Point } from '../types.ts';
 import { corridorClearance, findMerge, taxiCorridor } from './merge.ts';
 
 export const FOLLOW_SPACING = SURFACE_SPACING * 1.5;
@@ -122,8 +122,14 @@ export function createTrafficSequencing(corridorFor: CorridorFor) {
         delete p.trafficSequence;
         return 'unable';
       }
-      if (findMerge(corridorFor(aircraftSnapshot(p)), corridorFor(target)))
-        return;
+      const { junction } = order.waitForPass;
+      const path = corridorFor(target);
+      if (junction) {
+        // Keep the limit until the entire remaining trace is clear, even
+        // when the target started outside the normal merge lookahead.
+        if (corridorClearance(junction, path) < SURFACE_SPACING ** 2) return;
+        delete p.taxiwayHold;
+      } else if (findMerge(corridorFor(aircraftSnapshot(p)), path)) return;
       delete p.taxiHeld;
       delete p.trafficSequence;
       return;
@@ -140,7 +146,21 @@ export function createTrafficSequencing(corridorFor: CorridorFor) {
     p: Aircraft,
     planes: readonly AircraftSnapshot[],
     id: string,
+    junction?: Point,
   ) {
+    if (junction) {
+      const indexed = new Map(planes.map((other) => [other.id, other]));
+      const target = indexed.get(id);
+      if (
+        target &&
+        id !== p.id &&
+        sequencingTaxi(target) &&
+        !hasDependency(target, p.id, indexed) &&
+        corridorClearance(junction, corridorFor(target)) < 1
+      )
+        return target;
+      return;
+    }
     const target = trafficSequenceTargets(planes, p, 'giveWay').find(
       (other) => other.id === id,
     );

@@ -104,6 +104,9 @@ function sameInstruction(a: ParsedClearance, b: ParsedClearance) {
     a.action === b.action &&
     a.pace === b.pace &&
     a.runway === b.runway &&
+    a.holdRunway === b.holdRunway &&
+    a.yieldAt === b.yieldAt &&
+    a.trafficId === b.trafficId &&
     a.departureEntry === b.departureEntry &&
     a.destination === b.destination &&
     JSON.stringify(a.actions) === JSON.stringify(b.actions)
@@ -127,7 +130,7 @@ function groundBody(tower: Tower, state: Shift, p: Aircraft, text: string) {
 function groundEvidence(tower: Tower, state: Shift, p: Aircraft, rest: string) {
   if (/\bwind\b/.test(rest)) return;
   const body = operationalWords(rest);
-  if (!body || body === 'taxi') return;
+  if (!body || body === 'taxi' || p.taxiReadyAt !== undefined) return;
   const choices = tower.actionOptions(p, state);
   const parts = taxiEvidence(body);
   if (parts && choices.some((c) => 'action' in c && c.action === 'taxi')) {
@@ -147,7 +150,7 @@ export function groundDialogue(
   text: string,
 ) {
   const p = state.planes[id];
-  if (!p) return;
+  if (!p || p.taxiReadyAt !== undefined) return;
   const body = groundBody(tower, state, p, text);
   if (
     !body ||
@@ -218,6 +221,8 @@ export function radioContext(p: Aircraft) {
     p.blockedTaxi,
     p.departureEntry,
     p.pushbackHeld,
+    p.taxiReadyAt,
+    p.willCallReady,
     p.readyAt,
     p.departureUrgency,
     p.expediteCrossing,

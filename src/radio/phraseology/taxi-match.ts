@@ -4,6 +4,18 @@ import {
   spokenTaxiway,
 } from './radio-performance.ts';
 import { groundRouteTaxiways } from './taxi-request.ts';
+import type { RadioMission } from '../../scenarios/radio.ts';
+
+export function firstTaxiCrossing(
+  mission: RadioMission,
+  id: string,
+  destination?: string,
+) {
+  // Arrival crossings are indexed by runway exit, not by the route to parking.
+  if (!destination || !mission.fleet[id] || mission.fleet[id].arrival) return;
+  const permission = mission.groundRadio?.get(id);
+  return permission?.crossings[permission.routes.indexOf(destination)]?.[0];
+}
 
 function groundRouteWithoutQueue(route: string, queueTaxiway: string) {
   const taxiways = groundRouteTaxiways(route);

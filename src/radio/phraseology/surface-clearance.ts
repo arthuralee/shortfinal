@@ -7,6 +7,7 @@ import type {
 import {
   radioCallPattern,
   radioDigitWords,
+  spokenTaxiwayPattern,
   taxiwayId,
   taxiwayPattern,
 } from './radio-performance.ts';
@@ -30,6 +31,25 @@ const exitName = new RegExp(
     '(when able|' +
     taxiwayPattern +
     ')',
+);
+// "Only" binds one crossing to an explicit terminal hold limit.
+const singleCross = new RegExp(
+  '^' +
+    crossingVerb +
+    ' ' +
+    runway +
+    ' only (?:and )?hold short (?:of )?' +
+    runway +
+    '$',
+);
+// "Actually" can withdraw a crossing for a complete hold instruction,
+// never release a hold or discard the first clause of a longer plan.
+const withdrawnCrossing = new RegExp(
+  '^(?:cross|taxi across) ' +
+    runway +
+    ' actually (?=hold short (?:of )?' +
+    runway +
+    '$)',
 );
 const verbs: [string, RegExp, (match: RegExpMatchArray) => SurfaceAction][] = [
   [
@@ -101,9 +121,11 @@ const turnWords =
   /\b(?:next (?:available )?(?:left|right)|turn (?:left|right)|(?:left|right) (?:turn|on|at|via))\b/;
 const turn = new RegExp(
   '^(?:take (?:the )?|turn |exit |vacate )?(next (?:available )?)?(left|right)(?: turn)?' +
-    '(?: (?:on|at|via) (?:taxiway )?(' +
+    '(?: (?:(?:(?:on|at|via|to) (?:taxiway )?|taxiway )(' +
     taxiwayPattern +
-    '))?(?= |$)',
+    ')|(' +
+    spokenTaxiwayPattern +
+    ')))?(?= |$)',
 );
 const fail = (error: string) => ({ error });
 
@@ -146,11 +168,14 @@ export function parseSurface(
   if (!first && !last) return fail('Say again, with the full callsign.');
   let rest = operationalInstruction(
     s.slice(first?.end ?? 0, last?.at ?? s.length).trim(),
-  ).replace(leadingExitLocation, 'exit $&');
+  )
+    .replace(withdrawnCrossing, '')
+    .replace(leadingExitLocation, 'exit $&');
   const id = hits[0].id;
   const direction = rest.match(turn);
   if (direction && directionalExit && direction[0] !== direction[2]) {
-    const [prefix, next, side, name] = direction;
+    const [prefix, next, side, named, spoken] = direction;
+    const name = named ?? spoken;
     const exit = directionalExit(
       planes[id],
       side === 'left' ? 'left' : 'right',
@@ -186,6 +211,8 @@ function surfaceActions(
     ],
   ];
   while (rest) {
+    if (singleCross.test(rest) && actions.every((a) => a.action === 'exit'))
+      rest = rest.replace(' only ', ' ');
     const prefix = rest.match(preposedRunway),
       qualified = prefix ? runwayId(prefix) : null;
     if (prefix) rest = rest.slice(prefix[0].length);

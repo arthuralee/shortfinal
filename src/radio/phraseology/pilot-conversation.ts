@@ -13,7 +13,16 @@ import {
 import { spokenRunway } from './runways.ts';
 
 export type PilotQuery =
-  'radioCheck' | 'sayAgain' | 'standby' | 'sayPosition' | 'readyImmediate';
+  | 'radioCheck'
+  | 'sayAgain'
+  | 'standby'
+  | 'sayPosition'
+  | 'readyImmediate'
+  | 'ready'
+  | 'readyTaxi'
+  | 'readyDeparture'
+  | 'reportReady'
+  | 'reportDeparture';
 
 function pilotQuery(words: string): PilotQuery | undefined {
   if (/^(?:are you (?:there|with me)|radio check)$/.test(words))
@@ -22,11 +31,24 @@ function pilotQuery(words: string): PilotQuery | undefined {
   if (/^stand ?by$/.test(words)) return 'standby';
   if (/^say (?:your )?position$/.test(words)) return 'sayPosition';
   if (
-    /^(?:(?:are you )?ready for immediate|can you take (?:an )?immediate)(?: (?:departure|take ?off))?$/.test(
+    /^(?:(?:(?:are )?you (?:guys )?)?ready for immediate|can you take (?:an )?immediate)(?: (?:departure|take ?off))?$/.test(
       words,
     )
   )
     return 'readyImmediate';
+  const request =
+    /^(?:(?:report|advise|call(?: me)?|let me know) when (?:(?:you re|you are) )?|(?:report|call) )ready(?: again)?(?: (for departure|for take ?off|for taxi|to taxi))?$/.exec(
+      words,
+    );
+  const question =
+    /^(?:(?:(?:are|were) )?you (?:guys )?)?ready(?: (for departure|for take ?off|for taxi|to taxi|to go))?(?: now)?$/.exec(
+      words,
+    );
+  if (!request && !question) return;
+  const target = (request ?? question)?.[1];
+  if (target?.endsWith('taxi')) return 'readyTaxi';
+  if (request) return target ? 'reportDeparture' : 'reportReady';
+  return target ? 'readyDeparture' : 'ready';
 }
 
 export function parsePilotQuery(
@@ -36,14 +58,24 @@ export function parsePilotQuery(
   ) => { p: { id: string }; rest: string } | { error: string },
 ): ParsedClearance | undefined {
   if (
-    !/\b(?:say +(?:again|(?:your +)?position)|stand[ -]?by|ready +for +immediate|can +you +take +(?:an +)?immediate|are +you +(?:there|with +me)|radio +check)\b/i.test(
+    !/\b(?:say +(?:again|(?:your +)?position)|stand[ -]?by|ready|can +you +take +(?:an +)?immediate|are +you +(?:there|with +me)|radio +check)\b/i.test(
       text,
     )
   )
     return;
+  const readiness =
+    /\bready\b/i.test(text) && !/\bready +for +immediate\b/i.test(text);
   const address = resolveAddress(text.replace(/[?？]+\s*$/, ''));
-  if ('error' in address) return address;
+  if ('error' in address) return readiness ? undefined : address;
   const query = pilotQuery(address.rest);
+  if (
+    !query &&
+    readiness &&
+    !/^(?:report|advise|call|let me know|are you|were you|you|ready)\b/.test(
+      address.rest,
+    )
+  )
+    return;
   return query
     ? { id: address.p.id, pilotQuery: query }
     : { error: 'Say again with one complete request.' };
@@ -160,6 +192,11 @@ export const conversationCue = (key: string) =>
     'sayPosition',
     'readyImmediate',
     'unableImmediate',
+    'unableImmediateChecks',
+    'readyTaxi',
+    'waitingWeights',
+    'willReportReady',
+    'stillTaxiing',
   ].includes(key);
 
 export function conversationMessage(
@@ -193,10 +230,7 @@ export function conversationMessage(
   if (radio === 'standingBy') body = 'Standing by';
   if (radio === 'sayPosition')
     body = positionReport(mission, id, rwy, position);
-  if (!mission.fleet[id].arrival) {
-    if (radio === 'readyImmediate') body = 'Ready for immediate departure';
-    if (radio === 'unableImmediate') body = 'Unable immediate departure';
-  }
+  body ??= departureReply(mission, id, radio);
   return body
     ? {
         kind: 'reply',
@@ -209,4 +243,20 @@ export function conversationMessage(
         text: body + ', ' + sayCall(mission.fleet[id].callsign ?? id) + '.',
       }
     : null;
+}
+
+function departureReply(mission: RadioMission, id: string, radio: string) {
+  let body;
+  if (!mission.fleet[id].arrival) {
+    if (radio === 'readyTaxi') body = 'Ready for taxi';
+    if (radio === 'waitingWeights' && mission.groundRadio?.get(id)?.pushback)
+      body = "Still waiting for final weights, we'll call ready";
+    if (radio === 'willReportReady') body = "We'll call ready for departure";
+    if (radio === 'stillTaxiing') body = 'Still taxiing up';
+    if (radio === 'readyImmediate') body = 'Ready for immediate departure';
+    if (radio === 'unableImmediate') body = 'Unable immediate departure';
+    if (radio === 'unableImmediateChecks')
+      body = "Unable immediate departure, we'll call ready";
+  }
+  return body;
 }

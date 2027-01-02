@@ -19,7 +19,11 @@ export function controllerIntentTransmission(
       scenario: mission.id,
       id: p.id,
       action: intent.action,
+      ...(intent.holdRunway === undefined
+        ? {}
+        : { holdRunway: intent.holdRunway }),
       ...(intent.trafficId ? { trafficId: intent.trafficId } : {}),
+      ...(intent.yieldAt ? { yieldAt: intent.yieldAt } : {}),
       rwy: intent.runway ?? p.rwy,
       ...(intent.destination === undefined
         ? {}

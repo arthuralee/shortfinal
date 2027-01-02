@@ -11,6 +11,8 @@ export interface Recording {
   seed?: number;
   weather?: import('../../environment/conditions.ts').Weather;
   pilotErrors?: boolean;
+  // Older seeded shifts always requested taxi at the end of pushback.
+  taxiDelays?: true;
   controlMode?: ControlMode;
   mode: string;
   activated: boolean;
@@ -34,8 +36,12 @@ export interface Recording {
   }[];
 }
 
-export type ShiftOptions = Pick<Recording, 'weather' | 'pilotErrors'>;
+export type ShiftOptions = Pick<
+  Recording,
+  'weather' | 'pilotErrors' | 'taxiDelays'
+>;
 export function applyShiftOptions(log: Recording, options?: ShiftOptions) {
+  if (options?.taxiDelays) log.taxiDelays = true;
   if (options?.weather) log.weather = options.weather;
   if (options?.pilotErrors !== undefined) log.pilotErrors = options.pilotErrors;
 }

@@ -63,7 +63,9 @@ const towerActions = [
   'handoffGround',
 ];
 export interface ControllerCue {
+  holdRunway?: string;
   trafficId?: string;
+  yieldAt?: string;
   station: 'tower' | 'ground';
   destination?: string;
   departureEntry?: string;
@@ -89,7 +91,9 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
           'actions',
           'rwy',
           'destination',
+          'holdRunway',
           'trafficId',
+          'yieldAt',
           'departureEntry',
         ].includes(k),
     )
@@ -104,8 +108,10 @@ export function controllerCuePayload(payload: unknown): ControllerCue | null {
       cue.action,
       cue.rwy,
       cue.destination,
+      cue.holdRunway,
       cue.departureEntry,
       cue.trafficId,
+      cue.yieldAt,
     ].some((value) => value !== undefined && typeof value !== 'string')
   )
     return null;
@@ -179,6 +185,8 @@ export function controllerMessage(payload: ControllerCue, mission: Mission) {
   }
   if (
     destination !== undefined ||
+    payload.holdRunway !== undefined ||
+    payload.yieldAt !== undefined ||
     (payload.trafficId !== undefined &&
       (action !== 'land' ||
         !mayReportIntersection(mission, id, payload.trafficId))) ||

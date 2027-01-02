@@ -82,6 +82,8 @@ export function createGroundClearances(
     for (const { taxiway } of holds)
       if (taxiway !== p.taxiwayHold?.taxiway)
         options.push({ action: 'holdShortTaxiway', destination: taxiway });
+    for (const { taxiway } of revisions.monitorPoints(p))
+      options.push({ action: 'monitorTower', destination: taxiway });
     if (s) {
       const planes = Object.values(s.planes).map(aircraftSnapshot);
       for (const action of ['giveWay', 'follow'] as const)
@@ -99,7 +101,7 @@ export function createGroundClearances(
   }
 
   function options(p: Aircraft, s?: Shift): (GroundIntent & CommandOption)[] {
-    if (!p.manualGround) return [];
+    if (!p.manualGround || p.taxiReadyAt !== undefined) return [];
     if (p.controller === 'ramp' && p.phase === 'gate')
       return [{ action: p.pushbackHeld ? 'releasePushback' : 'holdPushback' }];
     if (p.controller !== 'ground') return [];
@@ -174,7 +176,28 @@ export function createGroundClearances(
   }
 
   function apply(s: Shift, p: Aircraft, intent: GroundIntent): CommandResult {
+    const result = applyInstruction(s, p, intent);
+    if (
+      !result.error &&
+      (intent.action === 'reviseTaxi' ||
+        p.taxiHeld ||
+        p.taxiwayHold ||
+        p.trafficSequence)
+    )
+      delete p.monitorAt;
+    return result;
+  }
+
+  function applyInstruction(
+    s: Shift,
+    p: Aircraft,
+    intent: GroundIntent,
+  ): CommandResult {
     const { action, runway, destination } = intent;
+    if (p.taxiReadyAt !== undefined)
+      return {
+        error: 'Crew waiting for final weights. Wait for the taxi request.',
+      };
     if (action === 'taxiAfter')
       return applyConditionalTaxi(
         s,
@@ -183,13 +206,16 @@ export function createGroundClearances(
         p.taxiRoute ?? groundDepartures.resolve(p.id)?.label,
         (aircraft, next) => apply(s, aircraft, next),
         spacing,
+        revisions.hold,
       );
-    if (intent.trafficId !== undefined)
+    if (intent.trafficId !== undefined || intent.yieldAt !== undefined)
       return { error: 'Say again the traffic condition and taxi route.' };
     if (action === 'groundKeepSpeedUp' || action === 'groundExpediteCrossing')
       return applyGroundPace(s, p, intent);
     if (action === 'holdPushback' || action === 'releasePushback')
       return applyGroundDispatch(p, { action, runway, destination });
+    if (action === 'monitorTower' && !p.groundRequest)
+      return scheduleMonitor(p, intent);
     const available = options(p, s).filter(
       (option) => option.action === action,
     );
@@ -211,6 +237,16 @@ export function createGroundClearances(
     if (action === 'holdTaxi' || action === 'resumeTaxi')
       return taxiHold(s, p, intent);
     return clearRunwayHold(s, p, intent);
+  }
+
+  function scheduleMonitor(p: Aircraft, { destination, runway }: GroundIntent) {
+    const point = revisions
+      .monitorPoints(p)
+      .find(({ taxiway }) => taxiway === destination);
+    if (!p.manualGround || runway !== undefined || !point)
+      return { error: 'Unable, say again the Tower transfer point.' };
+    p.monitorAt = point;
+    return { text: 'Monitoring Tower passing taxiway ' + destination + '.' };
   }
 
   function taxiHold(s: Shift, p: Aircraft, { action, runway }: GroundIntent) {
@@ -241,7 +277,7 @@ export function createGroundClearances(
   function clearTaxi(
     s: Shift,
     p: Aircraft,
-    { runway, destination }: GroundIntent,
+    { runway, destination, holdRunway }: GroundIntent,
     available: GroundIntent[],
   ): CommandResult {
     if (runway !== undefined && runway !== p.rwy)
@@ -260,6 +296,14 @@ export function createGroundClearances(
     const path = p.arrival
       ? undefined
       : groundDepartures.get(p.id, destination);
+    if (
+      holdRunway !== undefined &&
+      (!destination || path?.legs[1]?.runway !== holdRunway)
+    )
+      return {
+        error:
+          'Unable. Say again the taxi route and first runway to hold short of.',
+      };
     if (
       path &&
       exits.taxiBlocked(

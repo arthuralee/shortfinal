@@ -8,6 +8,20 @@ Use the following references to review U.S. tower phraseology for the simulation
 - The FAA/Volpe [tower-local study](https://rosap.ntl.bts.gov/view/dot/8652/dot_8652_DS1.pdf#page=9) counted 11,234 controller-to-pilot transmissions, of which 8,444 were substantive. The [ground study](https://rosap.ntl.bts.gov/view/dot/8641/dot_8641_DS1.pdf#page=14) examined 23,224 busy-period transmissions; 6,841 of 10,208 controller-to-pilot transmissions were taxi instructions. Historical context, not modern frequencies. Keep the normal shift primarily taxi, takeoff, landing, handoff; use separate challenge shifts for less common patterns.
 - Mark McAndrews (2025), [CABank English ATC Corpus](https://talkbank.org/ca/access/ATC.html), DOI 10.21415/2SPQ-VF14, catalogs 20 randomized regular KLAX/KEWR sessions. The transcript download requires sign-in. Not counted as read. [LDC ATC0](https://catalog.ldc.upenn.edu/LDC94S14A) catalogs about 70 hours at DFW/BOS/DCA; full data not read. [CMU TartanAviation](https://theairlab.org/tartanaviation/) is a future real-audio option: select KAGC tower only, not KBTP advisory traffic, and review any generated transcripts before drawing conclusions.
 
+## KSFO controller evaluation
+
+Run `npm run eval:controller` for the [offline development cases](src/session/__tests__/ksfo-controller.test.ts). They also run under `npm test`. Source IDs use the session start in UTC, the channel and the millisecond offset across two consecutive half-hours. The development sessions start at 1800Z on December 25 and 2030Z on December 27, 2026. Treat Ground and Tower as separate recordings. Their timing alone does not establish who worked both positions.
+
+The examples adapt machine transcripts to known game states. Callsigns, route names, filler and number forms may differ. Tower tests compare the addressed aircraft and ordered actions. Ground tests submit through a live seat and inspect the recorded command. Rejection cases include synthetic changes to direction, conditions, limits and transfer points. Count missed instructions and incorrect acceptances separately. Use the [speech benchmark](scripts/atc-asr.md) for decoder comparisons.
+
+Keep the 0100Z and 0130Z files from December 28 together as one blind session. Before opening it, freeze the game revision and scoring rules. Independently label controller calls by channel, time, aircraft, instruction, sequence and restrictions. Flag uncertain audio and missing traffic context separately. Score a reviewed text pass and a speech-to-command pass against the same labels. A dropped restriction or wrong aircraft counts as an incorrect acceptance. Report coverage and exclusions alongside scores. Keep audio, transcripts and model output outside the repository.
+
+## Readiness examples
+
+Development transcripts include a crew waiting for final weights (`2030-ground-0074700`), a request to report ready again (`1800-ground-3046860`), coordination with Tower (`1800-ground-3566120`) and direct readiness checks (`1800-tower-1717240`, `1800-tower-3160020`). These are machine-transcribed examples. The game uses its own wording and controls the point at which a pilot can act. The 2.5% chance of a final-weights delay and its 30–75 second duration are gameplay estimates. The selected clips cannot establish a population rate or the total wait.
+
+Run `node --test src/session/__tests__/pilot-readiness.test.ts` for the seeded scenarios. In the SFO 10:30 Ground window, seed 24 delays UAL573 and seed 1 provides the ordinary case. Existing recordings without the taxi delay flag keep their previous pushback behavior.
+
 ## Retired scenario sources
 
 - **Field Check** drew on routine ground vehicle traffic in the Anchorage transcript.

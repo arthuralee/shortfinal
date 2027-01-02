@@ -116,38 +116,56 @@ export function createTaxiAmendments(
     return result;
   }
 
-  function holdOptions(p: Aircraft, route: Route, end: number, taxi: Point[]) {
-    const holds: Hold[] = [];
-    const seen = new Set<string>();
+  function* junctions(p: Aircraft, route: Route, end: number) {
     const progress = end - p.motion.route.length;
     const parkingStart = 'parking' in route ? end - route.parking : end;
-    const braking = p.motion.groundSpeed ** 2 / (2 * p.motion.perf.brake);
     for (const segment of routeDescription(route).segments) {
       const junction = segment.end;
       if (junction <= progress || junction > parkingStart || segment.crossing)
         continue;
-      for (const taxiway of segment.intersecting) {
-        if (seen.has(taxiway)) continue;
-        seen.add(taxiway);
-        const marker = {
-          remaining: end - junction,
-          offset: HOLD_SETBACK,
-          taxiway,
-        };
-        const distance = taxiwayHoldDistance({
-          motion: p.motion,
-          taxiwayHold: marker,
-        });
-        if (distance <= 0.1 || distance < braking) continue;
-        holds.push({
-          taxiway,
-          marker,
-          preview: {
-            taxi: pathPrefix(taxi[0], taxi.slice(1), distance),
-            crossings: [],
-          },
-        });
-      }
+      for (const taxiway of segment.intersecting)
+        yield { taxiway, remaining: end - junction };
+    }
+  }
+
+  function monitorPoints(p: Aircraft) {
+    if (p.arrival || p.taxiHeld || p.taxiwayHold || p.trafficSequence)
+      return [];
+    const active = current(p);
+    if (!active || p.groundLeg !== 2 * crossings(active.route).length)
+      return [];
+    const points = [...junctions(p, active.route, active.end)];
+    return points.filter(
+      ({ taxiway, remaining }) =>
+        remaining > 0 &&
+        taxiway !== p.monitorAt?.taxiway &&
+        !points.some(
+          (other) => other.taxiway === taxiway && other.remaining !== remaining,
+        ),
+    );
+  }
+
+  function holdOptions(p: Aircraft, route: Route, end: number, taxi: Point[]) {
+    const holds: Hold[] = [];
+    const seen = new Set<string>();
+    const braking = p.motion.groundSpeed ** 2 / (2 * p.motion.perf.brake);
+    for (const point of junctions(p, route, end)) {
+      if (seen.has(point.taxiway)) continue;
+      seen.add(point.taxiway);
+      const marker = { ...point, offset: HOLD_SETBACK };
+      const distance = taxiwayHoldDistance({
+        motion: p.motion,
+        taxiwayHold: marker,
+      });
+      if (distance <= 0.1 || distance < braking) continue;
+      holds.push({
+        taxiway: point.taxiway,
+        marker,
+        preview: {
+          taxi: pathPrefix(taxi[0], taxi.slice(1), distance),
+          crossings: [],
+        },
+      });
     }
     return holds;
   }
@@ -323,5 +341,5 @@ export function createTaxiAmendments(
     return { text: 'Holding short of taxiway ' + taxiway + '.' };
   }
 
-  return { options, apply, hold };
+  return { options, apply, hold, monitorPoints };
 }
