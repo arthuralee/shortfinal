@@ -1,3 +1,4 @@
+import { playSessionBucket } from './src/session/play-snapshot.ts';
 import { bindings, defineConfig, exports as workerExports } from 'cf/config';
 
 const workerName = 'shortfinal';
@@ -20,10 +21,7 @@ export default defineConfig({
         namespace: '1904616072',
         simple: { limit: 20, period: 60 },
       }),
-      PLAY_SESSIONS: bindings.durableObject({
-        worker: workerName,
-        exportName: 'PlaySessions',
-      }),
+      PLAY_SESSIONS: bindings.r2({ name: playSessionBucket }),
       LOGIN_RATE_LIMIT: bindings.rateLimit({
         namespace: '1904616071',
         simple: { limit: 8, period: 60 },

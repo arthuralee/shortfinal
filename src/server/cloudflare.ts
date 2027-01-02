@@ -3,7 +3,7 @@ import { savePlaySession } from './play-sessions.ts';
 import { passwordAccess } from './password-access.ts';
 import { voiceAPI } from './voice.ts';
 
-export { PlaySessions } from './play-sessions.ts';
+export { PlaySessions } from './legacy-play-sessions.ts';
 export { LoginBudget } from './login-budget.ts';
 export { RadioBudget } from './radio-budget-object.ts';
 

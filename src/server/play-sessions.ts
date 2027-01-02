@@ -1,12 +1,10 @@
 import {
   maxSnapshotBytes,
+  playSessionKey,
   type PlaySnapshot,
 } from '../session/play-snapshot.ts';
-import type { CloudflareEnv } from './env.ts';
+import type { CloudflareEnv, PlaySessionBucket } from './env.ts';
 import { readLimited } from './radio-input.ts';
-
-const retentionMs = 14 * 86_400_000;
-const namespace = 'short-final-playtests';
 
 function reply(status: number) {
   return new Response(null, {
@@ -42,13 +40,8 @@ export async function savePlaySession(
     data.id = Array.from(new Uint8Array(digest).slice(0, 16), (byte) =>
       byte.toString(16).padStart(2, '0'),
     ).join('');
-    const result = await env.PLAY_SESSIONS.getByName(namespace).fetch(
-      new Request('https://play-sessions.internal/', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
-    );
-    return reply(result.status === 204 ? 204 : 503);
+    await storeCheckpoint(env.PLAY_SESSIONS, data);
+    return reply(204);
   } catch {
     return reply(503);
   }
@@ -120,75 +113,45 @@ function parseSession(text: string): PlaySnapshot | undefined {
   };
 }
 
-interface Storage {
-  sql: {
-    exec<T>(query: string, ...values: (string | number)[]): { one(): T };
-  };
-  getAlarm(): Promise<number | null>;
-  setAlarm(at: number): Promise<void>;
-}
-
-export class PlaySessions {
-  #storage: Storage;
-  constructor(state: { storage: Storage }) {
-    this.#storage = state.storage;
-    state.storage.sql.exec(`
-      CREATE TABLE IF NOT EXISTS sessions (
-        id TEXT PRIMARY KEY, created INTEGER NOT NULL, updated INTEGER NOT NULL,
-        sequence INTEGER NOT NULL, status TEXT NOT NULL, airport TEXT NOT NULL,
-        scenario TEXT NOT NULL, position TEXT NOT NULL, seconds INTEGER NOT NULL,
-        movements INTEGER NOT NULL, conflicts INTEGER NOT NULL, commands INTEGER NOT NULL,
-        log TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS sessions_updated ON sessions(updated);
-    `);
-  }
-
-  async fetch(request: Request) {
-    const s: PlaySnapshot = await request.json();
-    const now = Date.now();
-    const { sql } = this.#storage;
-    // A late autosave must never replace the debrief or a newer checkpoint.
-    sql.exec(
-      `
-      INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET updated=excluded.updated, sequence=excluded.sequence,
-        status=excluded.status, seconds=excluded.seconds, movements=excluded.movements,
-        conflicts=excluded.conflicts, commands=excluded.commands, log=excluded.log
-      WHERE excluded.sequence > sessions.sequence AND sessions.status IN ('active','paused')
-    `,
-      s.id,
-      now,
-      now,
-      s.sequence,
-      s.status,
-      s.airport,
-      s.scenario,
-      s.position,
-      s.seconds,
-      s.movements,
-      s.conflicts,
-      s.commands,
-      s.log,
-    );
-    sql.exec(`DELETE FROM sessions WHERE rowid IN
-      (SELECT rowid FROM sessions ORDER BY updated DESC, rowid DESC LIMIT -1 OFFSET 500)`);
-    if ((await this.#storage.getAlarm()) === null)
-      await this.#storage.setAlarm(now + retentionMs);
-    return reply(204);
-  }
-
-  async alarm() {
-    const { sql } = this.#storage;
-    sql.exec(
-      'DELETE FROM sessions WHERE updated <= ?',
-      Date.now() - retentionMs,
-    );
-    const { oldest } = sql
-      .exec<{ oldest: number | null }>(
-        'SELECT min(updated) AS oldest FROM sessions',
+// R2 permits one write per second to a key. Pause and End often race.
+// Retry from the current metadata after a collision or transient storage error.
+export async function storeCheckpoint(
+  bucket: PlaySessionBucket,
+  { id, log, ...fields }: PlaySnapshot,
+  wait = () => new Promise<void>((resolve) => setTimeout(resolve, 1100)),
+) {
+  const key = playSessionKey(id);
+  const metadata = Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => [name, String(value)]),
+  );
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await wait();
+    try {
+      const current = await bucket.head(key);
+      const previous = current?.customMetadata;
+      if (
+        previous &&
+        (Number(previous.sequence) >= fields.sequence ||
+          !['active', 'paused'].includes(previous.status))
       )
-      .one();
-    if (oldest !== null) await this.#storage.setAlarm(oldest + retentionMs);
+        return;
+      const result = await bucket.put(key, log, {
+        onlyIf: current
+          ? { etagMatches: current.etag }
+          : { etagDoesNotMatch: '*' },
+        httpMetadata: {
+          contentType: 'text/plain; charset=utf-8',
+          cacheControl: 'private, no-store',
+        },
+        customMetadata: {
+          ...metadata,
+          created: previous?.created ?? new Date().toISOString(),
+        },
+      });
+      if (result) return;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
   }
+  throw new Error('Concurrent play session update');
 }
