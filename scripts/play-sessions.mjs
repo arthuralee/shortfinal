@@ -2,69 +2,127 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import {
+  playSessionBucket,
+  playSessionKey,
+  playSessionPrefix,
+} from '../src/session/play-snapshot.ts';
+
+const validId = /^[a-f0-9]{32}$/;
+
+function summary({ key, last_modified, custom_metadata: metadata = {} }) {
+  const id = key.slice(playSessionPrefix.length, -4);
+  if (!validId.test(id) || key !== playSessionKey(id)) return;
+  const {
+    airport,
+    scenario,
+    position,
+    status,
+    seconds,
+    commands,
+    movements,
+    conflicts,
+  } = metadata;
+  return {
+    id,
+    updated_utc: last_modified,
+    airport,
+    scenario,
+    position,
+    status,
+    seconds: Number(seconds),
+    commands: Number(commands),
+    movements: Number(movements),
+    conflicts: Number(conflicts),
+  };
+}
 
 export async function readSessionArchive(id, env = process.env, send = fetch) {
   const account = env.CLOUDFLARE_ACCOUNT_ID;
   const token = env.CLOUDFLARE_API_TOKEN;
   if (!account || !token)
     throw Error('Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN locally.');
-  if (id && !/^[a-f0-9]{32}$/.test(id))
+  if (id && id !== 'latest' && !validId.test(id))
     throw Error('Use a session ID from npm run sessions.');
   const base =
     'https://api.cloudflare.com/client/v4/accounts/' +
     encodeURIComponent(account) +
-    '/workers/durable_objects/namespaces';
-  async function api(path, body) {
-    const response = await send(base + path, {
-      method: body ? 'POST' : 'GET',
-      headers: {
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
-      },
-      body: body && JSON.stringify(body),
+    '/r2/buckets/' +
+    playSessionBucket +
+    '/objects';
+  async function api(suffix) {
+    const response = await send(base + suffix, {
+      headers: { Authorization: 'Bearer ' + token },
       redirect: 'error',
     });
+    if (response.status === 404) throw Error('Session or bucket not found.');
     if (!response.ok)
       throw Error('Cloudflare API returned HTTP ' + response.status);
-    const { success, result } = await response.json();
-    if (!success || !result || result.error)
-      throw Error('Cloudflare could not read the session archive.');
-    return result;
+    return response;
   }
-  const spaces = await api('');
-  const space = spaces.find(
-    (row) => row.script === 'shortfinal' && row.class === 'PlaySessions',
-  );
-  if (!space) throw Error('PlaySessions is unavailable in this account.');
-  const query = id
-    ? { sql: 'SELECT log FROM sessions WHERE id = ?', params: [id] }
-    : {
-        sql: `SELECT id, datetime(updated/1000, 'unixepoch') AS updated_utc, airport, scenario,
-          position, status, seconds, commands, movements, conflicts
-          FROM sessions ORDER BY updated DESC LIMIT 50`,
-      };
-  const result = await api('/' + encodeURIComponent(space.id) + '/query/v2', {
-    durable_object_name: 'short-final-playtests',
-    jurisdiction: 'none',
-    queries: [query],
-  });
-  const { columns, rows } = result.results[0];
-  if (!id)
-    return rows.map((row) =>
-      Object.fromEntries(columns.map((key, i) => [key, row[i]])),
+  if (!id || id === 'latest') {
+    const sessions = [];
+    const query = new URLSearchParams({
+      prefix: playSessionPrefix,
+      per_page: '1000',
+    });
+    // Object keys are opaque IDs. R2 orders by key, not by last save.
+    for (;;) {
+      const {
+        success,
+        result,
+        result_info: info,
+      } = await (await api('?' + query)).json();
+      if (!success || !Array.isArray(result))
+        throw Error('Unable to list R2 sessions.');
+      for (const item of result) {
+        const row = summary(item);
+        if (row) sessions.push(row);
+      }
+      if (!info?.is_truncated) break;
+      if (!info.cursor || info.cursor === query.get('cursor'))
+        throw Error('Missing R2 pagination cursor.');
+      query.set('cursor', info.cursor);
+    }
+    sessions.sort(
+      (a, b) => Date.parse(b.updated_utc) - Date.parse(a.updated_utc),
     );
-  if (!rows.length) throw Error('Session not found or expired.');
-  return rows[0][0];
+    if (!id) return sessions.slice(0, 50);
+    if (!sessions.length) throw Error('No shared sessions yet.');
+    id = sessions[0].id;
+  }
+  const response = await api('/' + encodeURIComponent(playSessionKey(id)));
+  return response.text();
 }
 
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const id = process.argv[2];
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { analyze: { type: 'boolean' } },
+  });
+  if (positionals.length > 1) throw Error('Expected one session ID or latest.');
+  const id = positionals[0] ?? (values.analyze ? 'latest' : undefined);
   const result = await readSessionArchive(id);
   if (!id) console.table(result);
-  else {
+  else if (values.analyze) {
+    const { analyze, parseLog } = await import('./play-log.mjs');
+    const log = parseLog(result);
+    console.log(
+      JSON.stringify(
+        {
+          session: log.header[0],
+          playbackMs: log.radio?.keyUpToPlaybackMs,
+          findings: analyze(log),
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
     const file = join(mkdtempSync(join(tmpdir(), 'short-final-')), id + '.txt');
     writeFileSync(file, result, { mode: 0o600 });
     console.log(file);

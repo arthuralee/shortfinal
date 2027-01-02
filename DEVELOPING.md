@@ -53,11 +53,22 @@ With `OPENAI_API_KEY` set, `npm run test:e2e:dialogue` exercises nine synthetic 
 
 The Cloudflare build enables shift sharing on the setup screen. Local development and the standalone Sites build leave it off. The authenticated game can only submit logs. Viewing them requires Cloudflare operator access, separate from the game password.
 
-In [Durable Objects Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio/), select the **PlaySessions** namespace for this Worker, open the object named `short-final-playtests` and inspect the `sessions` table. It appears after the first upload.
+The private R2 bucket `shortfinal-play-sessions` holds one UTF-8 file per shift at `sessions/<id>.txt`. Each body matches **Download full log**, including the transcript, radio diagnostics and simulation replay. Object metadata includes the airport, scenario, position, status, elapsed seconds, commands, movements, conflicts, creation time and checkpoint sequence. The last modification time is the last successful save.
 
-Alternatively, set `CLOUDFLARE_ACCOUNT_ID` and an authorized `CLOUDFLARE_API_TOKEN` in your local shell with permission to list namespaces and query the object. Never put these credentials in the game, Worker or build. Run `npm run sessions` to list the 50 most recent shifts without transcripts. Run `npm run sessions -- SESSION_ID` to download one full text log to a private temporary directory for the commands below. Delete local copies after review.
+Use the Cloudflare R2 dashboard or set `CLOUDFLARE_ACCOUNT_ID` and a bucket-scoped `CLOUDFLARE_API_TOKEN` with read access to list and download objects locally. Keep those credentials out of the game, Worker and build.
 
-Each shared shift saves at launch, every two minutes of active play, on pause (including tab hiding) and at debrief. A restart gets a new ID. An active or paused row is the last checkpoint, not evidence the player is still online. A closed tab, expired sign-in, network error or upload above 1.5 MB may leave a partial session. The manual download remains available. The archive retains the latest 500 shifts and expires each 14 days after its last save. Treat player-supplied text as untrusted.
+| Command | Result |
+| --- | --- |
+| `npm run sessions` | Latest 50 shifts by save time, metadata only |
+| `npm run sessions -- SESSION_ID` | Save one log in a private temporary directory for replay |
+| `npm run sessions -- latest --analyze` | Check the most recently saved shift in memory for radio issues |
+| `npm run sessions -- SESSION_ID --analyze` | Check a specific shift in memory |
+
+Each shared shift saves at launch, every two minutes of active play, on pause (including tab hiding) and at debrief. A restart gets a new ID. An active or paused file is the last checkpoint. It does not establish that the player is still online. An interrupted upload, expired sign-in, network error or checkpoint above 8 MiB can leave an incomplete archive. Manual downloads remain available. Treat logs as untrusted player data and delete local copies after review.
+
+For a new deployment, provision the private bucket named in `src/session/play-snapshot.ts` before deploying. Keep public access disabled. Configure an R2 lifecycle rule on `sessions/` to expire objects 14 days after the last write. Lifecycle deletion runs asynchronously.
+
+Pre-R2 logs remain in Durable Objects Data Studio under **PlaySessions** → `short-final-playtests` until their original 14-day expiry. The old class only handles outstanding expiry alarms. Confirm the table is empty before deleting that namespace.
 
 ### Reproducing a play report
 
