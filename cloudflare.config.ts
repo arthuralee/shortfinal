@@ -16,6 +16,14 @@ export default defineConfig({
     assets: { runWorkerFirst: true },
     env: {
       ASSETS: bindings.assets(),
+      PLAY_SESSION_LIMIT: bindings.rateLimit({
+        namespace: '1904616072',
+        simple: { limit: 20, period: 60 },
+      }),
+      PLAY_SESSIONS: bindings.durableObject({
+        worker: workerName,
+        exportName: 'PlaySessions',
+      }),
       LOGIN_RATE_LIMIT: bindings.rateLimit({
         namespace: '1904616071',
         simple: { limit: 8, period: 60 },
@@ -38,6 +46,7 @@ export default defineConfig({
       RADIO_PRICE_USD: radioSetting('RADIO_PRICE_USD'),
     },
     exports: {
+      PlaySessions: workerExports.durableObject({ storage: 'sqlite' }),
       LoginBudget: workerExports.durableObject({ storage: 'sqlite' }),
       RadioBudget: workerExports.durableObject({ storage: 'sqlite' }),
     },

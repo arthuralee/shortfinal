@@ -1,7 +1,9 @@
 import type { CloudflareEnv } from './env.ts';
+import { savePlaySession } from './play-sessions.ts';
 import { passwordAccess } from './password-access.ts';
 import { voiceAPI } from './voice.ts';
 
+export { PlaySessions } from './play-sessions.ts';
 export { LoginBudget } from './login-budget.ts';
 export { RadioBudget } from './radio-budget-object.ts';
 
@@ -23,6 +25,8 @@ export default {
     if (user instanceof Response) return user;
 
     const path = url.pathname;
+    if (path === '/api/play-sessions')
+      return savePlaySession(request, env, user);
     if (path.startsWith('/api/radio/')) {
       return voiceAPI(
         request,
